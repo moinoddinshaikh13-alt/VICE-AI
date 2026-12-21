@@ -2281,15 +2281,19 @@ class WindowsActionBroker:
             except (TypeError, ValueError):
                 choice_created_at = 0
             if choice_created_at <= 0 or time.time() - choice_created_at > 300:
-                self._save_action_state(conversation_id, {"pending_question": None})
-                pending_state["pending_question"] = None
+                if not self._clear_pending_question(
+                    conversation_id, pending_state, expected_pending=pending_question
+                ):
+                    return self._pending_state_clear_failure("expired application choice")
                 return (
                     "That application choice has expired. Please ask me to open the application again so I can show current options.",
                     "Application choices expired",
                 )
             if request.casefold().strip(" .!?") in {"cancel", "stop", "never mind", "nevermind", "no"}:
-                self._save_action_state(conversation_id, {"pending_question": None})
-                pending_state["pending_question"] = None
+                if not self._clear_pending_question(
+                    conversation_id, pending_state, expected_pending=pending_question
+                ):
+                    return self._pending_state_clear_failure("pending application choice")
                 return "Okay, I cancelled that application choice. Nothing was opened.", "Application choice cancelled"
             if _is_clarification_acknowledgement(request):
                 return (
@@ -2318,8 +2322,10 @@ class WindowsActionBroker:
                 selected = choice.application
                 selected_name = str(selected.get("name") or selected.get("id") or "")
                 identity = application_identity_token(selected)
-                self._save_action_state(conversation_id, {"pending_question": None})
-                pending_state["pending_question"] = None
+                if not self._clear_pending_question(
+                    conversation_id, pending_state, expected_pending=pending_question
+                ):
+                    return self._pending_state_clear_failure("pending application choice")
                 try:
                     prepared = self.prepare_task_plan((
                         TaskStep(
@@ -2342,8 +2348,10 @@ class WindowsActionBroker:
                     "TASK_PLAN:" + json.dumps(prepared, ensure_ascii=False),
                 )
             if choice.status == "stale":
-                self._save_action_state(conversation_id, {"pending_question": None})
-                pending_state["pending_question"] = None
+                if not self._clear_pending_question(
+                    conversation_id, pending_state, expected_pending=pending_question
+                ):
+                    return self._pending_state_clear_failure("stale application choice")
                 return (
                     "The installed-app list changed while we were choosing. Please ask me to open it again so I can show the current options.",
                     "Application choices expired",
@@ -2359,8 +2367,10 @@ class WindowsActionBroker:
                     "Application choice needs clarification",
                 )
             if re.search(r"\b(?:what|which|why|how|tell me|explain)\b", request, re.I) or looks_like_action_request(request):
-                self._save_action_state(conversation_id, {"pending_question": None})
-                pending_state["pending_question"] = None
+                if not self._clear_pending_question(
+                    conversation_id, pending_state, expected_pending=pending_question
+                ):
+                    return self._pending_state_clear_failure("pending application choice")
             elif len(request.split()) <= 6:
                 labels = pending_question.get("candidates", [])
                 options = "\n".join(
@@ -2372,23 +2382,29 @@ class WindowsActionBroker:
                     "Application choice needs clarification",
                 )
             else:
-                self._save_action_state(conversation_id, {"pending_question": None})
-                pending_state["pending_question"] = None
+                if not self._clear_pending_question(
+                    conversation_id, pending_state, expected_pending=pending_question
+                ):
+                    return self._pending_state_clear_failure("pending application choice")
 
         pending_question = pending_state.get("pending_question")
         clarification_resolved = False
         if isinstance(pending_question, dict) and pending_question.get("kind") == "task_clarification":
             if request.casefold().strip(" .!?") in {"cancel", "stop", "never mind", "nevermind", "no", "forget it"}:
-                self._save_action_state(conversation_id, {"pending_question": None})
-                pending_state["pending_question"] = None
+                if not self._clear_pending_question(
+                    conversation_id, pending_state, expected_pending=pending_question
+                ):
+                    return self._pending_state_clear_failure("pending clarification")
                 return "Okay, I cancelled the pending task clarification. Nothing was executed.", "Clarification cancelled"
             try:
                 created_at = float(pending_question.get("created_at") or 0)
             except (TypeError, ValueError):
                 created_at = 0
             if created_at <= 0 or time.time() - created_at > 300:
-                self._save_action_state(conversation_id, {"pending_question": None})
-                pending_state["pending_question"] = None
+                if not self._clear_pending_question(
+                    conversation_id, pending_state, expected_pending=pending_question
+                ):
+                    return self._pending_state_clear_failure("expired clarification")
                 return (
                     "That clarification has expired. Please repeat the original request so I can safely re-check it.",
                     "Clarification expired",
@@ -2426,14 +2442,18 @@ class WindowsActionBroker:
                 )
             if re.search(r"\b(?:what|which|why|how|tell me|explain)\b", request, re.I) or looks_like_action_request(request):
                 # A new question or explicit new command supersedes the old clarification.
-                self._save_action_state(conversation_id, {"pending_question": None})
-                pending_state["pending_question"] = None
+                if not self._clear_pending_question(
+                    conversation_id, pending_state, expected_pending=pending_question
+                ):
+                    return self._pending_state_clear_failure("pending clarification")
             else:
                 original = str(pending_question.get("request") or "").strip()
                 slot = str(pending_question.get("slot") or "other")
                 if not original:
-                    self._save_action_state(conversation_id, {"pending_question": None})
-                    pending_state["pending_question"] = None
+                    if not self._clear_pending_question(
+                        conversation_id, pending_state, expected_pending=pending_question
+                    ):
+                        return self._pending_state_clear_failure("pending clarification")
                 else:
                     request = (
                         original
@@ -2443,9 +2463,11 @@ class WindowsActionBroker:
                         + request
                     )[:2000]
                     original_request = request
+                    if not self._clear_pending_question(
+                        conversation_id, pending_state, expected_pending=pending_question
+                    ):
+                        return self._pending_state_clear_failure("pending clarification")
                     clarification_resolved = True
-                    self._save_action_state(conversation_id, {"pending_question": None})
-                    pending_state["pending_question"] = None
 
         pending_question = pending_state.get("pending_question")
         if (
@@ -2463,8 +2485,11 @@ class WindowsActionBroker:
             request, history, action_state=pending_state
         )
         if pending_resolved and pending_request != request:
+            if isinstance(pending_question, dict) and not self._clear_pending_question(
+                conversation_id, pending_state, expected_pending=pending_question
+            ):
+                return self._pending_state_clear_failure("pending action target")
             request = pending_request
-            self._save_action_state(conversation_id, {"pending_question": None})
 
         repeat_request = bool(re.fullmatch(
             r"(?:please\s+)?(?:do\s+(?:that|it)(?:\s+again)?|repeat(?:\s+(?:that|it|the last plan))?|run\s+the\s+last\s+plan|again)[.!? ]*",
