@@ -683,7 +683,7 @@ class SuppliedWorkspaceVoiceStateTests(unittest.TestCase):
         self.assertFalse(window._live_mode_enabled)
         self.assertFalse(window.live_mode_chk.checked)
         self.assertFalse(window.live_mode_chk.blocked)
-        self.assertIn("could not be saved", window.statusBar().message)
+        self.assertIn("could not be saved", window.statusBar().messages[-1])
 
     def test_live_mode_short_noise_does_not_dispatch(self):
         from vice.live_session import BalancedLiveSession
