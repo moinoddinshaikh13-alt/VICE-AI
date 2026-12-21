@@ -53,6 +53,7 @@ REQUIRED = {
     "system-requirements-pinned.txt",
     "tests/test_ui_automation.py", "tests/test_ui_automation_integration.py",
     "tests/test_visual_automation.py", "tests/test_windows_control.py",
+    "tests/test_supplied_ui_action_plan.py",
     "tests/test_emergency_stop_coordinator.py", "tests/test_shared_policy_stop.py",
     "tests/test_microphone_capture.py", "tests/test_microphone_handoff_contract.py",
     "tests/test_worker_thread_affinity_contract.py", "tests/test_stale_ui_callback_contract.py",
