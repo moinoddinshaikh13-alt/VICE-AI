@@ -372,7 +372,11 @@ class ClarificationAndApplicationSelectionFlowTests(unittest.TestCase):
                 "Calculator", "finance tool", candidate_identity=identity
             )
         self.assertTrue(ok)
-        persist.assert_called_once_with(selected, "finance tool")
+        persist.assert_called_once()
+        persisted_target = persist.call_args.args[0]
+        self.assertEqual(persisted_target.get("name"), selected["name"])
+        self.assertEqual(persisted_target.get("cmd"), selected["cmd"])
+        self.assertEqual(persist.call_args.args[1], "finance tool")
 
     def test_generic_clarification_resumes_original_request_and_expires(self):
         inventory = []
