@@ -6,6 +6,7 @@ from pathlib import Path
 from contextlib import contextmanager
 from datetime import datetime, timezone, timedelta
 from .config import database_path, database_encryption_enabled
+from .windows_acl import secure_current_user_acl
 
 _DATABASE_LOCK = threading.RLock()
 
@@ -16,6 +17,15 @@ def database_exclusive():
 def connect_database(path=None):
     """Open VICE's configured database using SQLCipher only when explicitly enabled."""
     target = path or database_path()
+    target_path = Path(target)
+    if os.name == "nt" and str(target) != ":memory:":
+        # The database, WAL and shared-memory files can contain private
+        # conversations and paired-device state. Protect the containing folder
+        # before SQLite opens or creates any of those files.
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+        secure_current_user_acl(target_path.parent, is_directory=True)
+        if target_path.exists():
+            secure_current_user_acl(target_path, is_directory=False)
     if database_encryption_enabled():
         if os.name == "nt":
             from .key_store import default_key_path
