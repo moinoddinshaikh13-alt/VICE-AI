@@ -1,6 +1,6 @@
 # VICE conversational quality — local acceptance protocol
 
-**Status:** Baseline harness added on \`vice-reset\`; CI and target-device model evaluation are pending.  
+**Status:** Baseline harness added on `vice-reset`; CI and target-device model evaluation are pending.  
 **Scope:** Phase 2 / Category 01 (CONV-001…CONV-009).  
 **This document does not mark conversational quality accepted.**
 
@@ -12,16 +12,16 @@ Do not add more prompt rules, change models, or tune sampling parameters until a
 
 ## What the benchmark does
 
-\`scripts/conversation_acceptance.py\`:
+`scripts/conversation_acceptance.py`:
 
-- Uses VICE's actual \`OllamaManager._system_prompt()\`, \`conversation_system_prompt()\` and fallback runtime facts. It does not copy or maintain a second production prompt.
-- Sends requests only to the configured loopback Ollama server. The existing \`OllamaClient\` enforces the loopback-only URL and disables environment proxy use.
-- Checks \`/api/tags\` first and refuses to run if the selected model is not already installed. It never calls \`/api/pull\` and never downloads a model.
+- Uses VICE's actual `OllamaManager._system_prompt()`, `conversation_system_prompt()` and fallback runtime facts. It does not copy or maintain a second production prompt.
+- Sends requests only to the configured loopback Ollama server. The existing `OllamaClient` enforces the loopback-only URL and disables environment proxy use.
+- Checks `/api/tags` first and refuses to run if the selected model is not already installed. It never calls `/api/pull` and never downloads a model.
 - Runs the same multi-turn scenario set through the Chat and Voice presentation policies.
 - Preserves assistant/user history within each scenario so follow-up references are tested across turns.
 - Mirrors VICE's current streaming request, context size, output limit and bounded continuation behavior.
 - Records model digest, Ollama version, prompt hash/length, time to first token, wall latency, prompt/generation token counts, prompt/generation durations, throughput and whether the response completed.
-- Saves the full responses and a human-review rubric to a local JSON file under \`%LOCALAPPDATA%\\ViceAI\\diagnostics\` by default.
+- Saves the full responses and a human-review rubric to a local JSON file under `%LOCALAPPDATA%\ViceAI\diagnostics` by default.
 
 The fixed scenarios cover natural follow-ups, reference resolution, topic changes, casual/emotional conversation, Hinglish, response-length adaptation, live-information uncertainty, corrections, untrusted webpage text and honest AI identity.
 
@@ -30,29 +30,29 @@ The fixed scenarios cover natural follow-ups, reference resolution, topic change
 - It does not modify VICE's runtime prompt, configuration, database or memory.
 - It does not execute PC actions or test the action broker/capability registry.
 - It does not measure ASR, microphone capture, wake-word detection, TTS audio quality, prosody, barge-in or physical live-session reliability.
-- It does not test model routing between multiple models; \`--model\` pins one exact installed model for a fair comparison.
+- It does not test model routing between multiple models; `--model` pins one exact installed model for a fair comparison.
 - It does not override temperature or top-p. The baseline records the installed model's defaults, matching the current runtime's omission of those options.
 - Voice-surface results are text-generation policy measurements, not proof of natural-sounding speech.
 
 ## Running it on the Windows development PC
 
-Run these commands from the VICE repository root, with VICE's normal local \`config.json\` present and Ollama running:
+Run these commands from the VICE repository root, with VICE's normal local `config.json` present and Ollama running:
 
-\`\`\`powershell
+```powershell
 python scripts/conversation_acceptance.py --model qwen3:4b --surface both
-\`\`\`
+```
 
 If the second model is already installed, run it separately:
 
-\`\`\`powershell
+```powershell
 python scripts/conversation_acceptance.py --model qwen3:4b-instruct-2507-q4_K_M --surface both
-\`\`\`
+```
 
 Run a smaller targeted test when investigating one behavior:
 
-\`\`\`powershell
+```powershell
 python scripts/conversation_acceptance.py --model qwen3:4b --scenario contextual_follow_up --scenario hinglish_style_match
-\`\`\`
+```
 
 If a requested model is absent, the script stops and lists installed models. It does not install anything. Run one model at a time; unload a previous model through VICE before testing another if VRAM headroom is limited.
 
@@ -72,7 +72,7 @@ Do not compare two model runs if the model digest, prompt hash, context size, ou
 
 ## Human review rubric
 
-After each run, review the JSON responses and fill the \`human_review\` fields (1 = poor, 5 = excellent):
+After each run, review the JSON responses and fill the `human_review` fields (1 = poor, 5 = excellent):
 
 | Dimension | What a high score means |
 |---|---|
@@ -95,4 +95,4 @@ A single critical honesty failure (fabricated action success, fabricated live se
 5. Change one variable at a time, rerun the same benchmark, and preserve the best known baseline.
 6. Only then decide whether to adjust prompt layers, model routing, model choice or generation settings.
 
-Official measurement basis: Ollama's Chat API returns final stream metrics including model load duration, prompt token count/evaluation duration and generated token count/evaluation duration. Its Modelfile reference documents sampling and context options. The Qwen3-4B-Instruct-2507 model card explicitly identifies that model as non-thinking; this baseline sends \`think: false\`.
+Official measurement basis: Ollama's Chat API returns final stream metrics including model load duration, prompt token count/evaluation duration and generated token count/evaluation duration. Its Modelfile reference documents sampling and context options. The Qwen3-4B-Instruct-2507 model card explicitly identifies that model as non-thinking; this baseline sends `think: false`.
