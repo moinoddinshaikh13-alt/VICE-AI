@@ -3,7 +3,7 @@ import ipaddress
 import re
 from urllib.parse import urlsplit
 
-from .response_stream import EchoFilter, ThinkStreamFilter, strip_internal_thinking
+from .response_stream import EchoFilter, ThinkStreamFilter, sanitize_response_text, strip_internal_thinking
 
 _CONVERSATIONAL_GUIDANCE = """\
 You are VICE, the user's personal AI assistant. Speak like a thoughtful, capable human conversational partner, not like a command-line interface or a customer-support script.
@@ -272,7 +272,7 @@ class OllamaClient:
             )
             response.raise_for_status()
             data = response.json()
-            return strip_internal_thinking(data["message"]["content"])
+            return sanitize_response_text(data["message"]["content"])
         except requests.RequestException as exc:
             raise OllamaError(
                 "Could not reach Ollama. Confirm Ollama is running and the model is installed. "
@@ -585,7 +585,7 @@ class OllamaClient:
             content = data["message"]["content"]
             if not isinstance(content, str):
                 raise ValueError("Vision response content must be text.")
-            return strip_internal_thinking(content)[:20000]
+            return sanitize_response_text(content)[:20000]
         except requests.RequestException as exc:
             raise OllamaError(
                 "Could not reach the local Ollama vision model. Confirm that the selected vision model is installed. "
