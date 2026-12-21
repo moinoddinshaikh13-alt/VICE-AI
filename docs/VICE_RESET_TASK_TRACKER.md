@@ -37,7 +37,7 @@
 | P1-02 | Trace default desktop launch and shared Chat/Voice path | IMPLEMENTED — UNVERIFIED | First-pass graph in `docs/VICE_RESET_SOURCE_DEPENDENCY_GRAPH.md`; expand dynamic/relative edges |
 | P1-03 | Inventory all 114 `vice/` modules | IMPLEMENTED — UNVERIFIED | All modules fetched/scanned; AST and relative import resolution outstanding |
 | P1-04 | Trace Android, documents, browser and voice paths | IMPLEMENTED — UNVERIFIED | First-pass graph; complete call-site and network edge map outstanding |
-| P1-05 | Build exact config key consumer/writer map | IN PROGRESS | `docs/VICE_RESET_CONFIGURATION_AND_DEPENDENCY_AUDIT.md`; 49 example keys grouped, exact consumers and dynamic keys outstanding |
+| P1-05 | Build exact config key consumer/writer map | IN PROGRESS | `docs/VICE_RESET_CONFIGURATION_AND_DEPENDENCY_AUDIT.md`; 48 example keys grouped, exact consumers and dynamic keys outstanding |
 | P1-06 | Audit dependency manifests and Python support | IN PROGRESS | Core parity observed; test-extra mismatch needs resolution; audit remaining manifests/lock |
 | P1-07 | Audit package/release manifest | IN PROGRESS | 128 tracked files absent from checked-in manifest; regenerate only via controlled package build |
 | P1-08 | Map runtime paths to tests and CI jobs | IN PROGRESS | Representative suites mapped; workflow definitions inspected; exact run-to-test evidence still outstanding |
