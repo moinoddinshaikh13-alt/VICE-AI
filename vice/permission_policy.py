@@ -33,6 +33,11 @@ _SENSITIVE_INPUT_TARGET = re.compile(
     re.IGNORECASE,
 )
 
+
+def contains_sensitive_input(value: str) -> bool:
+    """Detect credential or personal-data patterns that generic desktop typing must not enter."""
+    return bool(_SENSITIVE_INPUT_PATTERN.search(str(value or "")))
+
 DIRECT_USER_ACTIONS = frozenset({
     "open_app", "open_application", "search_files", "read_file", "summarize_file",
     "copy_file", "move_file", "rename_file", "create_folder",
