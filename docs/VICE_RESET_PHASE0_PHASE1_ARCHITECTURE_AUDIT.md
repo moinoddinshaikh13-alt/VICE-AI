@@ -647,3 +647,62 @@ Comprehensive Validation Run #2186 completed successfully with 13/13 jobs. It in
 **Important non-fatal warning:** the Windows job logs a Qt QRunnable lifetime error after the isolated dashboard render test: _SystemMetricsTask attempts to emit through a deleted _Signals QObject during teardown. The same warning is present in earlier run #2185, so it is pre-existing and not caused by the conversation benchmark. The isolated test and overall job still exit successfully. Track UI-WORKER-01; inspect window shutdown and in-flight QThreadPool task ownership before calling this area clean.
 
 The new conversation benchmark is CI-validated but has not yet been run against the user's local Ollama model. TTS A/B and physical voice acceptance are also pending. Phase 1 remains open; repository inventory is not a completed import/call graph.
+
+## 25. Phase 1 continuation — full model-provider path scan and documentation governance (2026-12-22)
+
+**Verified branch:** `vice-reset`  
+**HEAD at this audit update:** `84f07b32be9b1cc536504e8604da3b8a536d7c30`  
+**Audit method:** GitHub remote source-tree and file inspection. No local clone/static-analysis runtime or physical device is available in this audit.
+
+### 25.1 Repository and documentation inventory
+
+The current recursive branch tree contains 518 tracked blobs, 114 Python modules under `vice/`, 172 Python test files and 136 Markdown/YAML files. These counts supersede the older 113-module/170-test inventory counts in the historical sections above.
+
+The first-pass document inventory and proposed authority map are recorded in [VICE RESET Documentation Audit](VICE_RESET_DOCUMENTATION_AUDIT.md). It identifies competing master plans, old branch/phase snapshots, stale current-state documents, an incorrect path reference, inherited task trackers and the absence of a reset-specific live task tracker.
+
+**Documentation governance is now part of Phase 1.** The reset master is the intended single roadmap/phase authority. The inherited refinement master/tracker and old phase maps are retained as requirement/evidence references, not current reset status. No historical document has been deleted or moved.
+
+### 25.2 Model-provider implementation path scan
+
+A text-level provider/client symbol scan was performed across all 114 Python modules under `vice/`, followed by targeted reads of the relevant call paths and selected top-level scripts.
+
+Confirmed model consumers and alternate paths:
+- Normal supplied desktop chat/voice: `ViceMainWindow` → `WindowsActionBroker.process_request` → `OllamaManager.respond` → bounded conversation context → local model selection → `OllamaClient`.
+- Structured task planning: `NaturalLanguageTaskPlanner` receives a client and calls its `chat_json` interface to produce constrained proposals. Deterministic policy and the executor remain authoritative.
+- Conversation summaries: `conversation_context._generate_summary` calls the injected client's structured JSON method when summaries are enabled.
+- Semantic memory ranking: `memory.search_memories_semantic` calls the injected client's structured JSON method when semantic memory is enabled; lexical search remains the fallback.
+- Document workspace: `DocumentWorkspaceService` creates an `OllamaManager` and sends bounded extracted document content to its model path.
+- Android companion: authenticated `/v1/chat` in `pairing_server.py` creates a separate `OllamaClient`, maintains per-device in-memory history and performs local-model chat only. It does not call desktop task/action execution.
+- Legacy/diagnostic PySide6 workspace: `vice/pyside6_app.py` creates a direct `OllamaClient` and has its own response/task path. It is still an explicit diagnostic entry point and remains in the release package; do not classify it as dead.
+- Legacy Tk interface: `main.py` contains a separate direct Ollama path, but it is only selected through explicit `--legacy-tk`; normal `main.py` launch and `launch_vice.py` use the supplied UI.
+- Benchmark tooling: `scripts/conversation_acceptance.py` intentionally uses the current local Ollama client/manager to benchmark the existing Phase 2 baseline.
+- `BrowserWorkflowPlanner` is a separate class using an injected client; no active supplied-UI/backend callsite was demonstrated in the scanned source. Keep its status as disconnected/unproven until repository-wide dynamic references and external consumers are ruled out.
+
+No OpenAI, Anthropic, Gemini or OpenRouter provider adapter, or API-key setting, was found in the scanned active model/config implementation. `model_router.py` selects among already-installed local models for Quick/Auto/Think; it is not a cloud/local provider router. `OllamaClient` enforces loopback-only HTTP endpoints.
+
+The existing `vice/key_store.py` protects VICE's local 32-byte master key with Windows DPAPI. It is not a general API credential vault. A separate provider-credential threat model and storage design is required.
+
+### 25.3 Internet capability boundary
+
+The supplied UI has a separate Playwright Browser Workspace with a loopback pinned proxy, public-IP validation, a domain allowlist and explicit safe interaction rules. It is not currently integrated as a general live-search tool in normal conversational Chat/Voice. The standalone `BrowserWorkflowPlanner` Google-search path is not demonstrated as wired into the supplied UI request flow.
+
+Therefore VICE has a constrained browser-workspace internet path, but the inspected normal conversational model path does not have general web-search/tool access. Provider inference and web search must be designed as separate capabilities, with retrieved web content treated as untrusted input.
+
+### 25.4 Validation evidence at this checkpoint
+
+- Fast Validation Run #492 (ID `50907573057`) passed both jobs on code commit `804abebed7ddb362f9392565a7ecd2acd352818d`: Python safety/action contracts and Sherpa real-model keyword/acoustic smoke.
+- Current branch HEAD `84f07b32be9b1cc536504e8604da3b8a536d7c30` is a documentation-only descendant of that code commit. The source code has not changed in the documentation-audit commits.
+- This does not establish a new comprehensive 13/13 validation run on the current branch HEAD, a local full test run, or physical HP Victus/Poco acceptance.
+
+### 25.5 Phase 1 remaining work
+
+Phase 1 remains **OPEN**. The source scan narrows the provider integration scope but is not an exhaustive call graph. Remaining exit work:
+1. Build a complete import/reference and dynamic-registration graph for all modules, including UI workers, plugins, launchers, packaging and test discovery.
+2. Reconcile configuration keys with every runtime consumer and optional dependency/feature gate.
+3. Complete the active-path-to-test matrix, including failure, cancellation, recovery and privacy/egress branches.
+4. Classify legacy/diagnostic UI and standalone planner paths using actual entry points and package/runtime references.
+5. Reconcile all reset phase status and historical evidence against current source and exact CI commits.
+6. Complete document classification, then establish the reset-only task tracker and consolidated decision register.
+7. Review the hybrid/BYOK provider contract and data-egress threat model before any implementation.
+
+**No application source code was changed during this audit update.**
