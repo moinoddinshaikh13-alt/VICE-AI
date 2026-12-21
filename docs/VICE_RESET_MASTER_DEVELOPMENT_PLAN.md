@@ -447,7 +447,7 @@ Update this table as work progresses. Do not mark a phase complete without evide
 | Phase | Status | Evidence / commit | Remaining blockers |
 |---|---|---|---|
 | 0 Baseline | **Closed — verified** | Rechecked 21 Dec 2026: `vice-reset` HEAD `7cb7b810b20494d008698ed69a5ff6da0ea38d3c`; source branch still at its recorded base `e36b560f83789246e921650b50b727f66107ee03`; parent/provenance documented; draft PR #28 remains open and unmerged; current fast validation #422 passed; comprehensive #2185 passed 13/13 on code-bearing commit `7cb7b810b20494d008698ed69a5ff6da0ea38d3c` | No Phase 0 blocker. Continue live branch/CI checks at each work batch; do not interpret Phase 2 CI as a Phase 0 blocker |
-| 1 Architecture audit | **Complete — audit deliverable accepted** | `docs/VICE_RESET_PHASE0_PHASE1_ARCHITECTURE_AUDIT.md`, Sections 1–22; active Chat/Voice route, context/memory, capability facts, action broker, app resolver, UI automation, browser workspace, voice/ASR/TTS and test map documented. Fast Run #422 passed; Comprehensive Run #2185 passed 13/13 on code-bearing commit `7cb7b810b20494d008698ed69a5ff6da0ea38d3c` | Findings are handed to their implementation phases; audit completion does not mean every gap is fixed or hardware-verified |
+| 1 Architecture audit | **REOPENED — final source-level verification required** | First-pass architecture map exists; current branch/source and test callsites are being rechecked against each exit criterion. Current HEAD `0f483335f531206b46a4343230e8858da9b1a59b`. | Full caller/call-graph coverage, duplicate/legacy-path classification, runtime/config/dependency/error-path evidence and test-to-implementation mapping still need explicit sign-off. Physical Windows acceptance is separately tracked and is not inferred from CI. |
 | 2 Conversation intelligence | **In progress — first live-conversation batches CI validated** | D-001/D-002 and Live Conversation setting in `docs/refinement/VICE_BALANCED_LIVE_MODE_DESIGN.md`; Fast Run #422 passed both jobs; Comprehensive Run #2185 passed 13/13 on `7cb7b810b20494d008698ed69a5ff6da0ea38d3c` | Evaluate real multi-turn behaviour on local Qwen; improve natural spoken delivery/latency; add original-prompt scenario suite; physical HP Victus voice acceptance remains open |
 
 | 3 Memory | Not started | | |
@@ -553,9 +553,9 @@ Fresh repository checks:
 **Phase 0 exit criteria:** branch provenance recorded; isolated working branch verified; rollback/source baseline recorded; project roadmap and engineering rules committed; validation baseline and current CI state recorded; no unapproved integration. All Phase 0 exit criteria are satisfied.
 
 
-### Phase 1 completion record — 21 December 2026
+### Phase 1 first-pass record — 21 December 2026 (reopened for verification)
 
-**Phase 1 architecture and runtime audit is complete.** The audit deliverable is the architecture map and integration-gap inventory in `docs/VICE_RESET_PHASE0_PHASE1_ARCHITECTURE_AUDIT.md` (Sections 1–22). Completion means the active runtime paths and gaps have been traced and recorded; it does not mean every identified defect has been implemented or accepted.
+**The first-pass audit deliverable exists, but Phase 1 is not currently accepted as complete.** The prior closure statement was premature because the available evidence did not prove exhaustive caller/call-graph coverage or a complete test-to-path mapping. This section is retained as a historical first-pass record, not as the current phase decision.
 
 Verified architecture conclusions:
 - Desktop entry point: `launch_vice.py → vice.supplied_ui.main.main() → ViceMainWindow`.
@@ -575,7 +575,33 @@ Validation evidence for the current implementation batch:
 - The current branch has since received documentation-only Phase 0/Phase 1 closure commits. The above CI evidence covers the code-bearing Live Conversation implementation and fixture correction; it does not claim that the later documentation-only commits changed application behaviour.
 - No new hardware acceptance claim is made. HP Victus physical tests remain outstanding.
 
-**Phase 1 exit decision:** all required audit deliverables are present: active architecture map, actual route/call-site findings, integration gaps, duplicate/legacy-path cautions, risks, test coverage and phase ownership/recommendations. Phase 1 is closed. Phase 2 remains in progress.
+**Superseded decision:** the earlier closure claim is withdrawn pending the final verification checklist below. Phase 2 implementation work already present on this branch is preserved; reopening the audit does not discard it.
 
 
 **Latest documentation checkpoint:** Phase 1 closure and validation-status corrections are committed on `vice-reset`; latest observed branch HEAD is `604aa2da3607a27ccd63de95a25ca7514f198342`. The application source was not changed by these Phase 0/1 documentation commits.
+
+
+### Phase 1 final verification checkpoint — 21 December 2026
+
+**Current decision: REOPENED — do not mark complete until each item below has evidence.**
+
+Current branch: `vice-reset`; observed HEAD: `0f483335f531206b46a4343230e8858da9b1a59b`. Source branch remains separate. This checkpoint is based on remote GitHub source inspection; it is not a local checkout or physical-device test.
+
+| Exit criterion | Evidence observed so far | Status |
+|---|---|---|
+| Text/chat entry and shared broker route | `ViceMainWindow._send_chat_message` calls `self.broker.process_request`; broker delegates through `_process_request_legacy`. | Partial — full downstream branch/call graph still to map |
+| Voice entry and shared broker route | Voice request dispatch calls `self.broker.process_request`; runtime facts include VOICE surface marker. | Partial — full worker/callback lifecycle still to map |
+| Prompt and model construction | `OllamaManager.respond` builds bounded context, selects model, injects runtime facts and applies surface policy; `OllamaClient.chat/chat_stream` are the model adapters. | Partial — model-router/config/error and all alternate callers still to map |
+| Conversation context and summaries | `build_conversation_context` has bounded history, optional summaries, digest invalidation and persistence callbacks; dedicated tests cover these behaviours. | Evidence found — all callers and failure modes still to map |
+| Long-term memory | `vice.memory` exposes explicit user-controlled memory operations; broker routing test confirms explicit memory commands. Automatic retrieval is not part of normal response path. | Classified — verify all callsites and stale-context boundaries |
+| Task/action planning and typed outcomes | Broker has action planning/execution and wraps legacy results as `RequestOutcome`; dedicated routing and outcome tests exist. | Partial — every operation path, approval, cancellation and outcome adaptation still to map |
+| Runtime capabilities | Capability facts are built by UI and fallback runtime context; Emergency Stop is overwritten from live broker state. | Partial — verify each field against actual service health and all entry points |
+| Live voice lifecycle | Live session state machine, wake/capture handoff and TTS callbacks are present; unit tests cover session transitions and multi-turn state. | Partial — hardware capture, ASR, TTS, cancellation and failure paths remain to map |
+| Browser integration | Dedicated Browser Workspace service is wired to UI controls; `BrowserWorkflowPlanner` exists but no normal UI/broker callsite has yet been demonstrated. | Gap identified — complete repository-wide caller scan |
+| Desktop UI automation | Inspection/action operations and integration tests exist; exact target/selector binding and approval are covered. | Partial — trace planner-to-executor and runtime callers end-to-end |
+| Duplicate/legacy/dead paths | Compatibility wrapper `chat()`, `_process_request_legacy`, old UI modules and multiple browser paths are visible. | Open — no dead-code deletion until callers and runtime use are proven |
+| Config/dependencies/error handling | Config, dependency manifests, startup, lifecycle and error paths have not yet been reconciled exhaustively with every audited service. | Open |
+| Tests mapped to every active path | Relevant tests were found for context, shared routing, live session, browser workspace and UI automation. | Partial — build a complete mapping and identify uncovered branches |
+| Physical Windows acceptance | CI has Windows jobs, but no live HP Victus test evidence is available in this audit. | Not performed — separate hardware gate |
+
+**Rules for closing Phase 1:** (1) complete the repository-wide caller scan; (2) trace each active text, voice, action, browser and UI-automation path to its executor and outcome; (3) classify every apparent duplicate/legacy path as active, compatibility-required, disconnected or dead with evidence; (4) reconcile config/dependencies and failure handling; (5) map tests and explicitly list untested branches; (6) update the audit and master table to the same current HEAD. Physical Windows acceptance remains a later hardware gate and must not be implied by Phase 1 source audit or CI.
