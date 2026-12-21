@@ -133,7 +133,8 @@ class ConversationAcceptanceTests(unittest.TestCase):
         self.assertEqual(result["metrics"]["eval_count"], 18)
         second_messages = client.session.calls[1][1]["json"]["messages"]
         self.assertIn({"role": "assistant", "content": "First part."}, second_messages)
-        self.assertIn("Continue the previous answer", second_messages[-1]["content"])
+        self.assertIn("exact point where the output stopped", second_messages[-1]["content"])
+        self.assertIn("Do not summarize, recap", second_messages[-1]["content"])
 
     def test_unterminated_stream_is_rejected_as_incomplete(self):
         client = _FakeClient([
