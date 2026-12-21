@@ -381,3 +381,29 @@ Commits:
 - `49f6c43ec34bea5bb75de517abfa40896ac467d2` — regression assertion.
 
 Tests remain unexecuted.
+
+
+## 16. Desktop UI automation and application identity findings
+
+### Finding U-01 — Current UI Automation selector validation blocks autonomous inspect-then-act workflows
+**Evidence:** `vice/task_planner.py` supports `inspect_ui_controls` and `ui_control_action`. The inspection operation requires an exact visible window title. A subsequent control action requires a JSON selector containing control type plus AutomationId and/or exact name. The validator currently requires each supplied AutomationId/name string to appear in the user's current request; otherwise it rejects the action because VICE must not invent selectors.
+
+This is safe against model-invented selectors, but it also prevents the assistant from using the actual controls it just inspected unless the user already knows and repeats their technical selector values. That makes general requests such as “Search Rohan in WhatsApp” difficult to execute naturally.
+
+**Recommended direction:** introduce a short-lived, one-time inspection snapshot/token bound to the exact process/window identity, process ID, window handle, capture generation and snapshot digest. The action planner may select only a control present in that trusted snapshot. The executor must revalidate that the window and control still exist and are unique in the correct subtree before acting. Keep policy/approval and postcondition verification. Do not accept arbitrary AutomationIds just because the model generated them.
+
+### Research basis
+Microsoft documents that AutomationId is unique among siblings, not globally, may be absent, and is not guaranteed stable across application releases. A robust selector therefore needs a container/scope and fresh inspection evidence:
+- https://learn.microsoft.com/en-us/dotnet/api/system.windows.automation.automationelement.automationelementinformation.automationid
+- https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-obtainingelements
+- https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-usefortesting
+
+### Finding U-02 — Application discovery preserves launch identities but can display user-visible duplicates
+The application resolver uses stable identity tokens and keeps distinct launch records, which protects correct launch selection. However, Calculator's Win32 executable and Store package, or a shortcut and its executable target, can remain separate visible candidates even when the user thinks of them as one application.
+
+**Recommended direction:** preserve underlying launch identities but add a presentation-level canonical app family/alias group. A user can say “Calculator” and receive one logical app choice when evidence establishes equivalence; if launch targets differ materially, expose variants only when needed. Never collapse distinct executables into one identity without verified provenance. Test alias matching, grouping and exact launch target separately.
+
+### Browser/search integration gap — confirmed by call-site inspection
+The normal task planner can propose `open_url` and `read_public_webpage`. The dedicated Browser Workspace has its own `BrowserWorkspaceService` and manual `propose_search` control. `BrowserWorkflowPlanner` contains Google-search navigation logic, but a repository call-site scan did not find it invoked by the supplied UI or normal broker. This reinforces that browser-related modules exist without a complete natural Chat/Voice search workflow.
+
+No code change for UI Automation or application grouping was made in this batch.
