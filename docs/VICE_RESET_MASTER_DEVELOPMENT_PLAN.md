@@ -447,8 +447,8 @@ Update this table as work progresses. Do not mark a phase complete without evide
 | Phase | Status | Evidence / commit | Remaining blockers |
 |---|---|---|---|
 | 0 Baseline | **Closed — verified** | Rechecked 21 Dec 2026: `vice-reset` HEAD `7cb7b810b20494d008698ed69a5ff6da0ea38d3c`; source branch still at its recorded base `e36b560f83789246e921650b50b727f66107ee03`; parent/provenance documented; draft PR #28 remains open and unmerged; current fast validation #422 passed; comprehensive #2185 is running on current HEAD | No Phase 0 blocker. Continue live branch/CI checks at each work batch; do not interpret Phase 2 CI as a Phase 0 blocker |
-| 1 Architecture audit | **In progress — first-pass findings recorded** | `docs/VICE_RESET_PHASE0_PHASE1_ARCHITECTURE_AUDIT.md`; source map, conversation/voice, browser, ASR and user prompt comparison | Finish integration review; validate new work and capability/browser adapters |
-| 2 Conversation intelligence | **In progress — live routing, voice surface and prompt guidance implemented** | D-001/D-002 in `docs/refinement/VICE_BALANCED_LIVE_MODE_DESIGN.md`; tests added, not executed | Run targeted/regression/CI validation; evaluate against original prompt examples on local Qwen |
+| 1 Architecture audit | **Complete — audit deliverable accepted** | `docs/VICE_RESET_PHASE0_PHASE1_ARCHITECTURE_AUDIT.md`, Sections 1–22; active Chat/Voice route, context/memory, capability facts, action broker, app resolver, UI automation, browser workspace, voice/ASR/TTS and test map documented. Fast Run #422 passed; Comprehensive Run #2185 passed 13/13 on code-bearing commit `7cb7b810b20494d008698ed69a5ff6da0ea38d3c` | Findings are handed to their implementation phases; audit completion does not mean every gap is fixed or hardware-verified |
+| 2 Conversation intelligence | **In progress — first live-conversation batches CI validated** | D-001/D-002 and Live Conversation setting in `docs/refinement/VICE_BALANCED_LIVE_MODE_DESIGN.md`; Fast Run #422 passed both jobs; Comprehensive Run #2185 passed 13/13 on `7cb7b810b20494d008698ed69a5ff6da0ea38d3c` | Evaluate real multi-turn behaviour on local Qwen; improve natural spoken delivery/latency; add original-prompt scenario suite; physical HP Victus voice acceptance remains open |
 
 | 3 Memory | Not started | | |
 | 4 Capability awareness | Not started | | |
@@ -551,3 +551,28 @@ Fresh repository checks:
 **Scope boundary:** the GitHub connector confirms remote branch refs and commit history but does not expose a local working-tree status. A clean local working tree is therefore not claimed. Physical HP Victus acceptance also remains outside Phase 0 and must be performed separately for voice, microphone, UI automation and Windows ACL behaviour.
 
 **Phase 0 exit criteria:** branch provenance recorded; isolated working branch verified; rollback/source baseline recorded; project roadmap and engineering rules committed; validation baseline and current CI state recorded; no unapproved integration. All Phase 0 exit criteria are satisfied.
+
+
+### Phase 1 completion record — 21 December 2026
+
+**Phase 1 architecture and runtime audit is complete.** The audit deliverable is the architecture map and integration-gap inventory in `docs/VICE_RESET_PHASE0_PHASE1_ARCHITECTURE_AUDIT.md` (Sections 1–22). Completion means the active runtime paths and gaps have been traced and recorded; it does not mean every identified defect has been implemented or accepted.
+
+Verified architecture conclusions:
+- Desktop entry point: `launch_vice.py → vice.supplied_ui.main.main() → ViceMainWindow`.
+- Chat and typed Voice converge on the supplied UI's shared `WindowsActionBroker.process_request()` path; UI owns transcript persistence and the broker normalizes typed outcomes.
+- Normal LLM response path assembles bounded current-chat context, configured/conversational system prompt and runtime facts, selects an installed local Ollama model and streams via the local Ollama client.
+- Persistent memory storage exists, but normal turns do not automatically retrieve long-term memories. Phase 3 owns relevant retrieval policy and cross-chat tests.
+- Capability descriptions combine a product registry and selected runtime facts; browser provider health/internet connectivity and other surroundings are not comprehensively represented. Phase 4 owns the authoritative live capability/health contract.
+- App discovery and action execution exist. UI automation inspection/action exists, but current selector validation does not safely support natural inspect-then-act without user-provided selector identifiers. Phase 6 owns trusted short-lived inspection evidence and revalidation.
+- Browser Workspace has a user-driven search control and Playwright automation; the separate browser workflow planner's Google-search logic was not found wired into normal supplied-UI/broker requests. Phase 7 owns complete conversational web-search integration.
+- Voice capture, wake word, VAD, ASR, bounded Live Session and TTS components are present. Current Live Mode is half-duplex; voice barge-in is not implemented. ASR false-transcript confidence/rejection and physical endpoint behaviour remain open for Phase 5.
+- The audit records the runtime facts that are available and the important facts not currently supplied to the model (foreground window, notification content/count, battery/resource status, continuous screen, connectivity/provider health and complete active-mode/language profile).
+- Existing automated test modules and gaps are mapped in the audit. Unit/integration tests do not establish physical microphone, acoustic, TTS quality, desktop UI automation or Windows user-session behaviour.
+
+Validation evidence for the current implementation batch:
+- Fast Validation Run #422, ID `50838726348`, passed both jobs on `de9ed67aad073e6ad912fd80857622c0e3c86c04`: complete Python regression suite/compilation and Sherpa real-model keyword/acoustic smoke.
+- Comprehensive Validation Run #2185, ID `50838750908`, passed **13/13 jobs** on `7cb7b810b20494d008698ed69a5ff6da0ea38d3c`: Linux Python 3.11–3.14; Windows Python 3.11–3.14 core/SQLCipher/DPAPI/ACL coverage; Android assembleDebug; dependency audit/SBOM; and Windows clean-install/package smoke.
+- The current branch has since received documentation-only Phase 0/Phase 1 closure commits. The above CI evidence covers the code-bearing Live Conversation implementation and fixture correction; it does not claim that the later documentation-only commits changed application behaviour.
+- No new hardware acceptance claim is made. HP Victus physical tests remain outstanding.
+
+**Phase 1 exit decision:** all required audit deliverables are present: active architecture map, actual route/call-site findings, integration gaps, duplicate/legacy-path cautions, risks, test coverage and phase ownership/recommendations. Phase 1 is closed. Phase 2 remains in progress.
