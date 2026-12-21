@@ -924,7 +924,9 @@ class GoldenSentenceRoutingTests(unittest.TestCase):
         p = self._patches()
         with patch("vice.supplied_ui.vice_backend.discover_application_records", return_value=[{"name": "Notepad", "cmd": ["notepad.exe"]}]), p[0], p[1], p[2], p[3]:
             reply, note = broker.execute_voice_intent("bro open Notepad", ollama, False, [], conversation_id=None, mode="auto")
-        self.assertEqual(note, "APP_LAUNCH:Notepad")
+        from vice.action_feedback import _app_launch_details
+        self.assertEqual(_app_launch_details(note)[0], "Notepad")
+        self.assertTrue(_app_launch_details(note)[1])
         self.assertIn("Opening Notepad", reply)
         self.assertNotIn("confirmation", reply.casefold())
         self.assertEqual(ollama.calls, [])
