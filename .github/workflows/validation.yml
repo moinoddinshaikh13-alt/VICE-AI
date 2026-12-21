@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - feature/vice-complete-refinement
+      - vice-reset
     paths:
       - 'validation-milestones/**'
   # Comprehensive matrix is also available for PR/release review.
