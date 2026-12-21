@@ -443,6 +443,9 @@ def act_on_foreground_control(
             raise ValueError("UI control text must contain 1–500 characters.")
         if any(ord(char) < 32 or ord(char) == 127 for char in literal):
             raise ValueError("UI control text cannot contain control characters.")
+        from .permission_policy import contains_sensitive_input
+        if contains_sensitive_input(literal):
+            raise PermissionError("VICE will not enter text that appears to contain credentials or personal data.")
         if _SENSITIVE_FIELD_HINT.search(" ".join((normalized["automation_id"], normalized["name"]))):
             raise PermissionError("VICE will not enter text into a control identified as a sensitive field.")
     elif literal:
