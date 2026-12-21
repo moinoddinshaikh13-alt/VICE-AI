@@ -57,8 +57,8 @@ def _continuation_delta(previous: str, continuation: str) -> str:
     """
     previous = str(previous or "")
     continuation = str(continuation or "")
-    previous_words = list(re.finditer(r"\\S+", previous))
-    next_words = list(re.finditer(r"\\S+", continuation))
+    previous_words = list(re.finditer(r"\S+", previous))
+    next_words = list(re.finditer(r"\S+", continuation))
     max_words = min(len(previous_words), len(next_words))
     for count in range(max_words, 2, -1):
         old = [m.group(0).casefold() for m in previous_words[-count:]]
