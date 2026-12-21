@@ -1,3 +1,6 @@
+        tracked_like = set(subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split("\\0")) - {""}
+    except (OSError, subprocess.SubprocessError):
+        tracked_like = {p.relative_to(ROOT).as_posix() for p in ROOT.rglob("*") if p.is_file() and not any(part in EXCLUDED for part in p.relative_to(ROOT).parts)}
 #!/usr/bin/env python3
 """Read-only VICE RESET repository audit.
 
@@ -12,6 +15,8 @@ import ast
 import json
 import os
 import re
+import subprocess
+import tomllib
 import sys
 from pathlib import Path
 
@@ -19,8 +24,8 @@ ROOT = Path(__file__).resolve().parents[1]
 EXCLUDED = {".git", ".venv", "venv", "__pycache__", "build", "dist"}
 PRODUCTION_ROOTS = ("vice",)
 ENTRY_FILES = ("main.py", "launch_vice.py", "scheduler_worker.py")
-CONFIG_NAMES = {"cfg", "config", "current", "settings", "defaults", "updates"}
-DYNAMIC_IMPORTS = {"__import__", "import_module", "run_module", "exec_module"}
+CONFIG_NAMES = {"cfg", "config", "settings", "self.config", "self._config", "self.settings", "self._settings"}
+DYNAMIC_IMPORTS = {"__import__", "import_module", "run_module", "exec_module", "spec_from_file_location", "module_from_spec"}
 PROCESS_CALLS = {"run", "Popen", "call", "check_call", "check_output", "startfile", "Process", "QProcess"}
 TEST_WORKFLOW_FILES = {
     ".github/workflows/fast-validation.yml": "full unittest discovery + compileall; separate real Sherpa wake-word smoke",
@@ -33,7 +38,9 @@ def py_files():
     for base in (ROOT / "vice", ROOT / "tests"):
         if base.exists():
             result.extend(p for p in base.rglob("*.py") if not any(x in EXCLUDED for x in p.parts))
-    result.extend(ROOT / name for name in ENTRY_FILES if (ROOT / name).is_file())
+    result.extend(p for p in ROOT.glob("*.py") if p.is_file())
+    scripts = ROOT / "scripts"
+    if scripts.exists(): result.extend(p for p in scripts.rglob("*.py") if not any(x in EXCLUDED for x in p.parts))
     return sorted(set(result))
 
 def module_name(path):
@@ -69,18 +76,21 @@ def const_str(node):
 
 def config_refs(tree, path):
     reads, writes = set(), set()
+    allowed = set(CONFIG_NAMES)
+    if path.as_posix().endswith("/vice/config.py"):
+        allowed |= {"current", "updates"}
     for node in ast.walk(tree):
-        if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name) and node.value.id in CONFIG_NAMES:
+        if isinstance(node, ast.Subscript) and dotted_name(node.value) in allowed:
             key = const_str(node.slice)
             if key:
                 (writes if isinstance(node.ctx, ast.Store) else reads).add(key)
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-            if node.func.attr in {"get", "pop", "setdefault"} and isinstance(node.func.value, ast.Name) and node.func.value.id in CONFIG_NAMES and node.args:
+            if node.func.attr in {"get", "pop", "setdefault"} and dotted_name(node.func.value) in allowed and node.args:
                 key = const_str(node.args[0])
                 if key:
                     if node.func.attr == "get": reads.add(key)
                     else: writes.add(key)
-            if node.func.attr == "update" and isinstance(node.func.value, ast.Name) and node.func.value.id in CONFIG_NAMES and node.args and isinstance(node.args[0], ast.Dict):
+            if node.func.attr == "update" and dotted_name(node.func.value) in allowed and node.args and isinstance(node.args[0], ast.Dict):
                 for k in node.args[0].keys:
                     if const_str(k): writes.add(const_str(k))
         if isinstance(node, ast.Call) and dotted_name(node.func).endswith("save_config_updates") and node.args and isinstance(node.args[0], ast.Dict):
@@ -135,8 +145,10 @@ def main():
             elif isinstance(node, ast.Call):
                 name = dotted_name(node.func)
                 leaf = name.rsplit(".", 1)[-1]
-                if leaf in DYNAMIC_IMPORTS or name.endswith("entry_points") or name.endswith("iter_entry_points"):
-                    dynamic_sites.append({"file": rel, "line": node.lineno, "call": name, "args": [ast.unparse(a)[:180] for a in node.args[:2]]})
+                if leaf in DYNAMIC_IMPORTS or name.endswith("entry_points") or name.endswith("iter_entry_points") or name.endswith("find_spec"):
+                    literal_target = const_str(node.args[0]) if node.args else None
+                    classification = "literal-name import/discovery" if leaf == "__import__" and literal_target else ("dynamic loader/discovery" if leaf != "__import__" else "computed-name import")
+                    dynamic_sites.append({"file": rel, "line": node.lineno, "call": name, "classification": classification, "args": [ast.unparse(a)[:180] for a in node.args[:2]]})
                 if leaf in PROCESS_CALLS and (name.startswith(("subprocess.", "os.", "multiprocessing.", "concurrent.", "QProcess")) or leaf in {"Process", "QProcess"}):
                     process_sites.append({"file": rel, "line": node.lineno, "call": name, "args": [ast.unparse(a)[:220] for a in node.args[:3]]})
     example_path = ROOT / "config.example.json"
@@ -144,30 +156,12 @@ def main():
     example_keys = set(example)
     all_config_keys = example_keys | set(config_reads) | set(config_writes)
     manifests = sorted(p.name for p in ROOT.glob("*requirements*.txt"))
-    pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8") if (ROOT / "pyproject.toml").exists() else ""
+    pyproject_text = (ROOT / "pyproject.toml").read_text(encoding="utf-8") if (ROOT / "pyproject.toml").exists() else ""
+    pyproject_data = tomllib.loads(pyproject_text) if pyproject_text else {}
     req_test = (ROOT / "requirements-test.txt").read_text(encoding="utf-8").splitlines() if (ROOT / "requirements-test.txt").exists() else []
-    test_extra = re.search(r'(?ms)^tests\s*=\s*\[(.*?)\]', pyproject)
-    test_extra_text = test_extra.group(1) if test_extra else ""
-    req_names = {re.split(r'[<=>\[]', line.strip().lower(), 1)[0].replace("_", "-") for line in req_test if line.strip() and not line.lstrip().startswith("#")}
-    extra_names = {re.split(r'[<=>\[]', line.strip().strip('"\'').lower(), 1)[0].replace("_", "-") for line in test_extra_text.split(",") if line.strip()}
-    package_script = ROOT / "package_release.py"
-    package_constants = {}
-    if package_script.exists():
-        package_tree = ast.parse(package_script.read_text(encoding="utf-8"), filename="package_release.py")
-        for node in package_tree.body:
-            if isinstance(node, ast.Assign):
-                for target in node.targets:
-                    if isinstance(target, ast.Name) and target.id in {"REQUIRED", "EXCLUDED_DIRS", "EXCLUDED_NAMES", "EXCLUDED_SUFFIXES"}:
-                        try: package_constants[target.id] = ast.literal_eval(node.value)
-                        except (ValueError, TypeError): pass
-    tracked_like = {p.relative_to(ROOT).as_posix() for p in ROOT.rglob("*") if p.is_file() and not any(part in EXCLUDED for part in p.relative_to(ROOT).parts)}
-    required_paths = set(package_constants.get("REQUIRED", set()))
-    release_manifest = {}
-    manifest_path = ROOT / "VICE_RELEASE_MANIFEST.json"
-    if manifest_path.exists():
-        try: release_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError): release_manifest = {}
-    manifest_paths = set((release_manifest.get("files") or {}).keys())
+    test_extra_values = pyproject_data.get("project", {}).get("optional-dependencies", {}).get("tests", [])
+    req_names = {re.split(r'[<=>\\[]', line.strip().lower(), 1)[0].replace('_', '-') for line in req_test if line.strip() and not line.lstrip().startswith('#')}
+    extra_names = {re.split(r'[<=>\\[]', value.strip().lower(), 1)[0].replace('_', '-') for value in test_extra_values}
     workflow_map = []
     for name, purpose in TEST_WORKFLOW_FILES.items():
         p = ROOT / name
