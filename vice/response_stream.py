@@ -10,19 +10,23 @@ from __future__ import annotations
 class ThinkStreamFilter:
     """Remove inline <think>...</think> regions without leaking partial tags."""
 
-    _OPEN = "<think>"
-    _CLOSE = "</think>"
+    _THINKS = ("think", "thinking", "thought")
+    _OPEN_TAGS = tuple(f"<{name}>" for name in _THINKS)
+    _CLOSE_TAGS = tuple(f"</{name}>" for name in _THINKS)
+    _ALL_TAGS = tuple(sorted(_OPEN_TAGS + _CLOSE_TAGS, key=len, reverse=True))
 
     def __init__(self):
         self._pending = ""
         self._inside = False
+        self._trim_after_thinking = False
 
     @staticmethod
-    def _prefix_suffix_length(value: str, marker: str) -> int:
-        """Length of the longest suffix that could be the start of marker."""
-        limit = min(len(value), len(marker) - 1)
+    def _prefix_suffix_length(value: str, markers: tuple[str, ...]) -> int:
+        """Length of the longest suffix that could begin any marker."""
+        limit = min(len(value), max((len(marker) for marker in markers), default=1) - 1)
         for size in range(limit, 0, -1):
-            if value[-size:].casefold() == marker[:size]:
+            suffix = value[-size:].casefold()
+            if any(marker.startswith(suffix) for marker in markers):
                 return size
         return 0
 
@@ -34,34 +38,50 @@ class ThinkStreamFilter:
         visible = []
 
         while self._pending:
-            marker = self._CLOSE if self._inside else self._OPEN
             folded = self._pending.casefold()
-            position = folded.find(marker)
-
-            if position >= 0:
-                if not self._inside:
-                    visible.append(self._pending[:position])
+            markers = self._CLOSE_TAGS if self._inside else self._ALL_TAGS
+            matches = [
+                (folded.find(marker), marker)
+                for marker in markers
+                if folded.find(marker) >= 0
+            ]
+            if matches:
+                position, marker = min(matches, key=lambda item: item[0])
+                if not self._inside and marker in self._OPEN_TAGS:
+                    visible.append(self._take(self._pending[:position]))
+                    self._inside = True
+                elif self._inside:
+                    self._inside = False
+                    self._trim_after_thinking = True
+                # A closing tag outside a block is a stray template delimiter;
+                # drop it rather than exposing model-control markup.
                 self._pending = self._pending[position + len(marker):]
-                self._inside = not self._inside
                 continue
 
-            keep = self._prefix_suffix_length(self._pending, marker)
+            keep = self._prefix_suffix_length(self._pending, markers)
             safe_length = len(self._pending) - keep
             if safe_length:
-                if not self._inside:
-                    visible.append(self._pending[:safe_length])
+                visible.append(self._take(self._pending[:safe_length]))
                 self._pending = self._pending[safe_length:]
             break
 
         return "".join(visible)
 
+    def _take(self, text: str) -> str:
+        if self._inside:
+            return ""
+        if self._trim_after_thinking:
+            text = text.lstrip()
+            if text:
+                self._trim_after_thinking = False
+        return text
+
     def flush(self) -> str:
         """Flush safe trailing text; discard an unterminated reasoning region."""
-        if self._inside:
-            self._pending = ""
-            return ""
-        result = self._pending
+        result = self._take(self._pending)
         self._pending = ""
+        self._inside = False
+        self._trim_after_thinking = False
         return result
 
 
