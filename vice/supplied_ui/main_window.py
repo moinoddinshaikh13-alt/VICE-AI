@@ -3390,12 +3390,14 @@ class ViceMainWindow(QMainWindow):
             if active:
                 message = (
                     f"Live conversation is active. VICE listens for follow-up turns and "
-                    f"ends after {timeout} seconds without speech or when you say “stop listening”."
+                    f"ends after {timeout} seconds without speech or when you say “stop listening”. "
+                    "Voice barge-in is not available yet; use Stop Speech to interrupt playback."
                 )
             elif enabled:
                 message = (
                     f"Enabled. After “Hey VICE”, VICE continues listening between replies "
-                    f"until {timeout} seconds of inactivity or “stop listening”."
+                    f"until {timeout} seconds of inactivity or “stop listening”. "
+                    "Use Stop Speech to interrupt playback; speaking over VICE is not supported yet."
                 )
             else:
                 message = (
