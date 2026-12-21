@@ -446,7 +446,7 @@ Update this table as work progresses. Do not mark a phase complete without evide
 
 | Phase | Status | Evidence / commit | Remaining blockers |
 |---|---|---|---|
-| 0 Baseline | **Verified** | Branch provenance and source HEAD checked; audit recorded | Continue rechecking live state before each batch |
+| 0 Baseline | **Closed — verified** | Rechecked 21 Dec 2026: `vice-reset` HEAD `7cb7b810b20494d008698ed69a5ff6da0ea38d3c`; source branch still at its recorded base `e36b560f83789246e921650b50b727f66107ee03`; parent/provenance documented; draft PR #28 remains open and unmerged; current fast validation #422 passed; comprehensive #2185 is running on current HEAD | No Phase 0 blocker. Continue live branch/CI checks at each work batch; do not interpret Phase 2 CI as a Phase 0 blocker |
 | 1 Architecture audit | **In progress — first-pass findings recorded** | `docs/VICE_RESET_PHASE0_PHASE1_ARCHITECTURE_AUDIT.md`; source map, conversation/voice, browser, ASR and user prompt comparison | Finish integration review; validate new work and capability/browser adapters |
 | 2 Conversation intelligence | **In progress — live routing, voice surface and prompt guidance implemented** | D-001/D-002 in `docs/refinement/VICE_BALANCED_LIVE_MODE_DESIGN.md`; tests added, not executed | Run targeted/regression/CI validation; evaluate against original prompt examples on local Qwen |
 
@@ -531,3 +531,23 @@ When continuing in a new chat, attach or reference this project document and say
 > Continue VICE RESET from `docs/VICE_RESET_MASTER_DEVELOPMENT_PLAN.md`. Read the document first. Verify the live repository, branch, HEAD and CI state. Follow the research-before-implementation process. Continue from the first incomplete phase, starting with Phase 0 and Phase 1 if no verified progress is recorded. Do not edit code until the relevant research and architecture audit are complete. Preserve working functionality, read complete relevant files before changes, validate comprehensively, and update this document with evidence.
 
 **Final principle:** Build VICE as one coherent, intelligent, natural, live assistant. Research carefully, implement efficiently, validate comprehensively, preserve what works and never overstate progress.
+
+
+### Phase 0 closure verification — 21 December 2026
+
+**Decision: Phase 0 is closed.** This closes the project-baseline and branch-protection phase only; it does not mark application features, Phase 1 audit, Phase 2 conversation work, or hardware acceptance complete.
+
+Fresh repository checks:
+- Working branch exists: `vice-reset`.
+- Current branch HEAD at verification: `7cb7b810b20494d008698ed69a5ff6da0ea38d3c`.
+- The source branch `feature/vice-complete-refinement` remains at `e36b560f83789246e921650b50b727f66107ee03`, matching the intended branch base recorded at reset creation.
+- The reset branch remains separate from the source branch. No merge, rebase, cherry-pick or source-branch update was performed during this closure check.
+- Draft PR #28 remains open, draft and unmerged. It targets `feature/vice-complete-refinement`; it is a validation/review surface, not permission to merge.
+- `main` is a separate branch (observed HEAD `ea4f009e4a3f0e968cc13d650d823a320ff8f9d6)); no write to `main` was made during this closure check.
+- Baseline provenance, source commit and historical source-commit CI evidence remain recorded in Section 1 of `docs/VICE_RESET_PHASE0_PHASE1_ARCHITECTURE_AUDIT.md`.
+- Fast Validation Run #422 (ID `50838726348`) passed both jobs on `de9ed67aad073e6ad912fd80857622c0e3c86c04`: complete Python regression suite/compile checks and Sherpa real-model keyword/acoustic smoke.
+- Comprehensive Validation Run #2185 (ID `50838750908`) is running on current HEAD `7cb7b810b20494d008698ed69a5ff6da0ea38d3c`. At the time of this check, 12 of 13 jobs had passed and the Windows clean-install/package smoke job was still in progress. This is recorded as current Phase 2 batch validation, not a missing Phase 0 baseline artifact.
+
+**Scope boundary:** the GitHub connector confirms remote branch refs and commit history but does not expose a local working-tree status. A clean local working tree is therefore not claimed. Physical HP Victus acceptance also remains outside Phase 0 and must be performed separately for voice, microphone, UI automation and Windows ACL behaviour.
+
+**Phase 0 exit criteria:** branch provenance recorded; isolated working branch verified; rollback/source baseline recorded; project roadmap and engineering rules committed; validation baseline and current CI state recorded; no unapproved integration. All Phase 0 exit criteria are satisfied.
