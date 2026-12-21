@@ -1963,3 +1963,5 @@ These are tracked as evidence-backed findings / hypotheses. No production code h
 | VOICE-OUT-04 | LLM and TTS waits are serial | The UI starts TTS after the complete LLM response; Piper then synthesizes the full utterance before playback. | Confirmed source behavior; sentence-boundary LLM-to-TTS bridge pending |
 
 Research and candidate evaluation are documented in `docs/VICE_TTS_TECHNOLOGY_RESEARCH_2026-12-21.md`. Keep Piper and Windows TTS as fallbacks. Evaluate Kokoro-ONNX first and NVIDIA NVIGI Qwen3-TTS second; do not download or integrate either until the local model baseline and target-Windows A/B test are reviewed.
+
+| VOICE-OUT-05 | Current live voice session is half-duplex | Main window stops microphone capture while VICE speaks and returns to listening after TTS completion; the LiveSession state machine transitions through SPEAKING. | Confirmed source behavior; full-duplex barge-in requires a separate AEC/VAD/interruption design |
