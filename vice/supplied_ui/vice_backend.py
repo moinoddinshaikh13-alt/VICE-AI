@@ -2589,7 +2589,7 @@ class WindowsActionBroker:
                 # name -> command mapping collapses duplicate display names and
                 # drops saved aliases/publisher metadata before resolution.
                 app_records = self.discover_apps(refresh=False)
-                compound, app_names = resolve_compound_app_launch(request, app_records)
+                compound, app_names = resolve_compound_app_launch(request, app_records, return_records=True)
             except Exception:
                 compound, app_names = False, None
             if compound:
@@ -2599,10 +2599,16 @@ class WindowsActionBroker:
                         "Application names need clarification",
                     )
                 try:
+                    from vice.application_resolver import application_identity_token
                     from vice.task_planner import TaskStep
                     prepared = self.prepare_task_plan(tuple(
-                        TaskStep("open_app", name, reason="Ordered explicit multi-app request")
-                        for name in app_names
+                        TaskStep(
+                            "open_app",
+                            str(record.get("name") or record.get("id") or ""),
+                            reason="Ordered explicit multi-app request",
+                            candidate_identity=application_identity_token(record),
+                        )
+                        for record in app_names
                     ))
                     return (
                         f"I matched {len(app_names)} applications in your installed-app inventory. "
