@@ -131,7 +131,9 @@ class DatabaseEncryptionRoutingTests(unittest.TestCase):
             path = Path(folder) / "vice.db"
             key_file = Path(folder) / "security" / "master-key.dpapi"
             journal = key_file.with_name(key_file.name + ".rotation.json")
+            managed_path = Path(folder) / "managed" / "vice.db"
             with patch.object(database, "database_encryption_enabled", return_value=True), \
+                 patch.object(database, "database_path", return_value=managed_path), \
                  patch.object(database.os, "name", "nt"), \
                  patch("vice.key_store.default_key_path", return_value=key_file), \
                  patch("vice.key_store.load_existing_master_key", return_value=bytes(range(32))), \
