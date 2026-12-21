@@ -563,7 +563,7 @@ def main(argv=None) -> int:
     )
     parser.add_argument("--num-ctx", type=int, help="context size (default: VICE config, normally 8192)")
     parser.add_argument("--num-predict", type=int, default=512, help="max generated tokens per pass (default: 512)")
-    parser.add_argument("--output", help="local JSON report path; default: %LOCALAPPDATA%/ViceAI/diagnostics")
+    parser.add_argument("--output", help="local JSON report path; default: %%LOCALAPPDATA%%/ViceAI/diagnostics")
     args = parser.parse_args(argv)
 
     if args.num_ctx is not None and not 1024 <= args.num_ctx <= 32768:
