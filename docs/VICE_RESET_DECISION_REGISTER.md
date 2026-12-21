@@ -1,0 +1,23 @@
+# VICE RESET — Architecture Decision Register
+
+**Authority:** `docs/VICE_RESET_MASTER_DEVELOPMENT_PLAN.md`  
+**Branch:** `vice-reset`  
+**Updated:** 22 December 2026
+
+| ADR | Date | Decision | Status | Rationale / constraints |
+|---|---|---|---|---|
+| ADR-001 | 2026-12-21 | Keep reset work isolated on `vice-reset`; do not merge/integrate the base branch without explicit approval. | ACCEPTED | Protect working source and preserve reviewable history. PR #28 remains draft. |
+| ADR-002 | 2026-12-21 | Use the supplied PySide6 workspace as the default desktop UI; retain explicitly selected legacy paths until reachability and package review prove safe removal. | ACCEPTED | Avoid breaking troubleshooting/compatibility paths. |
+| ADR-003 | 2026-12-21 | Keep one shared desktop Chat/Voice request broker and deterministic policy/approval boundary. | ACCEPTED | Shared behavior, consistent authorization and one source of truth for outcomes. |
+| ADR-004 | 2026-12-21 | Local Ollama remains the current desktop inference baseline; model selection is not provider routing. | ACCEPTED | No provider adapter/BYOK implementation is evidenced in current active path. |
+| ADR-005 | 2026-12-22 | Adopt Hybrid AI with Bring Your Own API Key (BYOK) as the future provider direction. | APPROVED — NOT IMPLEMENTED | Local inference remains available and default. Cloud is optional and explicit; no mandatory paid subscription, no silent fallback, no silent data egress or spend. |
+| ADR-006 | 2026-12-22 | Treat every model-input path as a separate egress surface before enabling cloud providers. | ACCEPTED | Chat, Voice, planning, summaries, semantic memory, documents, Android, browser and legacy paths must be governed. |
+| ADR-007 | 2026-12-22 | Do not reuse the existing DPAPI local master key as an API credential vault without a separate design. | ACCEPTED | Key purpose, scope, rotation, ACLs, backup and recovery must be independently specified. |
+| ADR-008 | 2026-12-22 | Preserve historical documents and unique requirements; reset tracker/master plan are current status authorities. | ACCEPTED | Avoid loss of evidence while resolving contradictory old phase numbers and branch references. |
+| ADR-009 | 2026-12-22 | Do not hand-edit `VICE_RELEASE_MANIFEST.json`; regenerate it through `package_release.py` in a controlled package build. | ACCEPTED | Manifest records generated archive contents and hashes; manual edits could misrepresent package evidence. |
+| ADR-010 | 2026-12-22 | Do not declare Phase 1 complete until source/config/test/CI/package/documentation audit gaps are resolved or explicitly accepted. | ACCEPTED | Prevent false completion claims. |
+| ADR-011 | 2026-12-22 | Keep database encryption default decision open pending key lifecycle, recovery and migration validation. | OPEN | Example config currently defaults encryption off; changing it without a recovery plan risks data loss or lockout. |
+| ADR-012 | 2026-12-22 | Align `pyproject.toml` test extra with `requirements-test.txt` after verifying intended dependency layering. | PROPOSED | Current test extra omits reportlab[shaping] and numpy present in requirements-test. Confirm whether intentional before editing. |
+
+## Decision change protocol
+A decision changes only when evidence, trade-offs and impact are recorded here and the master plan is updated. Do not silently reinterpret an approved architecture direction as an implemented feature.
