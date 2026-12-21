@@ -229,6 +229,7 @@ class ClarificationAndApplicationSelectionFlowTests(unittest.TestCase):
         broker._task_step_actions = {}
         broker._task_step_destinations = {}
         broker._cancel_event = threading.Event()
+        broker.discover_apps = lambda refresh=False: [dict(item) for item in inventory]
         state = {}
         broker._load_action_state_strict = lambda _conversation_id: dict(state)
 
@@ -267,6 +268,28 @@ class ClarificationAndApplicationSelectionFlowTests(unittest.TestCase):
         )
         for target, value in patches:
             stack.enter_context(patch(target, return_value=value))
+
+    def test_direct_app_launch_uses_full_inventory_and_returns_stable_identity(self):
+        inventory = [
+            {"name": "Calculator", "cmd": [r"C:\Windows\System32\calc.exe"]},
+            {"name": "Calc Pro Tools", "cmd": [r"C:\Apps\CalcPro.exe"]},
+        ]
+        broker, _state = self._make_broker(inventory)
+        with ExitStack() as stack:
+            self._patch_backend(stack, inventory)
+            reply, note = broker.process_request(
+                "open calc", _FakeOllama(), [],
+                conversation_id="42", mode="auto",
+            )
+        self.assertEqual(reply, "Opening Calculator.")
+        self.assertTrue(note.startswith("APP_LAUNCH:"))
+        from vice.action_feedback import _app_launch_details
+        name, identity = _app_launch_details(note)
+        self.assertEqual(name, "Calculator")
+        self.assertEqual(
+            identity,
+            application_identity_token(inventory[0]),
+        )
 
     def test_ambiguous_app_choice_resumes_with_the_exact_selected_identity(self):
         inventory = _duplicate_inventory()
