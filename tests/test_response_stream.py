@@ -55,19 +55,19 @@ class EchoFilterTests(unittest.TestCase):
         return "".join(visible)
 
     def test_drops_tool_protocol_echoes_without_removing_surrounding_text(self):
-        value = 'Reading the page now. [called read_window {"target":"browser"}]\\nIt says hi.'
+        value = 'Reading the page now. [called read_window {"target":"browser"}]\nIt says hi.'
         for chunk_size in (1, 2, 3, 7, 1000):
             with self.subTest(chunk_size=chunk_size):
                 self.assertEqual(
                     self._filter(value, chunk_size),
-                    "Reading the page now.\\nIt says hi.",
+                    "Reading the page now.\nIt says hi.",
                 )
 
     def test_drops_tool_use_lines_but_preserves_ordinary_brackets_and_prose(self):
-        value = "Press [Cmd] and [called] it a day. Tool use is fun.\\nTool use: draw {json}\\nDone."
+        value = "Press [Cmd] and [called] it a day. Tool use is fun.\nTool use: draw {json}\nDone."
         self.assertEqual(
             self._filter(value, 2),
-            "Press [Cmd] and [called] it a day. Tool use is fun.\\nDone.",
+            "Press [Cmd] and [called] it a day. Tool use is fun.\nDone.",
         )
 
     def test_holds_partial_echo_prefix_until_classified(self):
