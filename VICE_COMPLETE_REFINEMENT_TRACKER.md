@@ -1913,7 +1913,7 @@ Fast validation Run #50729803517 passed on checkpoint 6ce77cf667f73b47cec39c84e6
 
 ## 2026-12-21 — Desktop UI automation Tier 2 validation closeout
 
-<badge>Tier 2 passed</badge>
+**Tier 2 passed**
 
 Comprehensive validation Run #50730866410 passed **13/13 jobs** on validation marker commit 5d34b58a128422664a1f533b03c64a81c379ece2. This run covered Linux Python 3.11–3.14, Windows Python 3.11–3.14 SQLCipher/DPAPI/ACL regression suites, Windows Python 3.14 core/PySide6 compatibility, Linux and Windows dependency audits/SBOMs, Android companion assembleDebug, and the Windows clean-install/package smoke.
 
