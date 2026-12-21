@@ -179,4 +179,6 @@ No historical document was deleted or bulk-moved.
 
 ## 2026-12-22 — Governance reconciliation
 
+A file-by-file catalogue of the 121 documentation files present at the inventory snapshot is now available at `docs/VICE_RESET_DOCUMENTATION_CATALOGUE.md`. It classifies reset controls, narrow technical references, inherited requirements/research/audits and historical test evidence. The catalogue is linked from the reset master. Root-level `README.md` and `CURRENT_STATE.md` now explicitly state that their status snapshots describe the inherited refinement branch, not `vice-reset`.
+
 The earlier inventory text above is preserved as a record of what was proposed at that checkpoint. The reset-specific tracker and decision register have since been created and are now authoritative for current task and decision status. Phase 1 remains open in the tracker; the existence of the governance files does not close the technical audit. The master plan and tracker are the current continuation references. The 48-key configuration example is still only a sample/default registry, not a complete runtime-key inventory.
