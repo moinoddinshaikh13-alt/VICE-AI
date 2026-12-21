@@ -218,7 +218,7 @@ class StreamingChatTests(unittest.TestCase):
         ]
         client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b")
         chunks = []
-        with patch.object(client.session, "post", side_effect=responses):
+        with patch.object(client.session, "post", side_effect=responses) as post:
             answer = client.chat_stream(
                 [{"role": "user", "content": "Explain this fully"}],
                 "You are VICE.", chunks.append,
@@ -301,7 +301,7 @@ class StreamingChatTests(unittest.TestCase):
             continuation_messages,
         )
         self.assertIn("exact point where the output stopped", continuation_messages[-1]["content"])
-        self.assertIn("Do not summarize, recap", continuation_messages[-1]["content"])
+        self.assertIn("Do not repeat, paraphrase, summarize, recap", continuation_messages[-1]["content"])
 
     def test_unterminated_stream_preserves_partial_text_and_marks_it_incomplete(self):
         response = _FakeResponse([
