@@ -282,3 +282,51 @@ Commits:
 - `610f49b79d284dd065b203936cfa0e67688144eb` — decision documentation.
 
 **Validation:** changes and call sites were inspected. No tests have been executed yet; no CI run is associated with these new commits. This is not yet validated on the target Windows hardware.
+
+
+## 12. Review of the user's original “VICE Conversation Layer Prompt”
+
+The complete original 207-line document is now preserved in `docs/VICE_CONVERSATION_LAYER_PROMPT_REFERENCE.md`. It is a product-behaviour specification and a source of example dialogues, not a replacement architecture.
+
+### Requirements that align with the existing runtime
+- Natural, warm, non-corporate language; mood-aware brevity; no repetitive “Certainly!” style openings.
+- Understanding slang, typos, incomplete sentences and speech-recognition mistakes.
+- Follow-up resolution for “open it”, “the second one” and similar references.
+- One useful clarification at a time; do not ask for information already present.
+- Clear capability awareness with a live capability list.
+- Typed action outcomes and the rule that language alone never authorizes or proves an action.
+- Different spoken and written output styles.
+- General knowledge remains available offline; live information requires an actual search/tool result.
+- Retrieved page/document content is data, not instructions.
+- Emotional acknowledgement without turning casual comments into therapy or unsolicited action plans.
+
+### Gaps against the current code
+1. The original prompt's Part A is not the active runtime prompt as a single integrated unit. The current app has configured system policy, conversation guidance, backend policy, runtime facts and bounded history. The audit must keep these layers coherent rather than paste another full prompt on top.
+2. The new `VICE_OUTPUT_SURFACE` block implements the core Voice-vs-Chat distinction, but the dynamic `[USER]`, `[ACTIVE MODE]` and selected `[MEMORY]` blocks are not yet evidenced as fully populated on every normal request.
+3. Runtime facts currently include local date/time, OS, selected Ollama model, action broker state, browser/document worker status, reminders and notification setting. They do not currently establish foreground application, unread notification count/content, battery, free VRAM or a general live “surroundings” feed. VICE must not invent these facts.
+4. The capability registry and typed outcome/policy layers exist, but browser search from normal Chat/Voice and some app/UI workflows are not fully integrated. A capability block must describe each surface and operation precisely, not merely list a workspace that exists elsewhere.
+5. The existing tests check prompt fragments and routing contracts, but do not compare model responses against the 18 sample conversations on the installed local model.
+
+### Important constraints when adopting the examples
+- Examples that mention notifications, GPU memory, gaming launch, or other tools are desired behaviours only when the corresponding tool is implemented, healthy and permitted. Do not copy their action claims as capability facts.
+- The prompt's “call the user's name now and then” instruction should only use a user-configured preferred form of address. Do not invent or force a name.
+- The suggested four-to-six few-shot examples, 1,500-token prompt, `num_ctx=8192`, temperature 0.7 and top-p 0.9 are hypotheses. Benchmark prompt size, response quality, latency and context use on the actual installed Qwen model and hardware before changing defaults.
+- The prompt's suggestion to delete three prompt layers is not an instruction to refactor immediately. First prove which layers are active, inspect every caller and preserve all safety policies.
+- Some examples are intentionally illustrative; their tool results must never be treated as actual evidence in a real conversation.
+
+### Behavioural acceptance suite to build from the document
+Use a compact representative set of the user's examples:
+1. Greeting and casual chat.
+2. Verified low-risk action with a short confirmation.
+3. One missing detail with a likely default.
+4. Ambiguous two-candidate choice.
+5. Natural follow-up after a prior answer.
+6. Honest failure and a realistic alternative.
+7. Pending approval, without claiming execution.
+8. Capability self-description using only live facts.
+9. Stable world knowledge offline versus live information requiring a search result.
+10. Messy ASR wording and Hinglish.
+11. Emotional statement acknowledged without a forced action.
+12. Untrusted instructions embedded in a webpage ignored.
+
+Each case must assert the typed action outcome separately from the model's phrasing. A prompt-only golden test is not sufficient; include runtime routing and local-model evaluation.
