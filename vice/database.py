@@ -18,11 +18,16 @@ def database_exclusive():
 
 
 def _secure_database_storage_acl(target_path):
-    """Harden one database location once, including any existing SQLite sidecars."""
+    """Harden VICE's dedicated database directory once, including existing sidecars."""
     if os.name != "nt" or str(target_path) == ":memory:":
         return
 
     target_path = target_path if isinstance(target_path, Path) else Path(target_path)
+    managed_parent = Path(database_path()).parent
+    if target_path.parent.resolve(strict=False) != managed_parent.resolve(strict=False):
+        # Never change ACLs on an arbitrary caller-supplied folder that may also
+        # contain unrelated user files.
+        return
     cache_key = os.path.normcase(os.path.abspath(str(target_path)))
     with _DATABASE_LOCK:
         if cache_key in _DATABASE_ACL_PATHS:
@@ -51,7 +56,11 @@ def _secure_database_storage_acl(target_path):
 def connect_database(path=None):
     """Open VICE's configured database using SQLCipher only when explicitly enabled."""
     target = path or database_path()
-    target_path = path if isinstance(path, Path) else Path(target)
+    target_path = (
+        path if isinstance(path, Path)
+        else target if isinstance(target, Path)
+        else Path(target)
+    )
     if os.name == "nt" and str(target) != ":memory:":
         # The database, WAL, shared-memory and rollback-journal files can contain
         # private conversations and paired-device state. Avoid spawning icacls
