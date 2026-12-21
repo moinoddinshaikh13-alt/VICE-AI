@@ -11,6 +11,16 @@ from unittest.mock import patch, Mock
 from vice import windows_acl as acl
 
 
+def _sddl_ace_sids(descriptor):
+    """Return ACE trustee SIDs, expanding SDDL aliases for well-known accounts."""
+    aliases = {
+        "SY": "S-1-5-18",  # Local System
+        "WD": "S-1-1-0",   # Everyone
+    }
+    trustees = re.findall(r";;;([^;)]+)\\)", descriptor)
+    return {aliases.get(trustee, trustee) for trustee in trustees}
+
+
 class WindowsACLTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -33,8 +43,8 @@ class WindowsACLTests(unittest.TestCase):
         restrict_command = run.call_args_list[1].args[0]
         self.assertEqual(reset_command, ["icacls.exe", str(self.path), "/reset"])
         self.assertEqual(restrict_command[0:3], ["icacls.exe", str(self.path), "/inheritance:r"])
-        self.assertIn(r"WORKGROUP\moin:F", restrict_command)
-        self.assertIn(r"NT AUTHORITY\SYSTEM:F", restrict_command)
+        self.assertIn(r"WORKGROUP\\moin:F", restrict_command)
+        self.assertIn(r"NT AUTHORITY\\SYSTEM:F", restrict_command)
         self.assertNotIn("shell", run.call_args_list[0].kwargs)
         self.assertNotIn("shell", run.call_args_list[1].kwargs)
 
@@ -45,8 +55,8 @@ class WindowsACLTests(unittest.TestCase):
         self.assertEqual(run.call_count, 2)
         command = run.call_args_list[1].args[0]
         self.assertEqual(run.call_args_list[0].args[0][-1], "/reset")
-        self.assertIn(r"D\U:(OI)(CI)F", command)
-        self.assertIn(r"NT AUTHORITY\SYSTEM:(OI)(CI)F", command)
+        self.assertIn(r"D\\U:(OI)(CI)F", command)
+        self.assertIn(r"NT AUTHORITY\\SYSTEM:(OI)(CI)F", command)
 
     def test_missing_windows_account_fails_closed(self):
         with patch.object(acl.sys, "platform", "win32"), patch.dict(os.environ, {"USERDOMAIN": "", "USERNAME": ""}, clear=False):
@@ -79,6 +89,17 @@ class WindowsACLTests(unittest.TestCase):
         with patch.object(acl.sys, "platform", "win32"), patch.dict(os.environ, {"USERDOMAIN": "D", "USERNAME": "U"}, clear=False):
             with self.assertRaises(ValueError):
                 acl.secure_current_user_acl(link)
+
+    def test_saved_sddl_expands_system_and_everyone_aliases(self):
+        descriptor = (
+            "D:AI(A;ID;FA;;;SY)"
+            "(A;ID;FA;;;S-1-5-21-111-222-333-1001)"
+            "(A;ID;FA;;;WD)"
+        )
+        self.assertEqual(
+            _sddl_ace_sids(descriptor),
+            {"S-1-5-18", "S-1-5-21-111-222-333-1001", "S-1-1-0"},
+        )
 
     @unittest.skipUnless(sys.platform == "win32", "Windows-only ACL integration test")
     def test_real_icacls_removes_explicit_everyone_entries(self):
@@ -121,7 +142,7 @@ class WindowsACLTests(unittest.TestCase):
                 identity_rows = list(csv.reader(whoami.stdout.splitlines()))
                 self.assertTrue(identity_rows and len(identity_rows[0]) >= 2, whoami.stdout)
                 current_sid = identity_rows[0][-1].strip()
-                ace_sids = set(re.findall(r";;;(S-\d+(?:-\d+)+)\)", target_descriptor))
+                ace_sids = _sddl_ace_sids(target_descriptor)
                 self.assertTrue(ace_sids, msg=f"Could not extract any SID from saved DACL: {target_descriptor!r}")
                 self.assertEqual(ace_sids, {current_sid, "S-1-5-18"}, msg=f"Unexpected protected DACL for {target}: {target_descriptor}")
 
