@@ -35,13 +35,16 @@ class ConversationalBehaviorTests(unittest.TestCase):
 
     def test_conversation_style_covers_concise_facts_corrections_and_optional_followups(self):
         prompt = conversation_system_prompt("")
-        self.assertIn("Offer a next step only when it is genuinely relevant", prompt)
+        self.assertIn("roughly one in three interactions", prompt)
         self.assertIn("never append a generic", prompt)
         self.assertIn("For simple factual questions, answer directly in one sentence", prompt)
         self.assertIn("Do not add seconds, timezone names, UTC offsets", prompt)
         self.assertIn("If the user corrects you or points out a contradiction", prompt)
         self.assertIn("provide the corrected answer", prompt)
         self.assertIn("consistent across Chat and Voice", prompt)
+        self.assertIn("typos, abbreviations, slang and incomplete thoughts", prompt)
+        self.assertIn("ask exactly one concise question", prompt)
+        self.assertIn("match their mood", prompt)
 
     def test_simple_local_time_answer_is_not_rendered_as_a_diagnostic(self):
         from unittest.mock import patch
