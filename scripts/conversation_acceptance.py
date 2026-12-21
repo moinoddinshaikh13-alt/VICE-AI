@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from vice.ai import OllamaClient, conversation_system_prompt, _continuation_delta
+from vice.response_stream import ThinkStreamFilter
 from vice.config import load_config
 from vice.runtime_context import build_fallback_chat_runtime_facts
 from vice.supplied_ui.vice_backend import OllamaManager
@@ -202,6 +203,8 @@ def _stream_chat(
 
     while True:
         request_parts: list[str] = []
+        visible_request_parts: list[str] = []
+        think_filter = ThinkStreamFilter()
         request_done = False
         request_done_reason = ""
         payload = {
@@ -237,13 +240,18 @@ def _stream_chat(
                     raise RuntimeError("Ollama stream error: " + str(item["error"])[:500])
 
                 message = item.get("message") or {}
+                # Match the desktop runtime: never consume message.thinking,
+                # and filter inline reasoning tags before recording user output.
                 chunk = str(message.get("content") or "")
                 if chunk:
                     if first_token_seconds is None:
                         first_token_seconds = time.perf_counter() - started
                     request_parts.append(chunk)
-                    if continuations == 0:
-                        all_parts.append(chunk)
+                    visible = think_filter.push(chunk)
+                    if visible:
+                        visible_request_parts.append(visible)
+                        if continuations == 0:
+                            all_parts.append(visible)
 
                 if item.get("done"):
                     request_done = True
@@ -253,6 +261,11 @@ def _stream_chat(
                         if isinstance(value, (int, float)) and not isinstance(value, bool):
                             aggregate[field] += value
                     break
+            trailing_visible = think_filter.flush()
+            if trailing_visible:
+                visible_request_parts.append(trailing_visible)
+                if continuations == 0:
+                    all_parts.append(trailing_visible)
 
         if not request_done:
             raise RuntimeError("Ollama ended the stream without a completion signal.")
@@ -260,13 +273,13 @@ def _stream_chat(
         done_received = True
         done_reason = request_done_reason
         if continuations > 0:
-            delta = _continuation_delta("".join(all_parts), "".join(request_parts))
+            delta = _continuation_delta("".join(all_parts), "".join(visible_request_parts))
             if delta:
                 all_parts.append(delta)
         if done_reason != "length":
             break
 
-        segment = "".join(request_parts)
+        segment = "".join(visible_request_parts)
         if not segment:
             raise RuntimeError("Ollama reached its output limit without producing answer text.")
         if continuations >= max_continuations:
