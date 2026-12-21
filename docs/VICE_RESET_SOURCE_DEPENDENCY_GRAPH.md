@@ -312,3 +312,51 @@ The above table is confirmed from source callsites and relevant test files. The 
 - Application discovery/launch and package provenance use short-lived OS subprocesses.
 - Several workers (desktop actions and supplied UI tasks) are in-process threads/Qt workers, not executables.
 - A process callsite inventory is not a full runtime call graph. Dynamically assembled commands, Windows COM callbacks, Qt signal edges and platform-specific paths still require source/test/runtime review.
+
+
+## 19. Completed AST audit results — Fast Validation Run #512
+
+The standard-library AST scanner ran successfully in Fast Validation Run #512 on source SHA `73dea12b94f4a0bf3bdb22b667612bebdcfa959d`. The JSON report was uploaded as artifact `vice-reset-ast-audit-73dea12b94f4a0bf3bdb22b667612bebdcfa959d`.
+
+| Measure | Result |
+|---|---:|
+| Python source files parsed | 300 |
+| Tracked application modules under `vice/` | 114 |
+| Test modules inventoried | 172 |
+| Test functions/methods found by AST | 1,900 |
+| Static internal import edges | 859 |
+| Unresolved relative imports | 0 |
+| Python syntax errors | 0 |
+| Dynamic import/plugin/discovery callsites | 56 |
+| Subprocess/process launch callsites | 32 |
+| Example configuration keys | 48 |
+| Config-like literal keys observed in Python | 74 |
+| Required package paths | 110 |
+| Required package paths missing | 0 |
+| Tracked files at scan | 526 |
+| Paths in checked-in manifest | 391 (plus manifest file) |
+| Tracked paths not represented in checked-in manifest | 134 |
+
+The 56 dynamic sites split into 37 literal-name `__import__` calls and 19 loader/discovery calls. Most are known optional-dependency checks or test harness module loading. A production `find_spec(module)` in diagnostics is a computed-name discovery edge and remains explicitly recorded; no Python package `entry_points()` registry call was found. The 32 process sites split into 23 production/tooling sites and 9 test-only sites.
+
+The AST scan covered all 300 Python files after adding root and `scripts/` modules; this corrects the earlier 289-file first report. The 859 edges include absolute and relative internal imports. All relative import targets resolved to tracked VICE modules/packages in this scan. This is static source evidence, not proof that every conditional path executes.
+
+## 20. Test-to-CI mapping and exact run evidence
+
+- **Fast Validation** compiles application and test sources, runs `unittest.defaultTestLoader.discover('tests')`, and has a separate real-model Sherpa keyword/acoustic smoke job.
+- **Comprehensive Validation** uses full unittest discovery across Linux and Windows Python 3.11–3.14, with an additional Windows Python 3.14 compatibility job; it separately runs SQLCipher/DPAPI/ACL coverage, Android Gradle build/unit tests, dependency audit/SBOM and Windows clean-install/package smoke.
+- The dedicated v10 workflow is narrower: it runs focused UI/voice/wake-word contracts and packaging rather than the complete test discovery.
+
+Fast Validation Run #510 on SHA `32388c096d0bb77296e9b13dc1f5f055e9fd136d` passed **1,901 Python tests** and the Sherpa real-model keyword/acoustic smoke. The AST report was subsequently run on #512. The test inventory records 172 test modules and 1,900 statically named test methods; the one-test difference reflects unittest-discovered test structure beyond simple `test_*` function counting. This run is a fast validation result, not comprehensive Windows package acceptance.
+
+The comprehensive run #2187 on SHA `0dfe0ba7774253c89850e257bb6006817a42a5d1` passed the Linux Python 3.11–3.14 suites, Windows Python 3.11–3.14 security/regression jobs, Windows Python 3.14 core compatibility and Android assembleDebug. Its dependency audit failed because the workflow installed vulnerable `uv==0.10.0`; Windows dependency audit and Windows package smoke were consequently skipped. The pin and both OS workflow install commands have since been corrected to `uv==0.13.4`. A new comprehensive run is required before Phase 1 can close.
+
+## 21. Packaging interpretation
+
+The AST audit found all 110 package-builder required paths present. The checked-in `VICE_RELEASE_MANIFEST.json` contains 391 listed paths plus itself, while 134 tracked paths are absent from that older manifest snapshot. The manifest has no missing path references. The package builder dynamically walks the source tree, applies its explicit directory/name/suffix exclusions, verifies its required-file set and generates a fresh manifest with hashes inside the release archive. Therefore, the checked-in manifest is treated as a historical snapshot, not the authoritative current package inclusion list. Do not hand-edit it. The comprehensive Windows package job must verify the generated archive and installer on its exact tested commit.
+
+## 22. Configuration scan interpretation
+
+The AST report includes per-key static read/write file lists and all Python literal occurrences for each of the 48 example keys. It also found 26 runtime-only config-like keys used for UI personalization, transient task state and mode state; these are not automatically additions to the persisted config schema. The detailed key groups, central validation rules and corresponding test suites are recorded in `docs/VICE_RESET_CONFIGURATION_AND_DEPENDENCY_AUDIT.md`.
+
+The key `app_name` has no Python literal occurrence in the scanned source. `live_show_listening_indicator` is defaulted/type-validated and migration-tested but no active runtime read was found. These are recorded as unused/inert configuration findings, not silently removed. The report was generated before the subsequent `self.cfg` alias refinement, so legacy `main.py` key accesses such as `vision_model`, `max_search_results` and `voice_language` are documented from direct source inspection rather than that report's direct read/write table.
