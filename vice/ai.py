@@ -583,7 +583,7 @@ class OllamaClient:
             content = data["message"]["content"]
             if not isinstance(content, str):
                 raise ValueError("Vision response content must be text.")
-            return content[:20000]
+            return strip_internal_thinking(content)[:20000]
         except requests.RequestException as exc:
             raise OllamaError(
                 "Could not reach the local Ollama vision model. Confirm that the selected vision model is installed. "
