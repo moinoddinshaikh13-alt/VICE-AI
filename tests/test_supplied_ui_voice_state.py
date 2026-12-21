@@ -643,6 +643,31 @@ class SuppliedWorkspaceVoiceStateTests(unittest.TestCase):
         self.assertEqual(session.state, "THINKING")
         self.assertEqual(len(scheduled), 1)
 
+    def test_live_mode_short_social_turn_dispatches_through_existing_command_path(self):
+        from vice.live_session import BalancedLiveSession
+
+        window = _FakeWindow()
+        session = BalancedLiveSession()
+        generation = session.activate()
+        self.assertTrue(session.listening(generation))
+        window._live_mode_active = True
+        window._live_session = session
+        window._live_generation = generation
+        window._recover_live_after_unstarted_request = lambda: None
+        scheduled = []
+
+        class _FakeTimer:
+            @staticmethod
+            def singleShot(_delay, _parent, callback):
+                scheduled.append(callback)
+
+        with patch("vice.supplied_ui.main_window.QTimer", _FakeTimer):
+            ViceMainWindow._on_live_transcript(window, "thanks")
+
+        self.assertEqual(window.commands, ["thanks"])
+        self.assertEqual(session.state, "THINKING")
+        self.assertEqual(len(scheduled), 1)
+
     def test_live_mode_direct_request_dispatches_through_existing_command_path(self):
         from vice.live_session import BalancedLiveSession
 
