@@ -478,3 +478,22 @@ The classifier still treats `thanks` / `thank you` as background unless the phra
 - “Hi”, “hello”, “thanks”, “okay”, “wow” should be eligible conversational turns.
 - “um”, “uh”, empty/noise and very short non-linguistic fragments should remain ignored.
 - “yes/no” should remain a contextual follow-up when a clarification or confirmation is pending; otherwise it may be a normal conversational acknowledgement.
+
+
+## 20. Third implementation batch — visible Live Conversation setting and short social turns
+
+The confirmed repeated-wake configuration gap is now addressed in code:
+- Voice & Speech settings exposes a checkbox: “Continue conversation after one wake word”.
+- The setting persists through `save_config_updates({"live_mode_enabled": enabled})`.
+- Enabling creates a `BalancedLiveSession` using the configured inactivity timeout; disabling ends an active session and restores wake listening when appropriate.
+- The existing stored setting/default is preserved. Live Mode is not silently enabled on installations where it was previously off; the user can now turn it on visibly.
+- The status text and wake-word tooltip explain the active setting, inactivity timeout and current limitation that voice cannot interrupt TTS yet.
+- Runtime facts now include whether Live Conversation is enabled and whether a session is currently active.
+- Live Mode now treats short social turns (hi, hello, thanks, okay, wow, etc.) as conversational; “yes/no” remain follow-ups when context exists and ordinary conversation otherwise. Short noise remains ignored.
+
+Regression tests added/updated:
+- `tests/test_live_session.py`: short social turns and yes/no context handling.
+- `tests/test_supplied_ui_voice_state.py`: setting persistence, bounded timeout, disabling an active session, persistence failure rollback, and short social turn dispatch.
+- `tests/test_runtime_context_integration.py`: visible setting, persistence hook and runtime facts.
+
+**Validation:** fast run #421 is in progress. Comprehensive run #2184 passed 13/13 jobs for the preceding conversation/voice batch (head `df69d9ff1bb75e758cd5f5310f18efde1c63a27f`); it does not include this new Live Mode setting batch. Do not mark the new setting validated until fast and comprehensive runs pass and the user tests it on Windows.
