@@ -280,7 +280,7 @@ class ClarificationContinuityTests(unittest.TestCase):
                 state = {"pending_question": pending}
                 broker = WindowsActionBroker.__new__(WindowsActionBroker)
                 broker._policy = Mock(emergency_stopped=False, _pending={})
-                broker._load_action_state = lambda _conversation_id: dict(state)
+                broker._load_action_state_strict = lambda _conversation_id: dict(state)
 
                 def save(_conversation_id, updates):
                     state.update(updates)
@@ -310,7 +310,7 @@ class ClarificationContinuityTests(unittest.TestCase):
                 state = {"pending_question": pending}
                 broker = WindowsActionBroker.__new__(WindowsActionBroker)
                 broker._policy = Mock(emergency_stopped=False, _pending={})
-                broker._load_action_state = lambda _conversation_id: dict(state)
+                broker._load_action_state_strict = lambda _conversation_id: dict(state)
                 broker._save_action_state = lambda _conversation_id, _updates: False
                 with patch("vice.local_intents.resolve_local_query") as local_query:
                     outcome = broker.process_request(
@@ -329,7 +329,7 @@ class ClarificationContinuityTests(unittest.TestCase):
         }}
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._policy = Mock(emergency_stopped=False, _pending={})
-        broker._load_action_state = lambda _conversation_id: dict(state)
+        broker._load_action_state_strict = lambda _conversation_id: dict(state)
         broker._save_action_state = lambda _conversation_id, updates: state.update(updates) or True
         with patch(
             "vice.command_router.parse_slash_command",
@@ -526,7 +526,7 @@ class ClarificationContinuityTests(unittest.TestCase):
         state = {"pending_question": pending}
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._policy = Mock(emergency_stopped=False, _pending={})
-        broker._load_action_state_strict = lambda _conversation_id: dict(state)
+        broker._load_action_state_strict = lambda _conversation_id: state
         broker._save_action_state = lambda _conversation_id, updates: True
         with patch(
             "vice.supplied_ui.vice_backend.database.save_conversation_action_state",
@@ -544,7 +544,7 @@ class ClarificationContinuityTests(unittest.TestCase):
         state = {"pending_question": pending}
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._policy = Mock(emergency_stopped=False, _pending={})
-        broker._load_action_state_strict = lambda _conversation_id: dict(state)
+        broker._load_action_state_strict = lambda _conversation_id: state
         broker._save_action_state = lambda _conversation_id, updates: True
         with patch(
             "vice.supplied_ui.vice_backend.database.save_conversation_action_state",
