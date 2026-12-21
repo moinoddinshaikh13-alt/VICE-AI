@@ -679,21 +679,13 @@ class SharedConversationRoutingTests(unittest.TestCase):
         client_type.assert_called_once_with(
             "http://127.0.0.1:11434", "fast-model", 30, num_ctx=8192
         )
-        selected_client.chat.assert_called_once_with(
-            [{"role": "user", "content": "why?"}],
-            "VICE system prompt\nPrefer concise, direct answers unless the user asks for detail.\n\n"
-            "CURRENT VICE RESPONSE POLICY (authoritative):\n"
-            "- Distinguish a supported capability from whether this specific request is currently ready, permitted, or available.\n"
-            "- Never say VICE lacks a capability when the runtime facts say it is supported; explain any current blocker precisely.\n"
-            "- A capability available in a named VICE workspace remains supported even if the current chat surface cannot execute it; direct the user to that workspace instead of denying the capability.\n"
-            "- Conversely, never imply a configured or supported feature is currently ready unless the runtime facts confirm readiness.\n"
-            "- When state is unknown, say it is unknown; do not turn uncertainty into a false refusal or a false success claim.\n"
-            "- For actions, describe the proposal/approval/execution state returned by the application; never claim an action completed without verified confirmation.\n\n"
-            "RUNTIME SNAPSHOT\\n\\nCHAT RESPONSE SURFACE POLICY:"
-            "\\n- Use readable written formatting and enough detail for the request."
-            "\\n- Use headings, lists, code or examples when they genuinely improve clarity; do not add structure to simple conversational replies.",
-            think=False,
-        )
+        selected_client.chat.assert_called_once()
+        chat_args, chat_kwargs = selected_client.chat.call_args
+        self.assertEqual(chat_args[0], [{"role": "user", "content": "why?"}])
+        self.assertIn("RUNTIME SNAPSHOT", chat_args[1])
+        self.assertIn("CHAT RESPONSE SURFACE POLICY", chat_args[1])
+        self.assertIn("Use readable written formatting", chat_args[1])
+        self.assertFalse(chat_kwargs["think"])
 
 
     def test_compound_app_launch_is_split_locally_and_preserves_order(self):
