@@ -436,9 +436,10 @@ class OllamaClient:
                         "role": "user",
                         "content": (
                             "Continue the previous answer from the exact point where the output stopped. "
-                            "Treat the assistant message immediately before this instruction as text already shown to the user. "
-                            "Do not summarize, recap, reintroduce the topic, repeat any completed sentence, or echo this instruction. "
-                            "Output only the missing continuation, completing the unfinished thought naturally."
+                            "The immediately preceding assistant message is the complete text already displayed to the user; do not reproduce any of it. "
+                            "Start with the next new word or unfinished clause only. Do not repeat, paraphrase, summarize, recap, reintroduce, or restate earlier content. "
+                            "Do not output labels, acknowledgements, headings, or this instruction. "
+                            "If you cannot continue without repeating earlier content, provide only the shortest genuinely new completion."
                         ),
                     },
                 ])
