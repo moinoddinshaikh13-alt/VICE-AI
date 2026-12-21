@@ -209,7 +209,7 @@ class StreamingChatTests(unittest.TestCase):
             )
         self.assertEqual(
             answer,
-            "The important point is that Python functions can return values."
+            "The important point is that Python functions can return values. "
             "You can use that result later.",
         )
         self.assertEqual(chunks[-1], "You can use that result later.")
