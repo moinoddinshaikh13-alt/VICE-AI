@@ -230,13 +230,22 @@ class ClarificationAndApplicationSelectionFlowTests(unittest.TestCase):
         broker._task_step_destinations = {}
         broker._cancel_event = threading.Event()
         state = {}
-        broker._load_action_state = lambda _conversation_id: dict(state)
+        broker._load_action_state_strict = lambda _conversation_id: dict(state)
 
         def save_state(_conversation_id, updates):
             state.update(updates)
             return True
 
+        def clear_pending(_conversation_id, pending_state=None, expected_pending=None):
+            if expected_pending is not None and state.get("pending_question") != expected_pending:
+                return False
+            state["pending_question"] = None
+            if isinstance(pending_state, dict):
+                pending_state["pending_question"] = None
+            return True
+
         broker._save_action_state = save_state
+        broker._clear_pending_question = clear_pending
         broker.prepare_task_plan = Mock(return_value=[{"action_id": "test-action"}])
         return broker, state
 
