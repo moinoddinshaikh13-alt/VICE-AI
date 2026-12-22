@@ -3613,16 +3613,85 @@ class ViceMainWindow(QMainWindow):
         floating_layout.addWidget(self.floating_orb_size_slider)
         lay.addWidget(floating_card)
 
+        private_card = QFrame()
+        private_card.setObjectName("Card")
+        private_layout = QVBoxLayout(private_card)
+        private_layout.setContentsMargins(20, 18, 20, 18)
+        private_layout.setSpacing(8)
+        private_title = QLabel("Privacy Mode")
+        private_title.setStyleSheet("font-size: 16px; font-weight: 600;")
+        private_layout.addWidget(private_title)
+        private_help = QLabel(
+            "Private Mode is a safety lock: VICE uses Ollama only and blocks every cloud AI request, "
+            "including FreeLLMAPI and Direct API. Turn it off explicitly before using cloud AI again."
+        )
+        private_help.setWordWrap(True)
+        private_layout.addWidget(private_help)
+        self.private_mode_check = QCheckBox("Private Mode — block all cloud AI requests")
+        self.private_mode_check.setChecked(load_config().get("private_mode_enabled", False) is True)
+        self.private_mode_check.toggled.connect(self._set_private_mode)
+        private_layout.addWidget(self.private_mode_check)
+        lay.addWidget(private_card)
+
+        gateway_card = QFrame()
+        gateway_card.setObjectName("Card")
+        gateway_layout = QVBoxLayout(gateway_card)
+        gateway_layout.setContentsMargins(20, 18, 20, 18)
+        gateway_layout.setSpacing(10)
+        gateway_title = QLabel("Automatic Cloud AI — FreeLLMAPI")
+        gateway_title.setStyleSheet("font-size: 16px; font-weight: 600;")
+        gateway_layout.addWidget(gateway_title)
+        gateway_help = QLabel(
+            "FreeLLMAPI is a separate local app that manages multiple model providers and automatic failover. "
+            "VICE connects to it with one unified key and uses the dedicated auto:vice-free chain. "
+            "Create a 'vice-free' fallback chain in FreeLLMAPI containing only recurring no-cost models from "
+            "providers that do not require a payment method or paid credits. Exclude trials, paid routes and "
+            "privacy-unreviewed providers. VICE cannot independently verify upstream billing terms."
+        )
+        gateway_help.setWordWrap(True)
+        gateway_layout.addWidget(gateway_help)
+        gateway_port_row = QHBoxLayout()
+        self.freellmapi_port_label = QLabel(
+            f"Local gateway: http://127.0.0.1:{load_config().get('freellmapi_port', 31415)}/v1"
+        )
+        gateway_port_row.addWidget(self.freellmapi_port_label, 1)
+        self.freellmapi_port_btn = QPushButton("Change port")
+        self.freellmapi_port_btn.clicked.connect(self._change_freellmapi_port)
+        gateway_port_row.addWidget(self.freellmapi_port_btn)
+        gateway_layout.addLayout(gateway_port_row)
+        gateway_actions = QHBoxLayout()
+        self.freellmapi_store_btn = QPushButton("Add / Replace Unified Key")
+        self.freellmapi_store_btn.clicked.connect(self._store_freellmapi_key)
+        self.freellmapi_delete_btn = QPushButton("Delete Key")
+        self.freellmapi_delete_btn.clicked.connect(self._delete_freellmapi_key)
+        self.freellmapi_test_btn = QPushButton("Test Connection")
+        self.freellmapi_test_btn.clicked.connect(self._test_freellmapi_connection)
+        gateway_actions.addWidget(self.freellmapi_store_btn)
+        gateway_actions.addWidget(self.freellmapi_delete_btn)
+        gateway_actions.addWidget(self.freellmapi_test_btn)
+        gateway_actions.addStretch()
+        gateway_layout.addLayout(gateway_actions)
+        self.freellmapi_enable_check = QCheckBox("Enable Automatic Cloud AI (default off)")
+        self.freellmapi_enable_check.setChecked(load_config().get("freellmapi_enabled", False) is True)
+        self.freellmapi_enable_check.toggled.connect(self._set_freellmapi_enabled)
+        gateway_layout.addWidget(self.freellmapi_enable_check)
+        self.freellmapi_status = QLabel("FreeLLMAPI has not been checked in this session.")
+        self.freellmapi_status.setWordWrap(True)
+        gateway_layout.addWidget(self.freellmapi_status)
+        lay.addWidget(gateway_card)
+        self._freellmapi_profile_verified = False
+        self._refresh_freellmapi_status()
+
         byok_card = QFrame()
         byok_card.setObjectName("Card")
         byok_layout = QVBoxLayout(byok_card)
         byok_layout.setContentsMargins(20, 18, 20, 18)
         byok_layout.setSpacing(10)
-        byok_title = QLabel("Bring Your Own API Key (BYOK)")
+        byok_title = QLabel("Direct API — OpenAI")
         byok_title.setStyleSheet("font-size: 16px; font-weight: 600;")
         byok_layout.addWidget(byok_title)
         byok_help = QLabel(
-            "Store a provider key in your Windows user Credential Manager. The key is never "
+            "Store your OpenAI API key in Windows Credential Manager. The key is never "
             "written to config, SQLite, prompts, logs or backups. Cloud requests are disabled by "
             "default. Enable them explicitly below. Each message "
             "requires its own exact-payload approval; only text is supported. Local Ollama remains "
@@ -3650,7 +3719,7 @@ class ViceMainWindow(QMainWindow):
         byok_actions.addWidget(self.byok_limits_btn)
         byok_actions.addStretch()
         byok_layout.addLayout(byok_actions)
-        self.byok_enable_check = QCheckBox("Enable OpenAI cloud requests (default off)")
+        self.byok_enable_check = QCheckBox("Enable Direct OpenAI API requests (default off)")
         self.byok_enable_check.setChecked(load_config().get("byok_enabled", False) is True)
         self.byok_enable_check.toggled.connect(self._set_byok_enabled)
         byok_layout.addWidget(self.byok_enable_check)
