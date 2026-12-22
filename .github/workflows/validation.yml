@@ -91,6 +91,13 @@ jobs:
         run: python -c "import faulthandler, sys, unittest; faulthandler.dump_traceback_later(300, repeat=True); suite=unittest.defaultTestLoader.discover('tests'); result=unittest.TextTestRunner(verbosity=2).run(suite); sys.exit(not result.wasSuccessful())"
       - name: Run disposable real-Windows SQLCipher, DPAPI, migration, rotation and recovery acceptance
         run: python scripts/windows_security_acceptance.py --report "$env:RUNNER_TEMP\\vice-windows-security-acceptance.json"
+      - name: Upload disposable Windows security acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: vice-windows-security-acceptance-py${{ matrix.python-version }}
+          path: ${{ runner.temp }}/vice-windows-security-acceptance.json
+          if-no-files-found: warn
       - name: Compile Python source
         run: python -m compileall -q main.py setup_model.py setup_wakeword_model.py setup_asr_models.py setup_vad_model.py scripts/voice_acceptance.py vice tests
 
