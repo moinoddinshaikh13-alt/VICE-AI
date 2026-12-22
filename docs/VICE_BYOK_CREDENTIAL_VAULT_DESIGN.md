@@ -1,10 +1,10 @@
 # VICE AI — BYOK Provider and Windows Credential Vault Design
 
-**Status:** DESIGN COMPLETE — BYOK-01 vault and local Settings management implemented; CI pending; provider boundary and cloud routing remain disabled  
+**Status:** BYOK-01 through BYOK-05 implemented; BYOK-06 internal review/red-team complete; comprehensive CI pending  
 **Branch:** vice-reset  
 **Date:** 22 December 2026  
 **Authority:** ADR-005 through ADR-007  
-**Scope:** Design only. This document does not enable a cloud provider, request/store an API key, or change runtime behavior.
+**Scope:** Design and implementation record for the initial OpenAI text-only provider. Cloud remains default-off and requires explicit user activation and per-request consent.
 
 ## 1. Security objective
 
@@ -178,7 +178,7 @@ Do not enable any cloud provider until all gates pass:
 - BYOK-06: red-team tests, Windows acceptance and independent review.
 - BYOK-07: add further providers only after repeating the provider-specific endpoint, auth, pricing and data-handling review.
 
-**Current status:** design complete; no credential-vault or cloud-provider implementation is present. The local-only product path remains unchanged.
+**Current status:** BYOK-01 through BYOK-05 are implemented on `vice-reset`; Fast Validation has passed 2,020 tests and 19 expected skips with Sherpa smoke. Comprehensive Windows/Linux/Android/package validation is pending. No real API key or live provider call was used. Local Ollama remains default and no fallback exists.
 
 
 ## 13. Implementation checkpoint — BYOK-01
@@ -197,4 +197,47 @@ The first implementation slice is now present on `vice-reset`:
 **Not complete:** no provider endpoint registry/transport/adapter, per-request consent, cost ledger, cloud routing or cloud request is enabled. Settings UI currently manages storage only. The local Ollama path remains the only active inference path. Do not enter or send a real API key until the remaining gates are implemented and reviewed.
 
 
-The implementation has also added a settings card in the supplied PySide6 workspace. It supports password-masked add/replace/delete and status inspection only. It does not enable cloud inference. The UI warns that deleting a local credential does not revoke the provider-side key.
+
+## 14. BYOK-02 through BYOK-06 implementation record — 22 December 2026
+
+### BYOK-02 — provider registry and pinned transport
+
+- `vice/provider_registry.py` contains one compiled provider: OpenAI at `api.openai.com:443/v1/responses`. No caller-supplied URL, port, path, proxy or model ID is accepted.
+- `vice/byok_transport.py` resolves DNS, rejects the entire answer set if any address is non-global, and connects to one selected numeric address while retaining the original host for TLS SNI/certificate validation.
+- Direct socket HTTPS is used; proxy environment variables are not inherited. Redirects are rejected, and a POST is never retried.
+- Connect/read timeouts, request/response byte limits, cancellation, JSON-only uncompressed success responses and sanitized errors are enforced.
+
+### BYOK-03 — payload preview and consent
+
+- The supplied chat composer defaults to Local. Selecting OpenAI invokes a preview dialog before the user message is persisted/sent.
+- The first release includes only the current user message. It excludes previous turns, system prompt, memories, documents, files, screenshots, audio, browser state and local runtime context.
+- The dialog shows the exact payload, provider, model, output cap and estimated cost. An explicit checkbox is required for each request.
+- Consent receipts bind the payload/provider/model/output limit, expire after 120 seconds and are single-use. Payload changes or receipt replay are rejected.
+
+### BYOK-04 — local usage ledger and budgets
+
+- `vice/byok_budget.py` reserves spend in the VICE database using a serialized SQLite `BEGIN IMMEDIATE` transaction before network transmission.
+- Default ceilings: USD $0.10 per request, $1.00 per UTC day and $5.00 per UTC month. Settings permits the user to adjust them while preserving per-request ≤ daily ≤ monthly.
+- Input reservation uses a conservative four-tokens-per-character estimate plus a 50% margin; output is capped at 512 tokens in the chat path. Pricing is integer micro-USD.
+- Missing usage/ambiguous network outcomes retain the reservation. No blind retry or automatic refund occurs. The ledger stores provider/model, timestamps, token counts, reservation/actual cost, status and a sanitized provider request ID—never prompt content or API keys.
+- Data Protection exposes a dedicated BYOK usage deletion category. Database backups may contain usage metadata; they never contain the Credential Manager key.
+
+### BYOK-05 — one explicit text-only provider adapter
+
+- `vice/openai_responses.py` uses the OpenAI Responses endpoint with `store:false`, plain user/assistant text messages and a bounded output token count.
+- The adapter has no tools/functions in its request. It rejects function/tool output, images, audio, non-text content, malformed responses and incomplete responses. Reasoning metadata is not shown to the user.
+- The supplied desktop chat has an explicit OpenAI selector and Settings feature flag. The feature flag defaults off; local Ollama remains the default. Voice, Android, memory, planning, summaries and document paths remain local-only.
+- Cloud-generated text does not enter the local action broker and cannot launch apps, run commands, operate the browser or mutate files.
+
+### BYOK-06 — security review and acceptance
+
+- `docs/VICE_BYOK_SECURITY_REVIEW.md` records the source review, threat model, controls and residual risks.
+- `tests/test_byok_red_team.py` covers DNS rebinding, endpoint substitution, secret egress, cancellation and tool injection. Dedicated suites cover transport, consent replay, budgets, adapter contracts, configuration migration, UI boundaries and ledger deletion.
+- Fast Validation [#51107564495](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51107564495) passed 2,020 tests with 19 expected skips and the Sherpa real-model smoke.
+- Comprehensive Validation is pending. No live provider key or request was used. A user-initiated real API smoke and physical installed-app acceptance remain manual checks.
+
+### Reviewed model pricing
+
+The initial model is `gpt-6-luna`. The reviewed standard text rates are USD $0.10 per 1M input tokens and $0.50 per 1M output tokens. The pricing table is versioned 22 December 2026 and expires 22 March 2027; after expiry cloud requests fail closed until reviewed rates are updated. Reference: https://developers.openai.com/api/docs/models/gpt-6-luna.
+
+**Budget caveat:** VICE's hard preflight gates use local estimates and a reviewed price table. They are not a provider-enforced invoice cap; the provider invoice remains authoritative. Ambiguous outcomes retain the full local reservation.
