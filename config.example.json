@@ -54,11 +54,12 @@
   "byok_per_request_limit_microusd": 100000,
   "freellmapi_enabled": false,
   "freellmapi_port": 31415,
+  "freellmapi_free_profile_confirmed": false,
   "ai_private_mode": false,
   "database_encryption_enabled": false,
   "workflow_scheduler_enabled": false,
   "workflow_scheduler_paused": false,
   "workflow_scheduler_background_enabled": false,
-  "config_schema_version": 3,
+  "config_schema_version": 4,
   "system_prompt_schema_version": 1
 }
