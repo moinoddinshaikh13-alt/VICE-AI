@@ -3775,6 +3775,7 @@ class ViceMainWindow(QMainWindow):
         data_help = QLabel(
             "VICE keeps chat, memories, tasks, reminders, pairing and notification history until you delete them. "
             "Battery samples are retained for 7 days (maximum 500); replay nonces expire after 180 seconds. "
+            "Paired devices must be revoked through the authenticated companion unpair flow so live phone sessions are cleared. "
             "Deletion below is permanent for the "
             "selected local database category. Existing backups, recovery archives and user-selected exports "
             "may retain separate copies; manage those separately below or in their chosen export location."
