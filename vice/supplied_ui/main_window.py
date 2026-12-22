@@ -3858,7 +3858,7 @@ class ViceMainWindow(QMainWindow):
             return None
         if confirm:
             repeated, repeated_ok = QInputDialog.getText(
-                self, title, "Confirm backup passphrase:",
+                self, title, f"Confirm {label.lower()}:",
                 QLineEdit.EchoMode.Password,
             )
             if not repeated_ok:
