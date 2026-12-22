@@ -2,6 +2,7 @@
 from __future__ import annotations
 from dataclasses import dataclass
 import hashlib
+import hmac
 import json
 import time
 
@@ -75,6 +76,6 @@ def validate_consent(receipt, provider_id, model_id, messages, max_output_tokens
     if current < receipt.created_at or current - receipt.created_at > RECEIPT_TTL_SECONDS:
         raise PermissionError("The cloud consent preview expired; review the payload again.")
     expected = payload_digest(provider_id, model_id, messages, max_output_tokens)
-    if not hashlib.compare_digest(receipt.payload_digest, expected):
+    if not hmac.compare_digest(receipt.payload_digest, expected):
         raise PermissionError("The cloud payload changed after preview; consent is invalid.")
     return True
