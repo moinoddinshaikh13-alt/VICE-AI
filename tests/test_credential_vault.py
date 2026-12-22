@@ -36,13 +36,19 @@ class CredentialVaultTests(unittest.TestCase):
         self.vault = CredentialVault(backend=self.backend)
 
     def test_provider_ids_are_fixed_and_namespaced(self):
-        self.assertEqual(SUPPORTED_PROVIDER_IDS, {"openai", "anthropic", "google"})
+        self.assertEqual(SUPPORTED_PROVIDER_IDS, {"openai", "anthropic", "google", "freellmapi"})
         self.vault.store("OpenAI", "test-key")
         self.assertIn("VICE-AI/Provider/openai/default", self.backend.entries)
         with self.assertRaises(ValueError):
             self.vault.store("https://attacker.example", "test-key")
         with self.assertRaises(ValueError):
             self.vault.store("../openai", "test-key")
+
+    def test_freellmapi_unified_key_has_its_own_credential_target(self):
+        self.vault.store("freellmapi", "freellmapi-unified-test")
+        self.assertEqual(self.vault.read("freellmapi"), "freellmapi-unified-test")
+        self.assertIn("VICE-AI/Provider/freellmapi/default", self.backend.entries)
+        self.assertNotIn("freellmapi-unified-test", next(iter(self.backend.entries)))
 
     def test_store_and_read_round_trip_without_metadata_or_file_storage(self):
         secret = "sk-test-秘密"
