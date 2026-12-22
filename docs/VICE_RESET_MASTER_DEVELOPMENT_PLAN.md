@@ -959,7 +959,7 @@ The startup recovery dialog and Tools → Data Protection flow now expose this p
 The previous Tools → Data Protection page provided only a read-only filesystem inventory even though database category deletion and VICE-owned storage cleanup helpers already existed. The supplied UI now exposes both without adding automatic destructive retention:
 
 - Aggregate local database row-count inventory, with no record content displayed.
-- Confirmed category deletion for chat, memories, tasks/workflows, reminders, paired devices/replay nonces, device history, notifications and audit events.
+- Confirmed category deletion for chat, memories, tasks/workflows, reminders, device history, notifications and audit events. Paired-device removal is deliberately restricted to the authenticated companion unpair/revoke flow because that flow clears live in-memory phone chat sessions; generic row deletion is refused.
 - Confirmed cleanup for VICE runtime logs, VICE backup archives, VICE recovery archives, the isolated VICE browser profile, browser settings and app watchlist. Backup/recovery warnings explain that these may be required for restore or key recovery.
 - Chat deletion is blocked while inference is active and clears the in-memory chat list and model summary cache after the database transaction succeeds.
 - Added the actual VICE ASR temp path (`ViceAI/temp/vice-asr-*.wav`) to the aggregate storage inventory; previously only the process-wide temp folder was scanned for audio prefixes.
@@ -968,4 +968,4 @@ Retention contract: chats, memories, reminders, tasks/workflows, audit, notifica
 
 Detailed policy and acceptance checklist: [VICE_RESET_PRIVACY_RETENTION_DELETION_ACCEPTANCE.md](VICE_RESET_PRIVACY_RETENTION_DELETION_ACCEPTANCE.md).
 
-Regression coverage was added for the UI controls, chat in-memory cleanup, task-step cascade and legacy orphan cleanup, audit/device-history/notification deletion, ASR temporary-audio inventory and user-owned transfer/share exclusions. Fast Validation is pending for the final privacy source/test snapshot. Physical HP Victus storage-path/UI acceptance, review of actual log/backup/export copies and packet-capture/Android LAN acceptance remain open; hosted CI cannot perform these on the user's devices.
+Regression coverage was added for the UI controls, chat in-memory cleanup, explicit task-step deletion including legacy orphan rows, audit/device-history/notification deletion, ASR temporary-audio inventory and user-owned transfer/share exclusions. Fast Validation is pending for the final privacy source/test snapshot. Physical HP Victus storage-path/UI acceptance, review of actual log/backup/export copies and packet-capture/Android LAN acceptance remain open; hosted CI cannot perform these on the user's devices.
