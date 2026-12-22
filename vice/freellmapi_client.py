@@ -128,15 +128,28 @@ class FreeLLMAPIClient:
         if not isinstance(data, list):
             raise FreeLLMAPIError("FreeLLMAPI returned an invalid model catalogue.")
         model_ids = []
+        profile_entry = None
         for item in data:
             if isinstance(item, dict):
                 model_id = item.get("id")
                 if isinstance(model_id, str) and 0 < len(model_id) <= 200:
                     model_ids.append(model_id)
-        if FREE_PROFILE_MODEL not in model_ids:
+                    if model_id.casefold() == FREE_PROFILE_MODEL.casefold():
+                        profile_entry = item
+        if profile_entry is None:
             raise FreeLLMAPIError(
-                "FreeLLMAPI is reachable, but the vice-free profile has no ready model. "
-                "Create a profile named 'vice-free' containing only models with no paid usage."
+                "FreeLLMAPI is reachable, but the named 'vice-free' profile was not found. "
+                "Create that profile and add at least one enabled model route."
+            )
+        # The named-chain entry's `available` field indicates that at least one
+        # enabled model in the profile has an enabled provider key. This blocks
+        # empty, disabled and keyless profiles from passing the connection test.
+        # It does not guarantee remaining quota; the gateway may still exhaust
+        # or fail over when an actual request is made.
+        if profile_entry.get("available") is not True:
+            raise FreeLLMAPIError(
+                "The 'vice-free' profile exists but has no enabled model route with an enabled provider key. "
+                "Enable a model and configure its provider key in FreeLLMAPI."
             )
         return model_ids
 
