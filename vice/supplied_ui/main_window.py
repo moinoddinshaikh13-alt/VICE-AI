@@ -6891,7 +6891,7 @@ class ViceMainWindow(QMainWindow):
             return result["text"], ""
 
         worker = InferenceWorker(
-            _work, self, generation=None, cancel_event=cancel_event,
+            _work, self, generation=request_generation, cancel_event=cancel_event,
             preserve_request_outcome=True,
         )
         self.active_inference = self._register_inference_worker(
