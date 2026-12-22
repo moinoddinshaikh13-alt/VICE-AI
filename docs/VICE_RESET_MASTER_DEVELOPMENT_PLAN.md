@@ -214,7 +214,7 @@ Tasks:
 
 **Acceptance:** natural multi-turn conversation; relevant follow-ups; reliable reference resolution; concise voice responses; no robotic repetition or unsupported claims.
 
-**Execution gate (do not skip):** first run `scripts/conversation_acceptance.py` on the target Windows PC against the already-installed `qwen3:4b-instruct-2507-q4_K_M`, for both Chat and Voice surfaces, using the same scenarios and settings. Review the raw responses and human rubric, along with model digest, prompt hash, TTFT, wall latency and token metrics. Do not change prompt wording, context budgets, sampling or model selection until the baseline identifies a reproducible failure. The benchmark is loopback-only and must not download a model. If the exact model is absent, stop and report that; do not silently pull another one. Treat Hinglish response generation as Phase 2, but ASR transcription/code-switch recognition as Phase 5. The benchmark is not a substitute for microphone, wake-word or TTS acceptance.
+**Execution gate:** the previous `qwen3:4b-instruct-2507-q4_K_M` target-PC benchmark has already been run and reviewed; its 41-turn report showed good throughput but failed manual quality review for Hinglish, correction handling, verbosity and one incomplete/repetitive Voice response. Do not repeat that old run. Evaluate the user's already-downloaded `qwen3.5:4b` as a candidate using `scripts/conversation_acceptance.py --model qwen3.5:4b --surface both`; review raw responses and complete the human rubric alongside model digest, prompt hash, TTFT, wall latency and token metrics. The harness is loopback-only and must not download a model or change VICE's configured defaults. Qwen3.5 remains a candidate until quality and VRAM/ASR coexistence are accepted. See `docs/VICE_MODEL_VRAM_SCHEDULING.md`. Treat Hinglish response generation as Phase 2, but ASR transcription/code-switch recognition as Phase 5. The benchmark is not a substitute for microphone, wake-word or TTS acceptance.
 
 ### Phase 3 — Memory and continuity
 **Goal:** preserve useful context safely across turns and sessions.
@@ -250,6 +250,7 @@ Tasks:
 - Investigate the reported Intel Smart Sound Technology Digital Microphones endpoint and 0% signal display despite captured frames.
 - Fix false activations, silence/noise rejection, stale buffers and hallucinated language/transcriptions.
 - Investigate Qwen3-ASR worker startup timeout and lifecycle.
+- Measure and coordinate Ollama, Qwen3-ASR and Faster-Whisper GPU memory ownership; avoid concurrent GPU-heavy model allocations without verified headroom. Use `docs/VICE_MODEL_VRAM_SCHEDULING.md` as the current design/evidence record.
 - Make Faster-Whisper model installation explicit; never silently download large models.
 - Improve VAD, endpoint detection, pause continuation and utterance segmentation.
 - Support a continuous session after one wake word, with configurable timeout and explicit stop.
