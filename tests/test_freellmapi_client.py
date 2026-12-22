@@ -34,7 +34,7 @@ class FakeSession:
 
 class FreeLLMAPIClientTests(unittest.TestCase):
     def test_defaults_to_desktop_loopback_and_disables_proxy_inheritance(self):
-        session = FakeSession(FakeResponse(payload={"data": [{"id": FREE_PROFILE_MODEL}]}))
+        session = FakeSession(FakeResponse(payload={"data": [{"id": FREE_PROFILE_MODEL, "available": True}]}))
         client = FreeLLMAPIClient(session=session)
         self.assertEqual(DEFAULT_PORT, 31415)
         self.assertEqual(client.base_url, "http://127.0.0.1:31415")
@@ -48,7 +48,7 @@ class FreeLLMAPIClientTests(unittest.TestCase):
 
     def test_ready_catalogue_requires_the_named_free_profile(self):
         session = FakeSession(FakeResponse(payload={"data": [
-            {"id": "auto"}, {"id": FREE_PROFILE_MODEL}, {"id": "some-model"}
+            {"id": "auto"}, {"id": FREE_PROFILE_MODEL, "available": True}, {"id": "some-model"}
         ]}))
         client = FreeLLMAPIClient(session=session)
         self.assertIn(FREE_PROFILE_MODEL, client.list_ready_models("freellmapi-test-key"))
@@ -59,6 +59,12 @@ class FreeLLMAPIClientTests(unittest.TestCase):
         self.assertFalse(kwargs["allow_redirects"])
         self.assertTrue(session.response.closed)
 
+    def test_profile_without_an_enabled_provider_route_is_rejected(self):
+        for entry in ({"id": FREE_PROFILE_MODEL, "available": False}, {"id": FREE_PROFILE_MODEL}):
+            with self.subTest(entry=entry):
+                client = FreeLLMAPIClient(session=FakeSession(FakeResponse(payload={"data": [entry]})))
+                with self.assertRaisesRegex(FreeLLMAPIError, "enabled model route"):
+                    client.list_ready_models("freellmapi-test-key")
     def test_missing_ready_free_profile_is_rejected(self):
         client = FreeLLMAPIClient(session=FakeSession(FakeResponse(payload={"data": [{"id": "auto"}]})))
         with self.assertRaisesRegex(FreeLLMAPIError, "vice-free profile"):
