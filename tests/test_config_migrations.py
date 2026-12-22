@@ -139,6 +139,23 @@ class ConfigMigrationTests(unittest.TestCase):
         self.assertEqual(migrated["freellmapi_port"], 31415)
         self.assertEqual(migrated["config_schema_version"], 4)
 
+    def test_private_mode_migration_forces_saved_ai_mode_to_local(self):
+        migrated, changed = config._migrate_config({
+            "config_schema_version": 4,
+            "ai_mode": "freellmapi",
+            "private_mode_enabled": True,
+            "freellmapi_enabled": True,
+            "freellmapi_port": 31415,
+            "byok_enabled": False,
+            "byok_provider_id": "openai",
+            "byok_model_id": "gpt-6-luna",
+            "byok_per_request_limit_microusd": 100000,
+            "byok_daily_limit_microusd": 1000000,
+            "byok_monthly_limit_microusd": 5000000,
+        })
+        self.assertTrue(changed)
+        self.assertEqual(migrated["ai_mode"], "local")
+
     def test_gateway_mode_rejects_invalid_mode_flags_and_ports(self):
         invalid = (
             {"ai_mode": "remote"},
