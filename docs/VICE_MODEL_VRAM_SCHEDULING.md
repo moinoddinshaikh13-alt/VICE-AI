@@ -76,7 +76,7 @@ Use local diagnostics only. Do not upload private transcripts or audio to extern
 ## 6. Evaluation sequence
 
 1. Confirm the installed tag/digest and current GPU baseline; do not alter the active VICE model config.
-2. Run the paired conversational acceptance harness with `--model qwen3.5:4b --surface both --think both`. It uses identical scenarios for Think OFF and ON, sends Ollama's top-level `think` flag, uses VICE's 512-token OFF / 1024-token ON budgets by default, and does not change VICE's default model. The benchmark includes a casual-conversation boundary case to detect overuse of project context.
+2. Run the paired conversational acceptance harness with `--model qwen3.5:4b --surface both --think both`. It uses identical scenarios for Think OFF and ON, sends Ollama's top-level `think` flag, uses VICE's 512-token OFF / 4096-token ON budgets by default, and does not change VICE's default model. The benchmark includes a casual-conversation boundary case to detect overuse of project context.
 3. Compare the candidate report with the already-existing 21 December Qwen3 Instruct report. Human-review the same scenarios; automatic flags alone are insufficient.
 4. Run the voice acceptance harness against the same microphone/sample conditions while recording `ollama ps` and GPU memory. Test Qwen ASR with the LLM resident and then Faster-Whisper fallback.
 5. Only after measurements, decide whether to retain the candidate, adjust its Ollama sampling parameters, implement a GPU resource coordinator, or use CPU ASR while the LLM is resident.
