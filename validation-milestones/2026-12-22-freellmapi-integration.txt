@@ -15,7 +15,7 @@ Purpose: integrate FreeLLMAPI as an optional local multi-provider gateway while 
 - New chat choices: Local AI, Free Cloud (FreeLLMAPI), OpenAI Direct.
 - Private Mode forces local Ollama and blocks both cloud services at UI and service layers.
 - Existing OpenAI direct pricing/usage ledger remains separate. FreeLLMAPI quotas are managed by FreeLLMAPI.
-- Config migration v3→v4, example config, tests and package inclusion updated.
+- Config migration v3→v4, example config, tests and package inclusion updated. The free-profile acknowledgement defaults off and is enforced in the service layer.
 
 ## Free-only boundary
 
