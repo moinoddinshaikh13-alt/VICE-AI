@@ -6,7 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG_PATH = ROOT / "config.json"
-CONFIG_SCHEMA_VERSION = 3
+CONFIG_SCHEMA_VERSION = 4
 PROMPT_SCHEMA_VERSION = 1
 _CONFIG_UPDATE_LOCK = threading.RLock()
 
@@ -154,6 +154,25 @@ def _migrate_config(current):
             raise ValueError(f"{key} must be a positive integer micro-USD amount.")
     if current["byok_per_request_limit_microusd"] > current["byok_daily_limit_microusd"] or current["byok_daily_limit_microusd"] > current["byok_monthly_limit_microusd"]:
         raise ValueError("BYOK spending limits must satisfy per-request <= daily <= monthly.")
+
+    gateway_defaults = {
+        "ai_mode": "local",
+        "private_mode_enabled": False,
+        "freellmapi_enabled": False,
+        "freellmapi_port": 31415,
+    }
+    for key, default in gateway_defaults.items():
+        if key not in current:
+            current[key] = default
+            changed = True
+    if current["ai_mode"] not in {"local", "freellmapi", "openai"}:
+        raise ValueError("ai_mode must be 'local', 'freellmapi' or 'openai'.")
+    for key in ("private_mode_enabled", "freellmapi_enabled"):
+        if not isinstance(current[key], bool):
+            raise ValueError(f"{key} must be true or false in config.json.")
+    port = current["freellmapi_port"]
+    if isinstance(port, bool) or not isinstance(port, int) or not 1024 <= port <= 65535:
+        raise ValueError("freellmapi_port must be an integer between 1024 and 65535.")
 
     prompt_version = current.get("system_prompt_schema_version", 0)
     if isinstance(prompt_version, bool) or not isinstance(prompt_version, int) or prompt_version < 0:
