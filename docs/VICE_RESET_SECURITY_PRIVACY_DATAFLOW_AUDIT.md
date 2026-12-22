@@ -255,7 +255,7 @@ The inventory/deletion contract remains:
 - Never delete, prune or relocate external model caches from VICE's privacy cleanup controls. Give the user an explicit manual path and explain that Ollama models may be shared with other apps.
 - User-selected exports and files in the explicit phone-share folder remain user-managed data, not disposable cache.
 
-This resolves the ownership-policy ambiguity without falsely claiming that external caches are inventoried or managed. SEC-04 remains open until the UI clearly distinguishes managed data, external shared caches and user-selected exports, and the retention/deletion behavior is accepted.
+The Data Protection page now provides a user-triggered, read-only aggregate inventory of VICE-managed storage and explicitly states that shared model caches and user-selected exports are excluded. The view does not open file contents or delete anything. This resolves the UI distinction for those excluded categories, but SEC-04 remains open until the retention/deletion semantics and the user-managed phone-transfer/share categories are clearly explained and accepted.
 
 
 ## 18. Comprehensive dependency-security and Windows package gate — 22 December 2026
@@ -271,3 +271,12 @@ Comprehensive Validation Run #2203 completed successfully on commit `507777712d1
 
 The run published Linux/Windows dependency-security reports, four disposable Windows security-acceptance reports, the Phase 1 test package and the Android debug artifact. This closes the CI portion of SEC-06 and corroborates the Phase 1 exit record. It does not constitute physical HP Victus runtime acceptance, review of the final release artifact by the user, or an Android device security test.
 
+
+
+## 19. Read-only storage inventory surfaced in Data Protection — 22 December 2026
+
+The supplied UI's Tools → Data Protection page now has a **Refresh local storage inventory** action. It calls the existing bounded `storage_inventory()` helper only after the user requests a refresh and displays category, file/folder counts, aggregate bytes, and the resolved local path. It does not open file contents and does not expose a delete action. Categories that hit the scan cap are visibly marked as truncated.
+
+The UI explicitly excludes shared Hugging Face/Ollama model caches and user-selected exports from VICE-managed inventory and states that they are not removed by VICE cleanup. The helper continues to filter the global temporary directory by VICE-owned audio filename prefixes and the database directory by VICE database filename prefixes; it does not recursively inventory those shared roots.
+
+Fast Validation Run #694 passed on UI/test SHA `c01f17ac3b316b2f459f1cc417161958ee318c5c`: **1,952 tests passed (18 expected skips)** and the Sherpa real-model keyword/acoustic smoke passed. The new static UI contract test passed. This verifies the integration contract and regression suite; physical UI responsiveness and real storage-path review on the HP Victus remain open. SEC-04 remains open for retention semantics, user-managed phone-transfer/share explanation and final device acceptance.
