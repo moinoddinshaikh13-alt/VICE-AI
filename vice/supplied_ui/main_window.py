@@ -3807,12 +3807,22 @@ class ViceMainWindow(QMainWindow):
                 item = model.item(index) if hasattr(model, "item") else None
                 if item is not None:
                     item.setEnabled(not private and ready)
-        if private and self.chat_provider_box.currentData() != "local":
+        selected = str(self.chat_provider_box.currentData() or "local")
+        selected_unavailable = (
+            selected == "freellmapi" and not freellmapi_ready
+        ) or (
+            selected == "openai" and not openai_ready
+        )
+        if (private or selected_unavailable) and selected != "local":
             self.chat_provider_box.blockSignals(True)
             local_index = self.chat_provider_box.findData("local")
             if local_index >= 0:
                 self.chat_provider_box.setCurrentIndex(local_index)
             self.chat_provider_box.blockSignals(False)
+            try:
+                save_config_updates({"ai_mode": "local"})
+            except Exception:
+                pass
         if hasattr(self, "private_mode_check"):
             self.private_mode_check.blockSignals(True)
             self.private_mode_check.setChecked(private)
