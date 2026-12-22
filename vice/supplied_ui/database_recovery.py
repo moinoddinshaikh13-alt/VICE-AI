@@ -166,7 +166,7 @@ class DatabaseRecoveryDialog(QDialog):
         self._update_recover_enabled()
 
     def reject(self):
-        if self._worker is not None and self._worker.isRunning():
+        if self._worker is not None:
             self.status_label.setText(
                 "Key verification is still running. Wait for it to finish before exiting VICE."
             )
