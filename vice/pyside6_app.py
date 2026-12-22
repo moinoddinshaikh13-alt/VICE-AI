@@ -1084,7 +1084,7 @@ class ViceWindow(QMainWindow):
             self.pool.start(task)
         except Exception as exc:
             self._metrics_task_active = False
-            logger.warning("Could not start system metrics task: %s", exc)
+            logger.warning("Could not start system metrics task (%s).", type(exc).__name__)
 
     @Slot(object)
     def _on_system_metrics(self, snapshot):
@@ -1127,7 +1127,7 @@ class ViceWindow(QMainWindow):
         self._metrics_task_active = False
         if self._closing:
             return
-        logger.warning("System metrics refresh failed: %s", message)
+        logger.warning("System metrics refresh failed; details suppressed.")
         for label in self.metric_labels.values():
             label.setText("Unavailable")
 
@@ -1245,7 +1245,7 @@ class ViceWindow(QMainWindow):
         self.model_box.setEnabled(not self.busy)
         if not self.busy:
             self.status_label.setText("●  OLLAMA UNAVAILABLE")
-        logger.warning("Could not query local Ollama models: %s", message)
+        logger.warning("Could not query local Ollama models; details suppressed.")
 
     def _model_selected(self, model: str):
         if model:
