@@ -2,7 +2,7 @@
 
 **Authority:** `docs/VICE_RESET_MASTER_DEVELOPMENT_PLAN.md`  
 **Branch:** `vice-reset`  
-**Current branch HEAD:** `ec5fb9311cb8687198eda00e57003d8727fa52e8` (PR #28 head; documentation/PR metadata only after the exact tested source SHA `7e5d01579d270a7da8bf8c2b66d34362ff881632`)  
+**Current branch HEAD:** `264d9e6cea9dfe9ee1e8168c2cbcc91f8e7bc4ce` (PR #28 head; documentation/PR metadata only after the exact tested source SHA `7e5d01579d270a7da8bf8c2b66d34362ff881632`)  
 **Updated:** 22 December 2026
 
 > This tracker is reset-specific. Historical trackers remain preserved as evidence and are not current status authority. A task is not complete without a commit plus the applicable test/CI/hardware evidence.
