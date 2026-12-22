@@ -215,6 +215,7 @@ class DatabaseProtectionTests(unittest.TestCase):
         connection.close.assert_called_once_with()
 
     def test_status_does_not_trigger_pending_key_rotation_recovery(self):
+        self.database.write_bytes(b"SQLCipher encrypted database header")
         key_path = database_protection.default_key_path()
         key_path.parent.mkdir(parents=True, exist_ok=True)
         key_path.write_bytes(b"protected-key-placeholder")
