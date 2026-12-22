@@ -3811,7 +3811,10 @@ class ViceMainWindow(QMainWindow):
             self.private_mode_check.setChecked(private)
             self.private_mode_check.blockSignals(False)
         if hasattr(self, "freellmapi_enable_check"):
-            self.freellmapi_enable_check.setEnabled(not private and CredentialVault().contains("freellmapi"))
+            try:
+                self.freellmapi_enable_check.setEnabled(not private and CredentialVault().contains("freellmapi"))
+            except Exception:
+                self.freellmapi_enable_check.setEnabled(False)
         if hasattr(self, "byok_enable_check"):
             try:
                 self.byok_enable_check.setEnabled(not private and CredentialVault().contains("openai"))
