@@ -9,7 +9,12 @@ class ByokBudgetTests(unittest.TestCase):
         self.conn=sqlite3.connect(":memory:")
         @contextmanager
         def context():
-            yield self.conn
+            try:
+                yield self.conn
+                self.conn.commit()
+            except Exception:
+                self.conn.rollback()
+                raise
         self.ledger=UsageLedger(db_context=context,daily_limit_microusd=1000,monthly_limit_microusd=2000,per_request_limit_microusd=900)
         self.price=get_model_price("openai","gpt-6-luna")
     def tearDown(self): self.conn.close()
