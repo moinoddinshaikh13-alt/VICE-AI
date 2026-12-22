@@ -68,17 +68,16 @@ def load_qimage(path_text, *, max_size=(2048, 2048), max_source_bytes=_MAX_IMAGE
 
 def encode_qimage(image, image_format="PNG", quality=-1) -> bytes:
     from PySide6.QtCore import QByteArray, QBuffer, QIODevice
+    from PySide6.QtGui import QImageWriter
 
     payload = QByteArray()
     buffer = QBuffer(payload)
     if not buffer.open(QIODevice.OpenModeFlag.WriteOnly):
         raise RuntimeError("Could not allocate an in-memory image buffer.")
     try:
-        if not image.save(
-            buffer,
-            format=str(image_format).encode("ascii"),
-            quality=int(quality),
-        ):
+        writer = QImageWriter(buffer, str(image_format).lower().encode("ascii"))
+        writer.setQuality(int(quality))
+        if not writer.write(image):
             raise ValueError("Image encoding failed.")
         return bytes(payload)
     finally:
