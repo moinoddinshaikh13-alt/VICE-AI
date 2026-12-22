@@ -222,3 +222,8 @@ The main public egress routes are user-initiated and separated from local infere
 - Verify Windows Firewall Private-only scope, certificate rotation/re-pair, LAN disconnect/reconnect, phone revocation and biometric key invalidation on the HP Victus/Poco.
 - Perform a packet-capture acceptance with the user’s normal workload and confirm only the listed user-initiated destinations appear. The GitHub runner cannot observe the user's physical network.
 - Re-run the network-negative suites on the comprehensive lock-bearing source commit.
+
+
+### Fast regression result for the imaging-stack replacement
+
+Fast Validation Run #602 passed on code SHA `2c7ad08e649bccc1c32fb656fe6747156476844e`: **1,939 Python tests passed** and the Sherpa real-model keyword/acoustic smoke job passed. The suite includes Qt image decode/scaling, MSS capture, Tesseract stdin/TSV parsing, native Win32 keyboard/mouse event contracts, screen-corner fail-safe and AST checks for forbidden PIL/PyAutoGUI/pytesseract imports in VICE source. This is not the comprehensive dependency audit; uv.lock still requires regeneration and package/SBOM/Windows matrix acceptance.
