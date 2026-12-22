@@ -385,6 +385,26 @@ class PairingServerIntegrationTests(unittest.TestCase):
         status, _ = self.request("GET", "/v1/ping", headers=ping_headers)
         self.assertEqual(status, 401)
 
+    def test_unpair_database_failure_does_not_log_private_exception_details(self):
+        device_id, token = self.pair_device()
+        body = b"{}"
+        headers = self.auth_headers(
+            "POST", "/v1/unpair", body, device_id, token,
+            {"Content-Type": "application/json"},
+        )
+        secret = "db-private-path-and-token"
+        with patch(
+            "vice.pairing_server.database.revoke_paired_device",
+            side_effect=RuntimeError(secret),
+        ), self.assertLogs("vice.pairing_server", level="WARNING") as captured:
+            status, result = self.request("POST", "/v1/unpair", body, headers)
+        self.assertEqual(status, 500)
+        self.assertFalse(result["ok"])
+        rendered = "\\n".join(captured.output)
+        self.assertNotIn(secret, rendered)
+        self.assertNotIn("Traceback", rendered)
+        self.assertNotIn(secret, str(result))
+
     def test_unpair_waits_for_inflight_approval_before_reporting_revocation(self):
         device_id, token = self.pair_device()
         body = json.dumps({"operation":"open_app","app":"notepad"}).encode()
