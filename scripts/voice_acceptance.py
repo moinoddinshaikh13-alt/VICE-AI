@@ -211,6 +211,7 @@ def run_benchmark(args) -> dict:
     results = []
     for engine in engines:
         for repeat_index in range(args.repeat):
+            environment_before = _environment_snapshot()
             started = time.perf_counter()
             try:
                 result = transcribe_audio(
@@ -221,8 +222,11 @@ def run_benchmark(args) -> dict:
                     faster_whisper_transcriber=_transcribe_with_faster_whisper,
                 )
                 elapsed = time.perf_counter() - started
+                environment_after = _environment_snapshot()
                 text = result.text
                 results.append({
+                    "environment_before": environment_before,
+                    "environment_after": environment_after,
                     "requested_engine": engine,
                     "repeat": repeat_index + 1,
                     "engine_used": result.engine,
@@ -247,7 +251,10 @@ def run_benchmark(args) -> dict:
                     )
             except Exception as exc:
                 elapsed = time.perf_counter() - started
+                environment_after = _environment_snapshot()
                 results.append({
+                    "environment_before": environment_before,
+                    "environment_after": environment_after,
                     "requested_engine": engine,
                     "repeat": repeat_index + 1,
                     "engine_used": None,
@@ -277,6 +284,10 @@ def run_benchmark(args) -> dict:
         "audio_saved_to": str(audio_path) if audio_path else None,
         "results": results,
         "environment_after_benchmark": _environment_snapshot(),
+        "resource_measurement_note": (
+            "Per-engine environment snapshots are taken immediately before and after each ASR run; "
+            "they are not peak VRAM measurements and do not replace continuous GPU telemetry."
+        ),
     }
     output_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"\nBenchmark report saved: {output_path}")
