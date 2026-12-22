@@ -122,6 +122,24 @@ class ApplicationDiscoveryTests(unittest.TestCase):
         self.assertEqual(set(found), {"notepad", "calc", "explorer", "taskmgr"})
         self.assertTrue(any("Checking available desktop applications" in item for item in messages))
 
+    def test_merged_calculator_display_label_keeps_calc_alias_for_shared_executable(self):
+        from vice.application_resolver import resolve_application
+
+        executable = r"C:\Windows\System32\calc.exe"
+        with patch.object(apps, "_APP_CANDIDATE_RECORDS", []), patch.object(
+            apps, "_APP_CANDIDATE_BY_IDENTITY", {}
+        ):
+            apps._record_application_candidate("Calc Mathematics", executable)
+            apps._record_application_candidate("Calculator", executable)
+            records = [dict(item) for item in apps._APP_CANDIDATE_RECORDS]
+
+        self.assertEqual(records[0]["name"], "Calc Mathematics")
+        self.assertIn("Calculator", records[0]["aliases"])
+        resolution = resolve_application("calc", records, aliases={})
+        self.assertEqual(resolution.status, "matched")
+        self.assertEqual(resolution.application["name"], "Calc Mathematics")
+        self.assertEqual(resolution.matches[0].matched_on, "default_alias")
+
 
 class InstalledGameDiscoveryTests(unittest.TestCase):
     def test_epic_manifest_resolves_only_a_contained_executable(self):
