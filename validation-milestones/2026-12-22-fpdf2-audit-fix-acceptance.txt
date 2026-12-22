@@ -1,0 +1,27 @@
+VICE RESET — FPDF2 AUDIT ISOLATION FIX ACCEPTANCE
+Date: 22 December 2026
+Branch: vice-reset
+
+This milestone validates corrections after comprehensive run #2199.
+
+Observed in #2198:
+- The FPDF2 package's published metadata declares Pillow as a dependency. FPDF2 is intentionally installed with --no-deps in VICE because its text-only exporter does not use image embedding.
+- The first PDF audit method still included Pillow 13.0.0 from FPDF2 metadata and failed on CVE-2026-137940, despite the isolated runtime's explicit assertion that PIL was not installed.
+- The first attempt also revealed that package-release unit-test fixtures had not been extended for the four new PDF audit/SBOM evidence files.
+
+Corrections:
+- PDF audit now uses pip-audit --no-deps --disable-pip against the pinned fpdf2 requirement, so the audit does not resolve optional Pillow/image dependencies. The full all-extras lock audit separately covers document fontTools/uharfbuzz dependencies.
+- The isolated PDF runtime still installs document-requirements.txt plus FPDF2 --no-deps and asserts that PIL is absent before auditing.
+- Linux and Windows package-release fixtures now include the PDF audit and CycloneDX evidence files.
+- PDF text export embeds Unicode fonts for non-ASCII text, and CI installs DejaVu fonts on Linux; Windows uses installed Arial/Nirmala/Mangal fonts.
+- Full Linux regression matrix passed on the preceding source revision after the Unicode and package-fixture corrections. Android build also passed. Windows regression and database protection matrix remained in progress during the previous run.
+
+Acceptance:
+1. Verify --no-deps --disable-pip FPDF2 audit and CycloneDX generation pass on Linux and Windows.
+2. Verify isolated FPDF2 runtime imports and PIL remains absent on both platforms.
+3. Verify all-extras exports contain neither Pillow nor ReportLab.
+4. Run all Linux/Windows Python 3.11–3.14 tests and Windows SQLCipher/DPAPI/ACL acceptance.
+5. Run Android companion build/unit tests and Windows clean installer/package smoke.
+6. Manual physical HP Victus and Poco device tests remain open; no CI claim substitutes for them.
+
+Do not close P0 security or Phase 1 until this run is green and manual gates are evidenced.
