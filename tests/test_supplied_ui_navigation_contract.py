@@ -73,7 +73,7 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
 
     def test_missing_database_key_is_recovered_before_main_window_database_access(self):
         self.assertIn("database_protection_status()", self.main_source)
-        self.assertIn('protection.get("state") == "key_missing"', self.main_source)
+        self.assertIn('{"key_missing", "key_invalid_or_database_corrupt"}', self.main_source)
         self.assertIn("DatabaseRecoveryDialog()", self.main_source)
         self.assertIn("recover_pending_key_rotation", self.main_source)
         self.assertLess(
