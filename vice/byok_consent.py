@@ -12,7 +12,7 @@ MAX_MESSAGES = 8
 MAX_MESSAGE_CHARS = 8000
 MAX_TOTAL_CHARS = 16000
 RECEIPT_TTL_SECONDS = 120
-_USED_RECEIPTS = set()
+_USED_RECEIPTS = {}
 _RECEIPT_LOCK = threading.RLock()
 
 @dataclass(frozen=True)
@@ -84,7 +84,10 @@ def validate_consent(receipt, provider_id, model_id, messages, max_output_tokens
     if not hmac.compare_digest(receipt.payload_digest, expected):
         raise PermissionError("The cloud payload changed after preview; consent is invalid.")
     with _RECEIPT_LOCK:
+        for nonce, expiry in list(_USED_RECEIPTS.items()):
+            if expiry < current:
+                _USED_RECEIPTS.pop(nonce, None)
         if receipt.nonce in _USED_RECEIPTS:
             raise PermissionError("This cloud consent was already used; review the request again.")
-        _USED_RECEIPTS.add(receipt.nonce)
+        _USED_RECEIPTS[receipt.nonce] = receipt.created_at + RECEIPT_TTL_SECONDS
     return True
