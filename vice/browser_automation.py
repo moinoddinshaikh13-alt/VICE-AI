@@ -205,6 +205,17 @@ class BrowserAutomation:
             except Exception:
                 pass
 
+    def _block_websocket(self, websocket_route):
+        """Close every page-created WebSocket before it can reach the network."""
+        self._check_cancelled()
+        # Context.route() does not provide reliable WebSocket interception.
+        # Use Playwright's dedicated route_web_socket API; do not connect the
+        # routed socket to its server-side peer.
+        websocket_route.close(
+            code=1008,
+            reason="VICE browser policy blocks WebSocket connections.",
+        )
+
     def _browser_launch_args(self):
         # Keep browser traffic on the pinned proxy and prevent non-proxied WebRTC.
         return [
@@ -281,6 +292,10 @@ class BrowserAutomation:
                 ) from exc
             raise
 
+        # Register the dedicated WebSocket route before creating or navigating
+        # any page. HTTPS CONNECT is opaque to the proxy, so this browser-level
+        # control is required in addition to the pinned public-IP proxy.
+        self._context.route_web_socket("**/*", self._block_websocket)
         self._context.route("**/*", self._guard_route)
         self._context.add_init_script("""
             (() => {
