@@ -285,7 +285,7 @@ class DatabaseProtectionTests(unittest.TestCase):
             )
         import_key.assert_called_once_with(recovery, "separate recovery passphrase")
         connect.assert_called_once_with(self.database, self.key)
-        store_key.assert_called_once_with(self.key)
+        store_key.assert_called_once_with(self.key, key_path)
         verified_connection.close.assert_called_once_with()
         reopened_connection.close.assert_called_once_with()
         self.assertEqual(result["status"], "recovered")
