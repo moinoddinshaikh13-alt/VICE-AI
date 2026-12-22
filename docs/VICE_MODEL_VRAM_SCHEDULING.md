@@ -96,7 +96,7 @@ ollama show qwen3.5:4b --parameters
 Candidate text benchmark (no model download; it fails if the exact tag is not already installed):
 
 ```powershell
-python scripts/conversation_acceptance.py --model qwen3.5:4b --surface both
+python scripts/conversation_acceptance.py --model qwen3.5:4b --surface both --think both
 ```
 
 Voice/coexistence benchmark after the existing voice setup is ready:
