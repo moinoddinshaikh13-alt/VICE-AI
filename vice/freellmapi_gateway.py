@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 import requests
 
 from .byok_consent import issue_consent, validate_consent
@@ -45,7 +46,7 @@ class FreeLLMAPIClient:
         # HTTP(S)_PROXY variables or follow redirects to a remote host.
         self.session.trust_env = False
 
-    def _request(self, method, path, *, payload=None):
+    def _request(self, method, path, *, payload=None, cancel_event=None):
         if path not in {"/models", "/chat/completions"}:
             raise ValueError("Unsupported FreeLLMAPI endpoint.")
         body = None
@@ -53,6 +54,20 @@ class FreeLLMAPIClient:
             body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
             if len(body) > MAX_REQUEST_BYTES:
                 raise ValueError("The FreeLLMAPI request exceeds the local size limit.")
+        if cancel_event is not None and cancel_event.is_set():
+            raise InterruptedError("The FreeLLMAPI request was cancelled before transmission.")
+        stop_watcher = threading.Event()
+        watcher = None
+        if cancel_event is not None:
+            def close_on_cancel():
+                if cancel_event.wait(self.timeout):
+                    try:
+                        self.session.close()
+                    except Exception:
+                        pass
+            watcher = threading.Thread(target=close_on_cancel, name="vice-freellmapi-cancel", daemon=True)
+            watcher.start()
+        response = None
         try:
             response = self.session.request(
                 method,
@@ -68,9 +83,15 @@ class FreeLLMAPIClient:
                 stream=True,
             )
         except requests.RequestException:
+            if cancel_event is not None and cancel_event.is_set():
+                raise InterruptedError("The FreeLLMAPI request was cancelled; the provider may have processed it.") from None
             raise FreeLLMAPIError(
                 "VICE could not reach FreeLLMAPI on this PC. Check that the FreeLLMAPI desktop app is running and its port is correct."
             ) from None
+        finally:
+            stop_watcher.set()
+            if watcher is not None:
+                watcher.join(timeout=0.2)
         try:
             status = int(response.status_code)
             if 300 <= status < 400:
@@ -117,6 +138,13 @@ class FreeLLMAPIClient:
             except Exception:
                 pass
 
+    def close(self):
+        self._api_key = ""
+        try:
+            self.session.close()
+        except Exception:
+            pass
+
     def verify_free_profile(self):
         """Verify the gateway and named route exist without sending inference."""
         data, _headers = self._request("GET", "/models")
@@ -143,6 +171,7 @@ class FreeLLMAPIClient:
         data, headers = self._request(
             "POST",
             "/chat/completions",
+            cancel_event=cancel_event,
             payload={
                 "model": FREE_PROFILE_MODEL,
                 "messages": [{"role": "user", "content": message.strip()}],
@@ -169,7 +198,7 @@ class FreeLLMAPIClient:
                for value in (input_tokens, output_tokens)):
             input_tokens = output_tokens = None
         routed_via = str(headers.get("X-Routed-Via", "") or "")[:256]
-        fallback_trail = str(headers.get("X-Fallback-Trail", "") or "")[:1024]
+        fallback_trail = re.sub(r"[\\x00-\\x1f\\x7f]", " ", str(headers.get("X-Fallback-Trail", "") or ""))[:1024]
         if not routed_via:
             # A successful body without route attribution is not accepted: VICE
             # must tell the user which upstream model actually received data.
@@ -242,10 +271,14 @@ class FreeLLMAPIService:
         if not self.vault.contains("freellmapi"):
             raise PermissionError("Add the FreeLLMAPI unified key in VICE Settings first.")
         key = self.vault.read("freellmapi")
+        client = None
         try:
             client = self.client_factory(key, port=settings["port"])
             return client.verify_free_profile()
         finally:
+            close = getattr(client, "close", None)
+            if callable(close):
+                close()
             key = None
 
     def send(self, preview, *, explicit_consent=False, cancel_event=None):
@@ -263,6 +296,7 @@ class FreeLLMAPIService:
         if cancel_event is not None and cancel_event.is_set():
             raise InterruptedError("The cloud request was cancelled before transmission.")
         key = self.vault.read("freellmapi")
+        client = None
         try:
             client = self.client_factory(key, port=settings["port"])
             return client.chat(
@@ -271,4 +305,7 @@ class FreeLLMAPIService:
                 cancel_event=cancel_event,
             )
         finally:
+            close = getattr(client, "close", None)
+            if callable(close):
+                close()
             key = None
