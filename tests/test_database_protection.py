@@ -106,7 +106,7 @@ class DatabaseProtectionTests(unittest.TestCase):
         from vice.sqlcipher_backend import SQLCipherUnavailable
 
         stack, _ = self._patch_workflow()
-        with patch("vice.sqlcipher_backend.load_sqlcipher", side_effect=SQLCipherUnavailable("missing")):
+        with patch("vice.sqlcipher_backend.load_sqlcipher", side_effect=SQLCipherUnavailable("SQLCipher driver missing")):
             with stack[0], stack[1], stack[2], stack[3], stack[4] as backup, stack[5] as key:
                 with self.assertRaisesRegex(RuntimeError, "SQLCipher"):
                     database_protection.enable_database_encryption(
