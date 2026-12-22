@@ -47,13 +47,16 @@ def create_text_response(*, provider_id, model_id, api_key, messages, max_output
     if isinstance(output, list):
         for item in output:
             if not isinstance(item, dict):
-                continue
+                raise ProviderRequestError("The provider returned a malformed output item.")
             # Reject tool/function outputs and every non-message item.
             if item.get("type") == "reasoning":
                 continue
             if item.get("type") != "message" or item.get("role") != "assistant":
                 raise ProviderRequestError("The provider returned a non-text response item; it was blocked.")
-            for part in item.get("content", []):
+            content_parts = item.get("content")
+            if not isinstance(content_parts, list):
+                raise ProviderRequestError("The provider returned malformed message content.")
+            for part in content_parts:
                 if not isinstance(part, dict) or part.get("type") != "output_text" or not isinstance(part.get("text"), str):
                     raise ProviderRequestError("The provider returned non-text content; it was blocked.")
                 texts.append(part["text"])
@@ -64,7 +67,7 @@ def create_text_response(*, provider_id, model_id, api_key, messages, max_output
         raise ProviderRequestError("The provider returned an empty or oversized text response.")
     usage = data.get("usage") or {}
     input_tokens, output_tokens = usage.get("input_tokens"), usage.get("output_tokens")
-    if not isinstance(input_tokens, int) or not isinstance(output_tokens, int) or min(input_tokens, output_tokens) < 0:
+    if any(isinstance(value, bool) or not isinstance(value, int) or value < 0 for value in (input_tokens, output_tokens)):
         input_tokens = output_tokens = None
     return {"text": text, "input_tokens": input_tokens, "output_tokens": output_tokens,
             "request_id": request_id, "price": price}
