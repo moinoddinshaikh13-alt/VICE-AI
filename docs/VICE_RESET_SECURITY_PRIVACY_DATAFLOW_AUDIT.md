@@ -131,10 +131,22 @@ The initial audit's finding that the supplied PySide6 UI lacked the complete dat
 - The entire in-process workflow holds the database RLock so VICE's own DB transactions cannot interleave between backup and migration. The UI warns that other VICE instances must be closed; this is not a cross-process mutex.
 - If the migration fails, generated encrypted recovery material is preserved. If migration succeeds but the config flag cannot be committed, the error explicitly says not to restart or delete recovery files and reports their paths.
 
+### Key rotation, missing-key recovery and startup gating
+
+The key-lifecycle surface has since been extended:
+
+- The Data Protection page now displays a verified database/key state and enables only the action appropriate to that state: enable encryption, rotate a verified encrypted key, or recover a missing key.
+- Key rotation creates a full encrypted pre-rotation backup including pairing state, exports a new passphrase-protected recovery envelope, and uses the existing journaled/staged SQLCipher rotation service. The new key is validated with a final integrity check.
+- Missing-key recovery verifies that the selected recovery envelope opens the encrypted database and passes `PRAGMA quick_check` before installing the key through Windows DPAPI. It refuses to overwrite any existing key file.
+- A standalone startup recovery dialog runs before `ViceMainWindow` is constructed. This is necessary because normal window initialization loads chats and reminders from the database; without the key, the normal UI cannot start. The recovery dialog uses a background worker and cannot be closed while verification is running.
+- Startup also detects pending rotation journals and invokes the existing journal recovery before normal database-dependent UI loads.
+- The status inspection was corrected to avoid calling `database.connect_database()`, because that startup path can mutate a pending rotation journal. It reads the protected key and uses a direct encrypted connection for integrity checking; a pending journal is reported without mutation.
+- A source-level correction replaced a mistakenly double-escaped SQLite header literal with the shared exact `_SQLITE_HEADER` constant. This was necessary for correct plaintext/encrypted state classification.
+
 ### Validation and remaining limitations
 
-- Fast Validation Run #545's Python job passed **1,919 tests**, including database-protection orchestration tests, SQLCipher preflight, full-app-data recovery-path rejection and the supplied UI wiring contract. The Sherpa real-model job was still running at the time this documentation update was made.
-- No live user DB/config/key was opened or changed. The workflow has not been run against a real Windows database.
-- This is an opt-in migration UI, not yet the complete key-lifecycle UI. Importing a recovery envelope after key loss, rotating an existing SQLCipher key, and restoring from recovery are still not exposed in the supplied UI.
+- [Fast Validation Run #569](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51021336810) passed **1,928 tests**; both jobs passed, including Sherpa real-model keyword/acoustic smoke. The tests cover migration orchestration, SQLCipher preflight, rotation/recovery service contracts, status/header mismatch, pending journal non-mutation, startup recovery gating and UI controls.
+- No live user DB/config/key was opened or changed. No physical Windows SQLCipher migration or key-recovery exercise has been performed.
+- Existing invalid/corrupt key-file recovery remains fail-closed and requires a separate reviewed recovery procedure; the UI only offers direct recovery when the protected key file is verified missing.
 - The policy for making encryption the default on new installations remains a separate decision. Existing users are never silently migrated.
 - Cross-process exclusion is not enforced by a named OS mutex. The user is instructed to close other VICE instances; multi-process acceptance and crash/power-loss tests on Windows remain open.
