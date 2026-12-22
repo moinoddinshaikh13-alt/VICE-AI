@@ -69,6 +69,7 @@ def main() -> int:
                 device_map=device_map,
                 dtype=dtype,
                 local_files_only=True,
+                use_kernels=False,
             )
         except Exception as gpu_exc:
             if device_map == "cpu":
@@ -89,6 +90,7 @@ def main() -> int:
                 device_map="cpu",
                 dtype=torch.float32,
                 local_files_only=True,
+                use_kernels=False,
             )
         model.eval()
         load_seconds = round(time.perf_counter() - load_started, 3)
@@ -145,6 +147,7 @@ def main() -> int:
                             device_map="cpu",
                             dtype=torch.float32,
                             local_files_only=True,
+                            use_kernels=False,
                         )
                     except Exception as cpu_fallback_error:
                         emit({
