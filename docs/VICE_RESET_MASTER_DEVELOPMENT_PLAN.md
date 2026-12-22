@@ -489,7 +489,7 @@ Update this table as work progresses. Do not mark a phase complete without evide
 | 4 Capability awareness | Not started | | |
 | 5 Live voice | Not started | | |
 | 6 PC control and UI automation | Not started | | |
-| 7 Online/offline | **BYOK-01..05 implemented; BYOK-06 comprehensive CI pending** | Current-user Windows Credential Manager; fixed OpenAI registry and DNS-pinned HTTPS; per-turn exact-payload consent; current-message-only context; hard local spend reservations/usage ledger; text-only Responses adapter behind default-off flag. Fast Validation #51107564495 passed 2,020 tests (19 expected skips) and Sherpa smoke. | Comprehensive Linux/Windows/Android/package validation; physical installed-app acceptance and optional user-initiated live API smoke. Broader hybrid routing/provider expansion is not in this initial release. |
+| 7 Online/offline | **Initial BYOK-01..06 implementation and comprehensive CI accepted; manual device/live API check remains** | Current-user Windows Credential Manager; fixed OpenAI registry and DNS-pinned HTTPS; per-turn exact-payload consent; current-message-only context; hard local spend reservations/usage ledger; text-only Responses adapter behind default-off flag. Fast Validation #51108792291 passed 2,020 tests (19 expected skips) and Sherpa smoke; Comprehensive Validation #51108792163 passed 13/13 jobs including Linux/Windows Python matrix, native Windows Credential Manager + SQLCipher/DPAPI/ACL, Android build, dependency/SBOM and clean-install/package smoke. | Physical installed-app acceptance and optional user-initiated live API smoke remain manual. Broader hybrid routing/provider expansion is not in this initial release. |
 | 8 Performance | Not started | | |
 | 9 UI | Not started | | |
 | 10 Security and Android | Not started | | |
@@ -850,7 +850,7 @@ The reset task tracker is now present and is the live task-status authority. The
 - Android companion is opt-in, defaults to localhost, uses HTTPS certificate pinning, per-device HMAC/timestamp/nonce replay protection and biometric step-up for remote app launches. Android notification history is locally encrypted and is not forwarded to the PC.
 - No automatic analytics, telemetry or crash-report upload path was found in the source scan.
 - High-priority gap: live database encryption is OFF by default. Windows ACLs restrict the database to the current user, but this is not equivalent to encryption. The active supplied PySide6 UI exposes encrypted backup controls but not the full legacy migration/recovery/key-rotation workflow. No user DB/config/key was modified.
-- BYOK-01..05 now exist on `vice-reset`: Windows Credential Manager vault, fixed OpenAI endpoint/model, DNS-pinned HTTPS, per-request current-message consent, local hard-budget reservations and text-only Responses adapter. Cloud is default-off and explicitly selected per chat turn; no voice/background/history/tool route exists. Fast Validation #51107564495 passed; comprehensive validation is pending. See `docs/VICE_BYOK_SECURITY_REVIEW.md`.
+- BYOK-01..05 now exist on `vice-reset`: Windows Credential Manager vault, fixed OpenAI endpoint/model, DNS-pinned HTTPS, per-request current-message consent, local hard-budget reservations and text-only Responses adapter. Cloud is default-off and explicitly selected per chat turn; no voice/background/history/tool route exists. Fast Validation #51108792291 passed 2,020 tests (19 expected skips); Comprehensive Validation #51108792163 passed 13/13 jobs. Manual installed-app/live-provider smoke remains. See `docs/VICE_BYOK_SECURITY_REVIEW.md`.
 
 ### Current dependency blocker
 
@@ -921,7 +921,7 @@ PR #28 remains draft and unmerged; all work remains on `vice-reset`.
 
 ### BYOK credential vault design
 
-The complete design and implementation record is in [VICE_BYOK_CREDENTIAL_VAULT_DESIGN.md](VICE_BYOK_CREDENTIAL_VAULT_DESIGN.md), with the source-level threat review in [VICE_BYOK_SECURITY_REVIEW.md](VICE_BYOK_SECURITY_REVIEW.md). BYOK-01..05 now implement Windows Credential Manager Generic Credentials, one fixed OpenAI endpoint/model, DNS-pinned HTTPS, default-off per-turn exact-payload consent, current-message-only context, configurable hard local budget reservations and a text-only Responses adapter. API keys are not serialized to config, SQLite, prompts, logs, backups or exports. Fast Validation #51107564495 passed 2,020 tests (19 expected skips) and Sherpa smoke. Comprehensive validation is pending. No live API key or provider request was used.
+The complete design and implementation record is in [VICE_BYOK_CREDENTIAL_VAULT_DESIGN.md](VICE_BYOK_CREDENTIAL_VAULT_DESIGN.md), with the source-level threat review in [VICE_BYOK_SECURITY_REVIEW.md](VICE_BYOK_SECURITY_REVIEW.md). BYOK-01..05 now implement Windows Credential Manager Generic Credentials, one fixed OpenAI endpoint/model, DNS-pinned HTTPS, default-off per-turn exact-payload consent, current-message-only context, configurable hard local budget reservations and a text-only Responses adapter. API keys are not serialized to config, SQLite, prompts, logs, backups or exports. Fast Validation #51107564495 passed 2,020 tests (19 expected skips) and Sherpa smoke. Comprehensive Validation #51108792163 passed 13/13 jobs. No live API key or provider request was used.
 
 ### Pillow CVE-2026-137940 dependency removal
 
@@ -942,7 +942,7 @@ Added scripts/windows_security_acceptance.py. It redirects LOCALAPPDATA, config,
 ### Current honest acceptance boundary
 
 - SEC-01 remains open for full network/log callsite review, cross-feature egress testing and physical device/LAN acceptance.
-- SEC-02 BYOK-01..05 implementation is present and fast-CI validated. BYOK-06 comprehensive Linux/Windows/Android/package validation and manual installed-app/live-provider acceptance remain open. No user key or live provider request was used.
+- SEC-02 BYOK-01..06 implementation is complete and Comprehensive Validation #51108792163 passed 13/13 jobs. Manual installed-app/live-provider acceptance remains open. No user key or live provider request was used.
 - Existing SEC-03 service/UI paths have prior fast-CI and hosted-Windows evidence. The newly added invalid-existing-key recovery service/UI and its regression tests are awaiting Fast Validation; physical-device SQLCipher acceptance remains pending.
 - SEC-06 dependency source/manifests are changed; lock regeneration and comprehensive audit/SBOM/package validation are pending.
 - No live database, DPAPI key, provider credential or user device was modified.
