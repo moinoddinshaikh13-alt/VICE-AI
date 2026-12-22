@@ -40,6 +40,25 @@ class DocumentWorkspaceServiceTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
+    def _extract_pdf_text(self, path):
+        from pypdf import PdfReader
+        reader = PdfReader(str(path))
+        text = re.sub(
+            r"\s+", " ",
+            " ".join(page.extract_text() or "" for page in reader.pages),
+        )
+        if not text:
+            page = reader.pages[0]
+            contents = page.get_contents()
+            raw = contents.get_data()[:2048] if contents is not None else b""
+            self.fail(
+                "PDF has no extractable text; first page content stream="
+                + repr(raw)
+                + "; resources="
+                + repr(page.get("/Resources"))
+            )
+        return text
+
     def test_explicit_read_request_extracts_selected_file_without_second_approval(self):
         with patch("vice.agent.database.log_event"):
             result = self.service.propose_read(str(self.source))
@@ -191,8 +210,7 @@ class DocumentWorkspaceServiceTests(unittest.TestCase):
         target = self.root / "service-analysis.pdf"
         result = self.service.export_pdf(target)
         self.assertTrue(Path(result["path"]).read_bytes().startswith(b"%PDF"))
-        from pypdf import PdfReader
-        extracted = re.sub(r"\s+", " ", " ".join(page.extract_text() or "" for page in PdfReader(result["path"]).pages))
+        extracted = self._extract_pdf_text(result["path"])
         self.assertIn("Summary", extracted)
         self.assertIn("Line 1", extracted)
         with self.assertRaises(FileExistsError):
@@ -203,8 +221,7 @@ class DocumentWorkspaceServiceTests(unittest.TestCase):
         created = export_document_pdf("\n".join(("# Summary", "", "A source-grounded result.")), target)
         self.assertTrue(created.is_file())
         self.assertTrue(created.read_bytes().startswith(b"%PDF"))
-        from pypdf import PdfReader
-        extracted = re.sub(r"\s+", " ", " ".join(page.extract_text() or "" for page in PdfReader(str(created)).pages))
+        extracted = self._extract_pdf_text(created)
         self.assertIn("Summary", extracted)
         self.assertIn("source-grounded result", extracted)
         with self.assertRaises(FileExistsError):
