@@ -236,7 +236,11 @@ class FreeLLMAPIService:
         }
 
     def test_connection(self):
-        settings = self._ensure_allowed()
+        settings = self.settings()
+        if settings["private_mode"]:
+            raise PermissionError("Private Mode is enabled. Gateway checks are blocked.")
+        if not self.vault.contains("freellmapi"):
+            raise PermissionError("Add the FreeLLMAPI unified key in VICE Settings first.")
         key = self.vault.read("freellmapi")
         try:
             client = self.client_factory(key, port=settings["port"])
