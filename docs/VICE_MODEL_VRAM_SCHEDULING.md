@@ -49,7 +49,7 @@ VICE's current Ollama client config uses `num_ctx=8192` by default unless the us
 
 The initial target should be **one GPU-heavy inference owner at a time**, with the conversational model retaining priority during an interactive session:
 
-1. Keep Qwen3.5 (if accepted) resident for conversational response. Keep its context bounded to the existing configured value until measured.
+1. Keep the user-selected Qwen3.5 default resident for conversational response. Keep its context bounded to the existing configured value until measured.
 2. Prefer CPU execution for Qwen3-ASR while the conversational model occupies the GPU. Permit Qwen ASR CUDA only when a live memory check shows safe headroom after reserving memory for Windows graphics, Ollama and runtime buffers. The current 2.5 GiB threshold must be validated against actual peak ASR allocation, not assumed sufficient.
 3. Make Faster-Whisper's device decision aware of Ollama residency/free VRAM. Do not let its current `auto` CUDA attempt blindly compete with the conversational model. CPU is the safe fallback when the LLM owns the GPU.
 4. Keep Parakeet, wake-word and VAD on their existing CPU paths unless separate measurements justify changing them.
