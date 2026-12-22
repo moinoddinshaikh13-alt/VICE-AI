@@ -167,3 +167,15 @@ Phase 0 and Phase 1 remain CLOSED. Do not reopen them for ordinary Phase 2 work;
 
 
 - 2026-12-22 final BYOK acceptance: Fast Validation #51108792291 passed 2,020 tests with 19 expected skips and Sherpa smoke. Comprehensive Validation #51108792163 passed 13/13 jobs on branch head `9a249c8cf821f0c83647f646f1cd3509dc21233a`: Linux Python 3.11–3.14; Windows Python 3.11–3.14 including real Credential Manager write/read/delete and SQLCipher/DPAPI/ACL recovery; Windows Python 3.14 core compatibility; Android assembleDebug; Linux/Windows dependency audit and SBOM; Windows clean installer, VICE/config/UI/voice runtime imports, package build and full packaged-source tests (2,020 passed, 2 expected skips). BYOK-01..06 are implemented and hosted-CI accepted. No live API key/request was used; physical installed-app and user-initiated live-provider smoke remain manual.
+
+
+
+## 2026-12-22 — Multi-mode AI provider integration (approved; hosted validation pending)
+
+The user approved four choices in the desktop chat experience: (1) Automatic Cloud AI through FreeLLMAPI's local gateway and dedicated `auto:vice-free` fallback chain; (2) Direct API through the existing OpenAI BYOK adapter and its spend ledger; (3) Local AI through the existing Ollama path; and (4) Private Mode as a persistent local-only lock. Local AI is a per-turn provider choice; Private Mode is a global override that blocks both cloud services, disables cloud choices, forces the saved mode to local, and requests cancellation of an in-flight cloud request.
+
+Initial implementation on `vice-reset` adds `vice/freellmapi_gateway.py`, a fixed IPv4 loopback client (127.0.0.1 only; desktop default port 31415), isolated Credential Manager target `freellmapi`, named model route `auto:vice-free`, connection test using only `GET /v1/models`, exact current-message consent with explicit multi-provider failover disclosure, text-only non-streaming chat, upstream route/fallback attribution, cancellation, response bounds, no redirects/proxy inheritance/retries, and fail-closed tool/function rejection. Direct OpenAI BYOK is retained; Ollama remains the fresh-install default. Config schema v4 adds local-first mode defaults, gateway enable flag/port and Private Mode lock. Release package requirements and source manifest were updated.
+
+FreeLLMAPI remains a separate application and owns provider credentials, quota accounting, cooldowns, catalogue and failover. VICE requires a named `vice-free` chain; the user must configure that chain with recurring no-cost models only, excluding trial-credit, payment-method-dependent, paid and privacy-unreviewed routes. The gateway's unified key does not expose the chain's billing terms, so VICE cannot independently guarantee zero charges. No automatic fallback between VICE modes exists. Voice, planning, memory, documents, browser and local action execution remain local-only.
+
+Hosted fast/comprehensive validation and manual installation/account acceptance are pending at this checkpoint. No provider key was requested, stored or used; no live provider request was made.
