@@ -1,7 +1,9 @@
 """Launch the supplied VICE replacement desktop interface."""
 import sys
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QMessageBox
 from .main_window import ViceMainWindow
+from .database_recovery import DatabaseRecoveryDialog
+from vice.database_protection import database_protection_status
 from .vice_backend import recover_gaming_mode_checkpoint, recover_mode_power_checkpoint
 from vice.runtime_logging import configure_logging, install_exception_hooks
 from ..windows_power import install_windows_power_monitor
@@ -34,6 +36,53 @@ def main():
     # it signals active Core Audio capture owners to reopen against current endpoints.
     power_monitor = install_windows_power_monitor(app)
     network_monitor = install_windows_network_monitor(app)
+
+    # A missing SQLCipher master key prevents the normal main window from
+    # loading chats/reminders. Recover it in a standalone dialog first, before
+    # constructing any database-dependent UI.
+    try:
+        protection = database_protection_status()
+    except Exception as exc:
+        QMessageBox.critical(
+            None, "VICE database protection unavailable",
+            f"VICE could not verify its local database state: {type(exc).__name__}: {exc}",
+        )
+        return 1
+
+    if protection.get("state") == "key_missing":
+        recovery_dialog = DatabaseRecoveryDialog()
+        if recovery_dialog.exec() != recovery_dialog.DialogCode.Accepted:
+            return 0
+        protection = database_protection_status()
+
+    if protection.get("state") == "rotation_recovery_pending":
+        try:
+            from vice.config import database_path
+            from vice.key_store import default_key_path
+            from vice.key_rotation import recover_pending_key_rotation
+
+            recover_pending_key_rotation(database_path(), default_key_path())
+            protection = database_protection_status()
+        except Exception as exc:
+            QMessageBox.critical(
+                None, "VICE key-rotation recovery required",
+                "VICE could not safely complete the pending SQLCipher key rotation. "
+                "Preserve the database, protected key, journal, staging file and recovery files.\n\n"
+                f"{type(exc).__name__}: {exc}",
+            )
+            return 1
+
+    state = protection.get("state")
+    usable = state in {"unencrypted", "encrypted"} or (
+        state == "database_missing" and protection.get("encrypted") is False
+    )
+    if not usable:
+        QMessageBox.critical(
+            None, "VICE database recovery required",
+            str(protection.get("message") or "The local database state is not safe for normal startup."),
+        )
+        return 1
+
     window = ViceMainWindow()
     if network_monitor is not None:
         network_monitor.network_changed.connect(window._on_network_topology_changed)
