@@ -5,6 +5,7 @@ import ipaddress
 import json
 import socket
 import ssl
+import threading
 
 MAX_REQUEST_BYTES = 256 * 1024
 MAX_RESPONSE_BYTES = 1_000_000
@@ -44,7 +45,7 @@ class _PinnedHTTPSConnection(http.client.HTTPSConnection):
             raw.close()
             raise
 
-def provider_https_post(provider, body, api_key, *, timeout=CONNECT_TIMEOUT):
+def provider_https_post(provider, body, api_key, *, timeout=CONNECT_TIMEOUT, cancel_event=None):
     """Send one request only; never redirect, retry, proxy, or accept a custom URL."""
     if provider.provider_id != "openai" or provider.host != "api.openai.com" or provider.path != "/v1/responses":
         raise ProviderTransportError("Provider endpoint is not in the compiled transport allowlist.")
@@ -57,6 +58,18 @@ def provider_https_post(provider, body, api_key, *, timeout=CONNECT_TIMEOUT):
     # never retried because the provider may already have billed it.
     ip = addresses[0]
     connection = _PinnedHTTPSConnection(provider.host, ip, max(1, min(float(timeout), 30)))
+    watcher_stop = threading.Event()
+    watcher = None
+    if cancel_event is not None:
+        if cancel_event.is_set():
+            raise ProviderTransportError("Cloud request cancelled before transmission.")
+        def watch_cancellation():
+            while not watcher_stop.wait(0.1):
+                if cancel_event.is_set():
+                    connection.close()
+                    return
+        watcher = threading.Thread(target=watch_cancellation, name="VICE-BYOK-Cancel", daemon=True)
+        watcher.start()
     headers = {
         "Host": provider.host,
         "Content-Type": "application/json",
@@ -66,6 +79,8 @@ def provider_https_post(provider, body, api_key, *, timeout=CONNECT_TIMEOUT):
         "Connection": "close",
     }
     try:
+        if cancel_event is not None and cancel_event.is_set():
+            raise ProviderTransportError("Cloud request cancelled before transmission.")
         connection.request("POST", provider.path, body=body, headers=headers)
         response = connection.getresponse()
         if response.status in {301, 302, 303, 307, 308}:
@@ -89,4 +104,7 @@ def provider_https_post(provider, body, api_key, *, timeout=CONNECT_TIMEOUT):
     except (OSError, ssl.SSLError, http.client.HTTPException, TimeoutError):
         raise ProviderTransportError("The provider connection failed or timed out. Billing outcome may be unknown; VICE did not retry.") from None
     finally:
+        watcher_stop.set()
         connection.close()
+        if watcher is not None:
+            watcher.join(timeout=0.2)
