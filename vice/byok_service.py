@@ -62,13 +62,12 @@ class BYOKService:
         output_limit = int(preview.get("max_output_tokens", 0))
         validate_consent(preview.get("receipt"), provider_id, model_id, messages, output_limit)
         price = get_model_price(provider_id, model_id)
-        input_estimate = max(1, (sum(len(x["content"]) for x in messages) + 2) // 3)
+        input_estimate = max(1, sum(len(x["content"]) for x in messages))
+        api_key = self.vault.read(provider_id)
         reservation_id, reserved = self.ledger.reserve(
             provider_id, model_id, input_estimate, output_limit, price
         )
-        api_key = None
         try:
-            api_key = self.vault.read(provider_id)
             result = self.adapter(
                 provider_id=provider_id, model_id=model_id, api_key=api_key,
                 messages=messages, max_output_tokens=output_limit,
