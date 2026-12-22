@@ -120,3 +120,8 @@ Compatibility limitation: FreeLLMAPI's named-profile `available` value proves th
 Source-level controls and regression coverage are complete for the VICE client boundary: loopback-only URL construction, proxy suppression, redirect rejection, request/response limits, fixed paths/profile, credential isolation, explicit per-request consent, current-message-only payload, text-only response, no tool/action execution and Private Mode enforcement. This does not secure or audit FreeLLMAPI's internal provider credentials, database, dashboard account, update mechanism or upstream provider terms. Keep its listener bound to loopback and do not enable LAN access.
 
 Automated CI cannot test a real FreeLLMAPI installation, real provider key, provider quota exhaustion or billing. Those remain deliberately deferred until final device acceptance.
+## Hosted validation
+
+Fast Validation #51147751133 passed 2,051 tests (19 expected skips) and Sherpa real-model keyword/acoustic smoke. Comprehensive Validation #51147751061 passed 13/13 jobs on source SHA `d044e46e4f6cda9ff5ec7b4aa3219ce1e8a72a62`, including Linux/Windows Python 3.11–3.14, real Windows Credential Manager plus SQLCipher/DPAPI/ACL harnesses, Android assembleDebug, Linux/Windows dependency audit/SBOM, and Windows clean-install/package smoke. The packaged-source suite passed 2,051 tests (2 expected skips).
+
+These results validate VICE's source and package contracts. They do not replace the deferred live FreeLLMAPI install, real provider key, quota exhaustion/failover, provider billing and HP Victus UI checks.
