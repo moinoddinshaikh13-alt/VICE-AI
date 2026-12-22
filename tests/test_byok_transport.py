@@ -5,7 +5,7 @@ from vice.byok_transport import provider_https_post, ProviderTransportError, MAX
 
 class FakeResponse:
     status = 200
-    headers = {"Content-Length": "2", "x-request-id": "req_123"}
+    headers = {"Content-Length": "2", "Content-Type": "application/json; charset=utf-8", "x-request-id": "req_123"}
     def getheader(self, key):
         return self.headers.get(key)
     def read(self, n):
@@ -56,6 +56,21 @@ class ByokTransportTests(unittest.TestCase):
             with self.assertRaises(ProviderTransportError):
                 provider_https_post(get_provider("openai"), b"{}", "bad\nkey")
         resolve.assert_not_called()
+    def test_non_json_or_compressed_success_response_is_blocked(self):
+        class BadResponse(FakeResponse):
+            def getheader(self, key):
+                if key == "Content-Type":
+                    return "text/html"
+                return super().getheader(key)
+        class BadConnection(FakeConnection):
+            def getresponse(self):
+                return BadResponse()
+        with patch("vice.byok_transport._resolve_provider", return_value=["93.184.216.34"]), patch(
+            "vice.byok_transport._PinnedHTTPSConnection", BadConnection
+        ):
+            with self.assertRaisesRegex(ProviderTransportError, "response format"):
+                provider_https_post(get_provider("openai"), b"{}", "sk-test")
+
     def test_custom_provider_object_is_rejected_before_dns(self):
         class FakeProvider:
             provider_id="openai"; host="attacker.example"; path="/v1/responses"
