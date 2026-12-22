@@ -25,7 +25,7 @@ class DatabaseProtectionTests(unittest.TestCase):
         self.sqlcipher_mock = self.sqlcipher_patcher.start()
         self.addCleanup(self.sqlcipher_patcher.stop)
         self.key_path_patcher = patch(
-            "vice.key_store.default_key_path",
+            "vice.database_protection.default_key_path",
             return_value=self.root.parent / "ViceAI" / "security" / "master-key.dpapi",
         )
         self.key_path_patcher.start()
