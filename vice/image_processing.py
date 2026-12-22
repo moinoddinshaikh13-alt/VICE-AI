@@ -41,7 +41,7 @@ def load_qimage(path_text, *, max_size=(2048, 2048), max_source_bytes=_MAX_IMAGE
         width, height = int(original_size.width()), int(original_size.height())
         if width <= 0 or height <= 0 or width * height > _MAX_IMAGE_PIXELS:
             raise ValueError("Image dimensions exceed the safe decoding limit.")
-        if max_size:
+        if max_size and (width > int(max_size[0]) or height > int(max_size[1])):
             target_size = original_size.scaled(
                 QSize(int(max_size[0]), int(max_size[1])),
                 Qt.AspectRatioMode.KeepAspectRatio,
