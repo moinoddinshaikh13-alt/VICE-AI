@@ -19,11 +19,11 @@ Purpose: integrate FreeLLMAPI as an optional local multi-provider gateway while 
 
 ## Free-only boundary
 
-VICE requires a FreeLLMAPI profile named vice-free and uses only auto:vice-free. The user must put only reviewed no-charge models/routes in that profile and exclude trial-credit, paid-overage, payment-method-dependent and privacy-unreviewed providers. VICE verifies profile readiness, not upstream billing terms; a misconfigured profile can still cause upstream charges. This limitation is shown in Settings and the per-request consent dialog.
+VICE requires a FreeLLMAPI profile named vice-free and uses only auto:vice-free. The user must put only reviewed no-charge models/routes in that profile and exclude trial-credit, paid-overage, payment-method-dependent and privacy-unreviewed providers. VICE now requires the named profile entry to have `available=true`, which rejects an empty/keyless/disabled profile. This indicates at least one enabled model route with an enabled provider key; it is not a live quota or billing guarantee. A misconfigured profile can still cause upstream charges. This limitation is shown in Settings and the per-request consent dialog.
 
 ## CI acceptance
 
-PENDING — fast regression, Sherpa smoke, full Linux/Windows Python matrix, native Windows Credential Manager, package/installer smoke, dependency/SBOM and Android build. This milestone is intentionally committed after source implementation to trigger comprehensive validation.
+Final branch CI is pending for the 23 December credential persistence/profile-availability hardening and documentation reconciliation. Previous integration CI passed; this milestone is being refreshed so the final runs validate the new exact source and test commits.
 
 ## Manual acceptance
 
@@ -35,3 +35,20 @@ PENDING — fast regression, Sherpa smoke, full Linux/Windows Python matrix, nat
 - Verify Private Mode blocks both cloud choices and uses Ollama.
 - Confirm no request goes to paid or unreviewed providers; check provider usage dashboards.
 - No real API key or provider request was used during source implementation.
+## 23 December source hardening before final CI
+
+- Added regression tests that simulate a VICE process restart by constructing a new vault instance and reading the same deterministic Windows Credential Manager target.
+- Added a package/installer contract test: the installer entry point contains no Credential Manager deletion and the release packager includes the vault implementation while excluding user config and the DPAPI master-key file.
+- Extended the native Windows Credential Manager disposable-profile test to read through a second vault instance.
+- FreeLLMAPI connection test now requires the `auto:vice-free` model-list entry and `available=true`; an absent, false or missing availability field is rejected.
+- Reviewed upstream source/docs: Windows desktop listener `127.0.0.1:31415`; standalone server port `3001`; named profiles are `auto:<name>`; inference routes are `/v1/models` and `/v1/chat/completions`; successful route/fallback headers are `X-Routed-Via` and `X-Fallback-Trail`.
+- Added `docs/VICE_FREELLMAPI_SECURITY_ACCEPTANCE.md` and reconciled the integration, master-plan, tracker and security-audit docs.
+- Credential recovery is intentionally re-entry from FreeLLMAPI if the current Windows Credential Manager entry is lost; no plaintext or VICE-backup export is provided.
+
+## Remaining manual acceptance (intentionally deferred)
+
+- Install FreeLLMAPI on the HP Victus and verify the actual app port/key.
+- Curate `vice-free` using only providers/routes whose current free-tier and privacy terms have been reviewed.
+- Test a real approved request, provider attribution, quota exhaustion and automatic failover.
+- Verify provider usage/billing dashboards and Private Mode in the installed app.
+- No real gateway key or provider request was used for source work or CI.
