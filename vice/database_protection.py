@@ -87,11 +87,20 @@ def enable_database_encryption(
         from .encrypted_backup import create_encrypted_backup
         from .key_store import load_or_create_master_key
         from .key_recovery import export_recovery_file, import_recovery_file
-        from .sqlcipher_backend import load_sqlcipher, migrate_plaintext_database
+        from .sqlcipher_backend import (
+            SQLCipherUnavailable,
+            load_sqlcipher,
+            migrate_plaintext_database,
+        )
 
         # Fail before creating a backup, key or recovery file if SQLCipher is
         # not available in this Python environment.
-        load_sqlcipher()
+        try:
+            load_sqlcipher()
+        except SQLCipherUnavailable as exc:
+            raise RuntimeError(
+                f"SQLCipher preflight failed before creating recovery files: {exc}"
+            ) from exc
         from .security_settings import set_database_encryption_enabled
 
         # Include pairing state in this specific recovery snapshot. Ordinary
