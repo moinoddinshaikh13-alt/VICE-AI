@@ -56,7 +56,7 @@
 | CONV-01 | P1 | Evaluate local model quality with target-device conversational baseline | IN PROGRESS |
 | CONV-02 | P1 | Hinglish, ASR language routing and conversational context acceptance | OPEN |
 | AGENT-01 | P1 | Preserve deterministic action broker, provenance and approval boundaries | OPEN |
-| APP-01 | P1 | Application discovery and alias/ambiguity resolution regression | IMPLEMENTED — FAST CI VALIDATED; COMPREHENSIVE BLOCKED BY DEPENDENCY AUDIT; DEVICE ACCEPTANCE OPEN | Fast Validation #520 passed 1,903 tests; both merged-label Calculator/calc regressions passed. Run #2191 passed all 10 platform/Android matrix jobs but failed dependency audit on Pillow CVE-2026-137940; Windows dependency audit and package smoke were skipped. Full Windows voice/PC acceptance remains open.
+| APP-01 | P1 | Application discovery and alias/ambiguity resolution regression | IMPLEMENTED — FAST CI VALIDATED; COMPREHENSIVE BLOCKED BY DEPENDENCY AUDIT; DEVICE ACCEPTANCE OPEN | Fast Validation #520 passed 1,903 tests; Fast Validation #522 passed 1,904 tests including the new ImageMath reachability guard and both merged-label Calculator/calc regressions. Run #2191 passed all 10 platform/Android matrix jobs but failed dependency audit on Pillow CVE-2026-137940; Windows dependency audit and package smoke were skipped. Full Windows voice/PC acceptance remains open.
 | VOICE-01 | P1 | Windows Core Audio endpoint recovery, wake-word and ASR acceptance | OPEN |
 | UI-01 | P2 | Resolve known Qt worker shutdown warning and UI lifecycle issues | OPEN |
 | AND-01 | P2 | Android companion compatibility and security integration audit | OPEN |
@@ -80,3 +80,5 @@
 - 2026-12-22: APP-01 resolver correction passed Fast Validation #520 (1,903 tests; two Calculator/calc regression tests green; Sherpa real-model smoke passed). A comprehensive cross-platform/package validation is being requested next. Physical HP Victus voice/app-launch acceptance remains open.
 
 - 2026-12-22: Comprehensive Run #2191 on milestone commit `26891269fd14d754c49bc1536cb37613cef77682`: all 10 Linux/Windows Python and Android jobs passed; dependency audit failed because Pillow 13.0.0 is affected by CVE-2026-137940. Windows dependency audit and clean-install/package smoke were skipped as downstream jobs. The Pillow advisory affects ImageMath integer divide/modulo; source scan found no VICE `ImageMath` usage. Added an AST regression guard to keep that API unreachable. Do not claim a clean dependency audit; track upgrade to the fixed Pillow release when available.
+
+- 2026-12-22: Security/privacy audit initial data-flow report added at `docs/VICE_RESET_SECURITY_PRIVACY_DATAFLOW_AUDIT.md`. Key finding: live DB encryption remains off by default and current supplied UI lacks the legacy migration/recovery/key-rotation workflow. No live DB/config/key changed. SEC-01 remains in progress; SEC-02 BYOK and SEC-03 encryption/recovery UX remain open.
