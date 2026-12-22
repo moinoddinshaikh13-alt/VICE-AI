@@ -172,7 +172,7 @@ Phase 0 and Phase 1 remain CLOSED. Do not reopen them for ordinary Phase 2 work;
 
 - Created branch `feature/freellmapi-integration` from the exact `vice-reset` head. Existing `vice-reset` and PR #28 remain untouched.
 - Added a loopback-only FreeLLMAPI client. It uses only 127.0.0.1, disables proxy inheritance, rejects redirects, bounds payloads, and calls only the ready-model catalogue and chat-completions endpoints.
-- VICE is pinned to the named FreeLLMAPI profile `auto:vice-free`; it does not use the gateway's global `auto` chain. The user must create that profile in FreeLLMAPI with only reviewed no-charge routes. VICE can verify profile readiness but cannot prove upstream billing terms.
+- VICE is pinned to the named FreeLLMAPI profile `auto:vice-free`; it does not use the gateway's global `auto` chain. The user must create that profile in FreeLLMAPI with only reviewed no-charge routes. VICE checks the upstream named-profile `available=true` flag (enabled model route plus enabled provider key), but cannot prove live quota or upstream billing terms.
 - Added a separate FreeLLMAPI unified-key credential namespace in Windows Credential Manager. Individual provider keys remain inside FreeLLMAPI.
 - Added exact current-message preview and per-request consent that discloses possible multi-provider failover. No history, memories, system prompt, tools, files, images, audio or browser data are sent.
 - Added chat mode selection for Local AI, Free Cloud and OpenAI Direct. Added a Private Mode lock that forces local Ollama and is enforced in both cloud services.
