@@ -4103,6 +4103,7 @@ class ViceMainWindow(QMainWindow):
             })
             self._refresh_byok_credential_status()
             self._refresh_byok_budget_status()
+            self._sync_ai_mode_controls()
             self.statusBar().showMessage(
                 "OpenAI cloud requests enabled; each message still requires confirmation."
                 if enabled else "OpenAI cloud requests disabled. Local Ollama remains the default.",
@@ -4118,6 +4119,7 @@ class ViceMainWindow(QMainWindow):
                 pass
             QMessageBox.warning(self, "BYOK setting not enabled", safe_user_error(exc))
             self._refresh_byok_credential_status()
+            self._sync_ai_mode_controls()
 
     def _store_byok_credential(self):
         provider = self._selected_byok_provider()
