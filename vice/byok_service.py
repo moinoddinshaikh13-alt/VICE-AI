@@ -58,7 +58,7 @@ class BYOKService:
             ),
         }
 
-    def send(self, preview, *, explicit_consent=False):
+    def send(self, preview, *, explicit_consent=False, cancel_event=None):
         if explicit_consent is not True:
             raise PermissionError("The user must explicitly approve this individual cloud request.")
         settings = self.settings()
@@ -70,6 +70,8 @@ class BYOKService:
         validate_consent(preview.get("receipt"), provider_id, model_id, messages, output_limit)
         price = get_model_price(provider_id, model_id)
         input_estimate = max(1, sum(len(x["content"]) for x in messages))
+        if cancel_event is not None and cancel_event.is_set():
+            raise InterruptedError("Cloud request cancelled before transmission.")
         api_key = self.vault.read(provider_id)
         reservation_id, reserved = self.ledger.reserve(
             provider_id, model_id, input_estimate, output_limit, price
@@ -77,7 +79,7 @@ class BYOKService:
         try:
             result = self.adapter(
                 provider_id=provider_id, model_id=model_id, api_key=api_key,
-                messages=messages, max_output_tokens=output_limit,
+                messages=messages, max_output_tokens=output_limit, cancel_event=cancel_event,
             )
             self.ledger.settle(
                 reservation_id, input_tokens=result["input_tokens"], output_tokens=result["output_tokens"],
