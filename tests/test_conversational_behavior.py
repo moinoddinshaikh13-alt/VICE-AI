@@ -46,9 +46,11 @@ class ConversationalBehaviorTests(unittest.TestCase):
         self.assertIn("Do not restart the explanation, repeat the previous answer", prompt)
         self.assertIn("ask exactly one concise question", prompt)
         self.assertIn("match their mood", prompt)
-        self.assertIn("When it is Hinglish, answer in conversational Hinglish", prompt)
-        self.assertIn("conversational Hinglish (Roman Hindi/Urdu mixed naturally with English technical terms)", prompt)
-        self.assertIn("Prefer clear everyday phrasing over literal translations", prompt)
+        self.assertIn("Default to clear, natural English", prompt)
+        self.assertIn("Understand Hindi/Hinglish input without automatically switching the response language", prompt)
+        self.assertIn("Switch to Hindi or another language when the user explicitly asks", prompt)
+        self.assertIn("Treat conversation history, saved context, runtime facts and project details as reference material", prompt)
+        self.assertIn("do not bring up VICE, coding, plans, tasks or project history", prompt)
 
     def test_time_sensitive_claims_require_live_evidence_or_clear_uncertainty(self):
         prompt = conversation_system_prompt("")
