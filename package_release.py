@@ -235,9 +235,13 @@ def build(
             "linux/vice-release-requirements.txt": "release-evidence/vice-release-requirements-linux.txt",
             "linux/pip-audit.json": "release-evidence/pip-audit-linux.json",
             "linux/sbom.cdx.json": "release-evidence/sbom-linux.cdx.json",
+            "linux/pip-audit-pdf.json": "release-evidence/pip-audit-pdf-linux.json",
+            "linux/sbom-pdf.cdx.json": "release-evidence/sbom-pdf-linux.cdx.json",
             "windows/vice-release-requirements-win.txt": "release-evidence/vice-release-requirements-windows.txt",
             "windows/pip-audit-windows.json": "release-evidence/pip-audit-windows.json",
             "windows/sbom-windows.cdx.json": "release-evidence/sbom-windows.cdx.json",
+            "windows/pip-audit-pdf-windows.json": "release-evidence/pip-audit-pdf-windows.json",
+            "windows/sbom-pdf-windows.cdx.json": "release-evidence/sbom-pdf-windows.cdx.json",
         }
         for source_name, archive_name in evidence_files.items():
             evidence_path = evidence_dir / source_name
