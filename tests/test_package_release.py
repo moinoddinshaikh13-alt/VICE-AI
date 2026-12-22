@@ -88,6 +88,7 @@ class PackageReleaseTests(unittest.TestCase):
                     "vice/supplied_ui/background_workers.py",
                     "vice/database_protection.py",
                     "vice/key_store.py",
+                    "vice/credential_vault.py",
                     "vice/key_recovery.py",
                     "vice/key_rotation.py",
                     "vice/sqlcipher_backend.py",
@@ -98,6 +99,7 @@ class PackageReleaseTests(unittest.TestCase):
                     "tests/test_database_protection.py",
                     "tests/test_key_recovery.py",
                     "tests/test_key_rotation.py",
+                    "tests/test_credential_vault.py",
                     "tests/test_sqlcipher_backend.py",
                     "tests/test_sqlcipher_integration.py",
                 ):
