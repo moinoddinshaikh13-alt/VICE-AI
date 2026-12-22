@@ -25,7 +25,7 @@ Local AI and Private Mode both use Ollama. Private Mode differs because it preve
 - VICE calls only **GET /v1/models?execution_status=ready** and **POST /v1/chat/completions**.
 - Redirects are rejected; proxy environment variables are ignored; response bodies are bounded; requests are non-streaming and text-only.
 - The model identifier is fixed to **auto:vice-free**. VICE will not silently use FreeLLMAPI's global auto chain or another profile.
-- The FreeLLMAPI dashboard must contain a named profile **vice-free** with a ready fallback chain. The connection test verifies that auto:vice-free appears in the ready model catalogue.
+- The FreeLLMAPI dashboard must contain a named profile **vice-free** with a ready fallback chain. The connection test verifies that auto:vice-free is present and its available field is true, which means the profile has at least one enabled model route and an enabled provider key. This is not a live quota or billing guarantee.
 
 ## Free-only policy and its limitation
 
@@ -92,3 +92,31 @@ FreeLLMAPI requests do not use the OpenAI pricing table or OpenAI budget ledger.
 Unit and UI-contract tests cover loopback URL construction, proxy suppression, redirect rejection, response size limits, fixed profile enforcement, key storage namespace, text-only payloads, consent binding, no silent fallback, Private Mode enforcement and release-package inclusion.
 
 A live gateway connection, provider account quota exhaustion/failover and physical Windows UI acceptance require a user-installed FreeLLMAPI instance and provider accounts; they are not claimed by source-only CI.
+## Update-safe credential persistence and recovery
+
+- VICE stores only the FreeLLMAPI unified gateway key in the current Windows user's Credential Manager Generic Credentials under the fixed target `VICE-AI/Provider/freellmapi/default`.
+- The credential is persisted with `CRED_PERSIST_LOCAL_MACHINE`, outside the VICE application folder. Replacing the VICE application files, refreshing the Python environment or building a release archive does not delete this Credential Manager entry.
+- The VICE installer path does not call Credential Manager delete APIs. Release packaging excludes `config.json`, database files and the DPAPI master-key file; it includes the vault implementation but never exports a credential.
+- A new VICE process uses the same deterministic target and can read the existing credential. Replacing the gateway key first disables Automatic Free AI and clears the profile acknowledgement; only then does it store the replacement. The user must retest and explicitly re-enable the route.
+- If the Windows user profile/Credential Manager entry is lost or unreadable, VICE fails closed. It does not fall back to plaintext, config, environment variables, SQLite or backups. Re-enter the unified gateway key from FreeLLMAPI. VICE intentionally does not export or back up this key.
+- Removing the key from VICE deletes only VICE's local unified-key credential; it does not revoke the key in FreeLLMAPI. Revoke/rotate it in FreeLLMAPI separately if it may have been exposed.
+- A Windows reinstall, a different Windows account or a damaged Windows credential store may make the local entry unavailable. Keep the unified key in the user's own secure password manager if recovery is needed; do not put it in VICE backups or source files.
+
+## Source compatibility review
+
+The integration was checked against the FreeLLMAPI upstream repository's current `main` source and documentation:
+
+- The Windows desktop app documents its loopback listener at `127.0.0.1:31415`; the standalone/Docker server defaults to port `3001`. VICE uses `31415` by default and permits changing the port for standalone mode.
+- The OpenAI-compatible routes are `GET /v1/models` and `POST /v1/chat/completions`. The `execution_status=ready` query is supported, and the chat request uses the documented `model`, `messages`, `max_tokens` and `stream` fields.
+- Named profiles are exposed as `auto:<profile-name>` model IDs. `vice-free` is within the upstream profile naming rules and does not collide with a reserved routing name.
+- The model-list entry for a named chain exposes `available`. VICE now requires `auto:vice-free` to exist and `available` to be exactly true; this blocks empty/keyless/disabled profiles from passing connection test.
+- Successful responses expose `X-Routed-Via`; fallback responses may expose `X-Fallback-Trail` and `X-Fallback-Attempts`. VICE reads and sanitizes the first two headers and displays them when present.
+- FreeLLMAPI owns provider selection, rate-limit tracking, cooldowns and fallback. VICE makes one request to the fixed named profile and does not implement its own retry or paid-provider fallback.
+
+Compatibility limitation: FreeLLMAPI's named-profile `available` value proves that the profile has an enabled model and an enabled provider key; it does not prove a provider's current quota, remaining free allowance, no-payment-method condition, data-retention terms or zero-cost billing. Provider quota can be exhausted between the connection test and a chat request. The user must curate and periodically review the profile.
+
+## Security acceptance boundary
+
+Source-level controls and regression coverage are complete for the VICE client boundary: loopback-only URL construction, proxy suppression, redirect rejection, request/response limits, fixed paths/profile, credential isolation, explicit per-request consent, current-message-only payload, text-only response, no tool/action execution and Private Mode enforcement. This does not secure or audit FreeLLMAPI's internal provider credentials, database, dashboard account, update mechanism or upstream provider terms. Keep its listener bound to loopback and do not enable LAN access.
+
+Automated CI cannot test a real FreeLLMAPI installation, real provider key, provider quota exhaustion or billing. Those remain deliberately deferred until final device acceptance.
