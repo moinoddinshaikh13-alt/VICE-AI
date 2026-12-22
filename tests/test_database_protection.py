@@ -395,5 +395,40 @@ class DatabaseProtectionTests(unittest.TestCase):
         self.assertEqual(key_path.read_bytes(), original)
         store.assert_not_called()
 
+    def test_failed_key_installation_restores_quarantined_invalid_key(self):
+        key_path = database_protection.default_key_path()
+        key_path.parent.mkdir(parents=True, exist_ok=True)
+        original = b"corrupt protected key bytes"
+        key_path.write_bytes(original)
+        self.recovery.write_bytes(b"authenticated recovery envelope")
+        self.addCleanup(lambda: key_path.unlink(missing_ok=True))
+        connection = Mock()
+        connection.execute.return_value.fetchone.return_value = ("ok",)
+
+        def reject_existing_key(_blob):
+            raise ValueError("DPAPI cannot unprotect corrupt test key")
+
+        protect = lambda key: b"TEST-PROTECTED:" + key[::-1]
+        with patch.object(database_protection, "_ensure_windows_dpapi"), \
+             patch.object(database_protection, "database_encryption_enabled", return_value=True), \
+             patch.object(database_protection, "database_path", return_value=self.database), \
+             patch.object(database_protection.database, "database_exclusive", return_value=nullcontext()), \
+             patch("vice.key_recovery.import_recovery_file", return_value=self.key), \
+             patch("vice.sqlcipher_backend.connect_encrypted", return_value=connection), \
+             patch("vice.key_store._default_protector", return_value=(protect, reject_existing_key)), \
+             patch("vice.key_store.store_master_key", side_effect=OSError("simulated key-store write failure")), \
+             patch("vice.key_store.secure_current_user_acl"):
+            with self.assertRaisesRegex(OSError, "simulated key-store write failure"):
+                database_protection.recover_database_master_key(
+                    self.recovery, "separate recovery passphrase", replace_invalid_key=True
+                )
+        self.assertTrue(key_path.is_file())
+        self.assertEqual(key_path.read_bytes(), original)
+        self.assertEqual(
+            list(key_path.parent.glob(key_path.name + ".invalid-*")),
+            [],
+            "The invalid original should be restored when installation fails.",
+        )
+
 if __name__ == "__main__":
     unittest.main()
