@@ -12,7 +12,7 @@ MAX_REQUEST_BYTES = 256 * 1024
 MAX_RESPONSE_BYTES = 1_000_000
 MAX_OUTPUT_TOKENS = 2048
 _ALLOWED_PATHS = {"/v1/models?execution_status=ready", "/v1/chat/completions"}
-_HEADER_VALUE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._:/@+>-]{0,239}$")
+_HEADER_VALUE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._:/@+>=;-]*$")
 
 
 class FreeLLMAPIError(RuntimeError):
@@ -35,7 +35,7 @@ def _validate_api_key(api_key: str) -> str:
 
 def _safe_header(value) -> str:
     value = str(value or "").strip()
-    return value if _HEADER_VALUE.fullmatch(value) else ""
+    return value[:240] if _HEADER_VALUE.fullmatch(value) else ""
 
 
 class FreeLLMAPIClient:
