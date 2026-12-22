@@ -105,7 +105,7 @@ Voice/coexistence benchmark after the existing voice setup is ready. Each engine
 python scripts/voice_acceptance.py
 ```
 
-The voice acceptance report records GPU/`ollama ps` snapshots globally and immediately before/after each ASR engine run. These are point-in-time snapshots, not peak VRAM telemetry; use a separate continuous `nvidia-smi` sampler if peak usage is required. Capture diagnostics with the conversational model loaded and again after VICE's explicit unload control. Do not share private audio or transcripts unless they have been reviewed and sanitized.
+The voice acceptance report records GPU/`ollama ps` snapshots globally and immediately before/after each ASR engine run. It now also starts a per-engine background `nvidia-smi` sampler (default 0.5-second interval) and records observed peak used memory, minimum free memory, peak utilization, sample counts and sampling failures per GPU. Configure the interval with `--sample-interval 0.5` (accepted range 0.1–5 seconds). These are periodic observations, not hardware peak counters; allocation spikes shorter than the interval may be missed. A missing `nvidia-smi` command is reported as unavailable telemetry and does not block ASR benchmarking. Capture diagnostics with the conversational model loaded and again after VICE's explicit unload control. Do not share private audio or transcripts unless they have been reviewed and sanitized.
 
 ## 8. Acceptance gates
 
@@ -122,3 +122,8 @@ The voice acceptance report records GPU/`ollama ps` snapshots globally and immed
 - Ollama memory placement and `ollama ps` guidance: https://docs.ollama.com/faq
 - Ollama context-length memory guidance: https://docs.ollama.com/context-length
 - Ollama API `keep_alive`: https://docs.ollama.com/api/generate
+
+
+## 9. Sampled GPU telemetry implementation (23 December 2026)
+
+The voice acceptance script now samples all NVIDIA devices during each individual ASR run. Each result includes `gpu_telemetry.available`, sample interval/count, failed sample count and per-device peak used memory (MiB), minimum free memory (MiB) and peak GPU utilization. Missing/unsupported fields remain null; unavailable `nvidia-smi` does not fail the benchmark. The sampler runs as a daemon thread and is stopped/joined after each engine attempt. It does not change model residency, CUDA thresholds, Ollama keep-alive/context or ASR routing. Regression tests cover multiple devices, N/A fields, aggregation of peak/minimum values, missing telemetry and CLI interval validation. Hosted CI can validate the sampler contract; only the HP Victus run can provide actual RTX 4050 measurements.
