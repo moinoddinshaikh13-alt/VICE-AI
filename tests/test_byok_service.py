@@ -36,6 +36,10 @@ class ByokServiceTests(unittest.TestCase):
         self.assertEqual(len(self.calls),1)
         self.assertEqual(self.vault.reads,1)
         self.assertEqual(self.ledger.snapshot()["entries"][0]["status"],"settled")
+        rows=self.conn.execute("SELECT * FROM vice_byok_usage").fetchall()
+        self.assertNotIn("fake-key",repr(rows))
+        self.assertNotIn("hello",repr(rows))
+        self.assertNotIn("fake-key",repr(self.config))
     def test_changed_payload_cannot_reuse_preview_receipt(self):
         preview=self.service.preview([{"role":"user","content":"hello"}])
         preview["messages"][0]["content"]="changed"
