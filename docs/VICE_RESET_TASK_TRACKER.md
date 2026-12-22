@@ -2,7 +2,7 @@
 
 **Authority:** `docs/VICE_RESET_MASTER_DEVELOPMENT_PLAN.md`  
 **Branch:** `vice-reset`  
-**Last repository checkpoint audited:** `25a5ab8a0ea73be03da7acb5d353002c5a288955` (latest recorded decision-register update; source/CI evidence remains tied to each exact run SHA)  
+**Last repository checkpoint audited:** `7e5d01579d270a7da8bf8c2b66d34362ff881632` (Comprehensive Run #2189 exact tested source SHA; later commits are documentation-only closeout records)  
 **Updated:** 22 December 2026
 
 > This tracker is reset-specific. Historical trackers remain preserved as evidence and are not current status authority. A task is not complete without a commit plus the applicable test/CI/hardware evidence.
@@ -20,7 +20,7 @@
 | Phase | Scope | Status | Exit condition |
 |---|---|---|---|
 | 0 | Baseline and branch isolation | CLOSED | Verified branch and baseline; no unapproved integration |
-| 1 | Architecture, configuration, dependency, packaging, documentation and CI audit | IN PROGRESS | Complete dependency/config/runtime map, document governance, test/CI matrix, unresolved-risk register and reviewed acceptance checkpoint |
+| 1 | Architecture, configuration, dependency, packaging, documentation and CI audit | **CLOSED — ACCEPTED** | All audit deliverables complete; Comprehensive Run #2189 passed 13/13 jobs on the lock-bearing source SHA, including dependency/SBOM, Android and Windows package/installer smoke |
 | 2 | Conversational intelligence and natural response | IN PROGRESS — acceptance open | Human-reviewed local model baseline, multilingual/hinglish accuracy and context/follow-up evaluation |
 | 3 | Agent orchestration and tools | OPEN | Typed tool loop, policy enforcement, provenance, cancellation, verification and regression acceptance |
 | 4 | Browser, research and PC automation | OPEN / partial inherited implementation | Integrated safe research and UI automation, end-to-end evidence and target-device acceptance |
@@ -35,16 +35,16 @@
 |---|---|---|---|
 | P1-01 | Verify branch and baseline | CI VALIDATED / baseline recorded | Branch isolation and PR #28 state rechecked; continue live head checks before writes |
 | P1-02 | Trace default desktop launch and shared Chat/Voice path | CI VALIDATED | Default supplied UI, shared broker, output surfaces, local inference and action boundaries documented; fast full-suite validation passed |
-| P1-03 | Inventory all 114 `vice/` modules | CI VALIDATED | AST parsed 300 Python files including all 114 VICE modules; 859 internal import edges; zero syntax errors and zero unresolved relative imports; Run #513 artifact |
-| P1-04 | Trace Android, documents, browser and voice paths | CI VALIDATED | Separate Android, document, browser, ASR, wake-word, TTS and legacy paths mapped to tests; Android and Python path suites passed in Run #2187 |
+| P1-03 | Inventory all 114 `vice/` modules | CI VALIDATED | AST parsed 300 Python files including all 114 VICE modules; 859 internal import edges; zero syntax errors and zero unresolved relative imports; final lock-bearing Run #516 artifact |
+| P1-04 | Trace Android, documents, browser and voice paths | CI VALIDATED | Separate Android, document, browser, ASR, wake-word, TTS and legacy paths mapped to tests; Android and Python path suites passed in final Run #2189 |
 | P1-05 | Build exact config key consumer/writer map | CI VALIDATED | 48 example keys mapped to static reads/writes and test references; 75 config-like keys observed including runtime-only state; 2 template keys have no active read (app_name unused; live_show_listening_indicator inert) |
-| P1-06 | Audit dependency manifests and Python support | CI VALIDATED — final exact-head confirmation pending | Core manifests identical; optional extras/test specs reconciled and regression-tested; Pillow range fixed; universal `uv.lock` committed; Run #2188 Linux/Windows main and Qwen pip-audit clean, zero vulnerabilities, SBOMs generated. Run #2189 must verify committed lock at the final branch head |
-| P1-07 | Audit package/release manifest | IN PROGRESS | 110 required package paths present; 135 tracked paths are absent from the older checked-in manifest snapshot after adding `uv.lock`. Run #2188 package archive build and import/runtime checks passed; packaged-source suite had one Qt heartbeat threshold flake, now corrected in test-only commit `b215fd8`. Run #2189 must pass the full package/installer smoke |
-| P1-08 | Map runtime paths to tests and CI jobs | IN PROGRESS — final packaged-source rerun pending | 172 test modules / 1,900 AST test methods mapped to full unittest discovery; Fast Runs #513 and #516 passed 1,901 tests plus Sherpa real-model smoke; #516 is the lock-bearing snapshot. Run #2188 Linux/Windows Python matrices passed; packaged-source discovery had one timing-sensitive Qt heartbeat assertion failure (6 vs 10), corrected to a still-multiple-callback threshold of 3. Run #2189 must pass |
+| P1-06 | Audit dependency manifests and Python support | CI VALIDATED | Core manifests identical; optional extras/test specs reconciled and regression-tested; Pillow range fixed; universal `uv.lock` committed and checked; Run #2189 Linux/Windows main and Qwen pip-audit clean, zero vulnerabilities, SBOMs generated |
+| P1-07 | Audit package/release manifest | CI VALIDATED | 110 required package paths present; 135 tracked paths are absent from the older checked-in manifest snapshot. Package builder generated a fresh archive manifest; Run #2189 Windows package/installer smoke passed and uploaded the 2.88 MB test package |
+| P1-08 | Map runtime paths to tests and CI jobs | CI VALIDATED | 172 test modules / 1,900 AST test methods mapped to full unittest discovery; Fast Run #516 and Comprehensive Run #2189 passed 1,901 tests plus the Sherpa smoke; packaged-source run had 2 expected real-model/tooling skips |
 | P1-09 | Resolve relative imports, dynamic imports and worker/process edges | CI VALIDATED | AST: 859 internal edges, 0 unresolved relative imports, 56 dynamic/discovery sites and 32 process sites; Qwen JSONL worker, scheduler, UIA, app launch/discovery, setup, power, ACL and wireless boundaries classified |
 | P1-10 | Classify docs and reconcile authority/stale references | CI VALIDATED | File-by-file catalogue for 121 docs; README, CURRENT_STATE, inherited tracker and charter scope notices added; no historical files deleted or bulk-moved |
 | P1-11 | Create reset tracker and decision register | CI VALIDATED | This tracker and `docs/VICE_RESET_DECISION_REGISTER.md`; ADR-012 dependency parity accepted, ADR-013 lockfile workflow recorded |
-| P1-12 | Final Phase 1 review and exit decision | IN PROGRESS | Dependency audits/SBOM and lock commit succeeded in Run #2188; await successful packaged-source regression/installer smoke after the Qt heartbeat test-only correction, then rerun on the exact lock-bearing branch head |
+| P1-12 | Final Phase 1 review and exit decision | **CLOSED — ACCEPTED** | Comprehensive Run #2189 passed 13/13 jobs on lock-bearing SHA `7e5d01579d270a7da8bf8c2b66d34362ff881632`; architecture/config/import/process/test/docs audit, dependency/SBOM, Android and Windows package/installer gates satisfied |
 
 ## Cross-phase priority register
 
@@ -72,3 +72,5 @@
 - 2026-12-22: Comprehensive Run #2188 passed all platform matrices, Android and dependency audits; package build/import checks passed. Packaged-source tests exposed one timing-sensitive Qt heartbeat threshold failure (6 callbacks vs 10); lowered the test-only threshold to 3 in `b215fd82b6ea068e7d699efd16ccfd0d8a0ba9e5`. Phase 1 remains open pending the rerun on the lock-bearing head.
 
 - 2026-12-22: Fast Validation #516 passed 1,901 tests and Sherpa smoke on the lock-bearing snapshot; AST report confirms `uv.lock` tracked, exact dependency-extra parity, 527 tracked paths, 135 older-manifest omissions and all 110 package-required paths present. Comprehensive #2189 is validating this exact lock-bearing head after the Qt heartbeat test correction.
+
+- 2026-12-22: **Phase 1 CLOSED.** Comprehensive Validation Run #2189 passed 13/13 jobs on `7e5d01579d270a7da8bf8c2b66d34362ff881632`, including 1,901 packaged-source tests (2 expected skips), Linux/Windows dependency audits and SBOMs, Android assembleDebug/unit tests and Windows clean-install/package smoke. The test package artifact was uploaded. Physical device acceptance and cross-phase security/BYOK tasks remain open separately.
