@@ -176,15 +176,11 @@ jobs:
           .venv-pdf-audit/bin/python -m pip install -r document-requirements.txt
           .venv-pdf-audit/bin/python -m pip install --no-deps -r pdf-requirements.txt
           .venv-pdf-audit/bin/python -c "import importlib.util; from fpdf import FPDF; assert importlib.util.find_spec('PIL') is None"
-      - name: Audit installed text-only PDF runtime
-        run: |
-          site=$(.venv-pdf-audit/bin/python -c "import site; print(site.getsitepackages()[0])")
-          pip-audit --no-deps --disable-pip -r pdf-requirements.txt --format json --output pip-audit-pdf.json
-      - name: Generate text-only PDF CycloneDX SBOM
+      - name: Audit pinned FPDF2 package without resolving optional image dependencies
+        run: pip-audit --no-deps --disable-pip -r pdf-requirements.txt --format json --output pip-audit-pdf.json
+      - name: Generate pinned FPDF2 CycloneDX SBOM
         if: always()
-        run: |
-          site=$(.venv-pdf-audit/bin/python -c "import site; print(site.getsitepackages()[0])")
-          pip-audit --no-deps --disable-pip -r pdf-requirements.txt --format cyclonedx-json --output sbom-pdf.cdx.json
+        run: pip-audit --no-deps --disable-pip -r pdf-requirements.txt --format cyclonedx-json --output sbom-pdf.cdx.json
       - name: Audit isolated Qwen ASR dependencies
         run: pip-audit -r qwen-asr-requirements.txt -r qwen-asr-torch-requirements.txt --format json --output pip-audit-qwen.json
       - name: Generate isolated Qwen ASR CycloneDX SBOM
@@ -247,17 +243,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & .\.venv-pdf-audit\Scripts\python.exe -c "import importlib.util; from fpdf import FPDF; assert importlib.util.find_spec('PIL') is None"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Audit installed text-only PDF runtime on Windows
-        shell: pwsh
-        run: |
-          $site = & .\.venv-pdf-audit\Scripts\python.exe -c "import site; print(site.getsitepackages()[0])"
-          pip-audit --no-deps --disable-pip -r pdf-requirements.txt --format json --output pip-audit-pdf-windows.json
-      - name: Generate Windows text-only PDF CycloneDX SBOM
+      - name: Audit pinned FPDF2 package on Windows without optional image dependencies
+        run: pip-audit --no-deps --disable-pip -r pdf-requirements.txt --format json --output pip-audit-pdf-windows.json
+      - name: Generate pinned FPDF2 CycloneDX SBOM on Windows
         if: always()
-        shell: pwsh
-        run: |
-          $site = & .\.venv-pdf-audit\Scripts\python.exe -c "import site; print(site.getsitepackages()[0])"
-          pip-audit --no-deps --disable-pip -r pdf-requirements.txt --format cyclonedx-json --output sbom-pdf-windows.cdx.json
+        run: pip-audit --no-deps --disable-pip -r pdf-requirements.txt --format cyclonedx-json --output sbom-pdf-windows.cdx.json
       - name: Audit isolated Qwen ASR dependencies on Windows
         run: pip-audit -r qwen-asr-requirements.txt -r qwen-asr-torch-requirements.txt --format json --output pip-audit-qwen-windows.json
       - name: Generate Windows Qwen ASR CycloneDX SBOM
