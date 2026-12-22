@@ -146,6 +146,17 @@ class DataPrivacyTests(unittest.TestCase):
         self.assertTrue(accept_request_nonce("device-1", "B" * 32, 1181, now=1181))
         self.assertEqual(data_inventory()["tables"]["request_nonces"], 1)
 
+    def test_byok_usage_ledger_is_visible_and_deletable_without_secret_fields(self):
+        from vice.byok_budget import UsageLedger
+        from vice.provider_registry import get_model_price
+        ledger = UsageLedger()
+        request_id, _ = ledger.reserve("openai", "gpt-6-luna", 100, 100, get_model_price("openai", "gpt-6-luna"))
+        inventory = data_inventory()["tables"]
+        self.assertIn("vice_byok_usage", inventory)
+        self.assertEqual(inventory["vice_byok_usage"], 1)
+        result = delete_data("byok-usage")
+        self.assertEqual(result["vice_byok_usage"], 1)
+        self.assertEqual(data_inventory()["tables"]["vice_byok_usage"], 0)
     def test_invalid_category_never_deletes_data(self):
         add_message("user", "keep")
         with self.assertRaises(ValueError):
