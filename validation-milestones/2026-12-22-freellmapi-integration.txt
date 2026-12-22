@@ -23,7 +23,7 @@ VICE requires a FreeLLMAPI profile named vice-free and uses only auto:vice-free.
 
 ## CI acceptance
 
-Final branch CI is pending for the 23 December credential persistence/profile-availability hardening and documentation reconciliation. Previous integration CI passed; this milestone is being refreshed so the final runs validate the new exact source and test commits.
+Final branch CI is being triggered for the 23 December credential persistence/profile-availability hardening and documentation reconciliation. Previous integration CI passed; this milestone commit ensures the comprehensive matrix checks the exact branch state including the new tests.
 
 ## Manual acceptance
 
@@ -37,7 +37,7 @@ Final branch CI is pending for the 23 December credential persistence/profile-av
 - No real API key or provider request was used during source implementation.
 ## 23 December source hardening before final CI
 
-- Added regression tests that simulate a VICE process restart by constructing a new vault instance and reading the same deterministic Windows Credential Manager target.
+- Added regression tests that simulate a VICE process restart by constructing a new vault instance and reading the same deterministic Windows Credential Manager target. Added a service test proving a missing gateway credential fails closed without making a gateway request.
 - Added a package/installer contract test: the installer entry point contains no Credential Manager deletion and the release packager includes the vault implementation while excluding user config and the DPAPI master-key file.
 - Extended the native Windows Credential Manager disposable-profile test to read through a second vault instance.
 - FreeLLMAPI connection test now requires the `auto:vice-free` model-list entry and `available=true`; an absent, false or missing availability field is rejected.
