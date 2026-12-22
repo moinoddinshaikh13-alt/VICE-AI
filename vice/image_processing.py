@@ -74,7 +74,11 @@ def encode_qimage(image, image_format="PNG", quality=-1) -> bytes:
     if not buffer.open(QIODevice.OpenModeFlag.WriteOnly):
         raise RuntimeError("Could not allocate an in-memory image buffer.")
     try:
-        if not image.save(buffer, str(image_format).encode("ascii"), int(quality)):
+        if not image.save(
+            buffer,
+            format=str(image_format).encode("ascii"),
+            quality=int(quality),
+        ):
             raise ValueError("Image encoding failed.")
         return bytes(payload)
     finally:
