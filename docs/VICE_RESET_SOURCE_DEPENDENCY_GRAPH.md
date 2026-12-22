@@ -390,3 +390,21 @@ Fast Validation Run #516 ran the AST audit on the lock-bearing branch snapshot `
 - The package builder continues to generate a fresh manifest inside the archive; the checked-in release manifest remains a historical snapshot.
 
 This scan is the final static audit snapshot before Comprehensive Run #2189. The run must validate the same lock-bearing source, including the corrected Windows Qt heartbeat test and clean package/installer smoke.
+
+
+## 26. Final Phase 1 comprehensive acceptance — Run #2189
+
+<badge color="success">13/13 jobs passed</badge>
+
+Comprehensive Validation Run #2189 completed successfully on lock-bearing source SHA `7e5d01579d270a7da8bf8c2b66d34362ff881632`.
+
+- Linux Python 3.11–3.14 regression/compile matrix: passed.
+- Windows Python 3.11–3.14 regression, SQLCipher, DPAPI and ACL matrix: passed.
+- Additional Windows Python 3.14 core compatibility: passed.
+- Android companion Gradle assembleDebug and unit tests: passed.
+- Linux and Windows dependency lock/check, pip-audit and CycloneDX SBOM jobs: passed. Main and Qwen ASR dependency reports contained zero known vulnerabilities.
+- Windows clean source + dependency evidence package build: passed.
+- Disposable Windows installer exercise and packaged-source regression suite: passed; 1,901 tests ran with 2 expected real-model/tooling skips. The Qt heartbeat correction passed.
+- Package artifact: `vice-phase1-test-package-7e5d01579d270a7da8bf8c2b66d34362ff881632` (2,884,587 bytes). Android debug artifact also uploaded.
+
+This run includes the committed `uv.lock`, patched `uv==0.13.4`, dependency manifests and the corrected test-only Qt heartbeat threshold. It supersedes the failed/partial Run #2187 and 12/13 Run #2188. Phase 1's technical audit, dependency, package and CI exit gates are satisfied. Physical HP Victus microphone/voice/GUI acceptance remains a separate hardware-validation item in later phases and is not claimed here.
