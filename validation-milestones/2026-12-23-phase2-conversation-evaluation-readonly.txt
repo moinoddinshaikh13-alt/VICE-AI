@@ -19,4 +19,4 @@ Actual candidate inference, human review, RTX 4050 VRAM measurements and ten-tur
 
 ## Validation
 
-Fast and comprehensive CI are requested by this milestone commit. Results will be recorded after they complete; no CI pass is claimed here.
+Fast Validation and the full cross-platform Comprehensive Validation are triggered by this milestone commit on this isolated branch. Results will be recorded against the exact resulting source SHA after completion; no CI pass is claimed here.
