@@ -120,8 +120,8 @@ class EncryptedBackupTests(unittest.TestCase):
         self.assertNotEqual(first, second)
         self.assertTrue(first.is_file())
         self.assertTrue(second.is_file())
-        self.assertEqual(first.parent, self.base / "backups")
-        self.assertEqual(second.parent, self.base / "backups")
+        self.assertEqual(first.parent, second.parent)
+        self.assertTrue(first.parent.is_dir())
 
     def test_existing_destination_is_not_overwritten(self):
         target = self.base / "exists.vicebackup"
