@@ -3612,8 +3612,8 @@ class ViceMainWindow(QMainWindow):
         byok_layout.addWidget(byok_title)
         byok_help = QLabel(
             "Store a provider key in your Windows user Credential Manager. The key is never "
-            "written to config, SQLite, prompts, logs or backups. Credential storage is available "
-            "Cloud requests are disabled by default. Enable them explicitly below. Each message "
+            "written to config, SQLite, prompts, logs or backups. Cloud requests are disabled by "
+            "default. Enable them explicitly below. Each message "
             "requires its own exact-payload approval; only text is supported. Local Ollama remains "
             "the default and is never used as a silent fallback."
         )
@@ -3776,8 +3776,8 @@ class ViceMainWindow(QMainWindow):
             self._refresh_byok_credential_status()
             QMessageBox.information(
                 self, "Provider key stored",
-                "The key is stored in this Windows user profile. Cloud inference is not enabled yet; "
-                "VICE will continue using local Ollama. Deleting this key later will not revoke it "
+                "The key is stored in this Windows user profile. Cloud requests remain disabled until "
+                "you explicitly enable them in Settings. Deleting this key later will not revoke it "
                 "at the provider—you must revoke it in the provider's account."
             )
         except Exception:
@@ -3801,6 +3801,10 @@ class ViceMainWindow(QMainWindow):
             return
         try:
             CredentialVault().delete(provider)
+            save_config_updates({"byok_enabled": False})
+            self.byok_enable_check.blockSignals(True)
+            self.byok_enable_check.setChecked(False)
+            self.byok_enable_check.blockSignals(False)
             self._refresh_byok_credential_status()
             QMessageBox.information(
                 self, "Stored key deleted",
