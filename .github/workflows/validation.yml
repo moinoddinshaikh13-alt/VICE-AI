@@ -170,11 +170,21 @@ jobs:
         run: uv export --all-extras --locked --no-dev --format requirements-txt --output-file vice-release-requirements.txt
       - name: Audit resolved dependencies
         run: pip-audit -r vice-release-requirements.txt --format json --output pip-audit.json
-      - name: Audit text-only FPDF2 without optional image dependencies
-        run: pip-audit --no-deps -r pdf-requirements.txt --format json --output pip-audit-pdf.json
-      - name: Generate FPDF2 CycloneDX SBOM without optional image dependencies
+      - name: Install isolated text-only PDF runtime for audit
+        run: |
+          python -m venv .venv-pdf-audit
+          .venv-pdf-audit/bin/python -m pip install -r document-requirements.txt
+          .venv-pdf-audit/bin/python -m pip install --no-deps -r pdf-requirements.txt
+          .venv-pdf-audit/bin/python -c "import importlib.util; from fpdf import FPDF; assert importlib.util.find_spec('PIL') is None"
+      - name: Audit installed text-only PDF runtime
+        run: |
+          site=$(.venv-pdf-audit/bin/python -c "import site; print(site.getsitepackages()[0])")
+          pip-audit --path "$site" --format json --output pip-audit-pdf.json
+      - name: Generate text-only PDF CycloneDX SBOM
         if: always()
-        run: pip-audit --no-deps -r pdf-requirements.txt --format cyclonedx-json --output sbom-pdf.cdx.json
+        run: |
+          site=$(.venv-pdf-audit/bin/python -c "import site; print(site.getsitepackages()[0])")
+          pip-audit --path "$site" --format cyclonedx-json --output sbom-pdf.cdx.json
       - name: Audit isolated Qwen ASR dependencies
         run: pip-audit -r qwen-asr-requirements.txt -r qwen-asr-torch-requirements.txt --format json --output pip-audit-qwen.json
       - name: Generate isolated Qwen ASR CycloneDX SBOM
@@ -226,11 +236,28 @@ jobs:
           uv export --all-extras --locked --no-dev --format requirements-txt --output-file vice-release-requirements-win.txt
       - name: Audit Windows dependency set
         run: pip-audit -r vice-release-requirements-win.txt --format json --output pip-audit-windows.json
-      - name: Audit text-only FPDF2 on Windows without optional image dependencies
-        run: pip-audit --no-deps -r pdf-requirements.txt --format json --output pip-audit-pdf-windows.json
-      - name: Generate Windows FPDF2 CycloneDX SBOM
+      - name: Install isolated text-only PDF runtime for Windows audit
+        shell: pwsh
+        run: |
+          python -m venv .venv-pdf-audit
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\.venv-pdf-audit\Scripts\python.exe -m pip install -r document-requirements.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\.venv-pdf-audit\Scripts\python.exe -m pip install --no-deps -r pdf-requirements.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\.venv-pdf-audit\Scripts\python.exe -c "import importlib.util; from fpdf import FPDF; assert importlib.util.find_spec('PIL') is None"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Audit installed text-only PDF runtime on Windows
+        shell: pwsh
+        run: |
+          $site = & .\.venv-pdf-audit\Scripts\python.exe -c "import site; print(site.getsitepackages()[0])"
+          pip-audit --path $site --format json --output pip-audit-pdf-windows.json
+      - name: Generate Windows text-only PDF CycloneDX SBOM
         if: always()
-        run: pip-audit --no-deps -r pdf-requirements.txt --format cyclonedx-json --output sbom-pdf-windows.cdx.json
+        shell: pwsh
+        run: |
+          $site = & .\.venv-pdf-audit\Scripts\python.exe -c "import site; print(site.getsitepackages()[0])"
+          pip-audit --path $site --format cyclonedx-json --output sbom-pdf-windows.cdx.json
       - name: Audit isolated Qwen ASR dependencies on Windows
         run: pip-audit -r qwen-asr-requirements.txt -r qwen-asr-torch-requirements.txt --format json --output pip-audit-qwen-windows.json
       - name: Generate Windows Qwen ASR CycloneDX SBOM
