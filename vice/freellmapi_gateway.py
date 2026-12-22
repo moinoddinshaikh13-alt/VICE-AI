@@ -204,7 +204,7 @@ class FreeLLMAPIClient:
                for value in (input_tokens, output_tokens)):
             input_tokens = output_tokens = None
         routed_via = str(headers.get("X-Routed-Via", "") or "")[:256]
-        fallback_trail = re.sub(r"[\\x00-\\x1f\\x7f]", " ", str(headers.get("X-Fallback-Trail", "") or ""))[:1024]
+        fallback_trail = re.sub(r"[\x00-\x1f\x7f]", " ", str(headers.get("X-Fallback-Trail", "") or ""))[:1024]
         if not routed_via:
             # A successful body without route attribution is not accepted: VICE
             # must tell the user which upstream model actually received data.
