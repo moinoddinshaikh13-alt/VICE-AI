@@ -3613,16 +3613,16 @@ class ViceMainWindow(QMainWindow):
         byok_help = QLabel(
             "Store a provider key in your Windows user Credential Manager. The key is never "
             "written to config, SQLite, prompts, logs or backups. Credential storage is available "
-            "now, but cloud inference is NOT enabled yet; VICE continues to use local Ollama only. "
-            "A provider adapter, per-request data consent and spending controls must pass review "
-            "before any cloud request can be sent."
+            "Cloud requests are disabled by default. Enable them explicitly below. Each message "
+            "requires its own exact-payload approval; only text is supported. Local Ollama remains "
+            "the default and is never used as a silent fallback."
         )
         byok_help.setWordWrap(True)
         byok_layout.addWidget(byok_help)
         provider_row = QHBoxLayout()
         provider_row.addWidget(QLabel("Provider"))
         self.byok_provider_box = QComboBox()
-        for provider_id in sorted(SUPPORTED_PROVIDER_IDS):
+        for provider_id in ("openai",):
             self.byok_provider_box.addItem(provider_id.title(), provider_id)
         self.byok_provider_box.currentIndexChanged.connect(self._refresh_byok_credential_status)
         provider_row.addWidget(self.byok_provider_box, 1)
@@ -3636,6 +3636,16 @@ class ViceMainWindow(QMainWindow):
         byok_actions.addWidget(self.byok_delete_btn)
         byok_actions.addStretch()
         byok_layout.addLayout(byok_actions)
+        self.byok_enable_check = QCheckBox("Enable OpenAI cloud requests (default off)")
+        self.byok_enable_check.setChecked(load_config().get("byok_enabled", False) is True)
+        self.byok_enable_check.toggled.connect(self._set_byok_enabled)
+        byok_layout.addWidget(self.byok_enable_check)
+        self.byok_budget_status = QLabel(
+            "Hard limits: $0.10 per request · $1.00 per UTC day · $5.00 per UTC month. "
+            "Estimates are conservative; OpenAI billing is authoritative."
+        )
+        self.byok_budget_status.setWordWrap(True)
+        byok_layout.addWidget(self.byok_budget_status)
         self.byok_status = QLabel("Checking Windows Credential Manager…")
         self.byok_status.setWordWrap(True)
         byok_layout.addWidget(self.byok_status)
@@ -3691,18 +3701,46 @@ class ViceMainWindow(QMainWindow):
         try:
             configured = CredentialVault().contains(self._selected_byok_provider())
             self.byok_status.setText(
-                "Key stored in this Windows user profile. Cloud inference remains disabled."
+                ("Key stored in this Windows user profile. Cloud is " + ("enabled by explicit setting." if load_config().get("byok_enabled") is True else "disabled."))
                 if configured else
-                "No key stored for this provider. Cloud inference remains disabled."
+                "No key stored for OpenAI. Cloud requests cannot be sent."
             )
             self.byok_store_btn.setEnabled(True)
             self.byok_delete_btn.setEnabled(configured)
+            self.byok_enable_check.setEnabled(configured)
         except Exception:
             self.byok_status.setText(
                 "Windows Credential Manager is unavailable. No key was read or stored."
             )
             self.byok_store_btn.setEnabled(False)
             self.byok_delete_btn.setEnabled(False)
+            self.byok_enable_check.setEnabled(False)
+
+    def _set_byok_enabled(self, enabled):
+        try:
+            if enabled and not CredentialVault().contains("openai"):
+                raise RuntimeError("Add an OpenAI API key before enabling cloud requests.")
+            save_config_updates({
+                "byok_enabled": bool(enabled),
+                "byok_provider_id": "openai",
+                "byok_model_id": "gpt-6-luna",
+            })
+            self._refresh_byok_credential_status()
+            self.statusBar().showMessage(
+                "OpenAI cloud requests enabled; each message still requires confirmation."
+                if enabled else "OpenAI cloud requests disabled. Local Ollama remains the default.",
+                6000,
+            )
+        except Exception as exc:
+            self.byok_enable_check.blockSignals(True)
+            self.byok_enable_check.setChecked(False)
+            self.byok_enable_check.blockSignals(False)
+            try:
+                save_config_updates({"byok_enabled": False})
+            except Exception:
+                pass
+            QMessageBox.warning(self, "BYOK setting not enabled", safe_user_error(exc))
+            self._refresh_byok_credential_status()
 
     def _store_byok_credential(self):
         provider = self._selected_byok_provider()
