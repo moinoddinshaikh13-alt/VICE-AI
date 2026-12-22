@@ -478,8 +478,9 @@ def create_encrypted_backup(
     destination, passphrase: str, *, _include_pairing_for_recovery: bool = False
 ) -> Path:
     """Create an encrypted archive; never overwrite an existing destination."""
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
-    target = Path(destination) if destination else ROOT / "backups" / f"vice-encrypted-{stamp}.vicebackup"
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-%f")
+    unique_suffix = uuid.uuid4().hex[:8]
+    target = Path(destination) if destination else ROOT / "backups" / f"vice-encrypted-{stamp}-{unique_suffix}.vicebackup"
     target = target.expanduser().resolve()
     target.parent.mkdir(parents=True, exist_ok=True)
     db_path = database_path()
