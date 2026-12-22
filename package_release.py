@@ -41,6 +41,7 @@ REQUIRED = {
     "vice/key_store.py", "vice/key_recovery.py", "vice/key_rotation.py",
     "vice/sqlcipher_backend.py", "vice/security_settings.py", "vice/windows_acl.py",
     "security-requirements.txt", "install_security_extras.bat",
+    "scripts/windows_security_acceptance.py",
     "tests/test_database_protection.py", "tests/test_key_recovery.py",
     "tests/test_key_rotation.py", "tests/test_sqlcipher_backend.py",
     "tests/test_sqlcipher_integration.py", "vice/notifications.py",
