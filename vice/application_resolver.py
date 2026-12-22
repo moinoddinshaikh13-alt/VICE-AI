@@ -465,9 +465,19 @@ def _record_texts(record, user_aliases):
         record_aliases = (record_aliases,)
     if isinstance(record_aliases, (list, tuple, set)):
         texts.extend((str(value), "inventory_alias") for value in record_aliases if str(value).strip())
-    canonical = normalize_application_query(name)
+    # Discovery can merge several Start Menu/registry display labels into
+    # one launch identity. Apply built-in aliases to every retained label,
+    # not only the first label chosen as the primary display name. Otherwise
+    # a secondary "Calculator" label loses its "calc" alias and the raw
+    # executable name can compete with unrelated Calc-prefixed applications.
+    canonical_labels = {normalize_application_query(name)}
+    canonical_labels.update(
+        normalize_application_query(value)
+        for value in record_aliases
+        if str(value or "").strip()
+    )
     for canonical_name, aliases in DEFAULT_APPLICATION_ALIASES.items():
-        if canonical == normalize_application_query(canonical_name):
+        if normalize_application_query(canonical_name) in canonical_labels:
             texts.extend((x, "default_alias") for x in aliases)
     return identity, texts
 
