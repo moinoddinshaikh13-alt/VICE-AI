@@ -148,16 +148,17 @@ class DataPrivacyTests(unittest.TestCase):
             delete_data("all")
         self.assertEqual(data_inventory()["tables"]["messages"], 1)
 
-    def test_paired_device_deletion_also_removes_replay_nonces(self):
-        from vice.database import accept_request_nonce
+    def test_paired_devices_require_authenticated_revoke_not_generic_delete(self):
+        from vice.database import accept_request_nonce, get_paired_device, revoke_paired_device
         save_paired_device("device-1", "Test phone", "a" * 64)
         self.assertTrue(accept_request_nonce("device-1", "X" * 32, 1000, now=1000))
-        result = delete_data("paired-devices")
-        self.assertEqual(result["paired_devices"], 1)
-        self.assertEqual(result["request_nonces"], 1)
+        with self.assertRaises(ValueError):
+            delete_data("paired-devices")
         report = data_inventory()
-        self.assertEqual(report["tables"]["paired_devices"], 0)
-        self.assertEqual(report["tables"]["request_nonces"], 0)
+        self.assertEqual(report["tables"]["paired_devices"], 1)
+        self.assertEqual(report["tables"]["request_nonces"], 1)
+        self.assertTrue(revoke_paired_device("device-1"))
+        self.assertTrue(get_paired_device("device-1")["revoked_at"])
 
 
 if __name__ == "__main__":
