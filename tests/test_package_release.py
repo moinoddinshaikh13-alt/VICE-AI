@@ -76,6 +76,25 @@ class PackageReleaseTests(unittest.TestCase):
                 self.assertIn("vice/pyside6_app.py", names)
                 self.assertIn("launch_vice.py", names)
                 self.assertIn("vice/supplied_ui/main_window.py", names)
+                for required_database_security_file in (
+                    "vice/supplied_ui/database_recovery.py",
+                    "vice/supplied_ui/background_workers.py",
+                    "vice/database_protection.py",
+                    "vice/key_store.py",
+                    "vice/key_recovery.py",
+                    "vice/key_rotation.py",
+                    "vice/sqlcipher_backend.py",
+                    "vice/security_settings.py",
+                    "vice/windows_acl.py",
+                    "security-requirements.txt",
+                    "install_security_extras.bat",
+                    "tests/test_database_protection.py",
+                    "tests/test_key_recovery.py",
+                    "tests/test_key_rotation.py",
+                    "tests/test_sqlcipher_backend.py",
+                    "tests/test_sqlcipher_integration.py",
+                ):
+                    self.assertIn(required_database_security_file, names)
                 self.assertIn("vice/supplied_ui/vice_backend.py", names)
                 self.assertIn("vice/request_outcome.py", names)
                 self.assertIn("tests/test_supplied_ui_navigation_contract.py", names)
@@ -180,6 +199,12 @@ class PackageReleaseTests(unittest.TestCase):
                 self.assertNotIn("android-artifacts/VICE-Android-debug.apk", names)
                 self.assertIn("launch_vice.py", names)
                 self.assertIn("vice/supplied_ui/main_window.py", names)
+                self.assertIn("vice/supplied_ui/database_recovery.py", names)
+                self.assertIn("vice/database_protection.py", names)
+                self.assertIn("vice/key_rotation.py", names)
+                self.assertIn("vice/key_recovery.py", names)
+                self.assertIn("security-requirements.txt", names)
+                self.assertIn("install_security_extras.bat", names)
                 self.assertIn("vice/notifications.py", names)
                 self.assertIn("tests/test_notifications.py", names)
                 self.assertIn("tests/test_supplied_ui_notifications_contract.py", names)
