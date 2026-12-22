@@ -56,7 +56,7 @@ class ConfigPreferenceTests(unittest.TestCase):
         self.assertEqual(values["model"], "qwen3:4b-instruct-2507-q4_K_M")
         self.assertEqual(values["fast_model"], "qwen3:4b-instruct-2507-q4_K_M")
         self.assertEqual(values["reasoning_model"], "qwen3:4b-instruct-2507-q4_K_M")
-        self.assertEqual(values["config_schema_version"], 3)
+        self.assertEqual(values["config_schema_version"], 4)
         self.assertEqual(values["asr_language"], "auto")
         self.assertEqual(values["voice_language"], "auto")
 
