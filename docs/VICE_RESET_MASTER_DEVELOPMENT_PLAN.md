@@ -985,3 +985,10 @@ The user approved a four-choice experience while preserving the existing local-f
 The first FreeLLMAPI adapter is loopback-only, text-only, non-streaming and current-message-only. It sends `auto:vice-free`, rejects tools/function calls, requires route attribution, does not retry, and never silently switches to Direct API or Ollama. The user must create/configure the named chain with recurring free/no-card routes only; VICE cannot independently verify upstream billing terms through the unified key. FreeLLMAPI is a separate install and must be manually configured. See `docs/VICE_FREELLMAPI_GATEWAY_INTEGRATION.md`.
 
 Hosted validation and manual PC installation/account acceptance are pending. Existing OpenAI and Ollama paths are preserved.
+
+
+## Phase 2 continuation — read-only candidate evaluation preparation (23 December 2026)
+
+Created isolated branch `feature/phase2-conversation-quality` from `vice-reset`; PR #30 targets `vice-reset` and remains draft/unmerged. The conversation acceptance harness previously used `load_config()`, which can persist additive schema migrations. It now reads `config.json` through `CONFIG_PATH` without invoking migrations, and regression tests verify byte-for-byte preservation and rejection of non-object config without rewriting it. Reports record the current `model`, `fast_model`, `reasoning_model` selectors and the explicitly pinned candidate, making clear that direct candidate evaluation does not exercise Quick/Auto/Think model routing.
+
+The next target-device gate is the already-installed `qwen3.5:4b` candidate against the existing `qwen3:4b-instruct-2507-q4_K_M` reference report: four high-value scenarios across Chat and Voice with Think OFF and ON (36 user turns). The harness refuses to run if the candidate is not already installed and never downloads it. Do not change runtime model defaults. Actual inference, human rubric, RTX 4050 VRAM sampling, Qwen3-ASR/Faster-Whisper coexistence and ten consecutive voice turns require the HP Victus; hosted CI cannot substitute for these checks. Hosted validation of the read-only harness is pending.
