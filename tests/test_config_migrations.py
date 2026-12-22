@@ -115,6 +115,7 @@ class ConfigMigrationTests(unittest.TestCase):
         migrated, changed = config._migrate_config({"config_schema_version": 3})
         self.assertTrue(changed)
         self.assertFalse(migrated["freellmapi_enabled"])
+        self.assertFalse(migrated["freellmapi_free_profile_confirmed"])
         self.assertEqual(migrated["freellmapi_port"], 31415)
         self.assertFalse(migrated["ai_private_mode"])
         self.assertEqual(migrated["config_schema_version"], 4)
@@ -122,6 +123,7 @@ class ConfigMigrationTests(unittest.TestCase):
     def test_freellmapi_migration_rejects_invalid_flags_and_ports(self):
         invalid = (
             {"freellmapi_enabled": "true"},
+            {"freellmapi_free_profile_confirmed": 1},
             {"ai_private_mode": 1},
             {"freellmapi_port": 0},
             {"freellmapi_port": 65536},
@@ -131,7 +133,8 @@ class ConfigMigrationTests(unittest.TestCase):
         for override in invalid:
             with self.subTest(override=override):
                 values = {"config_schema_version": 3, "freellmapi_enabled": False,
-                          "freellmapi_port": 31415, "ai_private_mode": False}
+                          "freellmapi_port": 31415, "freellmapi_free_profile_confirmed": False,
+                          "ai_private_mode": False}
                 values.update(override)
                 with self.assertRaises(ValueError):
                     config._migrate_config(values)
