@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -127,6 +128,19 @@ class DataPrivacyTests(unittest.TestCase):
         self.assertEqual(after["audit_events"], 0)
         self.assertEqual(after["battery_samples"], 0)
         self.assertEqual(after["notifications"], 0)
+
+    def test_battery_history_automatically_expires_after_seven_days(self):
+        old = datetime.now(timezone.utc) - timedelta(days=8)
+        now = datetime.now(timezone.utc)
+        self.assertTrue(record_battery_sample(45, False, sampled_at=old))
+        self.assertTrue(record_battery_sample(46, False, sampled_at=now))
+        self.assertEqual(data_inventory()["tables"]["battery_samples"], 1)
+
+    def test_expired_pairing_replay_nonces_are_pruned_after_window(self):
+        from vice.database import accept_request_nonce
+        self.assertTrue(accept_request_nonce("device-1", "A" * 32, 1000, now=1000))
+        self.assertTrue(accept_request_nonce("device-1", "B" * 32, 1181, now=1181))
+        self.assertEqual(data_inventory()["tables"]["request_nonces"], 1)
 
     def test_invalid_category_never_deletes_data(self):
         add_message("user", "keep")
