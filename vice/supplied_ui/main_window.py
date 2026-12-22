@@ -4800,10 +4800,19 @@ class ViceMainWindow(QMainWindow):
             elif category in {"tasks", "audit"}:
                 self._refresh_tools_data()
             elif category == "notifications":
+                for toast in tuple(getattr(self, "_notification_toasts", {}).values()):
+                    toast.close()
+                self._notification_toasts.clear()
+                self._notification_toast_queue.clear()
+                self._notification_queued_ids.clear()
+                self._update_notifications_button(0)
+                if self._notification_dialog is not None and self._notification_dialog.isVisible():
+                    self._refresh_notification_history_dialog()
                 self._poll_notifications()
             elif category == "reminders":
                 self.reminders = get_reminders()
                 self.recurring_reminders = get_recurring_reminders()
+                self._render_reminders()
             self._refresh_privacy_data_inventory()
         elif job_id == "models":
             if isinstance(result, dict):
