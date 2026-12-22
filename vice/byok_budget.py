@@ -93,8 +93,9 @@ class UsageLedger:
             )
             actual = (numerator + 999_999) // 1_000_000
             status = "settled"
-        safe_request_id = str(provider_request_id or "")[:128]
-        if any(ord(ch) < 32 or ord(ch) > 126 for ch in safe_request_id):
+        safe_request_id = str(provider_request_id or "")
+        import re
+        if not re.fullmatch(r"req_[A-Za-z0-9_-]{1,120}", safe_request_id):
             safe_request_id = ""
         with _LEDGER_LOCK, self._db_context() as db:
             cursor = db.execute(
