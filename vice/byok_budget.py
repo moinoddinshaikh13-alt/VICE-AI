@@ -104,12 +104,20 @@ class UsageLedger:
         day, month = timestamp.strftime("%Y-%m-%d"), timestamp.strftime("%Y-%m")
         with _LEDGER_LOCK, self._db_context() as db:
             db.execute(_TABLE)
+            day_row = db.execute(
+                "SELECT COALESCE(SUM(CASE WHEN actual_microusd IS NULL THEN reserved_microusd ELSE actual_microusd END),0) FROM vice_byok_usage WHERE substr(created_at,1,10)=?",
+                (day,),
+            ).fetchone()
+            month_row = db.execute(
+                "SELECT COALESCE(SUM(CASE WHEN actual_microusd IS NULL THEN reserved_microusd ELSE actual_microusd END),0) FROM vice_byok_usage WHERE substr(created_at,1,7)=?",
+                (month,),
+            ).fetchone()
             rows = db.execute(
-                "SELECT provider_id,model_id,created_at,input_tokens,output_token_limit,reserved_microusd,actual_microusd,status FROM vice_byok_usage WHERE substr(created_at,1,7)=? ORDER BY created_at DESC LIMIT 500",
+                "SELECT provider_id,model_id,created_at,input_tokens,output_token_limit,reserved_microusd,actual_microusd,status FROM vice_byok_usage WHERE substr(created_at,1,7)=? ORDER BY created_at DESC LIMIT 100",
                 (month,),
             ).fetchall()
-        used_day = sum((r[6] if r[6] is not None else r[5]) for r in rows if r[2][:10] == day)
-        used_month = sum((r[6] if r[6] is not None else r[5]) for r in rows)
+        used_day = int(day_row[0] or 0)
+        used_month = int(month_row[0] or 0)
         return {
             "daily_used_microusd": used_day, "monthly_used_microusd": used_month,
             "daily_limit_microusd": self.daily_limit, "monthly_limit_microusd": self.monthly_limit,
