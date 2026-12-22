@@ -6,7 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG_PATH = ROOT / "config.json"
-CONFIG_SCHEMA_VERSION = 4
+CONFIG_SCHEMA_VERSION = 5
 PROMPT_SCHEMA_VERSION = 1
 _CONFIG_UPDATE_LOCK = threading.RLock()
 
@@ -91,6 +91,33 @@ def _migrate_config(current):
             if current.get(key) == previous_shipped_model:
                 current[key] = selected_model
                 changed = True
+
+    # Qwen3.5 4B is now the user-approved default for every local response
+    # mode. Keep the previously shipped Qwen3 Instruct model as an explicit
+    # fallback, and migrate only exact former shipped defaults. Custom model
+    # selections remain untouched.
+    if version < 5:
+        previous_shipped_model = "qwen3:4b-instruct-2507-q4_K_M"
+        selected_model = "qwen3.5:4b"
+        for key in ("model", "fast_model", "reasoning_model"):
+            if current.get(key) == previous_shipped_model:
+                current[key] = selected_model
+                changed = True
+
+    model_defaults = {
+        "model": "qwen3.5:4b",
+        "fast_model": "qwen3.5:4b",
+        "reasoning_model": "qwen3.5:4b",
+        "fallback_model": "qwen3:4b-instruct-2507-q4_K_M",
+    }
+    for key, default in model_defaults.items():
+        if key not in current:
+            current[key] = default
+            changed = True
+    for key in model_defaults:
+        value = current[key]
+        if not isinstance(value, str) or not value.strip() or len(value) > 160:
+            raise ValueError(f"{key} must be a non-empty Ollama model name of at most 160 characters.")
 
     # Balanced Live Mode remains opt-in for existing installations. Add only
     # missing defaults so a user's explicit preferences are never overwritten.
