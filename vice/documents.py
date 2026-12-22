@@ -185,7 +185,6 @@ def validate_document_citations(answer, source_text):
 def export_document_pdf(content, destination, *, title="VICE Document Analysis"):
     """Export searchable text as a PDF through Qt's native PDF and text-layout engines."""
     import html
-    import math
     import os
     from pathlib import Path
 
@@ -210,7 +209,7 @@ def export_document_pdf(content, destination, *, title="VICE Document Analysis")
         )
     except ImportError as exc:
         raise RuntimeError(
-            "PDF export requires the optional PySide6 desktop runtime. Run install_desktop.bat."
+            "PDF export requires the optional PySide6 document runtime. Run install_document_extras.bat."
         ) from exc
 
     font_family = "Segoe UI"
