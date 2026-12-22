@@ -100,9 +100,9 @@ class WindowsControlPolicyTests(unittest.TestCase):
         self.assertIn("3 characters", result)
         self.assertEqual(user32.SendInput.call_args.args[0], 8)
         events = user32.SendInput.call_args.args[1]
-        self.assertEqual([events[i].union.ki.dwFlags for i in range(8)], [4, 4, 4, 4, 6, 6, 6, 6])
-        self.assertEqual(events[2].union.ki.wScan, 0xD83D)
-        self.assertEqual(events[3].union.ki.wScan, 0xDE42)
+        self.assertEqual([events[i].union.ki.dwFlags for i in range(8)], [4, 6, 4, 6, 4, 6, 4, 6])
+        self.assertEqual(events[4].union.ki.wScan, 0xD83D)
+        self.assertEqual(events[6].union.ki.wScan, 0xDE42)
 
     def test_press_hotkey_uses_only_native_allowlisted_virtual_keys(self):
         import ctypes
