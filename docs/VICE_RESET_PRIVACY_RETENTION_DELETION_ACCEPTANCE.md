@@ -8,7 +8,7 @@ This document defines the current retention contract and the evidence required t
 
 ## 1. Retention policy
 
-VICE uses **user-controlled retention** for durable personal data. Chat, memories, reminders, tasks/workflows, audit history, notifications, paired-device records and device history are not automatically expired by a time-based policy. They remain in the local database until the user deletes the corresponding category or removes VICE data through an explicitly supported process.
+VICE uses **user-controlled retention** for most durable personal data. Chat, memories, reminders, tasks/workflows, audit history, notifications and paired-device records remain until user deletion/revocation. Battery samples expire after 7 days and are capped at 500; replay nonces are pruned when older than the 180-second request window.
 
 This avoids silently deleting user history or scheduled work. The user can inspect aggregate database row counts without exposing record contents and can delete one category from Tools → Data Protection. The deletion operation is explicit, confirmed, category-scoped and executed through the existing database transaction/lock path.
 
@@ -17,8 +17,8 @@ This avoids silently deleting user history or scheduled work. The user can inspe
 | Chats, messages, summaries, conversation action state | Local VICE SQLite/SQLCipher database; no automatic expiry | Delete **Chat history and conversation context**. The operation removes the persisted rows and clears the supplied UI's active chat list and summary cache. |
 | User memories | Local database; no automatic expiry | Delete **Saved memories** |
 | One-time/recurring reminders | Local database; no automatic expiry | Delete **Reminders** |
-| Task runs, steps and saved workflow definitions | Local database; no automatic expiry | Delete **Tasks and saved workflows**; task-step children and legacy orphan rows are removed |
-| Paired-device records and request nonces | Paired-device records remain until revoke/delete; replay nonces are pruned when older than the 180-second request window | Delete **Paired devices and replay nonces**; use the normal revoke flow when only one device should be revoked |
+| Task runs, steps and saved workflow definitions | Local database; no automatic expiry | Delete **Tasks and saved workflows**; task steps including legacy orphan rows are explicitly deleted and counted |
+| Paired-device records and request nonces | Paired-device records remain until authenticated revoke; replay nonces are pruned when older than the 180-second request window | Use the authenticated companion unpair/revoke flow; generic database deletion is deliberately refused so live phone chat sessions are cleared |
 | Battery/device history | Local database; samples expire after 7 days and are capped at the newest 500 | Delete **Device/battery history** |
 | Notifications | Local database; no automatic expiry | Delete **Notifications** |
 | Audit events | Local database; no automatic expiry | Delete **Audit events** |
@@ -39,7 +39,7 @@ This avoids silently deleting user history or scheduled work. The user can inspe
 
 Tools → Data Protection now exposes:
 - Aggregate database inventory (table row counts and database size only).
-- Explicit category-scoped deletion for chat, memories, tasks/workflows, reminders, paired devices/nonces, device history, notifications and audit events.
+- Explicit category-scoped deletion for chat, memories, tasks/workflows, reminders, device history, notifications and audit events. Paired-device removal is handled only by authenticated companion unpair/revoke.
 - Explicit cleanup for VICE runtime logs, VICE backup archives, VICE recovery archives, the isolated VICE browser profile, browser settings and app watchlist.
 - A confirmation dialog before each destructive operation.
 - Background-worker execution so file scans/deletion do not block the UI.
@@ -52,6 +52,10 @@ Safety boundaries:
 - File cleanup is limited to exact VICE-owned filename patterns and refuses a symlink at the selected root; unrelated files in shared folders are preserved.
 - Chat deletion is blocked while inference workers are active, then clears the live chat list and in-memory summary cache after the database transaction succeeds.
 - Database deletion remains category-scoped; there is no destructive “delete everything” option.
+
+### Paired-device lifecycle exception
+
+Paired-device removal is deliberately not exposed as a generic database delete. The authenticated companion unpair/revoke flow marks the device revoked and clears its in-memory phone chat session. Generic row deletion would bypass that live-session cleanup and could leave a stale session available if the same device identifier were paired again. The database deletion helper therefore fails closed for the paired-device category. Replay nonces expire automatically outside the 180-second request window.
 
 ## 3. Data-flow and egress review
 
@@ -74,14 +78,14 @@ The runtime logging review covered direct logging call sites across 117 VICE Pyt
 ## 4. Tests and acceptance evidence
 
 Relevant existing/new regression coverage:
-- `tests/test_data_privacy.py`: content-free inventory, category-scoped deletion, chat summary/action-state deletion, task/workflow deletion, task-step cascade and orphan cleanup, paired-device nonce cleanup, audit/device-history/notification deletion and invalid-category fail-closed behavior.
+- `tests/test_data_privacy.py`: content-free inventory, category-scoped deletion, chat summary/action-state deletion, task/workflow/task-step deletion including legacy orphan rows, authenticated paired-device revoke boundary, 7-day battery retention, 180-second nonce expiry, audit/device-history/notification deletion and invalid-category fail-closed behavior.
 - `tests/test_privacy_storage.py`: VICE-owned filename filtering, backup/recovery selective deletion, log rotation file cleanup, browser profile/settings/watchlist cleanup, symlink refusal, external/user-owned storage exclusions and ASR temporary-audio path inventory.
 - `tests/test_supplied_ui_navigation_contract.py`: Data Protection inventory, explicit confirmation, deletion worker routing, user-visible retention boundaries and clearing of in-memory chat state.
 - `tests/test_audio_temp.py`: stale temporary audio cleanup restricted to old regular VICE-prefixed files.
 - `tests/test_runtime_logging.py`: privacy formatter and bounded rotating log behavior.
 - `tests/test_pinned_proxy.py`, `tests/test_safe_http.py`, `tests/test_pairing_server.py` and `tests/test_step_up_auth.py`: network and Android negative-path controls.
 
-The source/test changes are committed on `vice-reset`; the required fast and comprehensive CI runs are still to be recorded after these changes. No claim of CI validation is made by this document.
+The source/test changes are committed on `vice-reset`; Fast Validation and comprehensive validation for this privacy snapshot are still to be recorded. No claim of CI validation is made by this document.
 
 ## 5. Remaining acceptance gates
 
