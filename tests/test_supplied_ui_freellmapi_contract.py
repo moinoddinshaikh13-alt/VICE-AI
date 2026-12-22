@@ -41,6 +41,16 @@ class SuppliedUIFreeLLMAPIContractTests(unittest.TestCase):
         self.assertIn("freellmapi_free_profile_confirmed", self.source)
         self.assertIn("_set_freellmapi_free_profile_confirmed", self.source)
 
+    def test_gateway_identity_changes_clear_free_profile_attestation(self):
+        store_start = self.source.index("    def _store_freellmapi_credential(self):")
+        store_end = self.source.index("    def _delete_freellmapi_credential(self):", store_start)
+        store_handler = self.source[store_start:store_end]
+        self.assertLess(store_handler.index('save_config_updates({"freellmapi_enabled": False'), store_handler.index('vault.store("freellmapi", secret)'))
+        port_start = self.source.index("    def _set_freellmapi_port(self):")
+        port_end = self.source.index("    def _refresh_freellmapi_status", port_start)
+        self.assertIn('"freellmapi_free_profile_confirmed": False', self.source[port_start:port_end])
+        self.assertIn('"freellmapi_enabled": False', self.source[port_start:port_end])
+
     def test_gateway_test_checks_profile_and_port_is_loopback_only(self):
         self.assertIn("FreeLLMAPIService().test_connection()", self.source)
         self.assertIn("127.0.0.1", self.source)
