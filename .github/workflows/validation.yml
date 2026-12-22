@@ -170,6 +170,11 @@ jobs:
         run: uv export --all-extras --locked --no-dev --format requirements-txt --output-file vice-release-requirements.txt
       - name: Audit resolved dependencies
         run: pip-audit -r vice-release-requirements.txt --format json --output pip-audit.json
+      - name: Audit text-only FPDF2 without optional image dependencies
+        run: pip-audit --no-deps -r pdf-requirements.txt --format json --output pip-audit-pdf.json
+      - name: Generate FPDF2 CycloneDX SBOM without optional image dependencies
+        if: always()
+        run: pip-audit --no-deps -r pdf-requirements.txt --format cyclonedx-json --output sbom-pdf.cdx.json
       - name: Audit isolated Qwen ASR dependencies
         run: pip-audit -r qwen-asr-requirements.txt -r qwen-asr-torch-requirements.txt --format json --output pip-audit-qwen.json
       - name: Generate isolated Qwen ASR CycloneDX SBOM
@@ -188,6 +193,8 @@ jobs:
             vice-release-requirements.txt
             pip-audit.json
             sbom.cdx.json
+            pip-audit-pdf.json
+            sbom-pdf.cdx.json
             pip-audit-qwen.json
             sbom-qwen.cdx.json
           if-no-files-found: warn
@@ -219,6 +226,11 @@ jobs:
           uv export --all-extras --locked --no-dev --format requirements-txt --output-file vice-release-requirements-win.txt
       - name: Audit Windows dependency set
         run: pip-audit -r vice-release-requirements-win.txt --format json --output pip-audit-windows.json
+      - name: Audit text-only FPDF2 on Windows without optional image dependencies
+        run: pip-audit --no-deps -r pdf-requirements.txt --format json --output pip-audit-pdf-windows.json
+      - name: Generate Windows FPDF2 CycloneDX SBOM
+        if: always()
+        run: pip-audit --no-deps -r pdf-requirements.txt --format cyclonedx-json --output sbom-pdf-windows.cdx.json
       - name: Audit isolated Qwen ASR dependencies on Windows
         run: pip-audit -r qwen-asr-requirements.txt -r qwen-asr-torch-requirements.txt --format json --output pip-audit-qwen-windows.json
       - name: Generate Windows Qwen ASR CycloneDX SBOM
@@ -236,6 +248,8 @@ jobs:
             vice-release-requirements-win.txt
             pip-audit-windows.json
             sbom-windows.cdx.json
+            pip-audit-pdf-windows.json
+            sbom-pdf-windows.cdx.json
             pip-audit-qwen-windows.json
             sbom-qwen-windows.cdx.json
           if-no-files-found: warn
