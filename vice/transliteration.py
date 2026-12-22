@@ -10,7 +10,7 @@ import re
 import unicodedata
 
 
-_TOKEN_RE = re.compile(r"\w+|\s+|[^\w\s]", re.UNICODE)
+_TOKEN_RE = re.compile(r"[\w\u0900-\u097f]+|\s+|[^\w\u0900-\u097f\s]", re.UNICODE)
 _DEVANAGARI_START = "\u0900"
 _DEVANAGARI_END = "\u097f"
 _VIRAMA = "\u094d"
