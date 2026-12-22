@@ -57,6 +57,21 @@ class CredentialVaultTests(unittest.TestCase):
         self.assertEqual(len(self.backend.entries), 1)
         self.assertEqual(self.backend.writes[0][1], secret.encode("utf-8"))
 
+    def test_saved_key_is_visible_to_a_new_vault_instance_after_restart(self):
+        self.vault.store("freellmapi", "freellmapi-persistent-test-key")
+        restarted_vault = CredentialVault(backend=self.backend)
+        self.assertTrue(restarted_vault.contains("freellmapi"))
+        self.assertEqual(restarted_vault.read("freellmapi"), "freellmapi-persistent-test-key")
+
+    def test_update_and_release_package_contract_does_not_delete_credentials(self):
+        root = __import__("pathlib").Path(__file__).resolve().parents[1]
+        installer = (root / "install_and_run.bat").read_text(encoding="utf-8").casefold()
+        packager = (root / "package_release.py").read_text(encoding="utf-8").casefold()
+        self.assertNotIn("creddeletew", installer)
+        self.assertNotIn("credentialvault().delete", installer)
+        self.assertIn('"vice/credential_vault.py"', packager)
+        self.assertIn('"config.json"', packager)
+        self.assertIn('"master-key.dpapi"', packager)
     def test_replace_overwrites_only_selected_provider_credential(self):
         self.vault.store("openai", "old-key")
         self.vault.store("anthropic", "other-key")
