@@ -41,7 +41,7 @@ def _safe_header(value) -> str:
 class FreeLLMAPIClient:
     """Talk only to the IPv4 loopback FreeLLMAPI listener; never use proxies."""
 
-    def __init__(self, port: int = DEFAULT_PORT, *, session=None, timeout=(3, 45)):
+    def __init__(self, port: int = DEFAULT_PORT, *, session=None, timeout=(3, 60)):
         self.port = validate_port(port)
         self.base_url = f"http://127.0.0.1:{self.port}"
         self.session = session if session is not None else requests.Session()
@@ -49,7 +49,12 @@ class FreeLLMAPIClient:
         self.session.trust_env = False
         self.timeout = timeout
 
-    def _request(self, path: str, api_key: str, *, body: bytes | None = None):
+    def close(self):
+        close = getattr(self.session, "close", None)
+        if callable(close):
+            close()
+
+    def _request(self, path: str, api_key: str, *, body: bytes | None = None, timeout=None):
         if path not in _ALLOWED_PATHS:
             raise ValueError("The FreeLLMAPI endpoint is not in the local allowlist.")
         key = _validate_api_key(api_key)
@@ -69,7 +74,7 @@ class FreeLLMAPIClient:
                 self.base_url + path,
                 data=body,
                 headers=headers,
-                timeout=self.timeout,
+                timeout=timeout or self.timeout,
                 allow_redirects=False,
                 stream=True,
             )
@@ -118,7 +123,7 @@ class FreeLLMAPIClient:
                     pass
 
     def list_ready_models(self, api_key: str) -> list[str]:
-        payload, _headers = self._request("/v1/models?execution_status=ready", api_key)
+        payload, _headers = self._request("/v1/models?execution_status=ready", api_key, timeout=(3, 10))
         data = payload.get("data")
         if not isinstance(data, list):
             raise FreeLLMAPIError("FreeLLMAPI returned an invalid model catalogue.")
