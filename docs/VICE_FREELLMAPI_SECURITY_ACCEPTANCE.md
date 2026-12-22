@@ -1,6 +1,6 @@
 # FreeLLMAPI Integration — Security and Compatibility Acceptance
 
-**Status:** Source review and regression implementation complete; final branch CI pending  
+**Status:** Source review, regression implementation and hosted CI accepted; live gateway/device acceptance remains deferred  
 **Branch:** `feature/freellmapi-integration`  
 **Scope:** VICE's optional FreeLLMAPI local gateway integration. This is not an audit of FreeLLMAPI itself or its upstream providers.
 
@@ -62,8 +62,15 @@ The VICE-side direct OpenAI spend ledger and limits do not apply to FreeLLMAPI r
 - FreeLLMAPI client tests cover enabled profile availability, missing/disabled/keyless profile rejection, loopback, proxy suppression, redirect rejection, size limits, fixed route/model, current-message payload, response attribution, and tool-call rejection.
 - Service/UI tests cover explicit consent, profile attestation, Private Mode, key replacement reset, missing-credential fail-closed behavior with no gateway request, no OpenAI budget reservation for the gateway route, and separation from action execution.
 
-## 6. Acceptance limits
+## 6. Hosted CI evidence — 23 December 2026
 
+- Fast Validation [#51147751133](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51147751133) passed on final milestone source SHA `d044e46e4f6cda9ff5ec7b4aa3219ce1e8a72a62`: 2,051 tests passed, 19 expected skips, and Sherpa real-model keyword/acoustic smoke passed.
+- Comprehensive Validation [#51147751061](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51147751061) passed **13/13 jobs** on the same SHA: Linux Python 3.11–3.14; Windows Python 3.11–3.14 SQLCipher/DPAPI/ACL; Windows Python 3.14 core compatibility; Linux/Windows dependency audit and SBOM; Android assembleDebug; and Windows clean-install/package smoke.
+- Each Windows security matrix completed 2,051 tests (2 expected skips) and the disposable real-Windows SQLCipher/DPAPI/ACL recovery harness. The native Credential Manager test wrote, read through a second vault instance and deleted a disposable test credential.
+- Windows clean-install/package smoke passed dependency setup, clean install/import/config checks, supplied UI and voice runtime imports, isolated PySide6 lifecycle test, and the packaged-source regression suite (2,051 passed, 2 expected skips).
+- No real FreeLLMAPI gateway, provider API key or live provider request was used.
+
+## 7. Acceptance limits
 Passing hosted CI establishes the tested VICE source/package behavior. It does not establish that the user's installed FreeLLMAPI build matches upstream `main`, that provider keys are valid, that a provider quota has been exhausted, that failover works with the user's selected models, or that no upstream invoice can occur. Real gateway/provider tests and physical HP Victus UI acceptance are intentionally deferred until the user installs FreeLLMAPI and selects models.
 
 This review is an internal source-level review, not an independent third-party penetration test.
