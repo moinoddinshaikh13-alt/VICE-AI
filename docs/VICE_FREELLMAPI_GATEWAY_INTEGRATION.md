@@ -11,6 +11,13 @@
 3. **Local AI:** Existing Ollama inference on this PC. This remains the fresh-install default.
 4. **Private Mode:** A persistent local-only privacy lock. While enabled, every cloud inference path is rejected, cloud composer choices are unavailable, and chat/voice continue through local Ollama. Turning it off requires an explicit user action.
 
+## Simple user-facing distinction
+
+- **Local AI** is the provider selected for this chat turn: Ollama answers on this PC. The user can choose a cloud provider on a later turn if cloud features are enabled.
+- **Private Mode** is a persistent privacy lock, not a different model. It forces the selector to Local AI, blocks both cloud services at their service boundaries, disables cloud choices, and asks any in-flight cloud request to cancel. A provider may already have received a request before cancellation, so the UI must not promise to retract transmitted data.
+- **Direct API** is the existing separately enabled OpenAI key, with its own estimated spend limits.
+- **Automatic Cloud AI** is the FreeLLMAPI local gateway and its dedicated `auto:vice-free` chain.
+
 ## Integration boundary
 
 VICE does not implement or duplicate FreeLLMAPI's provider adapters, quota engine, cooldowns, model catalog or failover logic. FreeLLMAPI remains a separate local application/service. VICE is only an authenticated OpenAI-compatible client.
