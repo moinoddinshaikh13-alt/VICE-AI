@@ -213,10 +213,17 @@ class ActionFeedbackTests(unittest.TestCase):
             safe_user_error(
                 f"Request failed. Technical detail: ConnectionError: {secret}"
             )
+            build_action_failure(
+                "execution_failed",
+                detail=f"Database failed at C:\\Users\\Private\\vice.db; token={secret}",
+                diagnostic_detail=secret,
+            )
         self.assertEqual(result, "I couldn't complete that request. Please try again.")
         rendered = "\\n".join(captured.output)
         self.assertNotIn(secret, rendered)
         self.assertNotIn("Authorization", rendered)
+        self.assertNotIn("C:\\Users\\Private", rendered)
+        self.assertNotIn("vice.db", rendered)
 
         with patch(
             "vice.permission_policy.requires_confirmation_for_request",
