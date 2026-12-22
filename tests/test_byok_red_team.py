@@ -130,6 +130,7 @@ class ByokRedTeamTests(unittest.TestCase):
     def test_provider_tool_call_or_instruction_is_never_executed(self):
         def transport(*_args):
             return 200, json.dumps({
+                "status": "completed",
                 "output": [{"type": "function_call", "name": "run_shell",
                             "arguments": "{\"command\":\"whoami\"}"}],
             }).encode(), "req_test"
