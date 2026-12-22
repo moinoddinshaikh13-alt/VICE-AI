@@ -4002,6 +4002,12 @@ class ViceMainWindow(QMainWindow):
         )
         if answer != QMessageBox.StandardButton.Yes:
             return
+        if category == "chat" and self._inference_workers:
+            self.privacy_data_output.setPlainText(
+                "Stop the active response and wait for its worker to finish before deleting chat history."
+            )
+            return
+        self._privacy_delete_category = category
         if not self._start_background_job(
             "privacy_delete", lambda selected=category: database.delete_data(selected)
         ):
@@ -4768,9 +4774,30 @@ class ViceMainWindow(QMainWindow):
             deleted = result if isinstance(result, dict) else {}
             total = sum(max(0, int(value)) for value in deleted.values())
             details = ", ".join(f"{name}: {count}" for name, count in sorted(deleted.items()))
+            category = str(getattr(self, "_privacy_delete_category", "") or "")
             self.privacy_data_output.setPlainText(
                 f"Deletion completed. {total} record(s) removed.\n{details or 'No matching records were present.'}"
             )
+            if category == "chat":
+                # The visible chat list and model summary cache are in-memory
+                # copies of the same private records; clear them with SQLite.
+                cache = getattr(self.ollama, "_summary_cache", None)
+                if isinstance(cache, dict):
+                    cache.clear()
+                self.chats = load_chats()
+                if not self.chats:
+                    new_id = create_chat()
+                    self.chats = [{"id": str(new_id), "title": "New chat", "messages": []}]
+                self.active_chat_id = self.chats[0]["id"]
+                self._render_recent_chats()
+                self._load_active_chat()
+            elif category in {"tasks", "audit"}:
+                self._refresh_tools_data()
+            elif category == "notifications":
+                self._poll_notifications()
+            elif category == "reminders":
+                self.reminders = get_reminders()
+                self.recurring_reminders = get_recurring_reminders()
             self._refresh_privacy_data_inventory()
         elif job_id == "models":
             if isinstance(result, dict):
