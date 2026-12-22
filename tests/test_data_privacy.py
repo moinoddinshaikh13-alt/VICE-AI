@@ -109,7 +109,7 @@ class DataPrivacyTests(unittest.TestCase):
         self.assertEqual(before["tables"]["task_steps"], 2)
         result = delete_data("tasks")
         self.assertEqual(result["task_runs"], 1)
-        self.assertEqual(result["orphan_task_steps"], 1)
+        self.assertEqual(result["task_steps"], 2)
         self.assertEqual(data_inventory()["tables"]["task_steps"], 0)
 
     def test_audit_device_history_and_notifications_are_individually_deletable(self):
