@@ -20,6 +20,11 @@ Fast Validation #733:
 - Sherpa real-model keyword/acoustic smoke passed.
 - The first privacy run (#731) found two stale UI-contract assertions; those assertions were corrected and #733 passed.
 
+Windows comprehensive validation follow-up:
+- Comprehensive Run #2205 exposed a Windows-only test-fixture cleanup error in test_task_deletion_removes_task_steps_and_legacy_orphans: the direct sqlite3 connection was not explicitly closed, so Windows retained a file handle when TemporaryDirectory cleanup ran.
+- The fixture now explicitly closes the connection in a finally block. Production database code is unchanged by this correction.
+- This updated milestone marker requests a fresh comprehensive run on the corrected fixture/source head; the prior run is superseded.
+
 Required comprehensive acceptance:
 1. Linux Python 3.11, 3.12, 3.13 and 3.14 suites pass.
 2. Windows Python 3.11, 3.12, 3.13 and 3.14 SQLCipher/DPAPI/ACL suites pass.
