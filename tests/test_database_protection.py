@@ -13,9 +13,13 @@ class DatabaseProtectionTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
         self.database = self.root / "vice.db"
-        with sqlite3.connect(self.database) as connection:
+        connection = sqlite3.connect(self.database)
+        try:
             connection.execute("CREATE TABLE notes (body TEXT)")
             connection.execute("INSERT INTO notes(body) VALUES ('private record')")
+            connection.commit()
+        finally:
+            connection.close()
         self.backup = self.root / "vice-encrypted-recovery.vicebackup"
         self.recovery = self.root.parent / (self.root.name + "-master-key.vicekey")
         self.key = bytes(range(32))
