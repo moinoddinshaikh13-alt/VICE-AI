@@ -20,6 +20,7 @@ class FreeLLMAPIService:
         return {
             "enabled": config.get("freellmapi_enabled", False) is True,
             "private_mode": config.get("ai_private_mode", False) is True,
+            "free_profile_confirmed": config.get("freellmapi_free_profile_confirmed", False) is True,
             "port": config.get("freellmapi_port", 31415),
         }
 
@@ -29,6 +30,8 @@ class FreeLLMAPIService:
             raise PermissionError("Private Mode is on. Cloud AI requests are blocked.")
         if not settings["enabled"]:
             raise RuntimeError("Automatic Free AI is disabled in VICE Settings.")
+        if not settings["free_profile_confirmed"]:
+            raise PermissionError("Confirm that the vice-free profile contains only no-charge models and reviewed providers.")
         selected, receipt = issue_consent(
             "freellmapi", FREE_PROFILE_MODEL, messages, max_output_tokens,
             include_recent=False,
@@ -58,6 +61,8 @@ class FreeLLMAPIService:
             raise PermissionError("Private Mode is on. Cloud AI requests are blocked.")
         if not settings["enabled"]:
             raise RuntimeError("Automatic Free AI is disabled in VICE Settings.")
+        if not settings["free_profile_confirmed"]:
+            raise PermissionError("Confirm that the vice-free profile contains only no-charge models and reviewed providers.")
         messages = preview.get("messages")
         output_limit = preview.get("max_output_tokens")
         validate_consent(
