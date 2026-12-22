@@ -377,24 +377,24 @@ VICE asks before sending the image to local Ollama. It resizes/re-encodes images
 
 ### SQLCipher security groundwork (0.68.0-dev)
 
-Install the optional driver with `install_security_extras.bat`. The SQLCipher backend is connected to live database routing behind the explicit `database_encryption_enabled` setting. Encryption remains OFF by default. Real SQLCipher driver, Windows migration and recovery validation are still required; do not run `/encryptdb` yet.
+Install the optional driver with `install_security_extras.bat` (or the pinned `security` project extra). The SQLCipher backend is connected to live database routing behind the explicit `database_encryption_enabled` setting. Encryption remains OFF by default; installing SQLCipher does not migrate or encrypt any database.
 
 
 ### Windows private-key ACL hardening (0.69.0-dev)
 
-VICE now applies explicit Windows ACLs to its DPAPI master-key and companion TLS private-key locations. Inheritance is disabled and the current account plus SYSTEM are granted full control. The source applies ACL restrictions, and Windows-only DPAPI/ACL smoke tests are now included in CI. They have not yet run on a Windows runner. SQLCipher migration and recovery still require real-driver validation.
+VICE applies explicit Windows ACLs to its DPAPI master-key and companion TLS private-key locations. Inheritance is disabled and the current account plus SYSTEM are granted full control. Windows CI now exercises DPAPI/ACL behavior and SQLCipher migration/key recovery using disposable databases. These runner tests do not replace acceptance on the physical HP Victus.
 
 
-### Live database encryption (0.70.0-dev)
+### Live database encryption and recovery (0.70.0-dev)
 
 1. Install the optional SQLCipher driver with `install_security_extras.bat`.
-2. Run `/dbsecurity` to check driver availability.
-3. Run `/encryptdb` only after a verified backup/recovery workflow has been tested on a disposable copy. VICE prompts for an encrypted backup passphrase and a separate recovery-file passphrase before migration.
-4. Use `/exportkey` and `/importkey` for protected recovery. Import never overwrites an existing key.
-5. Once encryption is enabled, legacy plaintext `/backup` and `/restorebackup` are disabled; use `/securebackup` and `/restoresafebackup`.
-6. `/rotatekey` creates and authenticates a pre-rotation encrypted backup, rekeys a staged database copy, verifies it, then atomically swaps the database and protected key. An encrypted DPAPI-protected journal allows startup to finish or roll back an interrupted swap. A new separately protected recovery file is required.
+2. Open Tools → Data Protection in the supplied PySide6 UI to check the live database protection status.
+3. Choose **Enable SQLCipher encryption** only after creating and verifying a separate recovery file. VICE asks for distinct passphrases for the encrypted pre-migration backup and master-key recovery file, requires explicit confirmation, and does not silently migrate an existing database.
+4. If the protected DPAPI key is missing, the standalone startup recovery dialog appears before the main database-dependent UI. It verifies the recovery envelope against the encrypted database before installing the key. Existing invalid/corrupt key files remain fail-closed and require a separately reviewed recovery procedure.
+5. Once encryption is enabled, legacy plaintext `/backup` and `/restorebackup` are disabled; use encrypted backups and restore.
+6. Choose **Rotate encryption key** in Tools → Data Protection to create and authenticate a pre-rotation encrypted backup, rekey a staged database copy, verify it, and atomically swap the database and protected key. A DPAPI-protected journal supports startup recovery after an interrupted swap.
 
-Windows CI now exercises the pinned real `sqlcipher3==0.6.5` driver on Python 3.11–3.14, including migration, encrypted backup/restore, wrong-key rejection and key rotation/recovery on disposable databases. This validates the runner environment, not the user's own live database or hardware. Keep `database_encryption_enabled` false by default; do not run `/encryptdb` on a personal live database before the separately approved Stage 7 acceptance session.
+Fast Validation Run #569 passed 1,928 Python tests and the Sherpa real-model smoke job, including database migration, key rotation, missing-key recovery, startup gating and UI contracts. Comprehensive Windows CI also exercises the pinned real `sqlcipher3==0.6.5` driver and DPAPI/ACL behavior on disposable databases. These are automated runner tests, not a physical-device or personal-database acceptance session. Keep `database_encryption_enabled` false by default until the new-install policy is separately decided; do not migrate a personal live database without a verified backup, separately stored recovery file and explicit user consent.
 
 
 ### VICE privacy inventory and deletion (0.71.0-dev)
