@@ -298,7 +298,7 @@ Tasks:
 - Explain when live information cannot be checked; never fabricate search results.
 - Restore online tools when connectivity returns without resetting the conversation.
 
-**Acceptance:** one continuous experience works online and offline; provider selection respects user settings, privacy and cost boundaries; local fallback and cloud failures are tested; no provider can bypass VICE's tool/approval system.
+**Acceptance:** one continuous experience works online and offline; provider selection respects user settings, privacy and cost boundaries; cloud failures are clear; there is no automatic paid-provider fallback; any return to local inference is an explicit user choice; no provider can bypass VICE's tool/approval system.
 
 ### Phase 8 — Performance and resource optimization
 **Goal:** improve speed and efficiency without sacrificing correctness.
