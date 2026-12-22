@@ -5280,6 +5280,8 @@ class ViceMainWindow(QMainWindow):
             self.apps_rescan_btn.setEnabled(True)
         elif job_id == "diagnostics":
             self.diagnostics_run_btn.setEnabled(True)
+        elif job_id == "freellmapi_test":
+            self.freellmapi_test_btn.setEnabled(load_config().get("private_mode_enabled") is not True)
         elif job_id in {"storage_inventory", "storage_delete"}:
             self.storage_inventory_refresh_btn.setEnabled(True)
             self.storage_delete_btn.setEnabled(True)
@@ -5366,6 +5368,19 @@ class ViceMainWindow(QMainWindow):
                 self.recurring_reminders = get_recurring_reminders()
                 self._render_reminders()
             self._refresh_privacy_data_inventory()
+        elif job_id == "freellmapi_test":
+            self._freellmapi_profile_verified = bool(isinstance(result, dict) and result.get("connected"))
+            self.freellmapi_status.setText(
+                "Connected. The 'vice-free' route exists. Confirm that its chain contains only recurring no-cost, no-payment-method models."
+                if self._freellmapi_profile_verified else "The gateway did not verify the 'vice-free' route."
+            )
+            self._refresh_freellmapi_status()
+            if self._freellmapi_profile_verified:
+                QMessageBox.information(
+                    self, "FreeLLMAPI connected",
+                    "VICE reached the local gateway and found the 'vice-free' route. "
+                    "Before enabling it, make sure that chain contains only recurring free models with no payment-card or credit overage."
+                )
         elif job_id == "models":
             if isinstance(result, dict):
                 state = result
@@ -5610,6 +5625,11 @@ class ViceMainWindow(QMainWindow):
         if job_id.startswith("notification_toast_dismiss:"):
             return
         self._notify_event(f"{job_id.title()} task failed", safe_user_error(error), "error", "system")
+        if job_id == "freellmapi_test":
+            self._freellmapi_profile_verified = False
+            self.freellmapi_status.setText("Connection test failed: " + safe_user_error(error))
+            self.freellmapi_test_btn.setEnabled(load_config().get("private_mode_enabled") is not True)
+            return
         if job_id == "models":
             self.model_status_lbl.setText(f"Local Ollama discovery failed: {error}")
             self._model_discovery_result_handled = True
