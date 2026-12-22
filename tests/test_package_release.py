@@ -139,6 +139,7 @@ class PackageReleaseTests(unittest.TestCase):
                 self.assertIn("tests/test_runtime_context_integration.py", names)
                 self.assertIn("vice/documents.py", names)
                 self.assertIn("document-requirements.txt", names)
+                self.assertIn("pdf-requirements.txt", names)
                 self.assertIn("install_document_extras.bat", names)
                 self.assertIn("tests/test_pyside6_ui.py", names)
                 self.assertIn("docs/PYSIDE6_UI_MIGRATION.md", names)
