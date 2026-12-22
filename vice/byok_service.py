@@ -1,6 +1,5 @@
 """Explicit BYOK request orchestration; local Ollama is never a fallback."""
 from __future__ import annotations
-import json
 from .credential_vault import CredentialVault
 from .provider_registry import DEFAULT_PROVIDER, DEFAULT_MODEL, get_model_price
 from .byok_consent import issue_consent, validate_consent
@@ -17,7 +16,12 @@ class BYOKService:
             config_loader = load_config
         self._load_config = config_loader
         self.vault = vault or CredentialVault()
-        self.ledger = ledger or UsageLedger()
+        initial = config_loader()
+        self.ledger = ledger or UsageLedger(
+            daily_limit_microusd=initial.get("byok_daily_limit_microusd", 1_000_000),
+            monthly_limit_microusd=initial.get("byok_monthly_limit_microusd", 5_000_000),
+            per_request_limit_microusd=initial.get("byok_per_request_limit_microusd", 100_000),
+        )
         self.adapter = adapter
 
     def settings(self):
@@ -26,6 +30,9 @@ class BYOKService:
             "enabled": config.get("byok_enabled", False) is True,
             "provider_id": config.get("byok_provider_id", DEFAULT_PROVIDER),
             "model_id": config.get("byok_model_id", DEFAULT_MODEL),
+            "daily_limit_microusd": config.get("byok_daily_limit_microusd", 1_000_000),
+            "monthly_limit_microusd": config.get("byok_monthly_limit_microusd", 5_000_000),
+            "per_request_limit_microusd": config.get("byok_per_request_limit_microusd", 100_000),
         }
 
     def preview(self, messages, *, include_recent=False, max_output_tokens=512):
@@ -46,7 +53,7 @@ class BYOKService:
             "input_characters": sum(len(item["content"]) for item in selected),
             "max_output_tokens": max_output_tokens,
             "estimated_max_cost_microusd": self.ledger.estimate_microusd(
-                max(1, (sum(len(x["content"]) for x in selected) + 2) // 3),
+                max(1, sum(len(x["content"]) for x in selected)),
                 max_output_tokens, price,
             ),
         }
