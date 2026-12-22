@@ -63,7 +63,8 @@ class SuppliedUIByokContractTests(unittest.TestCase):
         start = self.source.index("    def _delete_byok_credential(self):")
         end = self.source.index("    def _build_tools_page(self):", start)
         handler = self.source[start:end]
-        self.assertIn('save_config_updates({"byok_enabled": False})', handler)
+        self.assertIn('updates = {"byok_enabled": False}', handler)
+        self.assertIn('updates["ai_mode"] = "local"', handler)
 
     def test_ui_explains_deletion_does_not_revoke_provider_key(self):
         self.assertIn("This does not revoke the key at the provider.", self.source)
