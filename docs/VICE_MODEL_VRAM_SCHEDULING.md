@@ -99,13 +99,13 @@ Candidate text benchmark (no model download; it fails if the exact tag is not al
 python scripts/conversation_acceptance.py --model qwen3.5:4b --surface both --think both
 ```
 
-Voice/coexistence benchmark after the existing voice setup is ready:
+Voice/coexistence benchmark after the existing voice setup is ready. Each engine result now includes before/after GPU and Ollama snapshots:
 
 ```powershell
 python scripts/voice_acceptance.py
 ```
 
-Capture diagnostics with the conversational model loaded and again after VICE's explicit unload control. Do not share private audio or transcripts unless they have been reviewed and sanitized.
+The voice acceptance report records GPU/`ollama ps` snapshots globally and immediately before/after each ASR engine run. These are point-in-time snapshots, not peak VRAM telemetry; use a separate continuous `nvidia-smi` sampler if peak usage is required. Capture diagnostics with the conversational model loaded and again after VICE's explicit unload control. Do not share private audio or transcripts unless they have been reviewed and sanitized.
 
 ## 8. Acceptance gates
 
