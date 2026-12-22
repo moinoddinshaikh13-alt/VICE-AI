@@ -897,3 +897,12 @@ PR #28 remains draft and unmerged; all work remains on `vice-reset`.
 - [Fast Validation Run #569](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51021336810) passed 1,928 tests and both CI jobs, including Sherpa real-model smoke.
 - No live user DB/config/key was opened or changed. Still open: physical Windows/DPAPI/SQLCipher migration and recovery, power-loss and multi-process tests, invalid-existing-key recovery, and the default-encryption policy for new installs.
 - Comprehensive dependency/package validation remains separately blocked by Pillow 13.0.0 CVE-2026-137940 from Run #2191; do not conflate Fast Validation #569 with a clean dependency audit.
+
+
+### SEC-03 package integrity follow-through — 22 December 2026
+
+- The source package builder's explicit required-file gate now includes the supplied startup recovery dialog, its background worker, database-protection service, DPAPI key store, recovery envelope, key-rotation service, SQLCipher backend, Windows ACL/security settings, SQLCipher dependency manifest/installer and related tests.
+- Both Android-inclusive and Windows-only package tests assert those files are present in the generated archives.
+- Fast Validation Run #571 passed **1,928 tests** and Sherpa real-model keyword/acoustic smoke. Both package archive assertions passed.
+- Corrected the security audit and README to remove stale claims that the supplied UI lacked migration/recovery/rotation and that Windows CI had not exercised DPAPI/ACL.
+- SEC-03 remains open for physical Windows/DPAPI acceptance, real disposable-database migration/rotation/recovery on the HP Victus, cross-process/power-loss testing, invalid-existing-key recovery and the new-install encryption-default decision. No live user database was touched.
