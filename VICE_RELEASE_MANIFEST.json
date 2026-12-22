@@ -1,6 +1,6 @@
 {
   "excluded_runtime_data": true,
-  "file_count": 400,
+  "file_count": 404,
   "files": {
     ".github/workflows/validation.yml": "110dd772fb726725a5ed31d68806ae06e83b6ad05b178fc3311f383c271f31b7",
     ".github/workflows/vice-v10-ui.yml": "4b42ebb612cc623f5b5476ac4b1d897fc35b85122ebb36e2a5cf147fb1686090",
@@ -400,7 +400,11 @@
     "tests/test_credential_vault.py": "77c6b55355c4179660bda3640d450bd76cf93b5b8bc0f487f63e01044a276dec",
     "tests/test_byok_service.py": "20f020588e2da17efaf39402135d0e574d83062deb8da7f295bc71bdf46fbad4",
     "vice/byok_service.py": "b550b5c93705332bd8723a3de7db1732f7ff4ac9802c03d0c9f74f5135f586db",
-    "tests/test_supplied_ui_byok_contract.py": "bab87ad8952c1240a05912898687e9e6d6c2094e348c2fd08e920fc6147bfe3e"
+    "tests/test_supplied_ui_byok_contract.py": "e5771d245ac3c164ecc59532c6955a2249cd05047a7be31fb48bf5800d13e821",
+    "docs/VICE_RESET_TASK_TRACKER.md": "67d482df2d0ee524d397943165fd747179b6b44e49acd8456402602a2a08540d",
+    "docs/VICE_RESET_MASTER_DEVELOPMENT_PLAN.md": "ab6d5004b4b0a4d662c2dfe6383f741f9ce135ad2cbdcb740e07b14e23d35a10",
+    "docs/VICE_RESET_SECURITY_PRIVACY_DATAFLOW_AUDIT.md": "9c0f53b9ce2b419ba9d51c0790152ecde6da5d2af54000fa130ca9d8699cbc9f",
+    "docs/VICE_RESET_DECISION_REGISTER.md": "7616c224743e4291b9e77c044ec9a54fcdc1429e8199401e7e128eccb845a576"
   },
   "package_type": "development-source",
   "product": "VICE AI",
