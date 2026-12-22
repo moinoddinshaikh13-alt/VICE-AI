@@ -77,6 +77,7 @@ class PackageReleaseTests(unittest.TestCase):
                 self.assertIn("launch_vice.py", names)
                 self.assertIn("vice/supplied_ui/main_window.py", names)
                 for required_database_security_file in (
+                    "scripts/windows_security_acceptance.py",
                     "vice/supplied_ui/database_recovery.py",
                     "vice/supplied_ui/background_workers.py",
                     "vice/database_protection.py",
@@ -199,6 +200,7 @@ class PackageReleaseTests(unittest.TestCase):
                 self.assertNotIn("android-artifacts/VICE-Android-debug.apk", names)
                 self.assertIn("launch_vice.py", names)
                 self.assertIn("vice/supplied_ui/main_window.py", names)
+                self.assertIn("scripts/windows_security_acceptance.py", names)
                 self.assertIn("vice/supplied_ui/database_recovery.py", names)
                 self.assertIn("vice/database_protection.py", names)
                 self.assertIn("vice/key_rotation.py", names)
