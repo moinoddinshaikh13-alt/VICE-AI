@@ -44,7 +44,7 @@ REQUIRED = {
     "security-requirements.txt", "install_security_extras.bat",
     "scripts/windows_security_acceptance.py",
     "tests/test_database_protection.py", "tests/test_key_recovery.py",
-    "tests/test_key_rotation.py", "tests/test_credential_vault.py", "tests/test_sqlcipher_backend.py",
+    "tests/test_key_rotation.py", "tests/test_credential_vault.py", "tests/test_supplied_ui_byok_contract.py", "tests/test_sqlcipher_backend.py",
     "tests/test_sqlcipher_integration.py", "vice/notifications.py",
     "vice/scheduler_worker.py", "vice/windows_notifications.py",
     "tests/test_notifications.py", "tests/test_scheduler_worker.py",
