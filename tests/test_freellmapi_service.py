@@ -28,7 +28,7 @@ class FakeClient:
 
 class FreeLLMAPIServiceTests(unittest.TestCase):
     def setUp(self):
-        self.config = {"freellmapi_enabled": True, "freellmapi_port": 31415, "ai_private_mode": False}
+        self.config = {"freellmapi_enabled": True, "freellmapi_port": 31415, "ai_private_mode": False, "freellmapi_free_profile_confirmed": True}
         self.vault = FakeVault()
         self.clients = []
         def factory(port):
@@ -40,6 +40,13 @@ class FreeLLMAPIServiceTests(unittest.TestCase):
     def test_disabled_gateway_never_reads_key_or_calls_client(self):
         self.config["freellmapi_enabled"] = False
         with self.assertRaisesRegex(RuntimeError, "disabled"):
+            self.service.preview([{"role": "user", "content": "hello"}])
+        self.assertEqual(self.vault.reads, 0)
+        self.assertEqual(self.clients, [])
+
+    def test_unconfirmed_free_profile_blocks_cloud_preview(self):
+        self.config["freellmapi_free_profile_confirmed"] = False
+        with self.assertRaisesRegex(PermissionError, "vice-free profile"):
             self.service.preview([{"role": "user", "content": "hello"}])
         self.assertEqual(self.vault.reads, 0)
         self.assertEqual(self.clients, [])
