@@ -7,6 +7,7 @@ from vice.database import initialize, add_message, add_memory, add_reminder
 from vice.database import create_conversation, save_conversation_summary
 from vice.database import data_inventory, delete_data, add_recurring_reminder
 from vice.database import save_paired_device, log_event, save_conversation_action_state
+from vice.database import record_battery_sample, create_notification
 
 
 class DataPrivacyTests(unittest.TestCase):
@@ -86,6 +87,46 @@ class DataPrivacyTests(unittest.TestCase):
         result = delete_data("tasks")
         self.assertEqual(result["workflow_definitions"], 1)
         self.assertEqual(list_workflow_definitions(), [])
+
+    def test_task_deletion_removes_task_steps_and_legacy_orphans(self):
+        import sqlite3
+        now = "2030-01-01T00:00:00+00:00"
+        with sqlite3.connect(self.path) as db:
+            db.execute(
+                "INSERT INTO task_runs(description,source,status,created_at,updated_at) "
+                "VALUES(?,?,?,?,?)", ("private task", "test", "completed", now, now)
+            )
+            run_id = db.execute("SELECT id FROM task_runs ORDER BY id DESC LIMIT 1").fetchone()[0]
+            db.execute(
+                "INSERT INTO task_steps(run_id,operation,target_summary,status,created_at) "
+                "VALUES(?,?,?,?,?)", (run_id, "open_app", "private target", "completed", now)
+            )
+            db.execute(
+                "INSERT INTO task_steps(run_id,operation,target_summary,status,created_at) "
+                "VALUES(?,?,?,?,?)", (999999, "open_app", "legacy orphan", "failed", now)
+            )
+        before = data_inventory()
+        self.assertEqual(before["tables"]["task_steps"], 2)
+        result = delete_data("tasks")
+        self.assertEqual(result["task_runs"], 1)
+        self.assertEqual(result["orphan_task_steps"], 1)
+        self.assertEqual(data_inventory()["tables"]["task_steps"], 0)
+
+    def test_audit_device_history_and_notifications_are_individually_deletable(self):
+        log_event("privacy-test", "completed", "private audit detail")
+        record_battery_sample(50, False)
+        create_notification("privacy-test-notice", "Private title", "Private body", "info", "test")
+        before = data_inventory()["tables"]
+        self.assertEqual(before["audit_events"], 1)
+        self.assertEqual(before["battery_samples"], 1)
+        self.assertEqual(before["notifications"], 1)
+        self.assertEqual(delete_data("audit")["audit_events"], 1)
+        self.assertEqual(delete_data("device-history")["battery_samples"], 1)
+        self.assertEqual(delete_data("notifications")["notifications"], 1)
+        after = data_inventory()["tables"]
+        self.assertEqual(after["audit_events"], 0)
+        self.assertEqual(after["battery_samples"], 0)
+        self.assertEqual(after["notifications"], 0)
 
     def test_invalid_category_never_deletes_data(self):
         add_message("user", "keep")
