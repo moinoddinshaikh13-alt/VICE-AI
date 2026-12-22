@@ -56,6 +56,12 @@ class ByokServiceTests(unittest.TestCase):
             self.service.send(preview,explicit_consent=True)
         self.assertEqual(len(calls),1)
         self.assertEqual(self.ledger.snapshot()["entries"][0]["status"],"ambiguous")
+    def test_private_mode_blocks_existing_direct_openai_route(self):
+        self.config["private_mode_enabled"] = True
+        with self.assertRaisesRegex(BYOKDisabled, "Private Mode"):
+            self.service.preview([{"role": "user", "content": "private"}])
+        self.assertEqual(self.vault.reads, 0)
+
     def test_unknown_price_or_provider_is_blocked(self):
         self.config["byok_model_id"]="unpriced-model"
         with self.assertRaises(ValueError):
