@@ -13,7 +13,7 @@ SPEC.loader.exec_module(voice_acceptance)
 class VoiceAcceptanceMetricsTests(unittest.TestCase):
     def test_gpu_sample_parser_reads_multiple_devices_and_unavailable_fields(self):
         sample = (
-            "GPU-1, NVIDIA GeForce RTX 4050 Laptop GPU, 6144, 3200, 2944, 72\\n"
+            "GPU-1, NVIDIA GeForce RTX 4050 Laptop GPU, 6144, 3200, 2944, 72\n"
             "GPU-2, NVIDIA Secondary GPU, N/A, 100, N/A, N/A"
         )
         rows = voice_acceptance._parse_gpu_sample(sample)
@@ -170,6 +170,12 @@ class VoiceAcceptanceMetricsTests(unittest.TestCase):
             voice_acceptance, "_record_audio", return_value=audio
         ), patch.object(
             voice_acceptance, "_environment_snapshot", return_value={}
+        ), patch.object(
+            voice_acceptance, "_GpuTelemetrySampler",
+            return_value=SimpleNamespace(
+                start=lambda: None,
+                stop=lambda: {"available": False, "sample_count": 0, "gpus": []},
+            ),
         ), patch(
             "vice.asr.get_asr_status", return_value={"faster_whisper_ready": True}
         ), patch(
