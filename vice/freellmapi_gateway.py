@@ -209,7 +209,7 @@ class FreeLLMAPIClient:
             # A successful body without route attribution is not accepted: VICE
             # must tell the user which upstream model actually received data.
             raise FreeLLMAPIError("FreeLLMAPI did not identify the upstream model that received this message.")
-        if not re.fullmatch(r"[A-Za-z0-9_.-]{1,80}/[A-Za-z0-9_./:-]{1,160}", routed_via):
+        if not (routed_via in {"cache", "idempotency"} or re.fullmatch(r"[A-Za-z0-9_.-]{1,80}/[A-Za-z0-9_./:-]{1,160}", routed_via)):
             raise FreeLLMAPIError("FreeLLMAPI returned an invalid upstream route identifier.")
         return {
             "text": text,
