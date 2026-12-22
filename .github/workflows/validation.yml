@@ -6,11 +6,12 @@ on:
     branches:
       - feature/vice-complete-refinement
       - vice-reset
+      - feature/freellmapi-integration
     paths:
       - 'validation-milestones/**'
   # Comprehensive matrix is also available for PR/release review.
   pull_request:
-    branches: [main, feature/vice-reliability-release-candidate, vice-v1-latest-ui-upload]
+    branches: [main, feature/vice-reliability-release-candidate, vice-v1-latest-ui-upload, vice-reset]
     paths-ignore:
       - 'docs/**'
       - '*.md'
