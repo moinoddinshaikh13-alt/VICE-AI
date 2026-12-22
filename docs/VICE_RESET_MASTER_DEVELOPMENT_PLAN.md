@@ -286,9 +286,10 @@ Tasks:
 Tasks:
 - Introduce a provider-independent inference interface; retain Ollama as the local provider.
 - Add cloud provider adapters only after provider, licensing, privacy, credential and cost controls are reviewed. The user supplies and owns each API key; VICE must not require a subscription or shared paid account.
-- Route ordinary non-sensitive requests to a configured cloud model when hybrid mode is enabled; route sensitive/private tasks to local inference, and honour explicit local-only/provider/model choices.
-- Never silently send private data, files, images, memory or conversation history to a cloud provider. Apply the same privacy decision to summaries, semantic memory ranking, structured task planning, document analysis and Android chat.
-- Never silently switch to a paid provider or incur a new provider charge as a fallback. Explain provider, connectivity, quota and billing failures; use local fallback only where policy permits it.
+- Initial release is deliberately narrower: Local Ollama remains the default; the user must explicitly choose OpenAI for an individual text chat turn and approve the exact payload every time.
+- Initial cloud payload is only the current user message. No history, system prompt, memory, files, images, audio, screenshots, browser state, task planning, summaries, Android messages or background work is sent.
+- Never silently switch to a paid provider or incur a new provider charge as a fallback. There is no automatic fallback or retry. Explain provider, connectivity, quota and billing failures.
+- Initial adapter is OpenAI Responses API with `gpt-6-luna`, text-only output and no tool/function authority. Additional providers and broader routing remain separate review gates.
 - Protect provider credentials with a separately reviewed Windows credential-storage design. Existing DPAPI master-key storage is for VICE's local data-encryption key and is not automatically an API-key vault.
 - Normalize streaming, structured JSON/tool calls, cancellation, model capabilities, usage and error reporting across providers.
 - Build clean interfaces for web search, page retrieval and browser interaction; keep browser access and model-provider access as separate capabilities.
@@ -488,7 +489,7 @@ Update this table as work progresses. Do not mark a phase complete without evide
 | 4 Capability awareness | Not started | | |
 | 5 Live voice | Not started | | |
 | 6 PC control and UI automation | Not started | | |
-| 7 Online/offline | **Architecture direction approved; implementation not started** | Hybrid intelligence + user-supplied API keys (BYOK) approved 22 Dec 2026 and recorded in the master plan; local Ollama retained. | Provider contract, credential storage, data-egress threat model, routing policy and Phase 1 review required before implementation. |
+| 7 Online/offline | **BYOK-01..05 implemented; BYOK-06 comprehensive CI pending** | Current-user Windows Credential Manager; fixed OpenAI registry and DNS-pinned HTTPS; per-turn exact-payload consent; current-message-only context; hard local spend reservations/usage ledger; text-only Responses adapter behind default-off flag. Fast Validation #51107564495 passed 2,020 tests (19 expected skips) and Sherpa smoke. | Comprehensive Linux/Windows/Android/package validation; physical installed-app acceptance and optional user-initiated live API smoke. Broader hybrid routing/provider expansion is not in this initial release. |
 | 8 Performance | Not started | | |
 | 9 UI | Not started | | |
 | 10 Security and Android | Not started | | |
@@ -849,7 +850,7 @@ The reset task tracker is now present and is the live task-status authority. The
 - Android companion is opt-in, defaults to localhost, uses HTTPS certificate pinning, per-device HMAC/timestamp/nonce replay protection and biometric step-up for remote app launches. Android notification history is locally encrypted and is not forwarded to the PC.
 - No automatic analytics, telemetry or crash-report upload path was found in the source scan.
 - High-priority gap: live database encryption is OFF by default. Windows ACLs restrict the database to the current user, but this is not equivalent to encryption. The active supplied PySide6 UI exposes encrypted backup controls but not the full legacy migration/recovery/key-rotation workflow. No user DB/config/key was modified.
-- BYOK/provider adapters remain unimplemented; no API key vault exists. Do not enable cloud model routing until the provider/credential/egress threat model is implemented.
+- BYOK-01..05 now exist on `vice-reset`: Windows Credential Manager vault, fixed OpenAI endpoint/model, DNS-pinned HTTPS, per-request current-message consent, local hard-budget reservations and text-only Responses adapter. Cloud is default-off and explicitly selected per chat turn; no voice/background/history/tool route exists. Fast Validation #51107564495 passed; comprehensive validation is pending. See `docs/VICE_BYOK_SECURITY_REVIEW.md`.
 
 ### Current dependency blocker
 
@@ -860,7 +861,7 @@ Pillow 13.0.0 is affected by [CVE-2026-137940](https://github.com/python-pillow/
 1. Continue SEC-01: complete network/data egress review and add negative tests for SSRF/DNS rebinding/redirects/browser requests/log content.
 2. SEC-03: design the encrypted-by-default policy for new installs and a safe migration/recovery/key-rotation flow in the supplied PySide6 UI. Do not change the user's live DB or encryption flag without a separately reviewed migration.
 3. SEC-04/05: storage inventory/deletion/retention and physical Windows Hello/Poco companion acceptance.
-4. SEC-02: BYOK vault and cloud provider boundary only after threat model approval.
+4. SEC-02: complete BYOK-06 comprehensive cross-platform/package validation and manual installed-app/live-provider acceptance; keep other providers and broad hybrid routing closed.
 5. Re-run comprehensive dependency/SBOM/package validation when the Pillow advisory can be remediated.
 
 PR #28 remains draft and unmerged; all work remains on `vice-reset`.
@@ -920,7 +921,7 @@ PR #28 remains draft and unmerged; all work remains on `vice-reset`.
 
 ### BYOK credential vault design
 
-The complete BYOK credential and provider threat model is recorded in [VICE_BYOK_CREDENTIAL_VAULT_DESIGN.md](VICE_BYOK_CREDENTIAL_VAULT_DESIGN.md). The selected design uses Windows Credential Manager Generic Credentials under the current user's profile, fixed provider host allowlists, DNS-pinned HTTPS, default-off cloud use, per-request payload consent, local cost ceilings, no silent fallback/retry, and no cloud-originated tool execution. It explicitly forbids API keys in config, SQLite, logs, prompts, backups or exports. ADR-014 records the design. This is a design deliverable only: no API key has been requested/stored and no provider adapter is implemented.
+The complete design and implementation record is in [VICE_BYOK_CREDENTIAL_VAULT_DESIGN.md](VICE_BYOK_CREDENTIAL_VAULT_DESIGN.md), with the source-level threat review in [VICE_BYOK_SECURITY_REVIEW.md](VICE_BYOK_SECURITY_REVIEW.md). BYOK-01..05 now implement Windows Credential Manager Generic Credentials, one fixed OpenAI endpoint/model, DNS-pinned HTTPS, default-off per-turn exact-payload consent, current-message-only context, configurable hard local budget reservations and a text-only Responses adapter. API keys are not serialized to config, SQLite, prompts, logs, backups or exports. Fast Validation #51107564495 passed 2,020 tests (19 expected skips) and Sherpa smoke. Comprehensive validation is pending. No live API key or provider request was used.
 
 ### Pillow CVE-2026-137940 dependency removal
 
@@ -941,7 +942,7 @@ Added scripts/windows_security_acceptance.py. It redirects LOCALAPPDATA, config,
 ### Current honest acceptance boundary
 
 - SEC-01 remains open for full network/log callsite review, cross-feature egress testing and physical device/LAN acceptance.
-- SEC-02 design is complete; Credential Manager implementation and provider adapters remain not started.
+- SEC-02 BYOK-01..05 implementation is present and fast-CI validated. BYOK-06 comprehensive Linux/Windows/Android/package validation and manual installed-app/live-provider acceptance remain open. No user key or live provider request was used.
 - Existing SEC-03 service/UI paths have prior fast-CI and hosted-Windows evidence. The newly added invalid-existing-key recovery service/UI and its regression tests are awaiting Fast Validation; physical-device SQLCipher acceptance remains pending.
 - SEC-06 dependency source/manifests are changed; lock regeneration and comprehensive audit/SBOM/package validation are pending.
 - No live database, DPAPI key, provider credential or user device was modified.
