@@ -168,4 +168,30 @@ The latest AST JSON artifact is attached to [Fast Validation Run #516](https://g
 **Final lock-bearing AST checkpoint:** Fast Validation Run #516 on `7e5d01579d270a7da8bf8c2b66d34362ff881632` passed 1,901 tests and Sherpa real-model smoke. The AST report confirms 300 Python files, 114 VICE modules, 172 test files, 859 internal import edges, 56 dynamic/discovery sites, 32 process sites, 527 tracked paths, 135 paths absent from the older checked-in release manifest, all 110 package-required paths present, and `uv.lock` tracked. Comprehensive Run #2189 passed 13/13 jobs, including the Windows package/installer gate.
 
 
-**Final dependency and package exit evidence:** [Comprehensive Validation Run #2189](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50930039233) passed 13/13 jobs on the committed-lock source SHA. `uv lock --check`, Linux/Windows main and Qwen dependency audits, CycloneDX SBOM generation, Python compatibility/security matrices, Android build/tests and Windows clean installer/package smoke all passed. No known dependency vulnerabilities were reported.
+**Historical dependency and package exit evidence:** [Comprehensive Validation Run #2189](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50930039233) passed 13/13 jobs on the committed-lock source SHA. This was superseded by Run #2191, which exposed a newly published Pillow advisory; see Section 12. Do not use the earlier zero-vulnerability statement as the current dependency status.
+
+
+## 12. New dependency-security finding — 22 December 2026
+
+**Current status: OPEN — dependency audit and package release gate blocked.**
+
+[Comprehensive Validation Run #2191](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51011380269) ran on milestone SHA `26891269fd14d754c49bc1536cb37613cef77682`. All 10 Linux/Windows Python compatibility/security-matrix jobs and the Android companion build passed. The Linux dependency lock/audit/SBOM job failed; the Windows dependency audit and clean-install/package smoke were skipped because they depend on the Linux dependency gate.
+
+The exported dependency report identified exactly one finding:
+
+- Package: `Pillow 13.0.0`
+- Advisory: [CVE-2026-137940 / GHSA-rr9w-vmjp-9cg9](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9)
+- Affected operation: `PIL.ImageMath` integer-mode division/modulo when an INT32_MIN pixel is divided/moduloed by -1; the result can raise a native arithmetic exception and crash the process. The advisory is medium severity and requires a local/user-interaction path.
+- Upstream fix commit: [f1d7ae17507a9131ee5f7599dd045a6ef4d40e08](https://github.com/python-pillow/Pillow/commit/f1d7ae17507a9131ee5f7599dd045a6ef4d40e08). It guards the `INT32_MIN / -1` and `INT32_MIN % -1` cases and adds upstream regression coverage.
+- Release availability: as of 22 Dec 2026, Pillow 13.1.0 is still marked unreleased in the [upstream release notes](https://pillow.readthedocs.io/en/latest/releasenotes/13.1.0.html); PyPI lists 13.0.0 as the latest stable release. Do not pin a future/unpublished version.
+
+### VICE reachability assessment
+
+A source-package scan of the tested tree found Pillow usage only in:
+- `vice/local_vision.py`: image open/verify, EXIF transpose, thumbnail, RGB conversion and JPEG encoding before sending the image to the local Ollama loopback endpoint.
+- `vice/desktop_inspection.py`: image open/thumbnail before local Tesseract OCR.
+- Tests that create local fixture images.
+
+No production VICE module imports or calls `PIL.ImageMath`, `ImageMath.lambda_eval` or `ImageMath.unsafe_eval`. The CVE's vulnerable operation is therefore not reachable through the current VICE image-processing paths. A new AST regression test in `tests/test_local_vision.py` rejects future references to the vulnerable API.
+
+This is a **reachability mitigation, not a patched dependency**. Pillow 13.0.0 remains a vulnerable third-party component until VICE moves to an upstream fixed release or a separately built, verifiably patched wheel. No `pip-audit` ignore has been added and no claim of a clean dependency audit is made. Re-run the complete Linux/Windows audit, SBOM and package/installer gates after the fixed release becomes available or a reviewed patch strategy is accepted.
