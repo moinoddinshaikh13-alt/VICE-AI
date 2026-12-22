@@ -14,7 +14,7 @@ from vice.openai_responses import create_text_response, ProviderRequestError
 class _Response:
     status = 200
     def getheader(self, name):
-        return {"Content-Length": "2", "x-request-id": "req_test-123"}.get(name)
+        return {"Content-Length": "2", "Content-Type": "application/json", "x-request-id": "req_test-123"}.get(name)
     def read(self, _limit):
         return b"{}"
 
