@@ -100,6 +100,7 @@ class PackageReleaseTests(unittest.TestCase):
                     "tests/test_key_recovery.py",
                     "tests/test_key_rotation.py",
                     "tests/test_credential_vault.py",
+                    "tests/test_supplied_ui_byok_contract.py",
                     "tests/test_sqlcipher_backend.py",
                     "tests/test_sqlcipher_integration.py",
                 ):
