@@ -15,7 +15,7 @@ This is a source-level audit checkpoint, not an independent penetration test, ph
 4. The Android companion is opt-in. It defaults to localhost; LAN binding requires an explicit choice. Its API uses HTTPS, a manually compared certificate fingerprint, per-device token/HMAC/timestamp/nonce checks, persistent replay prevention, rate limits and biometric step-up for app actions. Android notification history is encrypted locally and is not forwarded to the PC.
 5. **High-priority data-at-rest gap:** live desktop database encryption remains OFF by default. Windows ACLs restrict the database directory to the current user, but plaintext SQLite content remains readable to processes running as that user. The supplied PySide6 UI now exposes an opt-in SQLCipher migration, key rotation and missing-key recovery workflow, with startup recovery before the main database-dependent window. The workflow is automated-test validated, but physical Windows/DPAPI acceptance, real-user-database migration, power-loss and cross-process tests remain open. No user database was migrated.
 6. The BYOK/cloud-provider layer is not implemented. There is no current cloud LLM fallback or API-key vault; do not enable cloud model routing until the separate provider, credential-vault, egress and cost-control design is implemented.
-7. Dependency audit Run #2191 found Pillow 13.0.0 affected by CVE-2026-137940. The vulnerable API is not used by VICE's current runtime source and a regression guard was added, but this is a reachability mitigation—not a patched dependency. The comprehensive dependency/package gate remains blocked.
+7. Dependency audit Run #2191 found Pillow 13.0.0 affected by CVE-2026-137940. Rather than suppressing the advisory or pinning an unreleased version, the source and direct manifests have now removed Pillow, pytesseract and PyAutoGUI. The replacement uses Qt QImageReader, MSS, native Windows input and Tesseract CLI stdin. The committed uv.lock is still stale; the advisory is not considered resolved until lock regeneration and clean Linux/Windows audits/SBOMs pass.
 
 ## Data-flow map
 
@@ -24,7 +24,7 @@ This is a source-level audit checkpoint, not an independent penetration test, ph
 | Chat and task planning | User text, bounded conversation context | Local Ollama on loopback | Strict loopback URL validation; HTTP proxy environment disabled; no remote fallback | Database at-rest encryption is off by default |
 | Voice / ASR / wake word / TTS | Microphone audio and recognized text | Local ASR/wake/TTS runtimes and local Ollama | Local model lanes; Faster-Whisper cache uses local-only loading; no automatic cloud ASR/TTS path observed | Physical device and long-session acceptance remains open |
 | Documents | Selected PDF/DOCX/XLSX/TXT contents | Local extraction and local Ollama | Bounded file sizes/pages/sheets/rows/text; no cloud document endpoint observed | Content persists in local conversation history unless deleted |
-| Local vision / OCR | Selected image bytes and user question | Pillow preprocessing, local Ollama loopback, local Tesseract | File-root restrictions, symlink rejection, source/output size bounds; no remote image endpoint | Pillow CVE exception remains until fixed release/patch; image processing should remain local |
+| Local vision / OCR | Selected image bytes and user question | Bounded Qt QImageReader, local Ollama loopback, local Tesseract CLI | File-root restrictions, symlink rejection, 20 MB source cap, 32 MP decode cap, bounded JPEG output; no remote image endpoint | Confirm the rebuilt lock removes Pillow transitively and retain physical Windows OCR/vision acceptance |
 | Browser automation | User-approved URL, page text, user-entered search query | Public websites via pinned proxy | Public IP validation, DNS pinning, redirect revalidation, private/loopback rejection, method allowlist, no WebSockets, cross-host restrictions after typing, downloads disabled, isolated browser context | Websites receive the requests/search terms the user intentionally sends; browser persistence is opt-in and retains cookies/site state |
 | Diagnostics | Local config, Ollama inventory, DB integrity and installed modules | Local process and loopback Ollama only | Local report; no report upload; Ollama endpoint must be loopback | Continue reviewing all diagnostics/log call sites |
 | Android pairing / chat | Pair code, paired-device token, phone chat, approved action | HTTPS over local LAN to VICE PC; local Ollama thereafter | TLS 1.2+, exact certificate fingerprint pin, HMAC-signed requests, timestamp/nonce replay checks, persistent nonce store, rate limits, bounded per-device in-memory chat sessions | Physical Poco/HP LAN and Windows Firewall acceptance remains open |
@@ -71,22 +71,22 @@ This is a source-level audit checkpoint, not an independent penetration test, ph
 - The PC companion server has no arbitrary shell, arbitrary path, remote desktop, file-delete or arbitrary file-read endpoint.
 - This is step-up protection for sensitive actions, not a general Windows login/MFA gate for opening VICE.
 
-## Dependency-security exception and gate
+## Dependency-security remediation and gate
 
-- [CVE-2026-137940](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9) affects Pillow 13.0.0's `ImageMath` integer division/modulo edge case.
-- Upstream fix: [f1d7ae17507a9131ee5f7599dd045a6ef4d40e08](https://github.com/python-pillow/Pillow/commit/f1d7ae17507a9131ee5f7599dd045a6ef4d40e08).
-- Pillow 13.1.0 remains unreleased as of this audit date; do not pin an unpublished version.
-- Current VICE runtime source uses Pillow only for ordinary image decode/verify, EXIF transpose, thumbnail, RGB conversion and JPEG encoding/OCR. No `PIL.ImageMath` import/call was found. `tests/test_local_vision.py` now has an AST regression guard against introducing that API.
-- Run #2191 passed all 10 Linux/Windows Python and Android jobs but failed the dependency audit; Windows dependency audit and Windows package/installer smoke were skipped. Do not report a clean dependency audit.
+- [CVE-2026-137940](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9) affects Pillow 13.0.0's `ImageMath` integer division/modulo edge case. The upstream source fix was merged at [f1d7ae17507a9131ee5f7599dd045a6ef4d40e08](https://github.com/python-pillow/Pillow/commit/f1d7ae17507a9131ee5f7599dd045a6ef4d40e08), but no fixed stable Pillow release was available at this checkpoint.
+- VICE no longer needs Pillow: local vision uses bounded Qt QImageReader; screen capture uses MSS 10.2.0; visual clicks use native Win32 SendInput with a screen-corner failsafe; OCR invokes the installed Tesseract executable using PNG bytes on stdin and parses bounded TSV output.
+- Removed Pillow, pytesseract and PyAutoGUI from pyproject optional extras and the direct system, desktop and test requirements manifests. The AST regression test now forbids PIL imports and ImageMath use across VICE source. Added image decode/scaling, MSS capture, Tesseract transport and native-input tests.
+- The committed uv.lock has not yet been regenerated on this source state. It may still contain the old Pillow resolution. The dependency issue is **mitigated in source/direct manifests but not yet closed**.
+- Required gate: comprehensive CI must regenerate/check uv.lock, prove Pillow is absent from the resolved all-extras dependency graph, pass Linux and Windows pip-audit, produce both SBOMs, and pass package/installer smoke. No vulnerability ignore/suppression is allowed.
 
 ## Open P0 security tasks
 
 1. **SEC-01 — Complete egress/data-flow review:** verify every runtime network path, browser redirect/DNS-rebinding/WebRTC behavior, model download route, log call site and companion endpoint. Add negative tests for private IPs, DNS rebinding, redirects, non-GET requests, WebSockets and cross-host data entry.
-2. **SEC-02 — BYOK vault and provider boundary:** not implemented. Define credential storage, DPAPI/OS vault protection, prompt/data egress policy, explicit cloud consent, cost ceilings and per-provider disable controls before adding any cloud provider.
+2. **SEC-02 — BYOK vault and provider boundary:** design complete in [VICE_BYOK_CREDENTIAL_VAULT_DESIGN.md](VICE_BYOK_CREDENTIAL_VAULT_DESIGN.md); implementation not started. Windows Credential Manager Generic Credentials, fixed provider endpoints, DNS-pinned HTTPS, per-request payload consent, cost ceilings, no silent fallback and local action-policy enforcement are specified. Do not add a provider until the implementation gates in that design pass.
 3. **SEC-03 — Database encryption and recovery acceptance:** migration, key rotation, missing-key recovery and startup journal recovery are implemented in the supplied UI/service path and passed Fast Validation #569 (1,928 tests plus Sherpa smoke). SQLCipher is available as an optional pinned security extra. Remaining work: decide the default for new installations; test actual migration, key rotation and recovery on disposable Windows databases and the HP Victus; validate power-loss and cross-process behavior; add a reviewed path for an existing but invalid/corrupt DPAPI key file; and verify backup restoration without touching user data.
 4. **SEC-04 — Data inventory/deletion/retention:** include DB, browser profile, logs, model caches, local config, backups, transfers and exports. Define user-visible retention/deletion behavior and ensure no automatic deletion of user-created files.
 5. **SEC-05 — Physical authentication and LAN acceptance:** validate Windows Hello on the HP Victus; validate Android strong-biometric pairing/step-up, certificate rotation/re-pair, Windows Firewall Private-only scope, LAN disconnect/reconnect and revoked-device behavior on the Poco.
-6. **SEC-06 — Dependency security:** resolve the Pillow advisory when a fixed stable release or reviewed patched-wheel strategy is available; rerun Linux/Windows audits, SBOMs and clean-install/package smoke.
+6. **SEC-06 — Dependency security:** direct manifests/source have removed Pillow/pytesseract/PyAutoGUI. Regenerate uv.lock and prove Pillow is absent from the all-extras resolution; rerun Linux/Windows audits, SBOMs and clean-install/package smoke. Keep this open until those gates pass.
 
 ## Explicit non-actions
 
@@ -160,3 +160,27 @@ A packaging review found that the source package builder recursively included th
 Corrected `package_release.py` to require the supplied startup recovery dialog, background worker, database-protection orchestrator, DPAPI key store, recovery envelope, key-rotation service, SQLCipher backend, security settings, Windows ACL helper, security dependency manifest, security-extra installer and their related tests. Extended `tests/test_package_release.py` to assert that these files are present in both Android-inclusive and Windows-only package archives.
 
 Fast Validation Run #571 passed 1,928 tests and both jobs, including Sherpa real-model keyword/acoustic smoke. Both Android-inclusive and Windows-only package tests confirmed the database recovery modules, security dependency manifest, installer and related tests are present in the archives. No live user data was accessed or modified.
+
+
+## 16. P0 security remediation continuation — 22 December 2026
+
+### BYOK design completed
+
+The provider and credential-vault threat model is complete in `docs/VICE_BYOK_CREDENTIAL_VAULT_DESIGN.md` and ADR-014. The design selects Windows Credential Manager Generic Credentials for current-user scoped secrets, prohibits secret serialization, fixes provider host allowlists, requires DNS-pinned HTTPS, defaults cloud off, requires per-request payload consent and budget checks, disallows silent retries/fallback and keeps cloud output outside the action-execution authority. No credential vault, API key or provider adapter has been implemented.
+
+### Pillow dependency removal — lock/audit pending
+
+A source/dependency review found Pillow was present only for local image decode/resize/OCR and indirectly through PyAutoGUI/pytesseract. Those functions have been moved to bounded Qt QImageReader, MSS 10.2.0, native Windows SendInput and local Tesseract CLI over stdin. Pillow, pytesseract and PyAutoGUI were removed from the direct pyproject, desktop, system and test manifests. New regression tests cover image decoding/scaling, MSS capture, Tesseract TSV transport, native click/failsafe and absence of PIL imports.
+
+The universal uv.lock still requires regeneration. Do not call CVE-2026-137940 resolved until the comprehensive Linux and Windows audits confirm that Pillow is absent from the resolved dependency graph and all package/SBOM gates pass.
+
+### Real Windows acceptance harness
+
+Added `scripts/windows_security_acceptance.py`, which uses an isolated temporary app-data/config/database/key/backup sandbox to exercise real Windows DPAPI, SQLCipher migration, key rotation, missing-key recovery, integrity and ACL behavior. The comprehensive Windows matrix runs it for each supported Python version and uploads its report. This does not touch the user's live database or key. Hosted-runner evidence is not physical HP Victus acceptance; that remains a manual target-device gate.
+
+### Current blockers
+
+- SEC-01: complete egress/log-callsite and physical Android/LAN/Windows review remains open.
+- SEC-02: design complete; implementation and provider tests remain open.
+- SEC-03: hosted Windows acceptance pending; physical device, power-loss and multi-process tests remain open.
+- SEC-06: uv.lock regeneration and comprehensive audit/SBOM/package validation pending.
