@@ -394,7 +394,7 @@ This scan is the final static audit snapshot before Comprehensive Run #2189. The
 
 ## 26. Final Phase 1 comprehensive acceptance — Run #2189
 
-<badge color="success">13/13 jobs passed</badge>
+**13/13 jobs passed.**
 
 Comprehensive Validation Run #2189 completed successfully on lock-bearing source SHA `7e5d01579d270a7da8bf8c2b66d34362ff881632`.
 
