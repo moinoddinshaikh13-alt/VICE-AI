@@ -44,8 +44,11 @@ def main():
         )
         return 1
 
-    if protection.get("state") == "key_missing":
-        recovery_dialog = DatabaseRecoveryDialog()
+    recovery_state = protection.get("state")
+    if recovery_state in {"key_missing", "key_invalid_or_database_corrupt"}:
+        recovery_dialog = DatabaseRecoveryDialog(
+            replace_invalid_key=(recovery_state == "key_invalid_or_database_corrupt")
+        )
         if recovery_dialog.exec() != QDialog.DialogCode.Accepted:
             return 0
         protection = database_protection_status()
