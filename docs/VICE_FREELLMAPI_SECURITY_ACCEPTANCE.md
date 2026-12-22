@@ -60,7 +60,7 @@ The VICE-side direct OpenAI spend ledger and limits do not apply to FreeLLMAPI r
 - The Windows native Credential Manager test performs a disposable-profile write/read/delete and now reads through a second vault instance.
 - Installer/package contract test checks that the update entry point does not delete Credential Manager entries and that the vault implementation is packaged while user configuration and master-key files remain excluded.
 - FreeLLMAPI client tests cover enabled profile availability, missing/disabled/keyless profile rejection, loopback, proxy suppression, redirect rejection, size limits, fixed route/model, current-message payload, response attribution, and tool-call rejection.
-- Service/UI tests cover explicit consent, profile attestation, Private Mode, key replacement reset, no OpenAI budget reservation for the gateway route, and separation from action execution.
+- Service/UI tests cover explicit consent, profile attestation, Private Mode, key replacement reset, missing-credential fail-closed behavior with no gateway request, no OpenAI budget reservation for the gateway route, and separation from action execution.
 
 ## 6. Acceptance limits
 
