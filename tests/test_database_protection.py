@@ -206,11 +206,27 @@ class DatabaseProtectionTests(unittest.TestCase):
         connection.execute.return_value.fetchone.return_value = ("ok",)
         with patch.object(database_protection, "database_encryption_enabled", return_value=True), \
              patch.object(database_protection, "database_path", return_value=self.database), \
-             patch.object(database_protection.database, "connect_database", return_value=connection):
+             patch("vice.key_store._default_protector", return_value=(Mock(), lambda _blob: self.key)), \
+             patch("vice.sqlcipher_backend.connect_encrypted", return_value=connection) as connect:
             status = database_protection.database_protection_status()
+        connect.assert_called_once_with(self.database, self.key)
         self.assertEqual(status["state"], "encrypted")
         self.assertEqual(status["key_state"], "valid")
         connection.close.assert_called_once_with()
+
+    def test_status_does_not_trigger_pending_key_rotation_recovery(self):
+        key_path = database_protection.default_key_path()
+        key_path.parent.mkdir(parents=True, exist_ok=True)
+        key_path.write_bytes(b"protected-key-placeholder")
+        journal = key_path.with_name(key_path.name + ".rotation.json")
+        journal.write_text("pending", encoding="utf-8")
+        self.addCleanup(lambda: key_path.unlink(missing_ok=True))
+        self.addCleanup(lambda: journal.unlink(missing_ok=True))
+        with patch.object(database_protection, "database_encryption_enabled", return_value=True), \
+             patch.object(database_protection, "database_path", return_value=self.database):
+            status = database_protection.database_protection_status()
+        self.assertEqual(status["state"], "rotation_recovery_pending")
+        self.assertEqual(status["key_state"], "rotation_pending")
 
     def test_status_detects_configuration_database_header_mismatch(self):
         with patch.object(database_protection, "database_encryption_enabled", return_value=True), \
