@@ -1,0 +1,26 @@
+VICE RESET P0 SECURITY FOLLOW-UP — 22 DECEMBER 2026
+
+Current intended source baseline: dfb9df3ff4578b30f6c162d987d86e9eaa35a317
+Branch: vice-reset
+
+Changes since previous comprehensive validation:
+- Replaced ReportLab PDF generation with Qt QPdfWriter/QTextDocument.
+- Removed the remaining ReportLab pin from voice-optional-requirements.txt.
+- Removed ReportLab from pyproject optional extras and document-requirements.txt.
+- This removes the only remaining ReportLab -> Pillow path found in the locked graph. Regenerate uv.lock and prove neither reportlab nor pillow appears in the all-extras release requirements.
+- Fixed the document PDF regression tests to initialize an offscreen QApplication before using Qt's font and PDF APIs.
+- Fixed Windows database protection test fixture to explicitly close its SQLite connection before TemporaryDirectory cleanup; Windows had been reporting WinError 32 on the fixture database.
+- Previous comprehensive run #2194 showed dependency audit failed on the old lock/source state and Windows suite failures were caused by fixture DB handles remaining open at cleanup. Android assembleDebug passed.
+- Fast validation #602 passed 1,939 tests before the PDF migration. New fast runs must pass on this exact source before the changes are considered validated.
+
+Required acceptance:
+1. Universal uv.lock regeneration and uv lock --check.
+2. No Pillow or ReportLab in all-extras Linux and Windows exported requirements.
+3. Linux and Windows pip-audit clean, no ignores/suppressions.
+4. Linux and Windows CycloneDX SBOMs.
+5. Python 3.11–3.14 regression matrices.
+6. Real Windows disposable SQLCipher/DPAPI migration, key rotation, missing-key recovery, integrity and ACL harness.
+7. Android build/unit tests and clean Windows package/installer smoke.
+8. Preserve physical HP Victus SQLCipher/DPAPI acceptance and Poco LAN/biometric/packet-capture as manual gates.
+
+No user live database, key, Android device, or provider credential may be touched by CI.
