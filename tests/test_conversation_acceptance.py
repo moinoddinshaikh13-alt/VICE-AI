@@ -146,6 +146,24 @@ class ConversationAcceptanceTests(unittest.TestCase):
         self.assertEqual(payload["options"]["num_ctx"], 8192)
         self.assertEqual(payload["options"]["num_predict"], 512)
 
+    def test_thinking_on_is_sent_as_top_level_parameter_and_reasoning_is_not_exposed(self):
+        client = _FakeClient([
+            _FakeResponse([
+                json.dumps({"message": {"thinking": "private reasoning", "content": "Final answer."},
+                            "done": True, "done_reason": "stop"}),
+            ])
+        ])
+        result = conversation_acceptance._stream_chat(
+            client,
+            [{"role": "user", "content": "Solve this carefully."}],
+            "You are VICE.",
+            think=True,
+        )
+        payload = client.session.calls[0][1]["json"]
+        self.assertIs(payload["think"], True)
+        self.assertEqual(result["text"], "Final answer.")
+        self.assertNotIn("private reasoning", result["text"])
+
     def test_benchmark_filters_inline_reasoning_and_ignores_separate_thinking_field(self):
         client = _FakeClient([
             _FakeResponse([
@@ -296,8 +314,9 @@ class ConversationAcceptanceTests(unittest.TestCase):
         ])
         seen_messages = []
 
-        def fake_stream(_client, messages, _prompt, *, num_predict):
+        def fake_stream(_client, messages, _prompt, *, num_predict, think=False):
             seen_messages.append([dict(item) for item in messages])
+            self.assertFalse(think)
             return next(outputs)
 
         original = conversation_acceptance._stream_chat
