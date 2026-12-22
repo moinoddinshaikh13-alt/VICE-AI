@@ -32,11 +32,6 @@ def main():
         )
     app = QApplication(sys.argv)
     app.setApplicationName("VICE AI")
-    # Keep the native filter alive for the full Qt event loop. On Windows resume,
-    # it signals active Core Audio capture owners to reopen against current endpoints.
-    power_monitor = install_windows_power_monitor(app)
-    network_monitor = install_windows_network_monitor(app)
-
     # A missing SQLCipher master key prevents the normal main window from
     # loading chats/reminders. Recover it in a standalone dialog first, before
     # constructing any database-dependent UI.
@@ -83,6 +78,11 @@ def main():
         )
         return 1
 
+    # Install native monitors only after the database is safe to open.
+    # Keep the power filter alive for the full Qt event loop; on resume it
+    # signals active Core Audio capture owners to reopen against current endpoints.
+    power_monitor = install_windows_power_monitor(app)
+    network_monitor = install_windows_network_monitor(app)
     window = ViceMainWindow()
     if network_monitor is not None:
         network_monitor.network_changed.connect(window._on_network_topology_changed)
