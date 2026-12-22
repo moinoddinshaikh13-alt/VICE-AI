@@ -179,12 +179,12 @@ jobs:
       - name: Audit installed text-only PDF runtime
         run: |
           site=$(.venv-pdf-audit/bin/python -c "import site; print(site.getsitepackages()[0])")
-          pip-audit --path "$site" --format json --output pip-audit-pdf.json
+          pip-audit --no-deps --disable-pip -r pdf-requirements.txt --format json --output pip-audit-pdf.json
       - name: Generate text-only PDF CycloneDX SBOM
         if: always()
         run: |
           site=$(.venv-pdf-audit/bin/python -c "import site; print(site.getsitepackages()[0])")
-          pip-audit --path "$site" --format cyclonedx-json --output sbom-pdf.cdx.json
+          pip-audit --no-deps --disable-pip -r pdf-requirements.txt --format cyclonedx-json --output sbom-pdf.cdx.json
       - name: Audit isolated Qwen ASR dependencies
         run: pip-audit -r qwen-asr-requirements.txt -r qwen-asr-torch-requirements.txt --format json --output pip-audit-qwen.json
       - name: Generate isolated Qwen ASR CycloneDX SBOM
@@ -251,13 +251,13 @@ jobs:
         shell: pwsh
         run: |
           $site = & .\.venv-pdf-audit\Scripts\python.exe -c "import site; print(site.getsitepackages()[0])"
-          pip-audit --path $site --format json --output pip-audit-pdf-windows.json
+          pip-audit --no-deps --disable-pip -r pdf-requirements.txt --format json --output pip-audit-pdf-windows.json
       - name: Generate Windows text-only PDF CycloneDX SBOM
         if: always()
         shell: pwsh
         run: |
           $site = & .\.venv-pdf-audit\Scripts\python.exe -c "import site; print(site.getsitepackages()[0])"
-          pip-audit --path $site --format cyclonedx-json --output sbom-pdf-windows.cdx.json
+          pip-audit --no-deps --disable-pip -r pdf-requirements.txt --format cyclonedx-json --output sbom-pdf-windows.cdx.json
       - name: Audit isolated Qwen ASR dependencies on Windows
         run: pip-audit -r qwen-asr-requirements.txt -r qwen-asr-torch-requirements.txt --format json --output pip-audit-qwen-windows.json
       - name: Generate Windows Qwen ASR CycloneDX SBOM
