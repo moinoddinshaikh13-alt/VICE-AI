@@ -84,7 +84,7 @@ This is a source-level audit checkpoint, not an independent penetration test, ph
 1. **SEC-01 — Complete egress/data-flow review:** verify every runtime network path, browser redirect/DNS-rebinding/WebRTC behavior, model download route, log call site and companion endpoint. Add negative tests for private IPs, DNS rebinding, redirects, non-GET requests, WebSockets and cross-host data entry.
 2. **SEC-02 — BYOK vault and provider boundary:** design complete in [VICE_BYOK_CREDENTIAL_VAULT_DESIGN.md](VICE_BYOK_CREDENTIAL_VAULT_DESIGN.md); implementation not started. Windows Credential Manager Generic Credentials, fixed provider endpoints, DNS-pinned HTTPS, per-request payload consent, cost ceilings, no silent fallback and local action-policy enforcement are specified. Do not add a provider until the implementation gates in that design pass.
 3. **SEC-03 — Database encryption and recovery acceptance:** migration, key rotation, missing-key recovery and startup journal recovery are implemented in the supplied UI/service path and passed Fast Validation #569 (1,928 tests plus Sherpa smoke). SQLCipher is available as an optional pinned security extra. Remaining work: validate the newly implemented invalid-existing-key recovery path in CI; decide the default for new installations; test actual migration, key rotation and recovery on disposable Windows databases and the HP Victus; validate power-loss and cross-process behavior; and verify backup restoration without touching user data.
-4. **SEC-04 — Data inventory/deletion/retention:** implemented user-triggered aggregate database inventory, confirmed category-scoped DB deletion, and confirmed cleanup of explicitly VICE-owned logs/backups/recovery/browser profile/settings/watchlist. Chat, memories, reminders, tasks, audit, notifications and paired-device records remain until deletion/revocation; battery samples expire after 7 days (max 500), and replay nonces expire outside the 180-second request window. Shared model caches, config, database/key material, models/environments, user-selected exports and phone transfer/share folders are not generic cleanup targets. See `docs/VICE_RESET_PRIVACY_RETENTION_DELETION_ACCEPTANCE.md`. Fast CI and physical-device acceptance are pending.
+4. **SEC-04 — Data inventory/deletion/retention:** implemented user-triggered aggregate database inventory, confirmed category-scoped DB deletion for seven categories, and confirmed cleanup of explicitly VICE-owned logs/backups/recovery/browser profile/settings/watchlist. Chat, memories, reminders, tasks, audit and notifications remain until deletion; paired devices require authenticated revoke so live phone chat sessions are cleared. Battery samples expire after 7 days (max 500), and replay nonces expire outside the 180-second request window. Shared model caches, config, database/key material, models/environments, user-selected exports and phone transfer/share folders are not generic cleanup targets. See `docs/VICE_RESET_PRIVACY_RETENTION_DELETION_ACCEPTANCE.md`. Fast CI and physical-device acceptance are pending.
 5. **SEC-05 — Physical authentication and LAN acceptance:** validate Windows Hello on the HP Victus; validate Android strong-biometric pairing/step-up, certificate rotation/re-pair, Windows Firewall Private-only scope, LAN disconnect/reconnect and revoked-device behavior on the Poco.
 6. **SEC-06 — Dependency security:** CI lockfile, all-extras dependency audit, Linux/Windows pip-audit, SBOM and Windows package/installer gates passed in Comprehensive Run #2203. Physical HP Victus package/runtime review remains open.
 
@@ -301,7 +301,7 @@ Regression tests cover successful invalid-key quarantine, refusal to replace a v
 
 ## 21. Privacy retention and deletion controls — 22 December 2026
 
-The current supplied UI now offers aggregate database inventory, explicit category-scoped database deletion and confirmed cleanup of VICE-owned storage files.
+The current supplied UI now offers aggregate database inventory, explicit category-scoped database deletion for seven categories and confirmed cleanup of VICE-owned storage files. Paired-device removal is deliberately restricted to the authenticated companion unpair/revoke flow because that flow clears live in-memory phone chat sessions; generic row deletion is refused.
 
 ### Database deletion categories
 
@@ -309,7 +309,7 @@ The current supplied UI now offers aggregate database inventory, explicit catego
 - Saved memories.
 - Tasks and saved workflows (task-step children are removed through foreign-key cascade; legacy orphan task steps are explicitly cleaned).
 - Reminders (one-time and recurring).
-- Paired devices and replay nonces.
+- Device/battery history.
 - Device/battery history.
 - Notifications.
 - Audit events.
@@ -324,7 +324,7 @@ The actual ASR temporary path was corrected in the inventory: ASR WAV files are 
 
 ### Retention contract
 
-- Chat, memories, reminders, tasks/workflows, audit history, notifications and paired-device records are retained until user-directed deletion/revocation. Battery samples expire after 7 days and are capped at 500; replay nonces expire outside the 180-second request window.
+- Chat, memories, reminders, tasks/workflows, audit history, notifications and paired-device records are retained until authenticated revocation. Battery samples expire after 7 days and are capped at 500; replay nonces expire outside the 180-second request window.
 - Runtime logs rotate at 1 MB with three rotated files.
 - Stale ASR temporary WAV files older than 24 hours are cleaned when the next ASR temp file is created; normal ASR processing also removes its current temp file.
 - Backup and recovery archives are retained until user-directed cleanup. The UI warns that these files may be the only restore/key-recovery path.
