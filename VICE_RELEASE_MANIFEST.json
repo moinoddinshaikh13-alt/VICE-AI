@@ -1,6 +1,6 @@
 {
   "excluded_runtime_data": true,
-  "file_count": 404,
+  "file_count": 405,
   "files": {
     ".github/workflows/validation.yml": "110dd772fb726725a5ed31d68806ae06e83b6ad05b178fc3311f383c271f31b7",
     ".github/workflows/vice-v10-ui.yml": "4b42ebb612cc623f5b5476ac4b1d897fc35b85122ebb36e2a5cf147fb1686090",
@@ -404,7 +404,8 @@
     "docs/VICE_RESET_TASK_TRACKER.md": "67d482df2d0ee524d397943165fd747179b6b44e49acd8456402602a2a08540d",
     "docs/VICE_RESET_MASTER_DEVELOPMENT_PLAN.md": "ab6d5004b4b0a4d662c2dfe6383f741f9ce135ad2cbdcb740e07b14e23d35a10",
     "docs/VICE_RESET_SECURITY_PRIVACY_DATAFLOW_AUDIT.md": "9c0f53b9ce2b419ba9d51c0790152ecde6da5d2af54000fa130ca9d8699cbc9f",
-    "docs/VICE_RESET_DECISION_REGISTER.md": "7616c224743e4291b9e77c044ec9a54fcdc1429e8199401e7e128eccb845a576"
+    "docs/VICE_RESET_DECISION_REGISTER.md": "7616c224743e4291b9e77c044ec9a54fcdc1429e8199401e7e128eccb845a576",
+    "undefined": "e22ac5a02c11ee31ce4390da8b1eb50f991a363791d46691cded0347d0782507"
   },
   "package_type": "development-source",
   "product": "VICE AI",
