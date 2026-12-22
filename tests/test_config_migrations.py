@@ -10,7 +10,7 @@ from vice import config
 class ConfigMigrationTests(unittest.TestCase):
     def test_legacy_config_is_versioned_without_losing_custom_values(self):
         original = {
-            "model": "qwen3:4b-instruct-2507-q4_K_M",
+            "model": "custom-conversation:7b",
             "system_prompt": "my custom prompt",
             "voice_language": "hi",
             "voice_rate": 192,
@@ -28,9 +28,45 @@ class ConfigMigrationTests(unittest.TestCase):
         for key, value in original.items():
             self.assertEqual(stored[key], value)
 
+    def test_qwen35_becomes_default_and_qwen3_instruct_is_preserved_as_fallback(self):
+        migrated, changed = config._migrate_config({
+            "config_schema_version": 4,
+            "model": "qwen3:4b-instruct-2507-q4_K_M",
+            "fast_model": "qwen3:4b-instruct-2507-q4_K_M",
+            "reasoning_model": "qwen3:4b-instruct-2507-q4_K_M",
+        })
+        self.assertTrue(changed)
+        self.assertEqual(migrated["model"], "qwen3.5:4b")
+        self.assertEqual(migrated["fast_model"], "qwen3.5:4b")
+        self.assertEqual(migrated["reasoning_model"], "qwen3.5:4b")
+        self.assertEqual(migrated["fallback_model"], "qwen3:4b-instruct-2507-q4_K_M")
+        self.assertEqual(migrated["config_schema_version"], 5)
+
+    def test_old_qwen3_default_migrates_to_qwen35_with_instruct_fallback(self):
+        migrated, changed = config._migrate_config({
+            "model": "qwen3:4b",
+            "fast_model": "qwen3:4b",
+            "reasoning_model": "qwen3:4b",
+        })
+        self.assertTrue(changed)
+        self.assertEqual(migrated["model"], "qwen3.5:4b")
+        self.assertEqual(migrated["fallback_model"], "qwen3:4b-instruct-2507-q4_K_M")
+
+    def test_custom_model_selections_survive_model_default_migration(self):
+        migrated, _ = config._migrate_config({
+            "config_schema_version": 4,
+            "model": "my-model:8b",
+            "fast_model": "my-fast:3b",
+            "reasoning_model": "my-reasoner:14b",
+        })
+        self.assertEqual(migrated["model"], "my-model:8b")
+        self.assertEqual(migrated["fast_model"], "my-fast:3b")
+        self.assertEqual(migrated["reasoning_model"], "my-reasoner:14b")
+        self.assertEqual(migrated["fallback_model"], "qwen3:4b-instruct-2507-q4_K_M")
+
     def test_live_mode_defaults_are_added_without_overwriting_user_values(self):
         original = {
-            "model": "qwen3:4b",
+            "model": "custom-live-model:4b",
             "live_mode_enabled": True,
             "live_session_idle_seconds": 40,
             "private_extension": {"keep": True},
@@ -109,7 +145,7 @@ class ConfigMigrationTests(unittest.TestCase):
         self.assertEqual(migrated["byok_per_request_limit_microusd"], 100000)
         self.assertEqual(migrated["byok_daily_limit_microusd"], 1000000)
         self.assertEqual(migrated["byok_monthly_limit_microusd"], 5000000)
-        self.assertEqual(migrated["config_schema_version"], 4)
+        self.assertEqual(migrated["config_schema_version"], 5)
 
     def test_byok_migration_rejects_invalid_flags_providers_models_and_budgets(self):
         invalid = (
@@ -137,7 +173,7 @@ class ConfigMigrationTests(unittest.TestCase):
         self.assertFalse(migrated["private_mode_enabled"])
         self.assertFalse(migrated["freellmapi_enabled"])
         self.assertEqual(migrated["freellmapi_port"], 31415)
-        self.assertEqual(migrated["config_schema_version"], 4)
+        self.assertEqual(migrated["config_schema_version"], 5)
 
     def test_private_mode_migration_forces_saved_ai_mode_to_local(self):
         migrated, changed = config._migrate_config({
