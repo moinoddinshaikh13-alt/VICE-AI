@@ -671,10 +671,10 @@ The following findings were checked against `vice-reset` source, tests, configur
 - UI automation/action safety: `test_ui_automation_integration.py`, `test_permission_policy.py`, `test_agent_verification.py`, `test_verified_action_results.py`.
 - Runtime facts and capability reporting: `test_runtime_context.py`, `test_runtime_context_integration.py`, `test_capabilities.py`.
 
-**Still not signed off:** the source scan covered the principal UI/backend/planner/policy/executor/voice/browser files and sampled the repository-wide module set, but it did not establish an exhaustive call graph for every public helper and legacy UI entry point. The apparent legacy/parallel UI modules (`jarvis_ui.py`, `pyside6_app.py`, `pyside6_v10.py`, supplied UI) must be classified against launch scripts and packaging entry points before any path is called dead. A repository-wide automated reference graph and complete configuration-to-feature matrix remain required. Phase 1 therefore stays OPEN; no source code was changed.
+**Historical status at this checkpoint:** the source scan covered principal UI/backend/planner/policy/executor/voice/browser files but did not establish an exhaustive call graph. This limitation was later resolved by the 300-file AST scan and final Comprehensive Run #2189 recorded in the Phase 1 closure section below. The apparent legacy/parallel UI modules (`jarvis_ui.py`, `pyside6_app.py`, `pyside6_v10.py`, supplied UI) must be classified against launch scripts and packaging entry points before any path is called dead. A repository-wide automated reference graph and complete configuration-to-feature matrix remain required. Phase 1 therefore stays OPEN; no source code was changed.
 
 
-### Phase 1 launch and packaging entry-point verification
+### Historical Phase 1 launch and packaging entry-point verification (superseded by the AST closeout below)
 
 Additional source inspection established:
 - `launch_vice.py` imports and launches `vice.supplied_ui.main.main`.
@@ -683,13 +683,13 @@ Additional source inspection established:
 - `package_release.py` deliberately includes both `vice/supplied_ui/**` and `vice/pyside6_app.py`; `tests/test_package_release.py` asserts those artifacts. The old PySide6 UI is therefore still packaged and explicitly test-covered; it is not safe to call it dead code.
 - The supplied UI and the older incremental PySide6 workspace are separate supported/diagnostic surfaces. Any later retirement requires an explicit migration and packaging decision, not opportunistic cleanup during Phase 1.
 
-**Repository scan limitation:** a full local clone was attempted but the runtime could not resolve github.com. Source inspection therefore used the GitHub repository connector and targeted source/test reads. No local ripgrep/static call graph or test execution was possible in this session. The principal paths above are traced, but the exhaustive 113-module reference graph is still an open verification item.
+**Historical repository scan limitation:** at this checkpoint a full local clone was unavailable, so only targeted remote source inspection had been performed. The later GitHub Actions AST audit parsed 300 Python files, resolved all 859 internal import edges and reported zero unresolved relative imports; the later fast and comprehensive runs executed the test suite successfully.
 
 
-**Latest documentation checkpoint:** launch/packaging entry-point classification and expanded route/config/CI evidence were committed on `vice-reset`; last verified HEAD before this checkpoint update was `1f8cd2b302ffe560909d6e6468e6da00e772d734`. Application source remains unchanged. Phase 1 is still open for the explicitly listed local static-analysis/call-graph and test-execution limitations.
+**Historical documentation checkpoint (superseded):** this was recorded before the final AST/config/process/test audit and comprehensive package validation. Its Phase 1 open status is no longer current; see the 22 December Phase 1 closure record at the end of this master.
 
 
-## 2026-12-21 continuation checkpoint — conversational quality baseline
+## Historical 2026-12-21 continuation checkpoint — conversational quality baseline
 
 The VICE RESET branch remains isolated on `vice-reset`; PR #28 remains a draft and must not be merged without explicit approval.
 
@@ -718,7 +718,7 @@ Research-only candidate decision:
 The full comparison, source links, risks and A/B acceptance plan are recorded in `docs/VICE_TTS_TECHNOLOGY_RESEARCH_2026-12-21.md`. After the local conversational-model baseline is reviewed, run a controlled Piper-vs-Kokoro audio test before deciding whether to build an adapter.
 
 
-## 2026-12-21 — Comprehensive validation completed
+## Historical 2026-12-21 — Comprehensive validation completed (superseded by Run #2189)
 
 - Fast Validation Run #423 passed: 1,866 tests.
 - Comprehensive Validation Run #2186 passed: 13/13 jobs, including Linux Python 3.11–3.14 coverage, Windows Python/security matrices, dependency audit/SBOM, Android assembleDebug and Windows clean-install/package smoke.
@@ -729,7 +729,7 @@ The full comparison, source links, risks and A/B acceptance plan are recorded in
 
 The branch remains isolated as `vice-reset`, PR #28 remains draft, and no merge/integration has occurred.
 
-## 2026-12-22 — Phase 2 model selection and configuration migration
+## Historical 2026-12-22 — Phase 2 model selection and configuration migration (before Phase 1 final gate)
 
 **User-selected conversation model:** `qwen3:4b-instruct-2507-q4_K_M` only. Quick, Think and Auto must all resolve to this same configured model; do not use the previous `qwen3:4b` model for normal conversation or the Phase 2 quality baseline.
 
@@ -742,14 +742,14 @@ Changes committed on `vice-reset`:
 
 **Validation status:** source files were updated on GitHub after the local checkout was confirmed at `e6d7611c`. The new tests have not yet been executed in the user's Windows environment or in a verified CI run. Do not treat the migration as validated until the focused config tests and full fast validation workflow pass. The real local Ollama benchmark remains pending.
 
-Phase 0 remains closed. Phase 1 remains open. Phase 2 remains in progress. PR #28 remains draft and unmerged.
+At this historical checkpoint Phase 1 was still open; the later Phase 1 closure record below supersedes that status. Phase 2 remains in progress. PR #28 remains draft and unmerged.
 
-### Application discovery regression correction — 22 December 2026
+### Historical application discovery regression correction — 22 December 2026 (validated by later full CI)
 
 - The user's full local regression run executed 1,897 tests and exposed one failure: test_app_paths_entries_are_not_nested_when_merged.
 - Root cause: Start Menu shortcuts were inserted first, while registry and Windows App Paths merges only filled missing names. A Chrome .lnk therefore masked the registered chrome.exe.
 - Corrective change on vice-reset: registry and App Paths results now replace an existing single-file Start Menu .lnk only when the later source supplies a single .exe. Other existing commands (including packaged-app and multi-part shell launch commands) retain precedence; missing names are still added.
-- The existing regression test directly covers the Chrome executable preference. Re-run focused app tests and the full unittest suite before treating this correction as validated.
+- The existing regression test directly covers the Chrome executable preference. This historical checkpoint requested a rerun; the later Fast Validation #516 and Comprehensive Run #2189 passed the full suite, including this regression.
 - Current config migration commit 8e7556f5af063a4e6f7bc23e5f2559b9b41e78eb had 9/9 focused config tests passing. The 1,897-test suite result belongs to the user's local environment and is not yet fully green.
 
 ## Architecture decision record — 2026-12-22: Hybrid intelligence and BYOK
