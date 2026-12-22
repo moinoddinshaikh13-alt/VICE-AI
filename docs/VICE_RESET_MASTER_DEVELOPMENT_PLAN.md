@@ -740,7 +740,7 @@ The branch remains isolated as `vice-reset`, PR #28 remains draft, and no merge/
 
 ## Historical 2026-12-22 — Phase 2 model selection and configuration migration (before Phase 1 final gate)
 
-**User-selected conversation model:** `qwen3:4b-instruct-2507-q4_K_M` only. Quick, Think and Auto must all resolve to this same configured model; do not use the previous `qwen3:4b` model for normal conversation or the Phase 2 quality baseline.
+**Historical decision (superseded 23 Dec 2026):** At this checkpoint the user had selected `qwen3:4b-instruct-2507-q4_K_M` only. This was later superseded by the final decision recorded in the current Phase 2 section: `qwen3.5:4b` default, `qwen3:4b-instruct-2507-q4_K_M` fallback. The standalone `qwen3:4b` is not an active model selection.
 
 Changes committed on `vice-reset`:
 - Bumped the config schema to version 2.
@@ -992,3 +992,8 @@ Hosted validation and manual PC installation/account acceptance are pending. Exi
 Created isolated branch `feature/phase2-conversation-quality` from `vice-reset`; PR #30 targets `vice-reset` and remains draft/unmerged. The conversation acceptance harness previously used `load_config()`, which can persist additive schema migrations. It now reads `config.json` through `CONFIG_PATH` without invoking migrations, and regression tests verify byte-for-byte preservation and rejection of non-object config without rewriting it. Reports record the current `model`, `fast_model`, `reasoning_model` selectors and the explicitly pinned candidate, making clear that direct candidate evaluation does not exercise Quick/Auto/Think model routing.
 
 The user has now selected `qwen3.5:4b` as the default and `qwen3:4b-instruct-2507-q4_K_M` as fallback; config schema v5 and the model router implement this decision on the Phase 2 branch. The Qwen3.5 paired Chat/Voice Think OFF/ON report already exists (33/34 responses); do not repeat the benchmark. The remaining HP Victus gate is human review of that report, RTX 4050 VRAM sampling, Qwen3-ASR/Faster-Whisper coexistence and ten consecutive voice turns. Hosted validation of the model-default migration and fallback routing is pending.
+
+
+## Final local model selection — reconciled 23 December 2026
+
+The active selection is `qwen3.5:4b` for default, Quick, Auto and Think. `qwen3:4b-instruct-2507-q4_K_M` is the local fallback. The obsolete standalone `qwen3:4b` is not a shipped default, selectable model or runtime fallback. Its exact identifier remains only in the legacy config migration and regression fixtures so older installations are upgraded safely; historical benchmark records remain unchanged. `config.example.json`, schema v5 migration, model router, setup flow and README now agree. The target-device GPU/ASR coexistence and ten-turn voice acceptance remain the next Phase 2 gate.
