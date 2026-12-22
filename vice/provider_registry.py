@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from datetime import date
 
 PRICING_VERSION = "2026-12-22"
-PRICING_SOURCE = "https://developers.openai.com/api/docs/pricing"
+PRICING_SOURCE = "https://developers.openai.com/api/docs/models/gpt-6-luna"
 PRICING_VALID_UNTIL = "2027-03-22"
 
 @dataclass(frozen=True)
