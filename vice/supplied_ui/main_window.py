@@ -7184,6 +7184,109 @@ class ViceMainWindow(QMainWindow):
             return True
         return False
 
+    def _send_freellmapi_chat_message(self, text, chat):
+        """Preview one message, disclose multi-provider routing and require per-turn consent."""
+        from vice.freellmapi_gateway import FreeLLMAPIService
+        try:
+            service = FreeLLMAPIService()
+            preview = service.preview([{"role": "user", "content": text}], max_output_tokens=512)
+        except Exception as exc:
+            QMessageBox.warning(self, "Automatic Cloud AI unavailable", safe_user_error(exc))
+            return
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Review Automatic Cloud AI request")
+        dialog.setMinimumSize(600, 470)
+        layout = QVBoxLayout(dialog)
+        warning = QLabel(
+            "This message leaves this PC and goes to your local FreeLLMAPI gateway. "
+            "The gateway may send the same message to multiple upstream providers in its 'vice-free' "
+            "fallback chain if a model is unavailable or rate-limited. Only the current message is included; "
+            "chat history, memories, files, screenshots, audio, browser data and local tools are excluded. "
+            "Only configure this chain with recurring no-cost models that do not require payment details or credits. "
+            "VICE cannot independently guarantee upstream billing terms."
+        )
+        warning.setWordWrap(True)
+        layout.addWidget(warning)
+        detail = QLabel(
+            f"Gateway: 127.0.0.1:{preview['port']}  |  Route: {preview['model_id']}\n"
+            f"Input: {preview['input_characters']} characters  |  Maximum output: "
+            f"{preview['max_output_tokens']} tokens\n"
+            "FreeLLMAPI handles upstream model selection, quota tracking and failover."
+        )
+        detail.setWordWrap(True)
+        layout.addWidget(detail)
+        payload_view = QTextEdit()
+        payload_view.setReadOnly(True)
+        payload_view.setPlainText(preview["messages"][0]["content"])
+        layout.addWidget(payload_view, 1)
+        consent = QCheckBox(
+            "I authorize FreeLLMAPI to route this exact message to eligible providers in the vice-free chain for this response."
+        )
+        layout.addWidget(consent)
+        actions = QHBoxLayout()
+        actions.addStretch()
+        cancel_button = QPushButton("Cancel")
+        send_button = QPushButton("Send to Automatic Cloud AI")
+        send_button.setEnabled(False)
+        consent.toggled.connect(send_button.setEnabled)
+        cancel_button.clicked.connect(dialog.reject)
+        send_button.clicked.connect(dialog.accept)
+        actions.addWidget(cancel_button)
+        actions.addWidget(send_button)
+        layout.addLayout(actions)
+        if dialog.exec() != QDialog.DialogCode.Accepted or not consent.isChecked():
+            return
+
+        self.chat_input.clear()
+        if not chat["messages"]:
+            chat["title"] = text[:34]
+            rename_chat(chat["id"], chat["title"])
+            self._render_recent_chats()
+        append_chat_message(chat["id"], "user", text)
+        chat["messages"].append({"role": "user", "content": text})
+        request_generation = self._request_generation
+        self._load_active_chat()
+        self._active_stream_label = self._add_bubble(
+            self.chat_stream_lay, "assistant", "", "VICE · Automatic Cloud AI"
+        )
+        self._active_generation_cancel = threading.Event()
+        cancel_event = self._active_generation_cancel
+        self._set_generation_controls(True)
+
+        def _work(_on_chunk):
+            result = service.send(preview, explicit_consent=True, cancel_event=cancel_event)
+            self._freellmapi_last_route = result["routed_via"]
+            self._freellmapi_last_fallback_trail = result.get("fallback_trail", "")
+            return result["text"], ""
+
+        def _completed(reply, note, outcome=None):
+            if request_generation == self._request_generation:
+                self._finish_chat_request(chat, reply, note, outcome=outcome)
+                route = str(getattr(self, "_freellmapi_last_route", "") or "")
+                trail = str(getattr(self, "_freellmapi_last_fallback_trail", "") or "")
+                status = f"Automatic Cloud AI · served by {route}" if route else "Automatic Cloud AI response received."
+                if trail:
+                    status += f" · failover: {trail[:300]}"
+                self.statusBar().showMessage(status, 12000)
+            else:
+                self._record_request_action_result(
+                    chat, "chat", "This cloud request was cancelled. No local action was taken."
+                )
+
+        worker = InferenceWorker(
+            _work, self, generation=request_generation, cancel_event=cancel_event,
+            preserve_request_outcome=True,
+        )
+        self.active_inference = self._register_inference_worker(
+            worker,
+            on_completed=_completed,
+            on_failed=lambda error, outcome=None: self._handle_request_worker_failure(
+                chat, "chat", request_generation, error, outcome=outcome
+            ),
+        )
+        worker.start()
+
     def _send_byok_chat_message(self, text, chat):
         """Show the exact minimal cloud payload and require per-turn approval."""
         from vice.byok_service import BYOKService
@@ -7301,7 +7404,22 @@ class ViceMainWindow(QMainWindow):
         c = next((x for x in self.chats if x["id"] == self.active_chat_id), None)
         if not c:
             return
-        if getattr(self, "chat_provider_box", None) is not None and self.chat_provider_box.currentData() == "openai":
+        ai_config = load_config()
+        selected_ai_mode = str(
+            self.chat_provider_box.currentData() if getattr(self, "chat_provider_box", None) is not None else "local"
+        )
+        if ai_config.get("private_mode_enabled") is True:
+            selected_ai_mode = "local"
+            if getattr(self, "chat_provider_box", None) is not None:
+                self.chat_provider_box.blockSignals(True)
+                local_index = self.chat_provider_box.findData("local")
+                if local_index >= 0:
+                    self.chat_provider_box.setCurrentIndex(local_index)
+                self.chat_provider_box.blockSignals(False)
+        if selected_ai_mode == "freellmapi":
+            self._send_freellmapi_chat_message(text, c)
+            return
+        if selected_ai_mode == "openai":
             self._send_byok_chat_message(text, c)
             return
         self.chat_input.clear()
