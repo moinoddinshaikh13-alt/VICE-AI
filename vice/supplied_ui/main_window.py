@@ -3667,7 +3667,8 @@ class ViceMainWindow(QMainWindow):
         privacy_layout.addWidget(self.ai_private_mode_check)
         privacy_help = QLabel(
             "When enabled, VICE uses local Ollama only and blocks both FreeLLMAPI and direct "
-            "OpenAI requests. It is a privacy lock; it does not uninstall or delete your cloud keys."
+            "OpenAI requests. Requests already sent before you enabled the lock cannot be recalled. "
+            "It does not uninstall or delete your cloud keys."
         )
         privacy_help.setWordWrap(True)
         privacy_layout.addWidget(privacy_help)
@@ -3679,15 +3680,15 @@ class ViceMainWindow(QMainWindow):
         byok_layout = QVBoxLayout(byok_card)
         byok_layout.setContentsMargins(20, 18, 20, 18)
         byok_layout.setSpacing(10)
-        byok_title = QLabel("Bring Your Own API Key (BYOK)")
+        byok_title = QLabel("Direct API (OpenAI)")
         byok_title.setStyleSheet("font-size: 16px; font-weight: 600;")
         byok_layout.addWidget(byok_title)
         byok_help = QLabel(
-            "Store a provider key in your Windows user Credential Manager. The key is never "
-            "written to config, SQLite, prompts, logs or backups. Cloud requests are disabled by "
-            "default. Enable them explicitly below. Each message "
-            "requires its own exact-payload approval; only text is supported. Local Ollama remains "
-            "the default and is never used as a silent fallback."
+            "Use your own OpenAI API key directly, without FreeLLMAPI. The key is stored in Windows "
+            "Credential Manager. This route can incur paid OpenAI charges and uses the separate "
+            "per-request/daily/monthly VICE estimates below. Each message requires its own exact-" 
+            "payload approval. Local Ollama remains the default; FreeLLMAPI is configured in its "
+            "own card above."
         )
         byok_help.setWordWrap(True)
         byok_layout.addWidget(byok_help)
@@ -3716,8 +3717,8 @@ class ViceMainWindow(QMainWindow):
         self.byok_enable_check.toggled.connect(self._set_byok_enabled)
         byok_layout.addWidget(self.byok_enable_check)
         self.byok_budget_status = QLabel(
-            "Hard limits: $0.10 per request · $1.00 per UTC day · $5.00 per UTC month. "
-            "Estimates are conservative; OpenAI billing is authoritative."
+            "Direct OpenAI only: $0.10 per request · $1.00 per UTC day · $5.00 per UTC month by default. "
+            "These estimated limits do not apply to FreeLLMAPI; its provider quotas and billing terms apply."
         )
         self.byok_budget_status.setWordWrap(True)
         byok_layout.addWidget(self.byok_budget_status)
@@ -3789,6 +3790,8 @@ class ViceMainWindow(QMainWindow):
 
     def _set_ai_private_mode(self, enabled):
         try:
+            if enabled and self.active_inference is not None and self.active_inference.isRunning():
+                self._stop_generation()
             save_config_updates({"ai_private_mode": bool(enabled)})
             self._apply_ai_privacy_lock()
             self.statusBar().showMessage(
