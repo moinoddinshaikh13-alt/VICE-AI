@@ -51,7 +51,12 @@ class FreeLLMAPIService:
         if settings["private_mode"]:
             raise PermissionError("Private Mode is on. Cloud AI requests are blocked.")
         key = self.vault.read("freellmapi")
-        return self.client_factory(settings["port"]).list_ready_models(key)
+        client = self.client_factory(settings["port"])
+        try:
+            return client.list_ready_models(key)
+        finally:
+            key = ""
+            client.close()
 
     def send(self, preview, *, explicit_consent=False, cancel_event=None):
         if explicit_consent is not True:
@@ -74,9 +79,12 @@ class FreeLLMAPIService:
         if cancel_event is not None and cancel_event.is_set():
             raise InterruptedError("The cloud request was cancelled before transmission.")
         key = self.vault.read("freellmapi")
-        result = self.client_factory(settings["port"]).chat_completion(
-            key, messages[0]["content"], max_tokens=output_limit,
-        )
+        client = self.client_factory(settings["port"])
+        try:
+            result = client.chat_completion(key, messages[0]["content"], max_tokens=output_limit)
+        finally:
+            key = ""
+            client.close()
         if cancel_event is not None and cancel_event.is_set():
             raise InterruptedError("The request completed after cancellation; no local action was taken.")
         return result
