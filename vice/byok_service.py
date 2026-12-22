@@ -90,6 +90,8 @@ class BYOKService:
                 price=price, provider_request_id=result.get("request_id", ""),
                 ambiguous=result["input_tokens"] is None or result["output_tokens"] is None,
             )
+            if cancel_event is not None and cancel_event.is_set():
+                raise InterruptedError("Cloud response cancelled after provider completion; usage was recorded.")
             return result
         except Exception:
             # Once the network call may have started, retain the reservation as
