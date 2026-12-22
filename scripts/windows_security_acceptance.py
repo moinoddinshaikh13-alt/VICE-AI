@@ -16,6 +16,11 @@ from pathlib import Path
 from unittest.mock import patch
 
 
+REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
+if str(REPOSITORY_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPOSITORY_ROOT))
+
+
 def run_acceptance() -> dict:
     if os.name != "nt":
         raise RuntimeError("This acceptance harness must run on Windows; no non-Windows key fallback is allowed.")
