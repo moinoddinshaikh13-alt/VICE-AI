@@ -214,6 +214,8 @@ Tasks:
 
 **Acceptance:** natural multi-turn conversation; relevant follow-ups; reliable reference resolution; concise voice responses; no robotic repetition or unsupported claims.
 
+**Execution gate (do not skip):** first run `scripts/conversation_acceptance.py` on the target Windows PC against the already-installed `qwen3:4b-instruct-2507-q4_K_M`, for both Chat and Voice surfaces, using the same scenarios and settings. Review the raw responses and human rubric, along with model digest, prompt hash, TTFT, wall latency and token metrics. Do not change prompt wording, context budgets, sampling or model selection until the baseline identifies a reproducible failure. The benchmark is loopback-only and must not download a model. If the exact model is absent, stop and report that; do not silently pull another one. Treat Hinglish response generation as Phase 2, but ASR transcription/code-switch recognition as Phase 5. The benchmark is not a substitute for microphone, wake-word or TTS acceptance.
+
 ### Phase 3 — Memory and continuity
 **Goal:** preserve useful context safely across turns and sessions.
 
