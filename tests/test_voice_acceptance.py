@@ -108,6 +108,10 @@ class VoiceAcceptanceMetricsTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             voice_acceptance.main(["--duration", "0"])
 
+    def test_cli_rejects_invalid_gpu_sampling_interval_before_audio_access(self):
+        with self.assertRaises(SystemExit):
+            voice_acceptance.main(["--sample-interval", "0.05"])
+
     def test_parakeet_rejects_unsupported_language_before_microphone_access(self):
         args = SimpleNamespace(
             include_parakeet=True,
