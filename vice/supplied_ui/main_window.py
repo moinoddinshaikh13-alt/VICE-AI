@@ -82,7 +82,7 @@ from vice.database_protection import (
     rotate_database_encryption_key,
     recover_database_master_key,
 )
-from vice.privacy_storage import storage_inventory
+from vice.privacy_storage import storage_inventory, delete_storage_category
 from vice.automation import due_reminders, due_recurring_reminders
 from vice.model_router import response_mode_for_think_toggle
 from vice.mode_workflows import ModeWorkflowCoordinator
@@ -3752,6 +3752,23 @@ class ViceMainWindow(QMainWindow):
         self.storage_inventory_output.setPlainText("Storage has not been scanned in this session.")
         bl.addWidget(self.storage_inventory_output)
 
+        storage_actions = QHBoxLayout()
+        self.storage_delete_combo = QComboBox()
+        for label, category in (
+            ("VICE runtime logs", "logs"),
+            ("VICE backup archives", "backups"),
+            ("VICE recovery archives", "recovery"),
+            ("VICE browser profile (cookies/site data)", "browser-profile"),
+            ("VICE browser settings", "browser-settings"),
+            ("Application watchlist", "app-watchlist"),
+        ):
+            self.storage_delete_combo.addItem(label, category)
+        self.storage_delete_btn = QPushButton("Delete selected local files")
+        self.storage_delete_btn.clicked.connect(self._delete_selected_managed_storage)
+        storage_actions.addWidget(self.storage_delete_combo, 1)
+        storage_actions.addWidget(self.storage_delete_btn)
+        bl.addLayout(storage_actions)
+
         data_title = QLabel("Personal data stored in the local database")
         data_title.setStyleSheet("font-size: 14px; font-weight: 600;")
         bl.addWidget(data_title)
@@ -3910,6 +3927,40 @@ class ViceMainWindow(QMainWindow):
             )
             lines.append(f"  {item.get('path', '')}")
         self.storage_inventory_output.setPlainText("\n".join(lines))
+
+    def _delete_selected_managed_storage(self):
+        if not hasattr(self, "storage_delete_combo"):
+            return
+        category = str(self.storage_delete_combo.currentData() or "")
+        label = self.storage_delete_combo.currentText()
+        if not category:
+            return
+        warning = (
+            "This permanently deletes matching VICE-owned files. Existing backups may be your only "
+            "way to recover older data; recovery archives may be required to repair a database/key operation. "
+            "Do not delete them unless you have verified another recovery path."
+        )
+        if category == "browser-profile":
+            warning = (
+                "This permanently deletes VICE's isolated browser profile, including stored cookies and site data. "
+                "It does not affect your personal browser profile."
+            )
+        answer = QMessageBox.warning(
+            self, "Delete VICE-managed files?",
+            f"{warning}\n\nSelected: {label}\n\nContinue?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        if not self._start_background_job(
+            "storage_delete", lambda selected=category: delete_storage_category(selected)
+        ):
+            self.storage_inventory_output.setPlainText("Another storage operation is already running.")
+            return
+        self.storage_delete_btn.setEnabled(False)
+        self.storage_inventory_refresh_btn.setEnabled(False)
+        self.storage_inventory_output.setPlainText(f"Deleting selected {label}…")
 
     def _refresh_privacy_data_inventory(self):
         """Read aggregate database row counts without exposing stored content."""
@@ -4670,8 +4721,9 @@ class ViceMainWindow(QMainWindow):
             self.apps_rescan_btn.setEnabled(True)
         elif job_id == "diagnostics":
             self.diagnostics_run_btn.setEnabled(True)
-        elif job_id == "storage_inventory":
+        elif job_id in {"storage_inventory", "storage_delete"}:
             self.storage_inventory_refresh_btn.setEnabled(True)
+            self.storage_delete_btn.setEnabled(True)
         elif job_id in {"privacy_inventory", "privacy_delete"}:
             self.privacy_inventory_btn.setEnabled(True)
             self.privacy_delete_btn.setEnabled(True)
@@ -4703,6 +4755,13 @@ class ViceMainWindow(QMainWindow):
             self._apply_reminder_lists(result)
         elif job_id == "storage_inventory":
             self._render_storage_inventory(result)
+        elif job_id == "storage_delete":
+            deleted = result if isinstance(result, dict) else {}
+            self.storage_inventory_output.setPlainText(
+                f"Storage cleanup completed: {max(0, int(deleted.get('deleted', 0)))} item(s), "
+                f"{max(0, int(deleted.get('bytes', 0)))} bytes removed.\n"
+                "Refresh the inventory to verify the remaining VICE-managed files."
+            )
         elif job_id == "privacy_inventory":
             self._render_privacy_data_inventory(result)
         elif job_id == "privacy_delete":
@@ -4880,9 +4939,9 @@ class ViceMainWindow(QMainWindow):
         worker = self.sender()
         if worker is not None and self._background_workers.get(job_id) is not worker:
             return
-        if job_id == "storage_inventory":
+        if job_id in {"storage_inventory", "storage_delete"}:
             self.storage_inventory_output.setPlainText(
-                f"Storage inventory could not be loaded: {safe_user_error(error)}"
+                f"VICE storage operation failed: {safe_user_error(error)}"
             )
             return
         if job_id in {"privacy_inventory", "privacy_delete"}:
