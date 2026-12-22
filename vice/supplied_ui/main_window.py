@@ -76,7 +76,7 @@ from vice.cancellation import EmergencyStopCoordinator
 from vice.capabilities import build_runtime_capability_context
 from vice.runtime_context import build_runtime_capability_facts
 from vice.config import database_encryption_enabled, load_config, save_config_updates
-from vice.database_protection import enable_database_encryption
+from vice.database_protection import (\n    enable_database_encryption, database_protection_status,\n    rotate_database_encryption_key, recover_database_master_key,\n)
 from vice.automation import due_reminders, due_recurring_reminders
 from vice.model_router import response_mode_for_think_toggle
 from vice.mode_workflows import ModeWorkflowCoordinator
