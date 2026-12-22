@@ -222,6 +222,18 @@ class DocumentWorkspaceServiceTests(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             self.service.export_pdf(target)
 
+    def test_pdf_export_embeds_searchable_unicode_text(self):
+        target = self.root / "unicode-analysis.pdf"
+        created = export_document_pdf(
+            "Searchable Unicode — café, naïve, and smart quotes “VICE”.",
+            target,
+        )
+        extracted = self._extract_pdf_text(created)
+        self.assertIn("Unicode", extracted)
+        self.assertIn("café", extracted)
+        self.assertIn("—", extracted)
+        self.assertIn("“VICE”", extracted)
+
     def test_pdf_export_creates_real_non_overwriting_pdf(self):
         target = self.root / "analysis.pdf"
         created = export_document_pdf("\n".join(("# Summary", "", "A source-grounded result.")), target)
