@@ -5,12 +5,15 @@ from vice.freellmapi_service import FreeLLMAPIService
 
 
 class FakeVault:
-    def __init__(self):
+    def __init__(self, missing=False):
         self.reads = 0
+        self.missing = missing
     def read(self, provider):
         self.reads += 1
         if provider != "freellmapi":
             raise AssertionError("unexpected credential namespace")
+        if self.missing:
+            raise KeyError("No credential is stored for this provider.")
         return "freellmapi-test-key"
 
 
@@ -61,6 +64,14 @@ class FreeLLMAPIServiceTests(unittest.TestCase):
             self.service.test_connection()
         self.assertEqual(self.vault.reads, 0)
 
+    def test_missing_credential_fails_closed_without_gateway_request(self):
+        service = FreeLLMAPIService(
+            config_loader=lambda: self.config,
+            vault=FakeVault(missing=True),
+            client_factory=lambda port: self.fail("gateway must not be contacted without a credential"),
+        )
+        with self.assertRaises(KeyError):
+            service.test_connection()
     def test_test_connection_checks_the_fixed_profile(self):
         models = self.service.test_connection()
         self.assertIn(FREE_PROFILE_MODEL, models)
