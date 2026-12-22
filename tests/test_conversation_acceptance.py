@@ -251,6 +251,36 @@ class ConversationAcceptanceTests(unittest.TestCase):
                 "You are VICE.",
             )
 
+    def test_thinking_snapshot_records_advertised_boolean_controls(self):
+        class ShowSession:
+            def post(self, url, json, timeout):
+                response = Mock()
+                response.raise_for_status.return_value = None
+                response.json.return_value = {
+                    "thinking": {"values": [True, False], "default": True},
+                    "capabilities": ["completion", "tools"],
+                }
+                return response
+
+        client = _FakeClient([])
+        client.session = ShowSession()
+        snapshot = conversation_acceptance._thinking_snapshot(client)
+        self.assertTrue(snapshot["available"])
+        self.assertTrue(snapshot["metadata_present"])
+        self.assertEqual(snapshot["controls"], {"values": [True, False], "default": True})
+        self.assertEqual(snapshot["capabilities"], ["completion", "tools"])
+
+    def test_thinking_snapshot_reports_missing_endpoint_without_failing(self):
+        class UnavailableSession:
+            def post(self, *args, **kwargs):
+                raise RuntimeError("unsupported endpoint")
+
+        client = _FakeClient([])
+        client.session = UnavailableSession()
+        snapshot = conversation_acceptance._thinking_snapshot(client)
+        self.assertFalse(snapshot["available"])
+        self.assertIsNone(snapshot["controls"])
+
     def test_model_snapshot_rejects_missing_model_without_any_pull_request(self):
         class TagsOnlySession:
             def get(self, url, timeout):
