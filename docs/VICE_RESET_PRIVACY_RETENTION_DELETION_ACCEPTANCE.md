@@ -85,7 +85,7 @@ Relevant existing/new regression coverage:
 - `tests/test_runtime_logging.py`: privacy formatter and bounded rotating log behavior.
 - `tests/test_pinned_proxy.py`, `tests/test_safe_http.py`, `tests/test_pairing_server.py` and `tests/test_step_up_auth.py`: network and Android negative-path controls.
 
-The source/test changes are committed on `vice-reset`; Fast Validation #733 passed on source/test snapshot `3057552393e77dca351cda19845a0a083f2c7e81`: 1,965 tests passed (18 expected skips) and Sherpa real-model keyword/acoustic smoke passed. Comprehensive cross-platform/package validation is requested next. No claim of CI validation is made by this document.
+The source/test changes are committed on `vice-reset`. Fast Validation #736 passed on source/test SHA `6c2debd101427b8d736636a0507c346c70b574f9`. Comprehensive Validation #2206 passed all 13/13 jobs on the same SHA: Linux Python 3.11–3.14, Windows Python 3.11–3.14 SQLCipher/DPAPI/ACL, Windows Python 3.14 core compatibility, Android companion build, Linux/Windows dependency lock/audit/SBOM, and Windows clean-install/installer/package smoke. This hosted evidence does not replace physical HP Victus storage-path/UI/backup inspection or packet-capture and Android LAN acceptance.
 
 ## 5. Remaining acceptance gates
 
