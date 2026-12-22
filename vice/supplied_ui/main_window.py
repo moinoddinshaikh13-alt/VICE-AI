@@ -4096,11 +4096,20 @@ class ViceMainWindow(QMainWindow):
                 raise PermissionError("Private Mode is enabled. Cloud AI requests are blocked.")
             if enabled and not CredentialVault().contains("openai"):
                 raise RuntimeError("Add an OpenAI API key before enabling cloud requests.")
-            save_config_updates({
+            updates = {
                 "byok_enabled": bool(enabled),
                 "byok_provider_id": "openai",
                 "byok_model_id": "gpt-6-luna",
-            })
+            }
+            if not enabled and load_config().get("ai_mode") == "openai":
+                updates["ai_mode"] = "local"
+                if hasattr(self, "chat_provider_box"):
+                    self.chat_provider_box.blockSignals(True)
+                    local_index = self.chat_provider_box.findData("local")
+                    if local_index >= 0:
+                        self.chat_provider_box.setCurrentIndex(local_index)
+                    self.chat_provider_box.blockSignals(False)
+            save_config_updates(updates)
             self._refresh_byok_credential_status()
             self._refresh_byok_budget_status()
             self._sync_ai_mode_controls()
@@ -4180,11 +4189,15 @@ class ViceMainWindow(QMainWindow):
             return
         try:
             CredentialVault().delete(provider)
-            save_config_updates({"byok_enabled": False})
+            updates = {"byok_enabled": False}
+            if load_config().get("ai_mode") == "openai":
+                updates["ai_mode"] = "local"
+            save_config_updates(updates)
             self.byok_enable_check.blockSignals(True)
             self.byok_enable_check.setChecked(False)
             self.byok_enable_check.blockSignals(False)
             self._refresh_byok_credential_status()
+            self._sync_ai_mode_controls()
             QMessageBox.information(
                 self, "Stored key deleted",
                 "The local credential was deleted. If you no longer want the key to work, "
