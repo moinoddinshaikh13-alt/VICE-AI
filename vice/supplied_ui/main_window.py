@@ -83,6 +83,7 @@ from vice.database_protection import (
     recover_database_master_key,
 )
 from vice.privacy_storage import storage_inventory, delete_storage_category
+from vice.credential_vault import CredentialVault, SUPPORTED_PROVIDER_IDS
 from vice.automation import due_reminders, due_recurring_reminders
 from vice.model_router import response_mode_for_think_toggle
 from vice.mode_workflows import ModeWorkflowCoordinator
@@ -3595,6 +3596,46 @@ class ViceMainWindow(QMainWindow):
         floating_layout.addWidget(self.floating_orb_size_slider)
         lay.addWidget(floating_card)
 
+        byok_card = QFrame()
+        byok_card.setObjectName("Card")
+        byok_layout = QVBoxLayout(byok_card)
+        byok_layout.setContentsMargins(20, 18, 20, 18)
+        byok_layout.setSpacing(10)
+        byok_title = QLabel("Bring Your Own API Key (BYOK)")
+        byok_title.setStyleSheet("font-size: 16px; font-weight: 600;")
+        byok_layout.addWidget(byok_title)
+        byok_help = QLabel(
+            "Store a provider key in your Windows user Credential Manager. The key is never "
+            "written to config, SQLite, prompts, logs or backups. Credential storage is available "
+            "now, but cloud inference is NOT enabled yet; VICE continues to use local Ollama only. "
+            "A provider adapter, per-request data consent and spending controls must pass review "
+            "before any cloud request can be sent."
+        )
+        byok_help.setWordWrap(True)
+        byok_layout.addWidget(byok_help)
+        provider_row = QHBoxLayout()
+        provider_row.addWidget(QLabel("Provider"))
+        self.byok_provider_box = QComboBox()
+        for provider_id in sorted(SUPPORTED_PROVIDER_IDS):
+            self.byok_provider_box.addItem(provider_id.title(), provider_id)
+        self.byok_provider_box.currentIndexChanged.connect(self._refresh_byok_credential_status)
+        provider_row.addWidget(self.byok_provider_box, 1)
+        byok_layout.addLayout(provider_row)
+        byok_actions = QHBoxLayout()
+        self.byok_store_btn = QPushButton("Add / Replace Key")
+        self.byok_store_btn.clicked.connect(self._store_byok_credential)
+        self.byok_delete_btn = QPushButton("Delete Stored Key")
+        self.byok_delete_btn.clicked.connect(self._delete_byok_credential)
+        byok_actions.addWidget(self.byok_store_btn)
+        byok_actions.addWidget(self.byok_delete_btn)
+        byok_actions.addStretch()
+        byok_layout.addLayout(byok_actions)
+        self.byok_status = QLabel("Checking Windows Credential Manager…")
+        self.byok_status.setWordWrap(True)
+        byok_layout.addWidget(self.byok_status)
+        lay.addWidget(byok_card)
+        self._refresh_byok_credential_status()
+
         diagnostics_card = QFrame()
         diagnostics_card.setObjectName("Card")
         diagnostics_layout = QVBoxLayout(diagnostics_card)
@@ -3632,6 +3673,102 @@ class ViceMainWindow(QMainWindow):
         lay.addStretch()
         scroll.setWidget(page)
         self._register_page("settings", scroll)
+
+    def _selected_byok_provider(self):
+        if not hasattr(self, "byok_provider_box"):
+            return "openai"
+        return str(self.byok_provider_box.currentData() or "openai")
+
+    def _refresh_byok_credential_status(self, *_args):
+        if not hasattr(self, "byok_status"):
+            return
+        try:
+            configured = CredentialVault().contains(self._selected_byok_provider())
+            self.byok_status.setText(
+                "Key stored in this Windows user profile. Cloud inference remains disabled."
+                if configured else
+                "No key stored for this provider. Cloud inference remains disabled."
+            )
+            self.byok_store_btn.setEnabled(True)
+            self.byok_delete_btn.setEnabled(configured)
+        except Exception:
+            self.byok_status.setText(
+                "Windows Credential Manager is unavailable. No key was read or stored."
+            )
+            self.byok_store_btn.setEnabled(False)
+            self.byok_delete_btn.setEnabled(False)
+
+    def _store_byok_credential(self):
+        provider = self._selected_byok_provider()
+        try:
+            vault = CredentialVault()
+            exists = vault.contains(provider)
+        except Exception:
+            QMessageBox.warning(
+                self, "BYOK unavailable",
+                "VICE could not access Windows Credential Manager. No key was changed."
+            )
+            self._refresh_byok_credential_status()
+            return
+        if exists:
+            answer = QMessageBox.question(
+                self, "Replace provider key",
+                "Replace the stored key for this provider? The previous key will not be retained by VICE.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Cancel,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+        secret, accepted = QInputDialog.getText(
+            self, "Store provider key",
+            f"Paste your {provider.title()} API key. It will be stored only in Windows Credential Manager:",
+            QLineEdit.EchoMode.Password,
+        )
+        if not accepted:
+            return
+        try:
+            vault.store(provider, secret)
+            secret = ""
+            self._refresh_byok_credential_status()
+            QMessageBox.information(
+                self, "Provider key stored",
+                "The key is stored in this Windows user profile. Cloud inference is not enabled yet; "
+                "VICE will continue using local Ollama. Deleting this key later will not revoke it "
+                "at the provider—you must revoke it in the provider's account."
+            )
+        except Exception:
+            secret = ""
+            QMessageBox.warning(
+                self, "Key not stored",
+                "VICE could not store that key. No plaintext copy was saved by VICE."
+            )
+            self._refresh_byok_credential_status()
+
+    def _delete_byok_credential(self):
+        provider = self._selected_byok_provider()
+        answer = QMessageBox.question(
+            self, "Delete stored provider key",
+            f"Delete the stored {provider.title()} key from this Windows user profile? "
+            "This does not revoke the key at the provider.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            CredentialVault().delete(provider)
+            self._refresh_byok_credential_status()
+            QMessageBox.information(
+                self, "Stored key deleted",
+                "The local credential was deleted. If you no longer want the key to work, "
+                "revoke it separately in the provider's account."
+            )
+        except Exception:
+            QMessageBox.warning(
+                self, "Key not deleted",
+                "VICE could not delete the stored credential. No provider-side revocation was attempted."
+            )
+            self._refresh_byok_credential_status()
 
     def _build_tools_page(self):
         page = QWidget()
