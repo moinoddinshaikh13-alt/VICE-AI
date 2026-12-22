@@ -140,6 +140,8 @@ class PackageReleaseTests(unittest.TestCase):
                 self.assertIn("vice/documents.py", names)
                 self.assertIn("document-requirements.txt", names)
                 self.assertIn("pdf-requirements.txt", names)
+                self.assertIn("THIRD_PARTY_NOTICES.md", names)
+                self.assertIn("third_party_licenses/fpdf2-LGPL-3.0.txt", names)
                 self.assertIn("install_document_extras.bat", names)
                 self.assertIn("tests/test_pyside6_ui.py", names)
                 self.assertIn("docs/PYSIDE6_UI_MIGRATION.md", names)
