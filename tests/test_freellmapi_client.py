@@ -68,7 +68,7 @@ class FreeLLMAPIClientTests(unittest.TestCase):
         session = FakeSession(FakeResponse(
             payload={"model": "provider/model-x", "choices": [{"message": {"role": "assistant", "content": "Hello"}, "finish_reason": "stop"}],
                      "usage": {"prompt_tokens": 12, "completion_tokens": 8}},
-            headers={"X-Routed-Via": "groq/model-x", "X-Fallback-Trail": "provider-a -> provider-b"},
+            headers={"X-Routed-Via": "groq/model-x", "X-Fallback-Trail": "provider-a/model key1=rate_limit; provider-b/model key1=timeout"},
         ))
         result = FreeLLMAPIClient(session=session).chat_completion(
             "freellmapi-test-key", "Hello VICE", max_tokens=256
@@ -84,7 +84,7 @@ class FreeLLMAPIClientTests(unittest.TestCase):
         self.assertEqual(kwargs["headers"]["Authorization"], "Bearer freellmapi-test-key")
         self.assertEqual(result["text"], "Hello")
         self.assertEqual(result["routed_via"], "groq/model-x")
-        self.assertEqual(result["fallback_trail"], "provider-a -> provider-b")
+        self.assertEqual(result["fallback_trail"], "provider-a/model key1=rate_limit; provider-b/model key1=timeout")
         self.assertEqual((result["input_tokens"], result["output_tokens"]), (12, 8))
 
     def test_redirects_are_blocked_without_following(self):
