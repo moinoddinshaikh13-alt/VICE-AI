@@ -7244,7 +7244,8 @@ class ViceMainWindow(QMainWindow):
         self.active_inference = self._register_inference_worker(
             worker,
             on_completed=lambda reply, note, outcome=None: (
-                self._finish_chat_request(chat, reply, note, outcome=outcome)
+                (self.statusBar().showMessage("Answered by " + note, 9000),
+                 self._finish_chat_request(chat, reply, note, outcome=outcome))
                 if request_generation == self._request_generation
                 else self._record_request_action_result(
                     chat, "chat", "This cloud request was cancelled. No local action was taken."
