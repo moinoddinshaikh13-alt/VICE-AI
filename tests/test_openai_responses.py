@@ -17,13 +17,13 @@ class OpenAIResponsesTests(unittest.TestCase):
         self.assertEqual(seen["key"],"secret")
     def test_reasoning_metadata_is_not_returned_to_user(self):
         def transport(*args):
-            raw=json.dumps({"output":[{"type":"reasoning","summary":[]},{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Visible only"}]}],"usage":{"input_tokens":1,"output_tokens":2}}).encode()
+            raw=json.dumps({"status":"completed","output":[{"type":"reasoning","summary":[]},{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Visible only"}]}],"usage":{"input_tokens":1,"output_tokens":2}}).encode()
             return 200,raw,""
         result=create_text_response(provider_id="openai",model_id="gpt-6-luna",api_key="secret",messages=[{"role":"user","content":"Hi"}],transport=transport)
         self.assertEqual(result["text"],"Visible only")
     def test_tool_or_nontext_response_is_rejected(self):
         def transport(*args):
-            return 200,json.dumps({"output":[{"type":"function_call","name":"run_shell"}]}).encode(),""
+            return 200,json.dumps({"status":"completed","output":[{"type":"function_call","name":"run_shell"}]}).encode(),""
         with self.assertRaises(ProviderRequestError):
             create_text_response(provider_id="openai",model_id="gpt-6-luna",api_key="secret",messages=[{"role":"user","content":"Hi"}],transport=transport)
     def test_auth_error_is_sanitized_and_never_echoes_body(self):
