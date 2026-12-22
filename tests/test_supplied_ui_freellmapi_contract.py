@@ -37,6 +37,8 @@ class SuppliedUIFreeLLMAPIContractTests(unittest.TestCase):
         self.assertIn('load_config().get("ai_private_mode", False) is True', self.source)
         self.assertIn("item.setEnabled(not locked)", self.source)
         self.assertIn("Private Mode is active", self.source)
+        self.assertIn("freellmapi_free_profile_confirmed", self.source)
+        self.assertIn("_set_freellmapi_free_profile_confirmed", self.source)
 
     def test_gateway_test_checks_profile_and_port_is_loopback_only(self):
         self.assertIn("FreeLLMAPIService().test_connection()", self.source)
