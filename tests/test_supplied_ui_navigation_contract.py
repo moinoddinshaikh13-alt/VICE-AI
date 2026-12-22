@@ -77,7 +77,7 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn('self.privacy_category_combo = QComboBox()', self.source)
         for category in (
             '"chat"', '"memories"', '"tasks"', '"reminders"',
-            '"paired-devices"', '"device-history"', '"notifications"', '"audit"',
+            '"device-history"', '"notifications"', '"audit"',
         ):
             with self.subTest(category=category):
                 self.assertIn(category, self.source)
@@ -89,6 +89,8 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn('database.delete_data(selected)', self.source)
         self.assertIn('QMessageBox.StandardButton.Cancel', self.source)
         self.assertIn('This permanently deletes all VICE database records in:', self.source)
+        self.assertIn('Paired devices must be revoked through the authenticated companion unpair flow', self.source)
+        self.assertNotIn('("Paired devices and replay nonces", "paired-devices")', self.source)
         self.assertIn('elif job_id == "privacy_delete":', self.source)
         self.assertIn('elif job_id == "privacy_inventory":', self.source)
 
