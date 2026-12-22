@@ -192,3 +192,33 @@ The script requires the SQLCipher security extra and Windows DPAPI. It creates a
 - SEC-02: design complete; implementation and provider tests remain open.
 - SEC-03: hosted Windows acceptance pending; physical device, power-loss and multi-process tests remain open.
 - SEC-06: uv.lock regeneration and comprehensive audit/SBOM/package validation pending.
+
+
+## 17. Network egress route review — source-level result, 22 December 2026
+
+The current source has four intentionally distinct network paths. This is a source review of the current implementation, not a packet capture or physical LAN penetration test.
+
+| Route | Initiator and destination | Source controls found | Evidence/tests |
+|---|---|---|---|
+| Local inference | Desktop/voice/document/vision clients to local Ollama | Exact loopback endpoint validation; no arbitrary remote host; Ollama requests disable inherited proxy settings | Ollama client contract tests and local vision loopback tests |
+| Public read-only browsing/download | User-provided public URL to public HTTP(S) origin | DNS resolution is pinned to numeric public IPs; all returned addresses must be global; redirects are revalidated/re-resolved; HTTPS downgrade, embedded credentials, private IPs and non-default ports are blocked; direct client sends GET only and bounds body size | tests/test_safe_http.py; tests/test_download_manager.py |
+| Interactive browser | User-initiated Playwright context through VICE loopback pinned proxy | Proxy validates/pins destination; private destinations blocked; mutating methods and ambiguous framing rejected; redirect targets revalidated; HTTPS downgrade blocked; WebSockets are closed using dedicated route_web_socket; typed data prevents later cross-host navigation | tests/test_pinned_proxy.py; tests/test_browser_automation.py |
+| Android companion | Opt-in phone connection to the PC over local HTTPS | Server binds localhost by default; LAN bind requires explicit host choice; TLS 1.2 minimum and certificate fingerprint; per-device token hash, HMAC, timestamp and nonce; nonce acceptance persisted in DB; per-device/route rate limits; bounded body, worker and transfer quotas; phone chat contexts isolated per device; app launch requires local broker approval and biometric step-up signature | tests/test_pairing_server.py; tests/test_step_up_auth.py |
+
+Other network activity:
+
+- Installer/package setup contacts PyPI/GitHub/model-hosting endpoints to retrieve software or model files after the user starts installation. This is software/model download traffic, not conversation or microphone upload.
+- Ollama model pulls are requested through the local Ollama service; the model service contacts its configured registry. VICE does not forward chat history as part of model download.
+- Browser search planning opens a user-requested search URL in the browser path; search terms are sent to that chosen public search provider.
+- No cloud LLM provider, API-key credential vault, automatic telemetry SDK or background conversation upload path is present in the current active desktop request path.
+
+### Source-level conclusion
+
+The main public egress routes are user-initiated and separated from local inference. The direct HTTP and browser proxy code includes DNS pinning and redirect revalidation; the Android companion is a separate opt-in local-LAN surface. No code path found in this pass forwards microphone audio, local conversation history or desktop screenshots to a remote inference endpoint.
+
+### Remaining SEC-01 verification
+
+- Complete line-by-line review of all log/exception call sites and model-download manifests remains open; the route review above is not a proof that no accidental content can enter every diagnostic.
+- Verify Windows Firewall Private-only scope, certificate rotation/re-pair, LAN disconnect/reconnect, phone revocation and biometric key invalidation on the HP Victus/Poco.
+- Perform a packet-capture acceptance with the user’s normal workload and confirm only the listed user-initiated destinations appear. The GitHub runner cannot observe the user's physical network.
+- Re-run the network-negative suites on the comprehensive lock-bearing source commit.
