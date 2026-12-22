@@ -130,6 +130,43 @@ class ConfigMigrationTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     config._migrate_config(values)
 
+    def test_gateway_mode_migration_defaults_local_and_private_lock_off(self):
+        migrated, changed = config._migrate_config({"config_schema_version": 3})
+        self.assertTrue(changed)
+        self.assertEqual(migrated["ai_mode"], "local")
+        self.assertFalse(migrated["private_mode_enabled"])
+        self.assertFalse(migrated["freellmapi_enabled"])
+        self.assertEqual(migrated["freellmapi_port"], 31415)
+        self.assertEqual(migrated["config_schema_version"], 4)
+
+    def test_gateway_mode_rejects_invalid_mode_flags_and_ports(self):
+        invalid = (
+            {"ai_mode": "remote"},
+            {"private_mode_enabled": "yes"},
+            {"freellmapi_enabled": 1},
+            {"freellmapi_port": 80},
+            {"freellmapi_port": 65536},
+            {"freellmapi_port": True},
+        )
+        for override in invalid:
+            with self.subTest(override=override):
+                values = {
+                    "config_schema_version": 4,
+                    "ai_mode": "local",
+                    "private_mode_enabled": False,
+                    "freellmapi_enabled": False,
+                    "freellmapi_port": 31415,
+                    "byok_enabled": False,
+                    "byok_provider_id": "openai",
+                    "byok_model_id": "gpt-6-luna",
+                    "byok_per_request_limit_microusd": 100000,
+                    "byok_daily_limit_microusd": 1000000,
+                    "byok_monthly_limit_microusd": 5000000,
+                }
+                values.update(override)
+                with self.assertRaises(ValueError):
+                    config._migrate_config(values)
+
     def test_future_schema_is_rejected_without_modification(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "config.json"
