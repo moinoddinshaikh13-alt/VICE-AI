@@ -76,6 +76,7 @@ from vice.cancellation import EmergencyStopCoordinator
 from vice.capabilities import build_runtime_capability_context
 from vice.runtime_context import build_runtime_capability_facts
 from vice.config import database_encryption_enabled, load_config, save_config_updates
+from vice.database_protection import enable_database_encryption
 from vice.automation import due_reminders, due_recurring_reminders
 from vice.model_router import response_mode_for_think_toggle
 from vice.mode_workflows import ModeWorkflowCoordinator
@@ -3710,6 +3711,12 @@ class ViceMainWindow(QMainWindow):
         )
         self.backup_status_lbl.setWordWrap(True)
         bl.addWidget(self.backup_status_lbl)
+        self.database_encryption_status_lbl = QLabel()
+        self.database_encryption_status_lbl.setWordWrap(True)
+        bl.addWidget(self.database_encryption_status_lbl)
+        self.database_encryption_btn = QPushButton("Enable SQLCipher database encryption")
+        self.database_encryption_btn.clicked.connect(self._enable_database_encryption_from_ui)
+        bl.addWidget(self.database_encryption_btn)
         self.backup_create_encrypted_btn.clicked.connect(self._create_encrypted_backup_from_ui)
         self.backup_restore_btn.clicked.connect(self._restore_selected_backup_from_ui)
         self.backup_refresh_btn.clicked.connect(self._refresh_backup_data)
@@ -3779,6 +3786,29 @@ class ViceMainWindow(QMainWindow):
         self.backup_create_legacy_btn.setEnabled(
             not self._backup_busy and legacy_allowed and self.backup_legacy_opt_in.isChecked()
         )
+        if hasattr(self, "database_encryption_btn"):
+            try:
+                encryption_enabled = database_encryption_enabled()
+            except Exception:
+                encryption_enabled = None
+            self.database_encryption_btn.setEnabled(
+                not self._backup_busy and encryption_enabled is False
+            )
+            if self._backup_busy:
+                pass
+            elif encryption_enabled is True:
+                self.database_encryption_status_lbl.setText(
+                    "Live database encryption is enabled with SQLCipher."
+                )
+            elif encryption_enabled is False:
+                self.database_encryption_status_lbl.setText(
+                    "Live database encryption is OFF. Windows current-user ACLs restrict other accounts "
+                    "but are not equivalent to database encryption."
+                )
+            else:
+                self.database_encryption_status_lbl.setText(
+                    "Database encryption status could not be verified. The migration control is disabled."
+                )
         selected = self.backup_list.currentItem()
         selected_data = selected.data(Qt.ItemDataRole.UserRole) if selected else None
         restore_allowed = (
@@ -3788,9 +3818,11 @@ class ViceMainWindow(QMainWindow):
         )
         self.backup_restore_btn.setEnabled(not self._backup_busy and restore_allowed)
 
-    def _prompt_backup_passphrase(self, title: str, *, confirm: bool = False):
+    def _prompt_backup_passphrase(
+        self, title: str, *, confirm: bool = False, label: str = "Backup passphrase"
+    ):
         passphrase, accepted = QInputDialog.getText(
-            self, title, "Backup passphrase (minimum 12 characters):",
+            self, title, f"{label} (minimum 12 characters):",
             QLineEdit.EchoMode.Password,
         )
         if not accepted:
@@ -3831,6 +3863,96 @@ class ViceMainWindow(QMainWindow):
             lambda: create_encrypted_backup(None, passphrase),
         ):
             self.backup_status_lbl.setText("Another backup operation is already running.")
+
+    def _enable_database_encryption_from_ui(self):
+        if self._backup_busy:
+            return
+        try:
+            if database_encryption_enabled():
+                QMessageBox.information(
+                    self, "Database encryption already enabled",
+                    "VICE is already using SQLCipher for its live database.",
+                )
+                self._update_backup_controls()
+                return
+        except Exception as exc:
+            QMessageBox.warning(
+                self, "Database encryption status unavailable",
+                f"VICE could not safely verify the current database mode: {safe_user_error(exc)}",
+            )
+            return
+
+        active_inference = bool(
+            self.active_inference is not None and self.active_inference.isRunning()
+        )
+        active_voice_capture = any(
+            worker is not None and worker.isRunning()
+            for worker in (self.speech_worker, self.chat_speech_worker)
+        )
+        active_browser = bool(getattr(self, "_browser_requests", {}))
+        active_document = bool(getattr(self, "_document_requests", {}))
+        if active_inference or active_voice_capture or active_browser or active_document:
+            QMessageBox.warning(
+                self, "Database protection unavailable while VICE is busy",
+                "Finish active chat, voice, browser and document operations before changing "
+                "the live database encryption mode. No data was changed.",
+            )
+            return
+
+        backup_passphrase = self._prompt_backup_passphrase(
+            "Create protected pre-migration backup", confirm=True
+        )
+        if backup_passphrase is None:
+            return
+        recovery_path, _ = QFileDialog.getSaveFileName(
+            self,
+            "Save separate VICE master-key recovery file",
+            "VICE-master-key.vicekey",
+            "VICE master-key recovery (*.vicekey)",
+        )
+        if not recovery_path:
+            return
+        recovery_passphrase = self._prompt_backup_passphrase(
+            "Protect master-key recovery file",
+            confirm=True,
+            label="Recovery passphrase",
+        )
+        if recovery_passphrase is None:
+            return
+        if backup_passphrase == recovery_passphrase:
+            QMessageBox.warning(
+                self, "Use separate passphrases",
+                "The encrypted database backup and master-key recovery file must use different passphrases.",
+            )
+            return
+
+        answer = QMessageBox.question(
+            self,
+            "Enable SQLCipher database encryption",
+            "VICE will create an encrypted pre-migration recovery backup including paired-device "
+            "state, create a separate passphrase-protected master-key recovery file, migrate the "
+            "live database to SQLCipher, and verify the result. Save the recovery file outside "
+            "VICE's local data directory, preferably on removable or separately protected storage. "
+            "Close every other VICE instance before continuing. Keep both passphrases safe; VICE "
+            "does not store them. Do not interrupt the migration. Continue?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+
+        self.backup_status_lbl.setText(
+            "Preparing encrypted recovery material and SQLCipher migration. Do not close VICE…"
+        )
+        if not self._start_backup_job(
+            "database_encryption_migration",
+            lambda: enable_database_encryption(
+                backup_passphrase, recovery_path, recovery_passphrase
+            ),
+        ):
+            self.backup_status_lbl.setText(
+                "Another data-protection operation is already running. No migration was started."
+            )
 
     def _create_legacy_backup_from_ui(self):
         if not self.backup_legacy_opt_in.isChecked():
@@ -4258,7 +4380,10 @@ class ViceMainWindow(QMainWindow):
             self._refresh_voice_profile_choices(preferred_id=profile_id)
             self._on_voice_profile_changed(self.voice_profile_combo.currentIndex())
             self.statusBar().showMessage("Voice model installed locally.", 6000)
-        elif job_id in {"backup_create_encrypted", "backup_create_legacy", "backup_restore"}:
+        elif job_id in {
+            "backup_create_encrypted", "backup_create_legacy", "backup_restore",
+            "database_encryption_migration",
+        }:
             self._backup_busy = False
             self._update_backup_controls()
         worker.deleteLater()
@@ -4357,6 +4482,28 @@ class ViceMainWindow(QMainWindow):
                 "No report was uploaded."
             )
             self.diagnostics_copy_btn.setEnabled(bool(report))
+        elif job_id == "database_encryption_migration":
+            self._refresh_backup_data()
+            backup_name = Path(result.get("backup", "")).name
+            recovery_name = Path(result.get("recovery_file", "")).name
+            self.backup_status_lbl.setText(
+                "SQLCipher database encryption is enabled and the final integrity check passed. "
+                "Restart VICE before continuing."
+            )
+            self._notify_event(
+                "Database encryption enabled",
+                "The live database is protected with SQLCipher. Restart VICE to reload all database users.",
+                "success",
+                "system",
+            )
+            QMessageBox.information(
+                self, "Database encryption enabled",
+                "SQLCipher migration and integrity verification completed.\n\n"
+                f"Encrypted recovery backup: {backup_name}\n"
+                f"Separate master-key recovery file: {recovery_name}\n\n"
+                "Keep both passphrases safe and store the recovery file separately. "
+                "Restart VICE before continuing.",
+            )
         elif job_id == "backup_create_encrypted":
             self._refresh_backup_data()
             self.backup_status_lbl.setText(f"Encrypted backup created: {Path(result).name}")
@@ -4392,6 +4539,21 @@ class ViceMainWindow(QMainWindow):
     def _on_background_failed(self, job_id: str, error: str):
         worker = self.sender()
         if worker is not None and self._background_workers.get(job_id) is not worker:
+            return
+        if job_id == "database_encryption_migration":
+            self._refresh_backup_data()
+            self.backup_status_lbl.setText(
+                "Database encryption migration did not complete. Do not delete any generated "
+                "backup or recovery file; inspect the error before retrying."
+            )
+            QMessageBox.critical(
+                self, "Database encryption migration failed",
+                "VICE could not complete the database-protection workflow.\n\n"
+                f"{safe_user_error(error, fallback='The migration failed safely.')}\n\n"
+                "Keep any generated encrypted backup and master-key recovery file. "
+                "If the message says the migration completed but the setting was not committed, "
+                "do not restart VICE until the database/configuration state has been repaired.",
+            )
             return
         if job_id == "voice_install":
             self.voice_profile_status.setText(
