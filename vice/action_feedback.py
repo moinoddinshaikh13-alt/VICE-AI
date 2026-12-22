@@ -224,9 +224,10 @@ def build_voice_response(response, *, action_note="", user_request=""):
                         f"Opening {target} needs your approval. "
                         "Please review the confirmation in VICE."
                     )
-            except Exception:
-                logging.getLogger(__name__).exception(
-                    "Could not evaluate voice launch confirmation policy."
+            except Exception as exc:
+                logging.getLogger(__name__).warning(
+                    "Could not evaluate voice launch confirmation policy (%s).",
+                    type(exc).__name__,
                 )
                 return "The application launch is ready for confirmation in VICE."
 
@@ -256,9 +257,10 @@ def build_voice_response(response, *, action_note="", user_request=""):
                         f"This step needs your approval: {preview}. "
                         "Please review it in VICE before I continue."
                     )
-        except Exception:
-            logging.getLogger(__name__).exception(
-                "Could not evaluate voice task-plan confirmation policy."
+        except Exception as exc:
+            logging.getLogger(__name__).warning(
+                "Could not evaluate voice task-plan confirmation policy (%s).",
+                type(exc).__name__,
             )
             return "The requested steps are ready for review in VICE."
 
@@ -297,15 +299,14 @@ def safe_user_error(error, *, fallback="I couldn't complete that request. Please
     if "Technical detail:" in raw:
         safe_part, diagnostic_part = raw.split("Technical detail:", 1)
         logging.getLogger(__name__).debug(
-            "Suppressed user-facing technical detail: %s",
-            diagnostic_part.strip()[:2000],
+            "Suppressed user-facing technical detail."
         )
         raw = safe_part.strip()
     if (
         re.match(r"^(?:Traceback|[\w.]+(?:Error|Exception):)", raw, re.IGNORECASE)
         or _INTERNAL_DIAGNOSTIC.search(raw)
     ):
-        logging.getLogger(__name__).debug("Suppressed user-facing exception detail: %s", raw[:2000])
+        logging.getLogger(__name__).debug("Suppressed user-facing exception detail.")
         return fallback
     lowered = raw.casefold()
     if any(token in lowered for token in ("timed out", "timeout expired", "deadline exceeded")):
