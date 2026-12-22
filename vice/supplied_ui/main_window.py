@@ -3845,6 +3845,17 @@ class ViceMainWindow(QMainWindow):
                 **({"ai_mode": "local"} if enabled else {}),
             })
             if enabled:
+                # Cancel an in-flight cloud request as soon as the persistent
+                # lock is committed. The provider may already have received it.
+                active_worker = getattr(self, "active_inference", None)
+                if getattr(self, "_active_cloud_mode", None) in {"freellmapi", "openai"} and active_worker is not None and active_worker.isRunning():
+                    if self._active_generation_cancel is not None:
+                        self._active_generation_cancel.set()
+                    active_worker.stop()
+                    self.statusBar().showMessage(
+                        "Private Mode enabled. Cancellation requested for the in-flight cloud request; the provider may already have received it.",
+                        12000,
+                    )
                 # The lock takes effect before any future cloud dispatch.
                 if hasattr(self, "chat_provider_box"):
                     self.chat_provider_box.blockSignals(True)
@@ -7325,6 +7336,7 @@ class ViceMainWindow(QMainWindow):
         self._active_stream_label = self._add_bubble(
             self.chat_stream_lay, "assistant", "", "VICE · Automatic Cloud AI"
         )
+        self._active_cloud_mode = "freellmapi"
         self._active_generation_cancel = threading.Event()
         cancel_event = self._active_generation_cancel
         self._set_generation_controls(True)
@@ -7430,6 +7442,7 @@ class ViceMainWindow(QMainWindow):
         request_generation = self._request_generation
         self._load_active_chat()
         self._active_stream_label = self._add_bubble(self.chat_stream_lay, "assistant", "", "VICE · OpenAI")
+        self._active_cloud_mode = "openai"
         self._active_generation_cancel = threading.Event()
         cancel_event = self._active_generation_cancel
         self._set_generation_controls(True)
@@ -7575,6 +7588,7 @@ class ViceMainWindow(QMainWindow):
     def _finish_chat_request(self, chat_obj: Dict, reply: str, action_note: str = "", *, outcome=None):
         self._set_generation_controls(False)
         self._active_generation_cancel = None
+        self._active_cloud_mode = None
         self._active_stream_label = None
         self._apply_request_outcome_status(outcome)
         command = self._decode_self_interface_action_note(action_note)
@@ -7989,6 +8003,7 @@ class ViceMainWindow(QMainWindow):
         if generation == self._request_generation:
             self._set_generation_controls(False)
             self._active_generation_cancel = None
+            self._active_cloud_mode = None
             self._active_stream_label = None
         if generation != self._request_generation:
             self._record_request_action_result(
