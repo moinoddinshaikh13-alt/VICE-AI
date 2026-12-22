@@ -191,7 +191,7 @@ class _GpuTelemetrySampler:
     def stop(self) -> dict:
         self._stop.set()
         if self._thread is not None:
-            self._thread.join(timeout=max(2.0, self.interval_seconds * 2))
+            self._thread.join(timeout=max(3.0, self.interval_seconds * 2))
         with self._lock:
             return {
                 "available": self._sample_count > 0,
@@ -363,7 +363,7 @@ def run_benchmark(args) -> dict:
                     "error": None,
                 })
                 print(
-                    f"\\n[{engine} #{repeat_index + 1}] {result.engine} "
+                    f"\n[{engine} #{repeat_index + 1}] {result.engine} "
                     f"{elapsed:.2f}s (RTF {elapsed / max(audio_duration, 0.001):.2f})"
                 )
                 print(text)
@@ -392,7 +392,7 @@ def run_benchmark(args) -> dict:
                     "cer": None,
                     "error": str(exc),
                 })
-                print(f"\\n[{engine} #{repeat_index + 1}] FAILED after {elapsed:.2f}s: {exc}")
+                print(f"\n[{engine} #{repeat_index + 1}] FAILED after {elapsed:.2f}s: {exc}")
 
     report = {
         "timestamp_utc": datetime.now(timezone.utc).isoformat(),
