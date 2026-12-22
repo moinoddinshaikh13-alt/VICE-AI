@@ -518,7 +518,7 @@ def recover_database_master_key(
                 )
 
         try:
-            installed = store_master_key(master_key)
+            installed = store_master_key(master_key, key_path)
         except Exception as exc:
             if quarantined is not None and not key_path.exists():
                 try:
