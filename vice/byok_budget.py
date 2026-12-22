@@ -62,6 +62,7 @@ class UsageLedger:
         request_id = str(uuid.uuid4())
         with _LEDGER_LOCK, self._db_context() as db:
             db.execute(_TABLE)
+            db.execute("BEGIN IMMEDIATE")
             day_total = db.execute(
                 "SELECT COALESCE(SUM(CASE WHEN actual_microusd IS NULL THEN reserved_microusd ELSE actual_microusd END),0) FROM vice_byok_usage WHERE substr(created_at,1,10)=?",
                 (day,),
