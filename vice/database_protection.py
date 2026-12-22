@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hmac
 import os
+import secrets
 from pathlib import Path
 
 from . import database
@@ -394,8 +395,59 @@ def rotate_database_encryption_key(
         raise
 
 
-def recover_database_master_key(recovery_path, recovery_passphrase: str) -> dict:
-    """Install a recovered DPAPI key only after it proves it opens the live DB."""
+def _quarantine_invalid_key_file(key_path: Path, expected_stat) -> Path:
+    """Atomically preserve an invalid protected key under a unique sibling name."""
+    if key_path.is_symlink() or not key_path.is_file():
+        raise RuntimeError("The existing protected key is not a regular file; it will not be replaced.")
+    current = key_path.stat()
+    identity = lambda value: (
+        value.st_dev, value.st_ino, value.st_size, value.st_mtime_ns
+    )
+    if identity(current) != identity(expected_stat):
+        raise RuntimeError("The protected key changed during recovery. No key file was replaced.")
+
+    for _attempt in range(10):
+        quarantine = key_path.with_name(
+            f"{key_path.name}.invalid-{secrets.token_hex(8)}"
+        )
+        try:
+            descriptor = os.open(
+                quarantine, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600
+            )
+        except FileExistsError:
+            continue
+        else:
+            os.close(descriptor)
+        try:
+            latest = key_path.stat()
+            if identity(latest) != identity(expected_stat):
+                raise RuntimeError(
+                    "The protected key changed during recovery. No key file was replaced."
+                )
+            # The destination was reserved with O_EXCL, so an existing recovery
+            # artifact cannot be overwritten by this quarantine operation.
+            os.replace(key_path, quarantine)
+            return quarantine
+        except Exception:
+            quarantine.unlink(missing_ok=True)
+            raise
+    raise FileExistsError("Could not reserve a unique quarantine path for the invalid protected key.")
+
+
+def recover_database_master_key(
+    recovery_path,
+    recovery_passphrase: str,
+    *,
+    replace_invalid_key: bool = False,
+) -> dict:
+    """Install a verified recovery key, optionally quarantining an invalid key file.
+
+    A present key is never replaced merely because recovery was requested. The
+    recovery envelope must first authenticate and independently pass SQLCipher
+    integrity validation. If a current key exists, it is also tested against the
+    live database. Only a key that fails that test may be quarantined, and only
+    when the caller explicitly opts in. The original bytes are preserved.
+    """
     _ensure_windows_dpapi()
     if not isinstance(recovery_passphrase, str) or not 12 <= len(recovery_passphrase) <= 1024:
         raise ValueError("Recovery passphrase must contain between 12 and 1024 characters.")
@@ -406,10 +458,8 @@ def recover_database_master_key(recovery_path, recovery_passphrase: str) -> dict
     if target.is_symlink() or not target.is_file():
         raise RuntimeError("The encrypted database is missing or has an unsafe path.")
     key_path = default_key_path()
-    if key_path.is_symlink() or key_path.exists():
-        raise FileExistsError(
-            "A protected key file already exists. Recovery will not overwrite it; preserve and review it first."
-        )
+    if key_path.is_symlink():
+        raise RuntimeError("The protected key path is a symbolic link. Preserve it and resolve the unsafe path manually.")
     recovery = Path(recovery_path).expanduser()
     if recovery.is_symlink() or not recovery.is_file():
         raise FileNotFoundError("Select an existing regular VICE recovery file.")
@@ -420,11 +470,9 @@ def recover_database_master_key(recovery_path, recovery_passphrase: str) -> dict
 
     load_sqlcipher()
     with database.database_exclusive():
-        if key_path.is_symlink() or key_path.exists():
-            raise FileExistsError(
-                "A protected key file appeared during recovery. VICE will not overwrite it."
-            )
         master_key = import_recovery_file(recovery, recovery_passphrase)
+        # Prove the recovery envelope is correct before inspecting or moving the
+        # existing key. A corrupt database therefore cannot trigger quarantine.
         connection = connect_encrypted(target, master_key)
         try:
             check = connection.execute("PRAGMA quick_check").fetchone()
@@ -432,7 +480,52 @@ def recover_database_master_key(recovery_path, recovery_passphrase: str) -> dict
                 raise RuntimeError("The recovery key did not pass SQLCipher integrity validation.")
         finally:
             connection.close()
-        installed = store_master_key(master_key)
+
+        quarantined = None
+        if key_path.exists():
+            if key_path.is_symlink() or not key_path.is_file():
+                raise RuntimeError("The existing protected key is not a regular file; it will not be replaced.")
+            expected_stat = key_path.stat()
+            try:
+                from .key_store import _default_protector
+                _protect, unprotect = _default_protector()
+                existing_key = unprotect(key_path.read_bytes())
+                if not isinstance(existing_key, bytes) or len(existing_key) != 32:
+                    raise ValueError("Existing protected key has an invalid value.")
+                current_connection = connect_encrypted(target, existing_key)
+                try:
+                    current_check = current_connection.execute("PRAGMA quick_check").fetchone()
+                    if not current_check or current_check[0] != "ok":
+                        raise RuntimeError("Existing key failed SQLCipher integrity validation.")
+                finally:
+                    current_connection.close()
+            except Exception as exc:
+                if not replace_invalid_key:
+                    raise FileExistsError(
+                        "The existing protected key is invalid. Explicitly confirm replacement after "
+                        "verifying the separate recovery file; the existing key has not been changed."
+                    ) from exc
+                quarantined = _quarantine_invalid_key_file(key_path, expected_stat)
+            else:
+                raise FileExistsError(
+                    "The existing protected key already opens the encrypted database. "
+                    "VICE will not replace a valid key."
+                )
+
+        try:
+            installed = store_master_key(master_key)
+        except Exception as exc:
+            if quarantined is not None and not key_path.exists():
+                try:
+                    os.replace(quarantined, key_path)
+                except OSError as restore_exc:
+                    raise RuntimeError(
+                        f"Key installation failed and the invalid original key remains preserved at "
+                        f"{quarantined}; automatic restoration to the active key path also failed: "
+                        f"{restore_exc}"
+                    ) from exc
+            raise
+
         connection = database.connect_database()
         try:
             check = connection.execute("PRAGMA quick_check").fetchone()
@@ -440,4 +533,8 @@ def recover_database_master_key(recovery_path, recovery_passphrase: str) -> dict
                 raise RuntimeError("The installed DPAPI key failed the final database integrity check.")
         finally:
             connection.close()
-    return {"status": "recovered", "key_file": str(installed)}
+
+    result = {"status": "recovered", "key_file": str(installed)}
+    if quarantined is not None:
+        result["quarantined_invalid_key_file"] = str(quarantined)
+    return result
