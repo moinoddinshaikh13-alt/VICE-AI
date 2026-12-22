@@ -5,11 +5,15 @@ import hashlib
 import hmac
 import json
 import time
+import secrets
+import threading
 
 MAX_MESSAGES = 8
 MAX_MESSAGE_CHARS = 8000
 MAX_TOTAL_CHARS = 16000
 RECEIPT_TTL_SECONDS = 120
+_USED_RECEIPTS = set()
+_RECEIPT_LOCK = threading.RLock()
 
 @dataclass(frozen=True)
 class ConsentReceipt:
@@ -18,6 +22,7 @@ class ConsentReceipt:
     payload_digest: str
     created_at: float
     data_classes: tuple[str, ...]
+    nonce: str
 
 def minimize_messages(messages, *, include_recent=False):
     if not isinstance(messages, (list, tuple)):
@@ -64,7 +69,7 @@ def issue_consent(provider_id, model_id, messages, max_output_tokens, *, include
         provider_id=str(provider_id), model_id=str(model_id),
         payload_digest=payload_digest(provider_id, model_id, selected, max_output_tokens),
         created_at=float(time.time() if now is None else now),
-        data_classes=tuple(classes),
+        data_classes=tuple(classes), nonce=secrets.token_urlsafe(24),
     )
 
 def validate_consent(receipt, provider_id, model_id, messages, max_output_tokens, *, now=None):
@@ -78,4 +83,8 @@ def validate_consent(receipt, provider_id, model_id, messages, max_output_tokens
     expected = payload_digest(provider_id, model_id, messages, max_output_tokens)
     if not hmac.compare_digest(receipt.payload_digest, expected):
         raise PermissionError("The cloud payload changed after preview; consent is invalid.")
+    with _RECEIPT_LOCK:
+        if receipt.nonce in _USED_RECEIPTS:
+            raise PermissionError("This cloud consent was already used; review the request again.")
+        _USED_RECEIPTS.add(receipt.nonce)
     return True
