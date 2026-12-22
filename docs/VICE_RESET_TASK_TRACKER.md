@@ -20,14 +20,31 @@
 | Phase | Scope | Status | Exit condition |
 |---|---|---|---|
 | 0 | Baseline and branch isolation | CLOSED | Verified branch and baseline; no unapproved integration |
-| 1 | Architecture, configuration, dependency, packaging, documentation and CI audit | **CLOSED — ACCEPTED** | All audit deliverables complete; Comprehensive Run #2189 passed 13/13 jobs on the lock-bearing source SHA, including dependency/SBOM, Android and Windows package/installer smoke |
-| 2 | Conversational intelligence and natural response | IN PROGRESS — acceptance open | Human-reviewed local model baseline, multilingual/hinglish accuracy and context/follow-up evaluation |
-| 3 | Agent orchestration and tools | OPEN | Typed tool loop, policy enforcement, provenance, cancellation, verification and regression acceptance |
-| 4 | Browser, research and PC automation | OPEN / partial inherited implementation | Integrated safe research and UI automation, end-to-end evidence and target-device acceptance |
-| 5 | UI and interaction | OPEN / partial inherited implementation | UI regression and hardware acceptance |
-| 6 | Security and privacy | OPEN — high priority | Threat model, data-flow/egress, key lifecycle, ACLs, deletion, recovery and security tests accepted |
-| 7 | Hybrid intelligence and BYOK | ARCHITECTURE APPROVED; IMPLEMENTATION NOT STARTED | Provider-neutral adapters, local default, explicit BYOK, no silent spend/egress, secret vault and policy tests |
-| 8–11 | Integration, validation, packaging and release | OPEN | Full regression, Windows/Android integration, reproducible release and user acceptance |
+| 1 | Architecture, configuration, dependency, packaging, documentation and CI audit | CLOSED — ACCEPTED | All audit deliverables complete; comprehensive CI, dependency/SBOM, Android and Windows package/installer gates passed |
+| 2 | Conversation intelligence and natural response | IN PROGRESS — acceptance open | Human-reviewed local model baseline, multilingual/Hinglish response quality, context/follow-up evaluation and Chat/Voice parity |
+| 3 | Memory and continuity | OPEN | Relevant memory retrieval, persistence, review/correction/deletion and stale-context isolation accepted |
+| 4 | Capability awareness and action outcome contract | OPEN | Live capability registry and typed, verified action outcomes accepted |
+| 5 | Voice pipeline and live interaction | OPEN | Windows Core Audio, wake-word, ASR, VAD, TTS, interruption and target-device acceptance |
+| 6 | PC application control and task execution | OPEN | Canonical main-application discovery, app aliases, supporting-file exclusion, reliable launch/close, UI automation and multi-step task verification |
+| 7 | Internet access and hybrid online/offline operation | OPEN — BYOK architecture approved, implementation pending | Provider adapters, credential vault, explicit consent, privacy/cost controls and offline fallback accepted |
+| 8 | Performance and resource optimization | OPEN | Measured latency, token, CPU/RAM/VRAM and voice-turn improvements without correctness regressions |
+| 9 | UI consistency and usability | OPEN | UI lifecycle, layout, accessibility and target-device regression acceptance |
+| 10 | Security, privacy and Android companion | OPEN — high priority | Threat model, data-flow/egress, key lifecycle, ACLs, deletion, recovery and Android security accepted |
+| 11 | End-to-end acceptance and release readiness | OPEN | Full regression, Windows/Android integration, reproducible release and user acceptance |
+
+
+## Current execution checkpoint — Phase 2
+
+Phase 0 and Phase 1 remain CLOSED. Do not reopen them for ordinary Phase 2 work; reopen only if new evidence shows a baseline/audit defect.
+
+**Phase 2 first gate: establish a reproducible local-model conversational baseline before changing prompts, context budgets or sampling.** The selected baseline model is `qwen3:4b-instruct-2507-q4_K_M`; do not download or switch models without the user's explicit direction. Use `scripts/conversation_acceptance.py` and `docs/VICE_CONVERSATION_EVALUATION_PROTOCOL.md` on the user's Windows PC with local Ollama. Compare Chat and Voice prompt surfaces using the same scenario set and record model digest, prompt hash, TTFT, wall latency, token counts, quality flags and human rubric scores. No model-quality acceptance can be claimed from mocked CI alone.
+
+**Current Phase 2 work sequence:**
+1. CONV-01 — run and review the target-device local-model baseline; classify failures by prompt, context, model capability, response surface or runtime routing.
+2. CONV-02 — evaluate Hinglish response generation separately from ASR transcription; retain ASR engine/language-routing defects for Phase 5.
+3. Audit follow-up/reference resolution, topic changes, clarification lifecycle and context compaction with realistic multi-turn cases.
+4. Make one evidence-backed change at a time, add regression tests, rerun the exact baseline, and preserve the best known report.
+5. Close Phase 2 only after human review and target-device Chat/Voice acceptance; then proceed to Phase 3 Memory and Continuity.
 
 ## Phase 1 task register
 
@@ -59,7 +76,7 @@
 | CONV-01 | P1 | Evaluate local model quality with target-device conversational baseline | IN PROGRESS |
 | CONV-02 | P1 | Hinglish, ASR language routing and conversational context acceptance | OPEN |
 | AGENT-01 | P1 | Preserve deterministic action broker, provenance and approval boundaries | OPEN |
-| APP-01 | P1 | Application discovery and alias/ambiguity resolution regression | IMPLEMENTED — FAST CI VALIDATED; COMPREHENSIVE BLOCKED BY DEPENDENCY AUDIT; DEVICE ACCEPTANCE OPEN | Fast Validation #520 passed 1,903 tests; Fast Validation #522 passed 1,904 tests including the new ImageMath reachability guard and both merged-label Calculator/calc regressions. Run #2191 passed all 10 platform/Android matrix jobs but failed dependency audit on Pillow CVE-2026-137940; Windows dependency audit and package smoke were skipped. Full Windows voice/PC acceptance remains open.
+| APP-01 | P1 | Universal main-application discovery, parent/support-file association, aliases and ambiguity resolution | PARTIAL — CALCULATOR ALIAS REGRESSION CI-VALIDATED; UNIVERSAL INVENTORY CORRECTION NOT IMPLEMENTED | Existing shared resolver and presentation catalog provide launch-identity deduplication, support-label filters and aliases. The Calculator merged-label regression is tested. Still required in Phase 6: authoritative canonical app records; association/exclusion of DLLs, uninstallers, updaters, crash reporters and helper executables; cross-source deduplication; real inventory tests for Chrome, Edge, VS Code, WhatsApp, Discord, Steam/games and multiple editions; launch/close verification on Windows. Do not claim all-app discovery is fixed.
 | VOICE-01 | P1 | Windows Core Audio endpoint recovery, wake-word and ASR acceptance | OPEN |
 | UI-01 | P2 | Resolve known Qt worker shutdown warning and UI lifecycle issues | OPEN |
 | AND-01 | P2 | Android companion compatibility and security integration audit | OPEN |
