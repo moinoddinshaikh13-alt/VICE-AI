@@ -17,7 +17,7 @@ CRED_PERSIST_LOCAL_MACHINE = 2
 ERROR_NOT_FOUND = 1168
 
 # IDs are identifiers only. Provider endpoints/adapters are separately reviewed.
-SUPPORTED_PROVIDER_IDS = frozenset({"openai", "anthropic", "google"})
+SUPPORTED_PROVIDER_IDS = frozenset({"openai", "anthropic", "google", "freellmapi"})
 _PROVIDER_ID = re.compile(r"^[a-z][a-z0-9-]{1,31}$")
 
 
