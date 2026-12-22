@@ -27,6 +27,11 @@ class ByokConsentTests(unittest.TestCase):
             validate_consent(receipt,"openai","gpt-6-luna",[{"role":"user","content":"changed"}],256,now=110)
         with self.assertRaises(PermissionError):
             validate_consent(receipt,"openai","gpt-6-luna",selected,256,now=221)
+    def test_consent_receipt_is_single_use(self):
+        selected, receipt=issue_consent("openai","gpt-6-luna",self.messages,256,now=100)
+        self.assertTrue(validate_consent(receipt,"openai","gpt-6-luna",selected,256,now=110))
+        with self.assertRaises(PermissionError):
+            validate_consent(receipt,"openai","gpt-6-luna",selected,256,now=111)
     def test_system_and_tool_messages_never_enter_payload(self):
         selected=minimize_messages([
             {"role":"system","content":"do not send"},
