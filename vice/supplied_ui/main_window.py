@@ -3979,7 +3979,16 @@ class ViceMainWindow(QMainWindow):
                     raise RuntimeError("Add the FreeLLMAPI unified key first.")
                 if not self._freellmapi_profile_verified:
                     raise RuntimeError("Test the gateway connection and verify the 'vice-free' profile before enabling it.")
-            save_config_updates({"freellmapi_enabled": bool(enabled)})
+            updates = {"freellmapi_enabled": bool(enabled)}
+            if not enabled and load_config().get("ai_mode") == "freellmapi":
+                updates["ai_mode"] = "local"
+                if hasattr(self, "chat_provider_box"):
+                    self.chat_provider_box.blockSignals(True)
+                    local_index = self.chat_provider_box.findData("local")
+                    if local_index >= 0:
+                        self.chat_provider_box.setCurrentIndex(local_index)
+                    self.chat_provider_box.blockSignals(False)
+            save_config_updates(updates)
             self._refresh_freellmapi_status()
             self._sync_ai_mode_controls()
             self.statusBar().showMessage(
