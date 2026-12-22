@@ -4,12 +4,16 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "vice" / "supplied_ui" / "main_window.py"
+MAIN_SOURCE = ROOT / "vice" / "supplied_ui" / "main.py"
+RECOVERY_SOURCE = ROOT / "vice" / "supplied_ui" / "database_recovery.py"
 
 
 class SuppliedUINavigationContractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.source = SOURCE.read_text(encoding="utf-8")
+        cls.main_source = MAIN_SOURCE.read_text(encoding="utf-8")
+        cls.recovery_source = RECOVERY_SOURCE.read_text(encoding="utf-8")
 
     def test_every_workspace_is_registered_under_a_stable_key(self):
         expected = {
@@ -53,6 +57,19 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn('def _refresh_database_protection_status(self):', self.source)
         self.assertIn('Do not delete any generated ', self.source)
         self.assertIn('backup or recovery file', self.source)
+
+    def test_missing_database_key_is_recovered_before_main_window_database_access(self):
+        self.assertIn("database_protection_status()", self.main_source)
+        self.assertIn('protection.get("state") == "key_missing"', self.main_source)
+        self.assertIn("DatabaseRecoveryDialog()", self.main_source)
+        self.assertIn("recover_pending_key_rotation", self.main_source)
+        self.assertLess(
+            self.main_source.index("database_protection_status()"),
+            self.main_source.index("window = ViceMainWindow()"),
+        )
+        self.assertIn("recover_database_master_key(path, passphrase)", self.recovery_source)
+        self.assertIn("FunctionWorker(", self.recovery_source)
+        self.assertIn("if self._worker is not None:", self.recovery_source)
 
     def test_applications_page_declares_its_widget_before_building_layout(self):
         applications = self.source.split(
