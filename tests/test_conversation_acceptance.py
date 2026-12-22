@@ -2,7 +2,7 @@ import importlib.util
 import json
 import unittest
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "conversation_acceptance.py"
 SPEC = importlib.util.spec_from_file_location("vice_conversation_acceptance", SCRIPT)
@@ -56,6 +56,37 @@ def _line(content="", *, done=False, done_reason=None, **metrics):
 
 
 class ConversationAcceptanceTests(unittest.TestCase):
+    def test_config_snapshot_is_read_only_and_does_not_apply_migrations(self):
+        import tempfile
+
+        original = json.dumps({
+            "config_schema_version": 1,
+            "model": "qwen3:4b",
+            "fast_model": "custom-fast-model",
+            "reasoning_model": "custom-reasoning-model",
+            "unknown_user_setting": {"keep": True},
+        }, indent=2)
+        with tempfile.TemporaryDirectory() as root:
+            config_path = Path(root) / "config.json"
+            config_path.write_text(original, encoding="utf-8")
+            with patch.object(conversation_acceptance, "CONFIG_PATH", config_path):
+                snapshot = conversation_acceptance._load_config_read_only()
+            self.assertEqual(snapshot["model"], "qwen3:4b")
+            self.assertEqual(snapshot["fast_model"], "custom-fast-model")
+            self.assertEqual(snapshot["reasoning_model"], "custom-reasoning-model")
+            self.assertEqual(config_path.read_text(encoding="utf-8"), original)
+
+    def test_config_snapshot_rejects_non_object_without_rewriting_it(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as root:
+            config_path = Path(root) / "config.json"
+            config_path.write_text("[]", encoding="utf-8")
+            with patch.object(conversation_acceptance, "CONFIG_PATH", config_path):
+                with self.assertRaisesRegex(RuntimeError, "JSON object"):
+                    conversation_acceptance._load_config_read_only()
+            self.assertEqual(config_path.read_text(encoding="utf-8"), "[]")
+
     def test_quality_diagnostics_flag_prompt_echo_without_rewriting_text(self):
         response = "WantYes — continue the previous answer from the exact point where the output stopped."
         self.assertEqual(conversation_acceptance._response_quality_flags(response), ["possible_continuation_prompt_echo"])
