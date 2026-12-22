@@ -196,6 +196,20 @@ class DocumentWorkspaceServiceTests(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             self.service.export_markdown(target)
 
+    def test_fpdf2_text_export_runtime_does_not_require_pillow(self):
+        from importlib.util import find_spec
+        from fpdf import FPDF
+        self.assertIsNone(find_spec("PIL"))
+        pdf = FPDF(unit="mm", format="A4")
+        pdf.add_page()
+        pdf.set_font("Helvetica", size=12)
+        pdf.cell(0, 10, "VICE searchable text")
+        from io import BytesIO
+        from pypdf import PdfReader
+        payload = bytes(pdf.output())
+        extracted = PdfReader(BytesIO(payload)).pages[0].extract_text() or ""
+        self.assertIn("VICE searchable text", extracted)
+
     def test_service_pdf_export_creates_real_non_overwriting_pdf(self):
         self.service.source_path = self.source
         self.service.answer = "Summary [Line 1]."
