@@ -133,6 +133,16 @@ class BrowserSessionSafetyTests(unittest.TestCase):
         browser._handle_popup(popup)
         popup.close.assert_called_once_with()
 
+    def test_websocket_connections_are_closed_without_server_forwarding(self):
+        browser = BrowserAutomation()
+        websocket_route = Mock()
+        browser._block_websocket(websocket_route)
+        websocket_route.close.assert_called_once_with(
+            code=1008,
+            reason="VICE browser policy blocks WebSocket connections.",
+        )
+        websocket_route.connect_to_server.assert_not_called()
+
     def test_mutating_browser_request_is_blocked(self):
         browser = BrowserAutomation()
         request = SimpleNamespace(
