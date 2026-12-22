@@ -50,7 +50,7 @@
 
 | ID | Priority | Work item | Status |
 |---|---|---|---|
-| SEC-01 | P0 | Complete security/privacy data-flow and egress audit | IN PROGRESS | Network boundary review started: local Ollama loopback-only; browser uses DNS-pinned public-only proxy; Android companion uses pinned HTTPS/HMAC/replay checks. Comprehensive Run #2191 found Pillow 13.0.0 CVE-2026-137940; VICE has no ImageMath call path, guarded by a new AST regression. Full data-flow/egress and remaining security review still open. |
+| SEC-01 | P0 | Complete security/privacy data-flow and egress audit | IN PROGRESS | Network boundary review started: local Ollama loopback-only; browser uses DNS-pinned public-only proxy; Android companion uses pinned HTTPS/HMAC/replay checks. Comprehensive Run #2191 found Pillow 13.0.0 CVE-2026-137940; VICE has no ImageMath call path, guarded by a new AST regression. VICE-managed ASR/Piper model files and local runtime environments are now counted in the privacy inventory (Fast Validation #528); Faster-Whisper HF cache and external Ollama store remain outside. Full data-flow/egress and remaining security review still open. |
 | SEC-02 | P0 | Establish API credential vault and BYOK threat model before cloud adapters | OPEN |
 | SEC-03 | P0 | Verify deletion, backup, encryption, ACL and recovery behavior | OPEN |
 | CONV-01 | P1 | Evaluate local model quality with target-device conversational baseline | IN PROGRESS |
@@ -82,3 +82,5 @@
 - 2026-12-22: Comprehensive Run #2191 on milestone commit `26891269fd14d754c49bc1536cb37613cef77682`: all 10 Linux/Windows Python and Android jobs passed; dependency audit failed because Pillow 13.0.0 is affected by CVE-2026-137940. Windows dependency audit and clean-install/package smoke were skipped as downstream jobs. The Pillow advisory affects ImageMath integer divide/modulo; source scan found no VICE `ImageMath` usage. Added an AST regression guard to keep that API unreachable. Do not claim a clean dependency audit; track upgrade to the fixed Pillow release when available.
 
 - 2026-12-22: Security/privacy audit initial data-flow report added at `docs/VICE_RESET_SECURITY_PRIVACY_DATAFLOW_AUDIT.md`. Key finding: live DB encryption remains off by default and current supplied UI lacks the legacy migration/recovery/key-rotation workflow. No live DB/config/key changed. SEC-01 remains in progress; SEC-02 BYOK and SEC-03 encryption/recovery UX remain open.
+
+- 2026-12-22: Browser WebSocket egress gap corrected with `BrowserContext.route_web_socket("**/*", ...)`, registered before page creation and closed with policy code 1008. Fast Validation #525 passed 1,905 tests. Privacy storage inventory now counts VICE ASR model files, Piper voice models, isolated ASR environments and shared Python environments; those categories are not deletable through the helper. Fast Validation #528 passed 1,907 tests.
