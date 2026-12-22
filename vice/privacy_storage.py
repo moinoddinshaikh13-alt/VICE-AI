@@ -49,6 +49,9 @@ def managed_storage_paths():
         "local-models": model_root / "models",
         "voice-models": voice_models,
         "asr-environments": model_root / "asr-environments",
+        # ASR writes short-lived WAVs under this VICE-owned directory, not the
+        # process-wide temporary directory. Inventory it separately and narrowly.
+        "asr-temporary-audio": model_root / "temp",
         "python-environments": local / "python-environments",
         "backups": ROOT / "backups",
         "recovery": ROOT / "recovery",
@@ -133,6 +136,10 @@ def storage_inventory(paths=None):
         elif category == "temporary-audio":
             stats = _scan_prefixed_files(
                 target, prefixes=("vice-tts-", "vice-asr-"), suffixes={".wav"}
+            )
+        elif category == "asr-temporary-audio":
+            stats = _scan_prefixed_files(
+                target, prefixes=("vice-asr-",), suffixes={".wav"}
             )
         else:
             stats = _scan(target)
