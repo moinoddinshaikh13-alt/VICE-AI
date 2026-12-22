@@ -48,12 +48,13 @@ jobs:
           cache-dependency-path: |
             requirements-core.txt
             requirements-test.txt
+            pdf-requirements.txt
       - name: Install Linux Qt runtime libraries
         run: |
           sudo apt-get update
           sudo apt-get install --yes libegl1 libgl1
       - name: Install core dependencies
-        run: python -m pip install --upgrade pip && python -m pip install -r requirements-core.txt -r requirements-test.txt
+        run: python -m pip install --upgrade pip && python -m pip install -r requirements-core.txt -r requirements-test.txt && python -m pip install --no-deps -r pdf-requirements.txt
       - name: Run Python regression suite with periodic hang diagnostics
         run: python -c "import faulthandler, sys, unittest; faulthandler.dump_traceback_later(300, repeat=True); suite=unittest.defaultTestLoader.discover('tests'); result=unittest.TextTestRunner(verbosity=2).run(suite); sys.exit(not result.wasSuccessful())"
       - name: Compile Python source
@@ -85,6 +86,8 @@ jobs:
           python -m pip install -r requirements-core.txt -r requirements-test.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m pip install -r security-requirements.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip install --no-deps -r pdf-requirements.txt
       - name: Verify native Tkinter and Tcl runtime
         run: python -c "import tkinter; t=tkinter.Tcl(); print('Tkinter/Tcl runtime:', t.eval('info patchlevel'))"
       - name: Run complete regression and real-driver tests with periodic hang diagnostics
@@ -115,7 +118,7 @@ jobs:
             requirements-core.txt
             requirements-test.txt
       - name: Install core dependencies
-        run: python -m pip install --upgrade pip; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; python -m pip install -r requirements-core.txt -r requirements-test.txt
+        run: python -m pip install --upgrade pip; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; python -m pip install -r requirements-core.txt -r requirements-test.txt; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; python -m pip install --no-deps -r pdf-requirements.txt
       - name: Install and verify PySide6 desktop runtime on Python 3.14
         run: |
           python -m pip install -r desktop-requirements.txt
@@ -359,6 +362,10 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "Voice dependency installation failed." }
             & $py -m pip install -r desktop-requirements.txt
             if ($LASTEXITCODE -ne 0) { throw "Desktop UI dependency installation failed." }
+            & $py -m pip install -r document-requirements.txt
+            if ($LASTEXITCODE -ne 0) { throw "Document dependency installation failed." }
+            & $py -m pip install --no-deps -r pdf-requirements.txt
+            if ($LASTEXITCODE -ne 0) { throw "Pillow-free PDF engine installation failed." }
             $env:QT_QPA_PLATFORM = "offscreen"
             & $py -c "from PySide6.QtWidgets import QApplication; from vice.supplied_ui.main import main; from vice.supplied_ui.main_window import ViceMainWindow; from vice.supplied_ui.vice_backend import OllamaManager, WindowsActionBroker; print('Supplied VICE workspace import: PASS')"
             if ($LASTEXITCODE -ne 0) { throw "Supplied VICE workspace import failed." }
