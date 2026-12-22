@@ -114,6 +114,7 @@ class ByokRedTeamTests(unittest.TestCase):
             seen["body"] = body.decode("utf-8")
             seen["key"] = key
             return 200, json.dumps({
+                "status": "completed",
                 "output": [{"type": "message", "role": "assistant",
                             "content": [{"type": "output_text", "text": "safe"}]}],
                 "usage": {"input_tokens": 1, "output_tokens": 1},
