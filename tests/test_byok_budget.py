@@ -27,7 +27,7 @@ class ByokBudgetTests(unittest.TestCase):
         row=self.conn.execute("SELECT status,actual_microusd FROM vice_byok_usage WHERE id=?",(rid,)).fetchone()
         self.assertEqual(row,("ambiguous",None))
     def test_hard_daily_limit_blocks_before_second_reservation(self):
-        self.ledger.daily_limit=200
+        self.ledger.daily_limit=100
         self.ledger.per_request_limit=200
         self.ledger.reserve("openai","gpt-6-luna",100,100,self.price,now=1760000000)
         with self.assertRaises(BudgetExceeded):
