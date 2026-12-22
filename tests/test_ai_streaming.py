@@ -35,8 +35,10 @@ class _FakeJsonResponse:
 class StreamingChatTests(unittest.TestCase):
     def test_conversation_guidance_is_english_first_and_respects_casual_boundaries(self):
         prompt = conversation_system_prompt("Configured VICE system prompt")
-        self.assertIn("Default to clear, natural English", prompt)
-        self.assertIn("without automatically switching the response language", prompt)
+        self.assertIn("Match the language and code-switching style of the user's latest message", prompt)
+        self.assertIn("answer English in English, Hindi in Hindi, and Hinglish in natural Hinglish", prompt)
+        self.assertIn("must not override a clearly Hinglish or Hindi message", prompt)
+        self.assertIn("Do not force Hindi words into English replies or flatten Hinglish input into English-only replies", prompt)
         self.assertIn("do not bring up VICE, coding, plans, tasks or project history", prompt)
 
     def test_thinking_budget_is_larger_than_quick_budget(self):
