@@ -1,6 +1,6 @@
 # VICE AI — BYOK Provider and Windows Credential Vault Design
 
-**Status:** BYOK-01 through BYOK-05 implemented; BYOK-06 internal review/red-team complete; comprehensive CI pending  
+**Status:** BYOK-01 through BYOK-06 implemented and comprehensively CI accepted; manual installed-app/live-provider acceptance remains  
 **Branch:** vice-reset  
 **Date:** 22 December 2026  
 **Authority:** ADR-005 through ADR-007  
@@ -233,8 +233,9 @@ The first implementation slice is now present on `vice-reset`:
 
 - `docs/VICE_BYOK_SECURITY_REVIEW.md` records the source review, threat model, controls and residual risks.
 - `tests/test_byok_red_team.py` covers DNS rebinding, endpoint substitution, secret egress, cancellation and tool injection. Dedicated suites cover transport, consent replay, budgets, adapter contracts, configuration migration, UI boundaries and ledger deletion.
-- Fast Validation [#51107564495](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51107564495) passed 2,020 tests with 19 expected skips and the Sherpa real-model smoke.
-- Comprehensive Validation is pending. No live provider key or request was used. A user-initiated real API smoke and physical installed-app acceptance remain manual checks.
+- Fast Validation [#51108792291](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51108792291) passed 2,020 tests with 19 expected skips and the Sherpa real-model smoke.
+- Comprehensive Validation [#51108792163](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51108792163) passed 13/13 jobs: Linux Python 3.11–3.14; Windows Python 3.11–3.14 including real Credential Manager and SQLCipher/DPAPI/ACL acceptance; Windows core compatibility; Linux/Windows dependency audit and SBOM; Android assembleDebug; and Windows clean-install/package smoke. The packaged-source regression suite passed 2,020 tests with 2 expected skips.
+- No live provider key or request was used. A user-initiated real API smoke and physical installed-app acceptance remain manual checks.
 
 ### Reviewed model pricing
 
