@@ -125,8 +125,9 @@ class CredentialVaultTests(unittest.TestCase):
         secret = "VICE-CI-" + secrets.token_urlsafe(24)
         try:
             real_vault.store("google", secret)
-            self.assertTrue(real_vault.contains("google"))
-            self.assertEqual(real_vault.read("google"), secret)
+            restarted_vault = CredentialVault()
+            self.assertTrue(restarted_vault.contains("google"))
+            self.assertEqual(restarted_vault.read("google"), secret)
         finally:
             real_vault.delete("google")
         self.assertFalse(real_vault.contains("google"))
