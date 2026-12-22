@@ -55,9 +55,13 @@ class SuppliedUISkillsIntegrationContractTests(unittest.TestCase):
         self.assertNotIn("reportlab", requirements.lower())
         self.assertNotIn("pillow", requirements.lower())
         pdf_requirements = self.read("pdf-requirements.txt")
-        self.assertIn("fpdf2==2.9.0", pdf_requirements)
+        active_pdf_requirements = "\\n".join(
+            line for line in pdf_requirements.splitlines()
+            if line.strip() and not line.lstrip().startswith("#")
+        )
+        self.assertIn("fpdf2==2.9.0", active_pdf_requirements)
         self.assertIn("--no-deps", pdf_requirements)
-        self.assertNotIn("pillow", pdf_requirements.lower())
+        self.assertNotIn("pillow", active_pdf_requirements.lower())
         installer = self.read("install_document_extras.bat")
         self.assertIn("searchable PDF export support", installer)
 
