@@ -31,7 +31,7 @@ Local AI and Private Mode both use Ollama. Private Mode differs because it preve
 
 The vice-free profile must contain only models/routes whose current provider terms allow use without payment or a payment method. Exclude trial-credit, promotional, paid-overage, payment-method-dependent and privacy-unreviewed routes. The user should review each provider's current terms and privacy policy in FreeLLMAPI before adding it to this profile.
 
-VICE verifies that the named profile has a ready route, but the public inference API does not expose a trustworthy, universal billing guarantee for every upstream provider. Therefore VICE cannot prove that a model is free merely from its model ID or a successful /v1/models response. If a paid route is added to vice-free, the upstream provider may bill the account. The UI and per-request consent explicitly disclose this limitation.
+VICE requires an explicit user acknowledgement before enabling the profile, and verifies that the named profile has a ready route. However, the public inference API does not expose a trustworthy, universal billing guarantee for every upstream provider. Therefore VICE cannot prove that a model is free merely from its model ID or a successful /v1/models response. If a paid route is added to vice-free, the upstream provider may bill the account. The UI and per-request consent explicitly disclose this limitation.
 
 FreeLLMAPI performs automatic routing and failover within the profile. VICE makes one gateway request and does not implement its own retries or paid fallback. If the gateway/profile is unavailable, VICE reports an error; it does not silently fall back to OpenAI or Ollama.
 
@@ -68,6 +68,7 @@ FreeLLMAPI requests do not use the OpenAI pricing table or OpenAI budget ledger.
 
 - freellmapi_enabled: false by default.
 - freellmapi_port: 31415 by default.
+- freellmapi_free_profile_confirmed: false by default; the user must explicitly acknowledge that the vice-free profile contains only no-charge, privacy-reviewed routes before enabling cloud use.
 - ai_private_mode: false by default.
 - byok_enabled: remains false by default.
 - Chat defaults to Local AI.
@@ -81,9 +82,10 @@ FreeLLMAPI requests do not use the OpenAI pricing table or OpenAI budget ledger.
 3. Put only reviewed no-charge free-tier models in that profile; exclude providers/routes with unclear privacy or payment conditions.
 4. Copy the FreeLLMAPI unified API key from its tray/dashboard.
 5. In VICE Settings, add that unified key, set the local port if using standalone server mode, and run **Test Connection**.
-6. Enable Automatic Free AI. Select **Free Cloud** in the chat composer.
-7. Review and approve every message before it leaves the PC.
-8. Turn on **Private Mode** whenever all AI requests must remain on the laptop.
+6. Tick the free-profile acknowledgement only after verifying every route in vice-free. This is a user attestation, not an automatic provider billing audit.
+7. Enable Automatic Free AI. Select **Free Cloud** in the chat composer.
+8. Review and approve every message before it leaves the PC.
+9. Turn on **Private Mode** whenever all AI requests must remain on the laptop.
 
 ## Validation scope
 
