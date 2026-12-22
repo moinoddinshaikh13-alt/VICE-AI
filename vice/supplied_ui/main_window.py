@@ -3958,7 +3958,7 @@ class ViceMainWindow(QMainWindow):
         data_title.setStyleSheet("font-size: 14px; font-weight: 600;")
         bl.addWidget(data_title)
         data_help = QLabel(
-            "VICE keeps chat, memories, tasks, reminders and notification history until you delete them. "
+            "VICE keeps chat, memories, tasks, reminders, notification history and BYOK usage metadata until you delete them. "
             "Battery samples are retained for 7 days (maximum 500); replay nonces expire after 180 seconds. "
             "Paired devices must be revoked through the authenticated companion unpair flow so live phone sessions are cleared. "
             "Deletion below is permanent for the "
@@ -3977,6 +3977,7 @@ class ViceMainWindow(QMainWindow):
             ("Device/battery history", "device-history"),
             ("Notifications", "notifications"),
             ("Audit events", "audit"),
+            ("BYOK usage and spending history", "byok-usage"),
         ):
             self.privacy_category_combo.addItem(label, category)
         self.privacy_inventory_btn = QPushButton("Refresh database inventory")
