@@ -160,7 +160,7 @@ Tasks:
 
 **Phase 1 audit artifacts (current):**
 - `docs/VICE_RESET_SOURCE_DEPENDENCY_GRAPH.md` — runtime and module graph first pass, representative tests, packaging reachability.
-- `docs/VICE_RESET_CONFIGURATION_AND_DEPENDENCY_AUDIT.md` — config architecture, 48 example keys, dependency parity and release-manifest findings.
+- `docs/VICE_RESET_CONFIGURATION_AND_DEPENDENCY_AUDIT.md` — config architecture, 49 example keys, dependency parity and release-manifest findings.
 - `docs/VICE_RESET_TASK_TRACKER.md` — reset-specific phase/task status.
 - `docs/VICE_RESET_DOCUMENTATION_CATALOGUE.md` — file-by-file classification of 121 pre-catalogue documentation files plus its self-entry.
 - `scripts/vice_reset_ast_audit.py` — read-only AST/config/process/test/package inventory, run by Fast Validation and retained as a JSON artifact.
@@ -814,7 +814,7 @@ The reset task tracker is now present and is the live task-status authority. The
 - Phase 0 is closed. Phase 1's architecture/config/import/process/test/documentation inventories are complete; final dependency-lock and package CI gates remain open.
 - Fast Validation Run #513 passed 1,901 tests, Python compilation, AST inventory and the Sherpa real-model keyword/acoustic smoke on `954b9f8e31e2af8d37d269c13023167d22c056fb`.
 - AST results: 300 Python files, 114 `vice/` modules, 172 test files, 1,900 named test functions/methods, 859 internal import edges, zero syntax errors and zero unresolved relative imports. 56 dynamic import/discovery and 32 process sites are classified.
-- Config results: 48 example keys mapped; 75 config-like literal keys including runtime-only UI/task state; all Python literal occurrences recorded. `app_name` has no Python occurrence; `live_show_listening_indicator` is validated/tested but not read at runtime. Full test/config groups are in `docs/VICE_RESET_CONFIGURATION_AND_DEPENDENCY_AUDIT.md`.
+- Config results: 49 example keys mapped; 75 config-like literal keys including runtime-only UI/task state; all Python literal occurrences recorded. `app_name` has no Python occurrence; `live_show_listening_indicator` is validated/tested but not read at runtime. Full test/config groups are in `docs/VICE_RESET_CONFIGURATION_AND_DEPENDENCY_AUDIT.md`.
 - Dependency parity fixes and regression tests are committed. The old comprehensive run #2187 exposed three advisories in `uv==0.10.0`; project and both OS workflow pins now use `uv==0.13.4`. The dependency job now generates/checks and commits `uv.lock` using a write token scoped only to the final lock commit step.
 - Package audit: all 110 required paths exist. The checked-in release manifest is an older snapshot (391 listed paths; 134 tracked paths not listed); the package builder generates a fresh manifest in the release archive. Do not hand-edit the checked-in manifest.
 - Next exact gate: run Comprehensive Validation after the audit marker update; verify lock commit, Linux/Windows pip-audit and SBOM, Android build/tests and Windows clean-install/package smoke. Only then perform the final Phase 1 exit review.
