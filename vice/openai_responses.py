@@ -40,6 +40,8 @@ def create_text_response(*, provider_id, model_id, api_key, messages, max_output
         data = json.loads(raw.decode("utf-8"))
     except (UnicodeError, ValueError):
         raise ProviderRequestError("The provider returned an invalid response. No response body was logged.") from None
+    if not isinstance(data, dict):
+        raise ProviderRequestError("The provider returned an invalid response object.")
     output = data.get("output")
     texts = []
     if isinstance(output, list):
@@ -47,12 +49,16 @@ def create_text_response(*, provider_id, model_id, api_key, messages, max_output
             if not isinstance(item, dict):
                 continue
             # Reject tool/function outputs and every non-message item.
+            if item.get("type") == "reasoning":
+                continue
             if item.get("type") != "message" or item.get("role") != "assistant":
                 raise ProviderRequestError("The provider returned a non-text response item; it was blocked.")
             for part in item.get("content", []):
                 if not isinstance(part, dict) or part.get("type") != "output_text" or not isinstance(part.get("text"), str):
                     raise ProviderRequestError("The provider returned non-text content; it was blocked.")
                 texts.append(part["text"])
+    else:
+        raise ProviderRequestError("The provider response did not contain a text output array.")
     text = "".join(texts)
     if not text or len(text) > 100_000:
         raise ProviderRequestError("The provider returned an empty or oversized text response.")
