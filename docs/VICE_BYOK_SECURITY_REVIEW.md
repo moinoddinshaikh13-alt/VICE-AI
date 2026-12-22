@@ -75,7 +75,7 @@ The new regression suites cover:
 - real Windows Credential Manager round-trip in disposable CI profiles;
 - BYOK ledger inventory/deletion and backup schema compatibility.
 
-Fast Validation run [#51107564495](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51107564495) passed 2,020 tests with 19 expected skips and the Sherpa real-model smoke. The latest content-type enforcement, secret-ledger assertion and model-specific pricing-source test are included in source commit `5d6d0da2c120aa34765bc80b0cb842f560e77694`; Fast Validation #51107564495 passed on that exact commit. Comprehensive Linux/Windows, Android and package/installer validation is the next gate.
+Fast Validation run [#51107564495](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51107564495) passed on source commit `5d6d0da2c120aa34765bc80b0cb842f560e77694`: 2,020 tests, 19 expected skips, and the Sherpa real-model smoke. This includes content-type enforcement, the secret-ledger assertion and the model-specific pricing-source test. Comprehensive Linux/Windows, Android and package/installer validation is the next gate.
 
 ## Residual risks and explicit non-claims
 
