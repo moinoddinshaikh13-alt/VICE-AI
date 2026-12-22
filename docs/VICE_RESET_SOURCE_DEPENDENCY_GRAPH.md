@@ -199,7 +199,7 @@ This pass used a line-oriented import-pattern scan, not Python's AST/importlib r
 - Qt signal/slot connections and object construction/call graphs;
 - package data, hidden imports and release-manifest reachability.
 
-Therefore, the source graph is materially broader than the initial selected-file pass, but it is still not declared exhaustive. Phase 1 remains open.
+At this intermediate checkpoint the source graph was broader than the selected-file pass but not yet exhaustive. This historical limitation was subsequently closed by the full 300-file AST scan and Comprehensive Run #2189 recorded in Sections 25–26.
 
 ## 12. Next graph closure actions
 
