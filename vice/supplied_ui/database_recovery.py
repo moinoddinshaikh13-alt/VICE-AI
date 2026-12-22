@@ -173,3 +173,12 @@ class DatabaseRecoveryDialog(QDialog):
             return
         super().reject()
 
+    def closeEvent(self, event):
+        if self._worker is not None:
+            self.status_label.setText(
+                "Key verification is still running. Wait for it to finish before exiting VICE."
+            )
+            event.ignore()
+            return
+        event.accept()
+
