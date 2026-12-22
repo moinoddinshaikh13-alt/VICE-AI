@@ -970,3 +970,18 @@ Retention contract: chats, memories, reminders, tasks/workflows, audit, notifica
 Detailed policy and acceptance checklist: [VICE_RESET_PRIVACY_RETENTION_DELETION_ACCEPTANCE.md](VICE_RESET_PRIVACY_RETENTION_DELETION_ACCEPTANCE.md).
 
 Regression coverage was added for the UI controls, chat in-memory cleanup, explicit task-step deletion including legacy orphan rows, audit/device-history/notification deletion, ASR temporary-audio inventory, 7-day battery/500-row retention, 180-second nonce expiry, authenticated paired-device revoke boundary and user-owned transfer/share exclusions. Fast Validation #736 and Comprehensive Validation #2206 passed on `6c2debd101427b8d736636a0507c346c70b574f9`. Comprehensive #2206 passed all 13/13 jobs: Linux Python 3.11–3.14, Windows Python 3.11–3.14 SQLCipher/DPAPI/ACL, Windows Python 3.14 core compatibility, Android companion build, Linux/Windows dependency lock/audit/SBOM, and Windows clean-install/installer/package smoke. Physical HP Victus storage-path/UI acceptance, review of actual log/backup/export copies and packet-capture/Android LAN acceptance remain open; hosted CI cannot perform these on the user's devices.
+
+
+
+### Approved AI mode expansion — FreeLLMAPI gateway
+
+The user approved a four-choice experience while preserving the existing local-first architecture:
+
+- **Automatic Cloud AI:** VICE connects to the user's local FreeLLMAPI desktop/server endpoint, using one unified key stored in Windows Credential Manager and the named `auto:vice-free` fallback chain. FreeLLMAPI owns provider selection, quota tracking, cooldowns and failover.
+- **Direct API:** retain the existing direct OpenAI BYOK adapter, exact per-request consent and local estimated-spend reservations.
+- **Local AI:** retain Ollama as the on-device per-turn option and fresh-install default.
+- **Private Mode:** persistent global lock that forces Local AI and blocks both cloud services at the UI and service layers; in-flight cloud cancellation is requested but cannot retract data already received by a provider.
+
+The first FreeLLMAPI adapter is loopback-only, text-only, non-streaming and current-message-only. It sends `auto:vice-free`, rejects tools/function calls, requires route attribution, does not retry, and never silently switches to Direct API or Ollama. The user must create/configure the named chain with recurring free/no-card routes only; VICE cannot independently verify upstream billing terms through the unified key. FreeLLMAPI is a separate install and must be manually configured. See `docs/VICE_FREELLMAPI_GATEWAY_INTEGRATION.md`.
+
+Hosted validation and manual PC installation/account acceptance are pending. Existing OpenAI and Ollama paths are preserved.
