@@ -161,13 +161,14 @@ def _migrate_config(current):
     freellmapi_defaults = {
         "freellmapi_enabled": False,
         "freellmapi_port": 31415,
+        "freellmapi_free_profile_confirmed": False,
         "ai_private_mode": False,
     }
     for key, default in freellmapi_defaults.items():
         if key not in current:
             current[key] = default
             changed = True
-    for key in ("freellmapi_enabled", "ai_private_mode"):
+    for key in ("freellmapi_enabled", "freellmapi_free_profile_confirmed", "ai_private_mode"):
         if not isinstance(current[key], bool):
             raise ValueError(f"{key} must be true or false in config.json.")
     port = current["freellmapi_port"]
