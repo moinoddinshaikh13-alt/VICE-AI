@@ -179,5 +179,110 @@ class DatabaseProtectionTests(unittest.TestCase):
         backup.assert_not_called()
 
 
+    def test_status_reports_unencrypted_database_and_sqlcipher_availability(self):
+        with patch.object(database_protection, "database_encryption_enabled", return_value=False), \
+             patch.object(database_protection, "database_path", return_value=self.database):
+            status = database_protection.database_protection_status()
+        self.assertEqual(status["state"], "unencrypted")
+        self.assertFalse(status["encrypted"])
+        self.assertTrue(status["sqlcipher_available"])
+        self.assertIn("not equivalent to encryption", status["message"])
+
+    def test_status_reports_missing_key_for_encrypted_database(self):
+        self.database.write_bytes(b"SQLCipher encrypted database header")
+        with patch.object(database_protection, "database_encryption_enabled", return_value=True), \
+             patch.object(database_protection, "database_path", return_value=self.database):
+            status = database_protection.database_protection_status()
+        self.assertEqual(status["state"], "key_missing")
+        self.assertEqual(status["key_state"], "missing")
+
+    def test_status_validates_encrypted_database_with_protected_key(self):
+        self.database.write_bytes(b"SQLCipher encrypted database header")
+        key_path = database_protection.default_key_path()
+        key_path.parent.mkdir(parents=True, exist_ok=True)
+        key_path.write_bytes(b"protected-key-placeholder")
+        self.addCleanup(lambda: key_path.unlink(missing_ok=True))
+        connection = Mock()
+        connection.execute.return_value.fetchone.return_value = ("ok",)
+        with patch.object(database_protection, "database_encryption_enabled", return_value=True), \
+             patch.object(database_protection, "database_path", return_value=self.database), \
+             patch.object(database_protection.database, "connect_database", return_value=connection):
+            status = database_protection.database_protection_status()
+        self.assertEqual(status["state"], "encrypted")
+        self.assertEqual(status["key_state"], "valid")
+        connection.close.assert_called_once_with()
+
+    def test_status_detects_configuration_database_header_mismatch(self):
+        with patch.object(database_protection, "database_encryption_enabled", return_value=True), \
+             patch.object(database_protection, "database_path", return_value=self.database):
+            status = database_protection.database_protection_status()
+        self.assertEqual(status["state"], "config_database_mismatch")
+
+    def test_rotation_creates_full_backup_and_validates_new_key(self):
+        recovery = self.root.parent / (self.root.name + "-rotated.vicekey")
+        backup = self.root / "pre-rotation.vicebackup"
+        connection = Mock()
+        connection.execute.return_value.fetchone.return_value = ("ok",)
+        rotated = {"status": "rotated", "recovery_file": str(recovery)}
+        with patch.object(database_protection, "_ensure_windows_dpapi"), \
+             patch.object(database_protection, "database_encryption_enabled", return_value=True), \
+             patch.object(database_protection.database, "database_exclusive", return_value=nullcontext()), \
+             patch("vice.encrypted_backup.create_encrypted_backup", return_value=backup) as create_backup, \
+             patch("vice.key_rotation.rotate_encrypted_database_key", return_value=rotated) as rotate, \
+             patch.object(database_protection.database, "connect_database", return_value=connection):
+            result = database_protection.rotate_database_encryption_key(
+                "different backup passphrase", recovery, "separate recovery passphrase"
+            )
+        create_backup.assert_called_once_with(
+            None, "different backup passphrase", _include_pairing_for_recovery=True
+        )
+        rotate.assert_called_once_with(
+            self.database, backup, "different backup passphrase",
+            recovery.resolve(), "separate recovery passphrase",
+        )
+        connection.close.assert_called_once_with()
+        self.assertEqual(result["backup"], str(backup))
+
+    def test_recovery_verifies_key_before_installing_and_reopens_database(self):
+        key_path = database_protection.default_key_path()
+        recovery = self.root.parent / (self.root.name + "-recover.vicekey")
+        recovery.write_bytes(b"encrypted recovery envelope")
+        self.addCleanup(lambda: recovery.unlink(missing_ok=True))
+        verified_connection = Mock()
+        verified_connection.execute.return_value.fetchone.return_value = ("ok",)
+        reopened_connection = Mock()
+        reopened_connection.execute.return_value.fetchone.return_value = ("ok",)
+        with patch.object(database_protection, "_ensure_windows_dpapi"), \
+             patch.object(database_protection, "database_encryption_enabled", return_value=True), \
+             patch.object(database_protection.database, "database_exclusive", return_value=nullcontext()), \
+             patch("vice.key_recovery.import_recovery_file", return_value=self.key) as import_key, \
+             patch("vice.sqlcipher_backend.connect_encrypted", return_value=verified_connection) as connect, \
+             patch("vice.key_store.store_master_key", return_value=key_path) as store_key, \
+             patch.object(database_protection.database, "connect_database", return_value=reopened_connection):
+            result = database_protection.recover_database_master_key(
+                recovery, "separate recovery passphrase"
+            )
+        import_key.assert_called_once_with(recovery, "separate recovery passphrase")
+        connect.assert_called_once_with(self.database, self.key)
+        store_key.assert_called_once_with(self.key)
+        verified_connection.close.assert_called_once_with()
+        reopened_connection.close.assert_called_once_with()
+        self.assertEqual(result["status"], "recovered")
+
+    def test_recovery_never_overwrites_existing_key_file(self):
+        key_path = database_protection.default_key_path()
+        key_path.parent.mkdir(parents=True, exist_ok=True)
+        key_path.write_bytes(b"preserve this protected key")
+        self.addCleanup(lambda: key_path.unlink(missing_ok=True))
+        with patch.object(database_protection, "_ensure_windows_dpapi"), \
+             patch.object(database_protection, "database_encryption_enabled", return_value=True), \
+             patch("vice.key_recovery.import_recovery_file") as import_key:
+            with self.assertRaisesRegex(FileExistsError, "will not overwrite"):
+                database_protection.recover_database_master_key(
+                    "recovery.vicekey", "separate recovery passphrase"
+                )
+        self.assertEqual(key_path.read_bytes(), b"preserve this protected key")
+        import_key.assert_not_called()
+
 if __name__ == "__main__":
     unittest.main()
