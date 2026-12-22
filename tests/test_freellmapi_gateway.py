@@ -125,6 +125,13 @@ class FreeLLMAPIClientTests(unittest.TestCase):
         with self.assertRaisesRegex(FreeLLMAPIError, "tool-bearing"):
             client.chat("hello")
 
+    def test_gateway_429_is_returned_without_vice_side_retry(self):
+        session = FakeSession([FakeResponse({}, status=429)])
+        client = FreeLLMAPIClient("key", session=session)
+        with self.assertRaisesRegex(FreeLLMAPIError, "no eligible route"):
+            client.verify_free_profile()
+        self.assertEqual(len(session.calls), 1)
+
     def test_redirect_and_non_json_are_rejected(self):
         for response, message in (
             (FakeResponse({}, status=302, headers={"Location": "https://attacker.example"}), "redirect"),
