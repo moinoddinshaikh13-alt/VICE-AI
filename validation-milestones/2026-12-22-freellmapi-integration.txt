@@ -23,7 +23,7 @@ VICE requires a FreeLLMAPI profile named vice-free and uses only auto:vice-free.
 
 ## CI acceptance
 
-Final branch CI is being triggered for the 23 December credential persistence/profile-availability hardening and documentation reconciliation. Previous integration CI passed; this milestone commit ensures the comprehensive matrix checks the exact branch state including the new tests.
+Fast Validation #51147266227 passed on source/test SHA `c9201479a73c31310cebe5d254b92f5e2eba8202`: **2,051 tests passed, 19 expected skips**, and Sherpa real-model keyword/acoustic smoke passed. Comprehensive Validation is now being triggered on the reconciled milestone commit so its Linux/Windows/Android/dependency/package matrix checks this exact source and test state.
 
 ## Manual acceptance
 
