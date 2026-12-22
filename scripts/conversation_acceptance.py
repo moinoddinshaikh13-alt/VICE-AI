@@ -17,6 +17,11 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+# Allow direct execution from any working directory without manual PYTHONPATH.
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
 from vice.ai import OllamaClient, conversation_system_prompt, _continuation_delta
 from vice.response_stream import EchoFilter, ThinkStreamFilter
 from vice.config import load_config
