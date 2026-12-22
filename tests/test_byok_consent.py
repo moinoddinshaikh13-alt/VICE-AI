@@ -40,8 +40,8 @@ class ByokConsentTests(unittest.TestCase):
         ])
         self.assertEqual(selected,[{"role":"user","content":"hello"}])
     def test_payload_is_bounded_and_must_end_in_user_message(self):
-        selected=minimize_messages([{"role":"user","content":"x"*30000}])
-        self.assertLessEqual(len(selected[0]["content"]),16000)
+        with self.assertRaises(ValueError):
+            minimize_messages([{"role":"user","content":"x"*30000}])
         with self.assertRaises(ValueError):
             minimize_messages([{"role":"assistant","content":"assistant only"}])
 if __name__ == "__main__": unittest.main()
