@@ -101,6 +101,7 @@ class PackageReleaseTests(unittest.TestCase):
                     "tests/test_byok_budget.py",
                     "tests/test_openai_responses.py",
                     "tests/test_byok_service.py",
+                    "tests/test_byok_red_team.py",
                     "vice/key_recovery.py",
                     "vice/key_rotation.py",
                     "vice/sqlcipher_backend.py",
