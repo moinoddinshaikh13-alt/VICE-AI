@@ -3774,6 +3774,235 @@ class ViceMainWindow(QMainWindow):
         scroll.setWidget(page)
         self._register_page("settings", scroll)
 
+    def _on_ai_mode_changed(self, _index):
+        if not hasattr(self, "chat_provider_box"):
+            return
+        config = load_config()
+        selected = str(self.chat_provider_box.currentData() or "local")
+        if config.get("private_mode_enabled") is True and selected != "local":
+            self._sync_ai_mode_controls()
+            self.statusBar().showMessage("Private Mode is on. Cloud AI is blocked.", 7000)
+            return
+        try:
+            save_config_updates({"ai_mode": selected})
+        except Exception as exc:
+            QMessageBox.warning(self, "AI mode not saved", safe_user_error(exc))
+            self._sync_ai_mode_controls()
+
+    def _sync_ai_mode_controls(self):
+        if not hasattr(self, "chat_provider_box"):
+            return
+        private = load_config().get("private_mode_enabled") is True
+        model = self.chat_provider_box.model()
+        for mode in ("freellmapi", "openai"):
+            index = self.chat_provider_box.findData(mode)
+            if index >= 0:
+                item = model.item(index) if hasattr(model, "item") else None
+                if item is not None:
+                    item.setEnabled(not private)
+        if private and self.chat_provider_box.currentData() != "local":
+            self.chat_provider_box.blockSignals(True)
+            local_index = self.chat_provider_box.findData("local")
+            if local_index >= 0:
+                self.chat_provider_box.setCurrentIndex(local_index)
+            self.chat_provider_box.blockSignals(False)
+        if hasattr(self, "private_mode_check"):
+            self.private_mode_check.blockSignals(True)
+            self.private_mode_check.setChecked(private)
+            self.private_mode_check.blockSignals(False)
+        if hasattr(self, "freellmapi_enable_check"):
+            self.freellmapi_enable_check.setEnabled(not private and CredentialVault().contains("freellmapi"))
+        if hasattr(self, "byok_enable_check"):
+            try:
+                self.byok_enable_check.setEnabled(not private and CredentialVault().contains("openai"))
+            except Exception:
+                self.byok_enable_check.setEnabled(False)
+
+    def _set_private_mode(self, enabled):
+        try:
+            save_config_updates({
+                "private_mode_enabled": bool(enabled),
+                **({"ai_mode": "local"} if enabled else {}),
+            })
+            if enabled:
+                # The lock takes effect before any future cloud dispatch.
+                if hasattr(self, "chat_provider_box"):
+                    self.chat_provider_box.blockSignals(True)
+                    index = self.chat_provider_box.findData("local")
+                    if index >= 0:
+                        self.chat_provider_box.setCurrentIndex(index)
+                    self.chat_provider_box.blockSignals(False)
+                self.statusBar().showMessage(
+                    "Private Mode enabled. All cloud AI requests are blocked; VICE uses local Ollama.",
+                    9000,
+                )
+            else:
+                self.statusBar().showMessage(
+                    "Private Mode disabled. Cloud modes are available only when separately enabled.",
+                    9000,
+                )
+            self._sync_ai_mode_controls()
+            self._refresh_freellmapi_status()
+            self._refresh_byok_credential_status()
+        except Exception as exc:
+            if hasattr(self, "private_mode_check"):
+                self.private_mode_check.blockSignals(True)
+                self.private_mode_check.setChecked(not enabled)
+                self.private_mode_check.blockSignals(False)
+            QMessageBox.warning(self, "Private Mode setting not saved", safe_user_error(exc))
+
+    def _refresh_freellmapi_status(self):
+        if not hasattr(self, "freellmapi_status"):
+            return
+        config = load_config()
+        try:
+            configured = CredentialVault().contains("freellmapi")
+            enabled = config.get("freellmapi_enabled") is True
+            private = config.get("private_mode_enabled") is True
+            if not configured:
+                message = "No FreeLLMAPI unified key is stored. Add it after installing FreeLLMAPI."
+            elif private:
+                message = "Unified key stored. Private Mode is on, so gateway requests are blocked."
+            elif enabled:
+                message = "Unified key stored. Automatic Cloud AI is enabled; each request still needs approval."
+            else:
+                message = "Unified key stored. Gateway requests remain disabled until explicitly enabled."
+            self.freellmapi_status.setText(message)
+            self.freellmapi_store_btn.setEnabled(True)
+            self.freellmapi_delete_btn.setEnabled(configured)
+            self.freellmapi_test_btn.setEnabled(configured and not private)
+            self.freellmapi_enable_check.blockSignals(True)
+            self.freellmapi_enable_check.setChecked(enabled)
+            self.freellmapi_enable_check.setEnabled(configured and not private)
+            self.freellmapi_enable_check.blockSignals(False)
+            self.freellmapi_port_label.setText(
+                f"Local gateway: http://127.0.0.1:{config.get('freellmapi_port', 31415)}/v1"
+            )
+        except Exception:
+            self.freellmapi_status.setText("Windows Credential Manager is unavailable. No gateway key was read.")
+            self.freellmapi_store_btn.setEnabled(False)
+            self.freellmapi_delete_btn.setEnabled(False)
+            self.freellmapi_test_btn.setEnabled(False)
+            self.freellmapi_enable_check.setEnabled(False)
+
+    def _store_freellmapi_key(self):
+        try:
+            vault = CredentialVault()
+            exists = vault.contains("freellmapi")
+        except Exception:
+            QMessageBox.warning(self, "FreeLLMAPI unavailable", "VICE could not access Windows Credential Manager. No key was changed.")
+            return
+        if exists:
+            answer = QMessageBox.question(
+                self, "Replace FreeLLMAPI unified key",
+                "Replace the stored local gateway key? The previous key will not be retained by VICE.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Cancel,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+        secret, accepted = QInputDialog.getText(
+            self, "Store FreeLLMAPI unified key",
+            "Paste the unified key copied from the FreeLLMAPI desktop app. It will be stored only in Windows Credential Manager:",
+            QLineEdit.EchoMode.Password,
+        )
+        if not accepted:
+            return
+        try:
+            vault.store("freellmapi", secret)
+            secret = ""
+            self._freellmapi_profile_verified = False
+            self._refresh_freellmapi_status()
+            QMessageBox.information(
+                self, "FreeLLMAPI key stored",
+                "The unified key is stored securely. Automatic Cloud AI remains disabled until you test the connection and enable it."
+            )
+        except Exception:
+            secret = ""
+            QMessageBox.warning(self, "Key not stored", "VICE could not store the key. No plaintext copy was saved.")
+
+    def _delete_freellmapi_key(self):
+        answer = QMessageBox.question(
+            self, "Delete FreeLLMAPI unified key",
+            "Delete the local FreeLLMAPI key from this Windows user profile? This does not delete provider keys inside FreeLLMAPI.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            CredentialVault().delete("freellmapi")
+            config = load_config()
+            updates = {"freellmapi_enabled": False}
+            if config.get("ai_mode") == "freellmapi":
+                updates["ai_mode"] = "local"
+            save_config_updates(updates)
+            self._freellmapi_profile_verified = False
+            self._sync_ai_mode_controls()
+            self._refresh_freellmapi_status()
+        except Exception:
+            QMessageBox.warning(self, "Key not deleted", "VICE could not delete the local unified key.")
+
+    def _change_freellmapi_port(self):
+        current = int(load_config().get("freellmapi_port", 31415))
+        port, accepted = QInputDialog.getInt(
+            self, "FreeLLMAPI local port", "Port (desktop default: 31415; standalone default: 3001):",
+            current, 1024, 65535, 1,
+        )
+        if not accepted:
+            return
+        try:
+            save_config_updates({"freellmapi_port": int(port), "freellmapi_enabled": False})
+            self._freellmapi_profile_verified = False
+            self._refresh_freellmapi_status()
+            self.statusBar().showMessage("FreeLLMAPI port updated. Test the connection before re-enabling Automatic Cloud AI.", 8000)
+        except Exception as exc:
+            QMessageBox.warning(self, "Port not saved", safe_user_error(exc))
+
+    def _set_freellmapi_enabled(self, enabled):
+        try:
+            config = load_config()
+            if enabled:
+                if config.get("private_mode_enabled") is True:
+                    raise PermissionError("Private Mode is enabled. Disable it before enabling cloud AI.")
+                if not CredentialVault().contains("freellmapi"):
+                    raise RuntimeError("Add the FreeLLMAPI unified key first.")
+                if not self._freellmapi_profile_verified:
+                    raise RuntimeError("Test the gateway connection and verify the 'vice-free' profile before enabling it.")
+            save_config_updates({"freellmapi_enabled": bool(enabled)})
+            self._refresh_freellmapi_status()
+            self._sync_ai_mode_controls()
+            self.statusBar().showMessage(
+                "Automatic Cloud AI enabled. Each message still needs approval and may be routed to multiple providers."
+                if enabled else "Automatic Cloud AI disabled. Local Ollama remains available.",
+                8000,
+            )
+        except Exception as exc:
+            self.freellmapi_enable_check.blockSignals(True)
+            self.freellmapi_enable_check.setChecked(False)
+            self.freellmapi_enable_check.blockSignals(False)
+            try:
+                save_config_updates({"freellmapi_enabled": False})
+            except Exception:
+                pass
+            QMessageBox.warning(self, "Automatic Cloud AI not enabled", safe_user_error(exc))
+            self._refresh_freellmapi_status()
+
+    def _test_freellmapi_connection(self):
+        config = load_config()
+        if config.get("private_mode_enabled") is True:
+            QMessageBox.information(self, "Private Mode is on", "Disable Private Mode before testing the cloud gateway.")
+            return
+        if not CredentialVault().contains("freellmapi"):
+            QMessageBox.warning(self, "Unified key required", "Add the FreeLLMAPI unified key first.")
+            return
+        self.freellmapi_test_btn.setEnabled(False)
+        self.freellmapi_status.setText("Checking the local gateway and 'vice-free' route without sending a prompt…")
+        from vice.freellmapi_gateway import FreeLLMAPIService
+        if not self._start_background_job("freellmapi_test", lambda: FreeLLMAPIService().test_connection()):
+            self.freellmapi_test_btn.setEnabled(True)
+            self.freellmapi_status.setText("A FreeLLMAPI connection test is already running.")
+
     def _selected_byok_provider(self):
         if not hasattr(self, "byok_provider_box"):
             return "openai"
