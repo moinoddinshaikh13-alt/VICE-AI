@@ -22,7 +22,10 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from vice.ai import OllamaClient, conversation_system_prompt, _continuation_delta
+from vice.ai import (
+    OllamaClient, conversation_system_prompt, _continuation_delta,
+    QUICK_NUM_PREDICT, THINK_NUM_PREDICT,
+)
 from vice.response_stream import EchoFilter, ThinkStreamFilter
 from vice.config import load_config
 from vice.runtime_context import build_fallback_chat_runtime_facts
@@ -520,7 +523,7 @@ def run_benchmark(args) -> dict:
         raise RuntimeError("Think mode must be off, on or both.")
     think_modes = (False, True) if think_option == "both" else (think_option == "on",)
     num_predict_by_mode = {
-        "on" if enabled else "off": int(requested_num_predict or (1024 if enabled else 512))
+        "on" if enabled else "off": int(requested_num_predict or (THINK_NUM_PREDICT if enabled else QUICK_NUM_PREDICT))
         for enabled in think_modes
     }
     timeout = config.get("request_timeout_seconds", 180)
@@ -610,7 +613,7 @@ def run_benchmark(args) -> dict:
             "No temperature/top_p overrides were sent; this records the installed "
             "model's Ollama defaults. Think mode is sent as Ollama's top-level "
             "request parameter; the separate message.thinking field is never saved "
-            "or displayed. Think ON uses VICE's 1024-token generation budget by "
+            "or displayed. Think ON uses VICE's 4096-token generation budget by "
             "default; Think OFF uses 512. Voice surface results are text-generation "
             "policy results, not TTS/acoustic measurements."
         ),
@@ -651,7 +654,7 @@ def main(argv=None) -> int:
     )
     parser.add_argument(
         "--num-predict", type=int, default=None,
-        help="max generated tokens per pass (default: VICE policy: 512 OFF / 1024 ON)",
+        help="max generated tokens per pass (default: VICE policy: 512 OFF / 4096 ON)",
     )
     parser.add_argument("--output", help="local JSON report path; default: %%LOCALAPPDATA%%/ViceAI/diagnostics")
     args = parser.parse_args(argv)
