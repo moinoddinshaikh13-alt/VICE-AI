@@ -3,7 +3,10 @@ import threading
 import unittest
 from unittest.mock import patch
 
-from vice.ai import OllamaClient, OllamaError, _continuation_delta
+from vice.ai import (
+    OllamaClient, OllamaError, _continuation_delta,
+    QUICK_NUM_PREDICT, THINK_NUM_PREDICT, conversation_system_prompt,
+)
 from vice.supplied_ui.vice_backend import OllamaManager
 
 
@@ -30,6 +33,17 @@ class _FakeJsonResponse:
 
 
 class StreamingChatTests(unittest.TestCase):
+    def test_conversation_guidance_is_english_first_and_respects_casual_boundaries(self):
+        prompt = conversation_system_prompt("Configured VICE system prompt")
+        self.assertIn("Default to clear, natural English", prompt)
+        self.assertIn("without automatically switching the response language", prompt)
+        self.assertIn("do not bring up VICE, coding, plans, tasks or project history", prompt)
+
+    def test_thinking_budget_is_larger_than_quick_budget(self):
+        self.assertEqual(QUICK_NUM_PREDICT, 512)
+        self.assertEqual(THINK_NUM_PREDICT, 4096)
+        self.assertGreater(THINK_NUM_PREDICT, QUICK_NUM_PREDICT)
+
     def test_desktop_ollama_manager_uses_streaming_api_when_callback_is_supplied(self):
         manager = OllamaManager.__new__(OllamaManager)
         manager.config = {
@@ -212,6 +226,20 @@ class StreamingChatTests(unittest.TestCase):
             self.assertEqual(answer, "Reading the page now.\nIt says hi.")
             self.assertEqual("".join(chunks), answer)
             self.assertNotIn("[called", answer)
+
+    def test_non_streaming_think_uses_larger_generation_budget(self):
+        client = OllamaClient("http://127.0.0.1:11434", "qwen3.5:4b")
+        response = _FakeJsonResponse({"message": {"thinking": "private reasoning", "content": "Final answer."}})
+        with patch.object(client.session, "post", return_value=response) as post:
+            answer = client.chat(
+                [{"role": "user", "content": "Explain this carefully."}],
+                "You are VICE.",
+                think=True,
+            )
+        self.assertEqual(answer, "Final answer.")
+        payload = post.call_args.kwargs["json"]
+        self.assertIs(payload["think"], True)
+        self.assertEqual(payload["options"]["num_predict"], THINK_NUM_PREDICT)
 
     def test_non_streaming_chat_strips_inline_reasoning(self):
         client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b")
@@ -468,7 +496,7 @@ class StreamingChatTests(unittest.TestCase):
             )
         payload = post.call_args.kwargs["json"]
         self.assertTrue(payload["think"])
-        self.assertEqual(payload["options"]["num_predict"], 1024)
+        self.assertEqual(payload["options"]["num_predict"], THINK_NUM_PREDICT)
 
 
 
