@@ -178,6 +178,14 @@ The universal uv.lock still requires regeneration. Do not call CVE-2026-137940 r
 
 Added `scripts/windows_security_acceptance.py`, which uses an isolated temporary app-data/config/database/key/backup sandbox to exercise real Windows DPAPI, SQLCipher migration, key rotation, missing-key recovery, integrity and ACL behavior. The comprehensive Windows matrix runs it for each supported Python version and uploads its report. This does not touch the user's live database or key. Hosted-runner evidence is not physical HP Victus acceptance; that remains a manual target-device gate.
 
+To perform the physical HP Victus check after updating the working tree to `vice-reset`, open PowerShell in the repository root and run:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\windows_security_acceptance.py
+```
+
+The script requires the SQLCipher security extra and Windows DPAPI. It creates and removes a unique temporary sandbox; it does not open the configured live VICE database, current key or existing backups. A successful JSON result should report every check as true. Keep the output as acceptance evidence. Do not use the script to migrate the personal database.
+
 ### Current blockers
 
 - SEC-01: complete egress/log-callsite and physical Android/LAN/Windows review remains open.
