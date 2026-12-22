@@ -888,7 +888,6 @@ _DATA_TABLES = {
     "tasks": ("task_steps", "task_runs", "workflow_definitions"),
     "memories": ("user_memories",),
     "reminders": ("reminders", "recurring_reminders"),
-    "paired-devices": ("paired_devices", "request_nonces"),
     "device-history": ("battery_samples",),
     "notifications": ("notifications",),
 }
@@ -925,7 +924,7 @@ def data_inventory():
 def delete_data(category):
     """Delete one explicit VICE data category; never delete the database or config file."""
     if category not in _DATA_TABLES:
-        raise ValueError("Choose one category: chat, audit, tasks, memories, reminders, paired-devices, device-history, notifications.")
+        raise ValueError("Choose one category: chat, audit, tasks, memories, reminders, device-history, notifications. Paired devices must use the authenticated revoke flow.")
     deleted = {}
     with _db() as db:
         for table in _DATA_TABLES[category]:
