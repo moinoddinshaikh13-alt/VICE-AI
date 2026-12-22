@@ -27,6 +27,19 @@ class ByokServiceTests(unittest.TestCase):
         with self.assertRaises(BYOKDisabled):
             self.service.preview([{"role":"user","content":"hello"}])
         self.assertEqual(self.vault.reads,0); self.assertEqual(self.calls,[])
+    def test_private_mode_blocks_openai_preview_before_reading_key(self):
+        self.config["ai_private_mode"] = True
+        with self.assertRaisesRegex(BYOKDisabled, "Private Mode"):
+            self.service.preview([{"role": "user", "content": "hello"}])
+        self.assertEqual(self.vault.reads, 0)
+
+    def test_private_mode_blocks_openai_send_even_after_a_valid_preview(self):
+        preview = self.service.preview([{"role": "user", "content": "hello"}])
+        self.config["ai_private_mode"] = True
+        with self.assertRaisesRegex(BYOKDisabled, "Private Mode"):
+            self.service.send(preview, explicit_consent=True)
+        self.assertEqual(self.vault.reads, 0)
+
     def test_individual_consent_required_and_success_settles_ledger(self):
         preview=self.service.preview([{"role":"user","content":"hello"}])
         with self.assertRaises(PermissionError):

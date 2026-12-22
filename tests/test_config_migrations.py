@@ -109,7 +109,35 @@ class ConfigMigrationTests(unittest.TestCase):
         self.assertEqual(migrated["byok_per_request_limit_microusd"], 100000)
         self.assertEqual(migrated["byok_daily_limit_microusd"], 1000000)
         self.assertEqual(migrated["byok_monthly_limit_microusd"], 5000000)
-        self.assertEqual(migrated["config_schema_version"], 3)
+        self.assertEqual(migrated["config_schema_version"], 4)
+
+    def test_freellmapi_migration_defaults_to_disabled_loopback_and_private_off(self):
+        migrated, changed = config._migrate_config({"config_schema_version": 3})
+        self.assertTrue(changed)
+        self.assertFalse(migrated["freellmapi_enabled"])
+        self.assertFalse(migrated["freellmapi_free_profile_confirmed"])
+        self.assertEqual(migrated["freellmapi_port"], 31415)
+        self.assertFalse(migrated["ai_private_mode"])
+        self.assertEqual(migrated["config_schema_version"], 4)
+
+    def test_freellmapi_migration_rejects_invalid_flags_and_ports(self):
+        invalid = (
+            {"freellmapi_enabled": "true"},
+            {"freellmapi_free_profile_confirmed": 1},
+            {"ai_private_mode": 1},
+            {"freellmapi_port": 0},
+            {"freellmapi_port": 65536},
+            {"freellmapi_port": True},
+            {"freellmapi_port": "31415"},
+        )
+        for override in invalid:
+            with self.subTest(override=override):
+                values = {"config_schema_version": 3, "freellmapi_enabled": False,
+                          "freellmapi_port": 31415, "freellmapi_free_profile_confirmed": False,
+                          "ai_private_mode": False}
+                values.update(override)
+                with self.assertRaises(ValueError):
+                    config._migrate_config(values)
 
     def test_byok_migration_rejects_invalid_flags_providers_models_and_budgets(self):
         invalid = (

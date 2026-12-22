@@ -167,3 +167,14 @@ Phase 0 and Phase 1 remain CLOSED. Do not reopen them for ordinary Phase 2 work;
 
 
 - 2026-12-22 final BYOK acceptance: Fast Validation #51108792291 passed 2,020 tests with 19 expected skips and Sherpa smoke. Comprehensive Validation #51108792163 passed 13/13 jobs on branch head `9a249c8cf821f0c83647f646f1cd3509dc21233a`: Linux Python 3.11–3.14; Windows Python 3.11–3.14 including real Credential Manager write/read/delete and SQLCipher/DPAPI/ACL recovery; Windows Python 3.14 core compatibility; Android assembleDebug; Linux/Windows dependency audit and SBOM; Windows clean installer, VICE/config/UI/voice runtime imports, package build and full packaged-source tests (2,020 passed, 2 expected skips). BYOK-01..06 are implemented and hosted-CI accepted. No live API key/request was used; physical installed-app and user-initiated live-provider smoke remain manual.
+
+## FreeLLMAPI multi-provider integration — implementation in progress
+
+- Created branch `feature/freellmapi-integration` from the exact `vice-reset` head. Existing `vice-reset` and PR #28 remain untouched.
+- Added a loopback-only FreeLLMAPI client. It uses only 127.0.0.1, disables proxy inheritance, rejects redirects, bounds payloads, and calls only the ready-model catalogue and chat-completions endpoints.
+- VICE is pinned to the named FreeLLMAPI profile `auto:vice-free`; it does not use the gateway's global `auto` chain. The user must create that profile in FreeLLMAPI with only reviewed no-charge routes. VICE can verify profile readiness but cannot prove upstream billing terms.
+- Added a separate FreeLLMAPI unified-key credential namespace in Windows Credential Manager. Individual provider keys remain inside FreeLLMAPI.
+- Added exact current-message preview and per-request consent that discloses possible multi-provider failover. No history, memories, system prompt, tools, files, images, audio or browser data are sent.
+- Added chat mode selection for Local AI, Free Cloud and OpenAI Direct. Added a Private Mode lock that forces local Ollama and is enforced in both cloud services.
+- Existing OpenAI direct adapter and its estimated spend ledger remain separate and unchanged in purpose. FreeLLMAPI provider quotas remain managed by FreeLLMAPI.
+- Added unit/UI contract tests and release-package inclusion gates. Live gateway connection, profile configuration, provider failover/quota exhaustion and physical Windows UI acceptance remain pending; no provider keys or live API requests have been used.

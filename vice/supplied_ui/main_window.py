@@ -2189,10 +2189,11 @@ class ViceMainWindow(QMainWindow):
         c_lay.setContentsMargins(16, 6, 12, 6)
         c_lay.setSpacing(8)
         self.chat_provider_box = QComboBox()
-        self.chat_provider_box.addItem("Local", "local")
-        self.chat_provider_box.addItem("OpenAI", "openai")
-        self.chat_provider_box.setFixedWidth(92)
-        self.chat_provider_box.setToolTip("Choose local Ollama or an explicitly approved OpenAI cloud request.")
+        self.chat_provider_box.addItem("Local AI", "local")
+        self.chat_provider_box.addItem("Free Cloud", "freellmapi")
+        self.chat_provider_box.addItem("OpenAI Direct", "openai")
+        self.chat_provider_box.setFixedWidth(136)
+        self.chat_provider_box.setToolTip("Choose local Ollama, automatic free models through FreeLLMAPI, or direct OpenAI. Private Mode blocks all cloud choices.")
         self.chat_input = QLineEdit()
         self.chat_input.setObjectName("ComposerInput")
         self.chat_input.setPlaceholderText("Message VICE…")
@@ -2210,6 +2211,7 @@ class ViceMainWindow(QMainWindow):
         self.chat_send_btn.setFixedSize(36, 36)
         self.chat_send_btn.clicked.connect(self._send_chat_message)
         c_lay.addWidget(self.chat_provider_box)
+        self._apply_ai_privacy_lock()
         c_lay.addWidget(self.chat_input, 1)
         c_lay.addWidget(self.chat_mic_btn)
         c_lay.addWidget(self.chat_stop_btn)
@@ -3602,20 +3604,97 @@ class ViceMainWindow(QMainWindow):
         floating_layout.addWidget(self.floating_orb_size_slider)
         lay.addWidget(floating_card)
 
+        freellmapi_card = QFrame()
+        freellmapi_card.setObjectName("Card")
+        freellmapi_layout = QVBoxLayout(freellmapi_card)
+        freellmapi_layout.setContentsMargins(20, 18, 20, 18)
+        freellmapi_layout.setSpacing(10)
+        freellmapi_title = QLabel("Automatic Free AI (FreeLLMAPI)")
+        freellmapi_title.setStyleSheet("font-size: 16px; font-weight: 600;")
+        freellmapi_layout.addWidget(freellmapi_title)
+        freellmapi_help = QLabel(
+            "Connect VICE to the FreeLLMAPI app running on this PC. FreeLLMAPI manages your "
+            "provider keys and automatically switches between available models. VICE sends only "
+            "the current message to its local gateway; the gateway may forward it to multiple "
+            "providers in the selected fallback profile. To avoid paid usage, create a profile "
+            "named 'vice-free' in FreeLLMAPI and put only genuinely free, no-charge models in it. "
+            "VICE uses that profile only and blocks the request if it has no ready model. "
+            "FreeLLMAPI's own provider terms and privacy policies still apply."
+        )
+        freellmapi_help.setWordWrap(True)
+        freellmapi_layout.addWidget(freellmapi_help)
+        port_row = QHBoxLayout()
+        self.freellmapi_port_status = QLabel(
+            f"Local address: 127.0.0.1:{load_config().get('freellmapi_port', 31415)}"
+        )
+        port_row.addWidget(self.freellmapi_port_status, 1)
+        self.freellmapi_port_btn = QPushButton("Change port")
+        self.freellmapi_port_btn.clicked.connect(self._set_freellmapi_port)
+        port_row.addWidget(self.freellmapi_port_btn)
+        freellmapi_layout.addLayout(port_row)
+        freellmapi_actions = QHBoxLayout()
+        self.freellmapi_store_btn = QPushButton("Add / Replace Gateway Key")
+        self.freellmapi_store_btn.clicked.connect(self._store_freellmapi_credential)
+        self.freellmapi_delete_btn = QPushButton("Delete Gateway Key")
+        self.freellmapi_delete_btn.clicked.connect(self._delete_freellmapi_credential)
+        self.freellmapi_test_btn = QPushButton("Test Connection")
+        self.freellmapi_test_btn.clicked.connect(self._test_freellmapi_connection)
+        freellmapi_actions.addWidget(self.freellmapi_store_btn)
+        freellmapi_actions.addWidget(self.freellmapi_delete_btn)
+        freellmapi_actions.addWidget(self.freellmapi_test_btn)
+        freellmapi_layout.addLayout(freellmapi_actions)
+        self.freellmapi_free_profile_check = QCheckBox(
+            "I checked vice-free: only no-charge free models and providers whose privacy terms I reviewed"
+        )
+        self.freellmapi_free_profile_check.setChecked(load_config().get("freellmapi_free_profile_confirmed", False) is True)
+        self.freellmapi_free_profile_check.toggled.connect(self._set_freellmapi_free_profile_confirmed)
+        freellmapi_layout.addWidget(self.freellmapi_free_profile_check)
+        self.freellmapi_enable_check = QCheckBox("Enable Automatic Free AI (default off)")
+        self.freellmapi_enable_check.setChecked(load_config().get("freellmapi_enabled", False) is True)
+        self.freellmapi_enable_check.toggled.connect(self._set_freellmapi_enabled)
+        freellmapi_layout.addWidget(self.freellmapi_enable_check)
+        self.freellmapi_status = QLabel("Checking Windows Credential Manager…")
+        self.freellmapi_status.setWordWrap(True)
+        freellmapi_layout.addWidget(self.freellmapi_status)
+        lay.addWidget(freellmapi_card)
+        self._refresh_freellmapi_status()
+
+        privacy_card = QFrame()
+        privacy_card.setObjectName("Card")
+        privacy_layout = QVBoxLayout(privacy_card)
+        privacy_layout.setContentsMargins(20, 18, 20, 18)
+        privacy_layout.setSpacing(8)
+        privacy_title = QLabel("AI Privacy Mode")
+        privacy_title.setStyleSheet("font-size: 16px; font-weight: 600;")
+        privacy_layout.addWidget(privacy_title)
+        self.ai_private_mode_check = QCheckBox("Private Mode — block all cloud AI requests")
+        self.ai_private_mode_check.setChecked(load_config().get("ai_private_mode", False) is True)
+        self.ai_private_mode_check.toggled.connect(self._set_ai_private_mode)
+        privacy_layout.addWidget(self.ai_private_mode_check)
+        privacy_help = QLabel(
+            "When enabled, VICE uses local Ollama only and blocks both FreeLLMAPI and direct "
+            "OpenAI requests. Requests already sent before you enabled the lock cannot be recalled. "
+            "It does not uninstall or delete your cloud keys."
+        )
+        privacy_help.setWordWrap(True)
+        privacy_layout.addWidget(privacy_help)
+        lay.addWidget(privacy_card)
+        self._apply_ai_privacy_lock()
+
         byok_card = QFrame()
         byok_card.setObjectName("Card")
         byok_layout = QVBoxLayout(byok_card)
         byok_layout.setContentsMargins(20, 18, 20, 18)
         byok_layout.setSpacing(10)
-        byok_title = QLabel("Bring Your Own API Key (BYOK)")
+        byok_title = QLabel("Direct API (OpenAI)")
         byok_title.setStyleSheet("font-size: 16px; font-weight: 600;")
         byok_layout.addWidget(byok_title)
         byok_help = QLabel(
-            "Store a provider key in your Windows user Credential Manager. The key is never "
-            "written to config, SQLite, prompts, logs or backups. Cloud requests are disabled by "
-            "default. Enable them explicitly below. Each message "
-            "requires its own exact-payload approval; only text is supported. Local Ollama remains "
-            "the default and is never used as a silent fallback."
+            "Use your own OpenAI API key directly, without FreeLLMAPI. The key is stored in Windows "
+            "Credential Manager. This route can incur paid OpenAI charges and uses the separate "
+            "per-request/daily/monthly VICE estimates below. Each message requires its own exact-" 
+            "payload approval. Local Ollama remains the default; FreeLLMAPI is configured in its "
+            "own card above."
         )
         byok_help.setWordWrap(True)
         byok_layout.addWidget(byok_help)
@@ -3644,8 +3723,8 @@ class ViceMainWindow(QMainWindow):
         self.byok_enable_check.toggled.connect(self._set_byok_enabled)
         byok_layout.addWidget(self.byok_enable_check)
         self.byok_budget_status = QLabel(
-            "Hard limits: $0.10 per request · $1.00 per UTC day · $5.00 per UTC month. "
-            "Estimates are conservative; OpenAI billing is authoritative."
+            "Direct OpenAI only: $0.10 per request · $1.00 per UTC day · $5.00 per UTC month by default. "
+            "These estimated limits do not apply to FreeLLMAPI; its provider quotas and billing terms apply."
         )
         self.byok_budget_status.setWordWrap(True)
         byok_layout.addWidget(self.byok_budget_status)
@@ -3655,6 +3734,7 @@ class ViceMainWindow(QMainWindow):
         byok_layout.addWidget(self.byok_status)
         lay.addWidget(byok_card)
         self._refresh_byok_credential_status()
+        self._apply_ai_privacy_lock()
 
         diagnostics_card = QFrame()
         diagnostics_card.setObjectName("Card")
@@ -3694,6 +3774,217 @@ class ViceMainWindow(QMainWindow):
         scroll.setWidget(page)
         self._register_page("settings", scroll)
 
+    def _apply_ai_privacy_lock(self):
+        locked = load_config().get("ai_private_mode", False) is True
+        if hasattr(self, "chat_provider_box"):
+            model = self.chat_provider_box.model()
+            for index in range(1, self.chat_provider_box.count()):
+                item = model.item(index) if hasattr(model, "item") else None
+                if item is not None:
+                    item.setEnabled(not locked)
+            if locked and self.chat_provider_box.currentData() != "local":
+                self.chat_provider_box.setCurrentIndex(0)
+        for name in ("freellmapi_enable_check", "byok_enable_check"):
+            control = getattr(self, name, None)
+            if control is not None:
+                control.setEnabled(not locked)
+        control = getattr(self, "ai_private_mode_check", None)
+        if control is not None:
+            control.blockSignals(True)
+            control.setChecked(locked)
+            control.blockSignals(False)
+
+    def _set_ai_private_mode(self, enabled):
+        try:
+            if enabled and self.active_inference is not None and self.active_inference.isRunning():
+                self._stop_generation()
+            save_config_updates({"ai_private_mode": bool(enabled)})
+            self._apply_ai_privacy_lock()
+            self.statusBar().showMessage(
+                "Private Mode is on. All cloud AI requests are blocked; VICE uses local Ollama only."
+                if enabled else "Private Mode is off. Cloud modes are available when explicitly enabled.",
+                7000,
+            )
+            self._refresh_freellmapi_status()
+            self._refresh_byok_credential_status()
+        except Exception as exc:
+            self.ai_private_mode_check.blockSignals(True)
+            self.ai_private_mode_check.setChecked(not bool(enabled))
+            self.ai_private_mode_check.blockSignals(False)
+            QMessageBox.warning(self, "Private Mode was not changed", safe_user_error(exc))
+
+    def _set_freellmapi_port(self):
+        current = load_config().get("freellmapi_port", 31415)
+        port, accepted = QInputDialog.getInt(
+            self, "FreeLLMAPI local port", "Port used by the FreeLLMAPI app:",
+            current, 1, 65535, 1,
+        )
+        if not accepted:
+            return
+        try:
+            save_config_updates({"freellmapi_port": int(port), "freellmapi_enabled": False, "freellmapi_free_profile_confirmed": False})
+            self.freellmapi_free_profile_check.blockSignals(True)
+            self.freellmapi_free_profile_check.setChecked(False)
+            self.freellmapi_free_profile_check.blockSignals(False)
+            self.freellmapi_enable_check.blockSignals(True)
+            self.freellmapi_enable_check.setChecked(False)
+            self.freellmapi_enable_check.blockSignals(False)
+            self.freellmapi_port_status.setText(f"Local address: 127.0.0.1:{int(port)}")
+            self.statusBar().showMessage("FreeLLMAPI local port saved.", 5000)
+        except Exception as exc:
+            QMessageBox.warning(self, "Port not saved", safe_user_error(exc))
+
+    def _refresh_freellmapi_status(self, *_args):
+        if not hasattr(self, "freellmapi_status"):
+            return
+        try:
+            configured = CredentialVault().contains("freellmapi")
+            config = load_config()
+            if config.get("ai_private_mode") is True:
+                message = "Private Mode is active. FreeLLMAPI requests are blocked."
+            elif configured and config.get("freellmapi_free_profile_confirmed") is not True:
+                message = "Gateway key stored. Review the vice-free profile and confirm it contains only no-charge, privacy-reviewed routes before enabling cloud use."
+            elif configured and config.get("freellmapi_enabled") is True:
+                message = "Gateway key stored. Automatic Free AI is enabled. Test the connection to verify the vice-free profile."
+            elif configured:
+                message = "Gateway key stored securely. Automatic Free AI is currently disabled."
+            else:
+                message = "No FreeLLMAPI unified key stored. Add the key copied from the FreeLLMAPI desktop app."
+            self.freellmapi_status.setText(message)
+            self.freellmapi_delete_btn.setEnabled(configured)
+            self.freellmapi_enable_check.setEnabled(configured and config.get("freellmapi_free_profile_confirmed") is True and config.get("ai_private_mode") is not True)
+        except Exception:
+            self.freellmapi_status.setText("Windows Credential Manager is unavailable. No gateway key was read or changed.")
+            self.freellmapi_store_btn.setEnabled(False)
+            self.freellmapi_delete_btn.setEnabled(False)
+            self.freellmapi_enable_check.setEnabled(False)
+
+    def _store_freellmapi_credential(self):
+        try:
+            vault = CredentialVault()
+            exists = vault.contains("freellmapi")
+        except Exception:
+            QMessageBox.warning(self, "Gateway key unavailable", "VICE could not access Windows Credential Manager. No key was changed.")
+            return
+        if exists:
+            answer = QMessageBox.question(
+                self, "Replace FreeLLMAPI key",
+                "Replace the stored local gateway key? The previous key will not be retained by VICE.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Cancel,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+        secret, accepted = QInputDialog.getText(
+            self, "Store FreeLLMAPI unified key",
+            "Paste the unified API key copied from FreeLLMAPI. It will be stored only in Windows Credential Manager:",
+            QLineEdit.EchoMode.Password,
+        )
+        if not accepted:
+            return
+        try:
+            # Disable the route and clear its attestation before changing gateway identity.
+            save_config_updates({"freellmapi_enabled": False, "freellmapi_free_profile_confirmed": False})
+            self.freellmapi_free_profile_check.blockSignals(True)
+            self.freellmapi_free_profile_check.setChecked(False)
+            self.freellmapi_free_profile_check.blockSignals(False)
+            self.freellmapi_enable_check.blockSignals(True)
+            self.freellmapi_enable_check.setChecked(False)
+            self.freellmapi_enable_check.blockSignals(False)
+            vault.store("freellmapi", secret)
+            secret = ""
+            self._refresh_freellmapi_status()
+            QMessageBox.information(
+                self, "Gateway key stored",
+                "The FreeLLMAPI unified key is stored in this Windows user profile. "
+                "This is the local gateway key, not an individual provider key."
+            )
+        except Exception:
+            secret = ""
+            QMessageBox.warning(self, "Gateway key update incomplete", "VICE could not complete the gateway-key update. Automatic Free AI remains disabled until the key and free-profile confirmation are checked again.")
+            self._refresh_freellmapi_status()
+
+    def _delete_freellmapi_credential(self):
+        answer = QMessageBox.question(
+            self, "Delete FreeLLMAPI key",
+            "Delete the unified key VICE uses to connect to FreeLLMAPI? This does not delete provider keys stored inside FreeLLMAPI.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            CredentialVault().delete("freellmapi")
+            save_config_updates({"freellmapi_enabled": False, "freellmapi_free_profile_confirmed": False})
+            self.freellmapi_free_profile_check.blockSignals(True)
+            self.freellmapi_free_profile_check.setChecked(False)
+            self.freellmapi_free_profile_check.blockSignals(False)
+            self.freellmapi_enable_check.blockSignals(True)
+            self.freellmapi_enable_check.setChecked(False)
+            self.freellmapi_enable_check.blockSignals(False)
+            self._refresh_freellmapi_status()
+            QMessageBox.information(self, "Gateway key deleted", "VICE's local gateway credential was deleted. Provider keys inside FreeLLMAPI were not changed.")
+        except Exception:
+            QMessageBox.warning(self, "Gateway key not deleted", "VICE could not delete the local gateway credential.")
+            self._refresh_freellmapi_status()
+
+    def _test_freellmapi_connection(self):
+        try:
+            from vice.freellmapi_service import FreeLLMAPIService
+            models = FreeLLMAPIService().test_connection()
+            QMessageBox.information(
+                self, "FreeLLMAPI connection successful",
+                "VICE reached the local gateway and found the required auto:vice-free route. "
+                f"Ready catalogue entries: {len(models)}. Free-tier eligibility still depends on the models you placed in that profile."
+            )
+        except Exception as exc:
+            QMessageBox.warning(self, "FreeLLMAPI connection failed", safe_user_error(exc))
+        self._refresh_freellmapi_status()
+
+    def _set_freellmapi_free_profile_confirmed(self, confirmed):
+        try:
+            # Any change to this attestation requires a fresh, explicit enable action.
+            updates = {"freellmapi_free_profile_confirmed": bool(confirmed), "freellmapi_enabled": False}
+            self.freellmapi_enable_check.blockSignals(True)
+            self.freellmapi_enable_check.setChecked(False)
+            self.freellmapi_enable_check.blockSignals(False)
+            save_config_updates(updates)
+            self._refresh_freellmapi_status()
+            self.statusBar().showMessage(
+                "Free profile acknowledged. Test the connection before enabling Automatic Free AI."
+                if confirmed else "Free profile acknowledgement removed; Automatic Free AI disabled.",
+                7000,
+            )
+        except Exception as exc:
+            self.freellmapi_free_profile_check.blockSignals(True)
+            self.freellmapi_free_profile_check.setChecked(not bool(confirmed))
+            self.freellmapi_free_profile_check.blockSignals(False)
+            QMessageBox.warning(self, "Free profile setting not saved", safe_user_error(exc))
+
+    def _set_freellmapi_enabled(self, enabled):
+        try:
+            if enabled and not CredentialVault().contains("freellmapi"):
+                raise RuntimeError("Add the FreeLLMAPI unified key before enabling Automatic Free AI.")
+            if enabled and load_config().get("freellmapi_free_profile_confirmed") is not True:
+                raise RuntimeError("Review the vice-free profile and confirm it contains only no-charge, privacy-reviewed routes first.")
+            save_config_updates({"freellmapi_enabled": bool(enabled)})
+            self._refresh_freellmapi_status()
+            self.statusBar().showMessage(
+                "Automatic Free AI enabled. Each message still requires review and approval."
+                if enabled else "Automatic Free AI disabled. Local Ollama remains available.",
+                6000,
+            )
+        except Exception as exc:
+            self.freellmapi_enable_check.blockSignals(True)
+            self.freellmapi_enable_check.setChecked(False)
+            self.freellmapi_enable_check.blockSignals(False)
+            try:
+                save_config_updates({"freellmapi_enabled": False})
+            except Exception:
+                pass
+            QMessageBox.warning(self, "Automatic Free AI not enabled", safe_user_error(exc))
+            self._refresh_freellmapi_status()
+
     def _selected_byok_provider(self):
         if not hasattr(self, "byok_provider_box"):
             return "openai"
@@ -3711,7 +4002,7 @@ class ViceMainWindow(QMainWindow):
             )
             self.byok_store_btn.setEnabled(True)
             self.byok_delete_btn.setEnabled(configured)
-            self.byok_enable_check.setEnabled(configured)
+            self.byok_enable_check.setEnabled(configured and load_config().get("ai_private_mode") is not True)
         except Exception:
             self.byok_status.setText(
                 "Windows Credential Manager is unavailable. No key was read or stored."
@@ -6875,6 +7166,110 @@ class ViceMainWindow(QMainWindow):
             return True
         return False
 
+    def _send_freellmapi_chat_message(self, text, chat):
+        """Preview and approve the exact current message before FreeLLMAPI can route it."""
+        from vice.freellmapi_service import FreeLLMAPIService
+        try:
+            service = FreeLLMAPIService()
+            if not CredentialVault().contains("freellmapi"):
+                QMessageBox.warning(
+                    self, "FreeLLMAPI key not configured",
+                    "Add the unified key copied from FreeLLMAPI in Settings. No message was sent."
+                )
+                return
+            preview = service.preview([{"role": "user", "content": text}])
+        except Exception as exc:
+            QMessageBox.warning(self, "Automatic Free AI unavailable", safe_user_error(exc))
+            return
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Review Automatic Free AI request")
+        dialog.setMinimumSize(580, 450)
+        layout = QVBoxLayout(dialog)
+        warning = QLabel(
+            "This message leaves this PC through your local FreeLLMAPI gateway. FreeLLMAPI may "
+            "forward the same message to one or more external providers in the 'vice-free' profile "
+            "while trying available models. Only the current message is included. Chat history, "
+            "saved memories, documents, screenshots, audio, browser data and local tools are excluded. "
+            "Check every provider's privacy terms and ensure the profile contains only genuinely "
+            "free, no-charge models; VICE cannot verify provider billing terms."
+        )
+        warning.setWordWrap(True)
+        layout.addWidget(warning)
+        detail = QLabel(
+            f"Gateway: 127.0.0.1:{load_config().get('freellmapi_port', 31415)}\n"
+            f"Profile/model: {preview['model_id']}\n"
+            f"Input: {preview['input_characters']} characters  |  Maximum output: "
+            f"{preview['max_output_tokens']} tokens\n"
+            "Provider selection and automatic failover are managed by FreeLLMAPI."
+        )
+        detail.setWordWrap(True)
+        layout.addWidget(detail)
+        payload_view = QTextEdit()
+        payload_view.setReadOnly(True)
+        payload_view.setPlainText(preview["messages"][0]["content"])
+        layout.addWidget(payload_view, 1)
+        consent = QCheckBox(
+            "I approve sending this exact message to FreeLLMAPI and allow failover to providers in the vice-free profile."
+        )
+        layout.addWidget(consent)
+        actions = QHBoxLayout()
+        actions.addStretch()
+        cancel_button = QPushButton("Cancel")
+        send_button = QPushButton("Send via FreeLLMAPI")
+        send_button.setEnabled(False)
+        consent.toggled.connect(send_button.setEnabled)
+        cancel_button.clicked.connect(dialog.reject)
+        send_button.clicked.connect(dialog.accept)
+        actions.addWidget(cancel_button)
+        actions.addWidget(send_button)
+        layout.addLayout(actions)
+        if dialog.exec() != QDialog.DialogCode.Accepted or not consent.isChecked():
+            return
+
+        self.chat_input.clear()
+        if not chat["messages"]:
+            chat["title"] = text[:34]
+            rename_chat(chat["id"], chat["title"])
+            self._render_recent_chats()
+        append_chat_message(chat["id"], "user", text)
+        chat["messages"].append({"role": "user", "content": text})
+        request_generation = self._request_generation
+        self._load_active_chat()
+        self._active_stream_label = self._add_bubble(self.chat_stream_lay, "assistant", "", "VICE · FreeLLMAPI")
+        self._active_generation_cancel = threading.Event()
+        cancel_event = self._active_generation_cancel
+        self._set_generation_controls(True)
+
+        def _work(_on_chunk):
+            result = service.send(preview, explicit_consent=True, cancel_event=cancel_event)
+            note = "FreeLLMAPI"
+            if result.get("routed_via"):
+                note += " · " + result["routed_via"]
+            if result.get("fallback_trail"):
+                note += " · failover: " + result["fallback_trail"]
+            return result["text"], note
+
+        worker = InferenceWorker(
+            _work, self, generation=request_generation, cancel_event=cancel_event,
+            preserve_request_outcome=True,
+        )
+        self.active_inference = self._register_inference_worker(
+            worker,
+            on_completed=lambda reply, note, outcome=None: (
+                (self.statusBar().showMessage("Answered by " + note, 9000),
+                 self._finish_chat_request(chat, reply, note, outcome=outcome))
+                if request_generation == self._request_generation
+                else self._record_request_action_result(
+                    chat, "chat", "This cloud request was cancelled. No local action was taken."
+                )
+            ),
+            on_failed=lambda error, outcome=None: self._handle_request_worker_failure(
+                chat, "chat", request_generation, error, outcome=outcome
+            ),
+        )
+        worker.start()
+
     def _send_byok_chat_message(self, text, chat):
         """Show the exact minimal cloud payload and require per-turn approval."""
         from vice.byok_service import BYOKService
@@ -6992,7 +7387,15 @@ class ViceMainWindow(QMainWindow):
         c = next((x for x in self.chats if x["id"] == self.active_chat_id), None)
         if not c:
             return
-        if getattr(self, "chat_provider_box", None) is not None and self.chat_provider_box.currentData() == "openai":
+        selected_provider = self.chat_provider_box.currentData() if getattr(self, "chat_provider_box", None) is not None else "local"
+        if load_config().get("ai_private_mode", False) is True and selected_provider != "local":
+            self.chat_provider_box.setCurrentIndex(0)
+            QMessageBox.warning(self, "Private Mode is active", "Cloud AI requests are blocked. VICE will use local Ollama only.")
+            return
+        if selected_provider == "freellmapi":
+            self._send_freellmapi_chat_message(text, c)
+            return
+        if selected_provider == "openai":
             self._send_byok_chat_message(text, c)
             return
         self.chat_input.clear()

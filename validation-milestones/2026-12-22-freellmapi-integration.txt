@@ -1,0 +1,37 @@
+# FreeLLMAPI integration milestone — 2026-12-22
+
+Branch: feature/freellmapi-integration
+Base: vice-reset
+Purpose: integrate FreeLLMAPI as an optional local multi-provider gateway while preserving Ollama and direct OpenAI BYOK.
+
+## Implemented in source
+
+- Loopback-only FreeLLMAPI client; default desktop port 31415, configurable for standalone server port 3001.
+- Fixed API paths: GET /v1/models?execution_status=ready and POST /v1/chat/completions.
+- Proxy environment disabled; redirects rejected; response size bounded; non-streaming text-only output; no tools.
+- Fixed model profile auto:vice-free; no global auto profile and no silent OpenAI/Ollama fallback.
+- Unified gateway key stored under a separate Windows Credential Manager namespace.
+- Current-message-only preview, single-use consent receipt, and disclosure that gateway failover may send the message to multiple upstream providers.
+- New chat choices: Local AI, Free Cloud (FreeLLMAPI), OpenAI Direct.
+- Private Mode forces local Ollama and blocks both cloud services at UI and service layers.
+- Existing OpenAI direct pricing/usage ledger remains separate. FreeLLMAPI quotas are managed by FreeLLMAPI.
+- Config migration v3→v4, example config, tests and package inclusion updated. The free-profile acknowledgement defaults off and is enforced in the service layer.
+
+## Free-only boundary
+
+VICE requires a FreeLLMAPI profile named vice-free and uses only auto:vice-free. The user must put only reviewed no-charge models/routes in that profile and exclude trial-credit, paid-overage, payment-method-dependent and privacy-unreviewed providers. VICE verifies profile readiness, not upstream billing terms; a misconfigured profile can still cause upstream charges. This limitation is shown in Settings and the per-request consent dialog.
+
+## CI acceptance
+
+PENDING — fast regression, Sherpa smoke, full Linux/Windows Python matrix, native Windows Credential Manager, package/installer smoke, dependency/SBOM and Android build. This milestone is intentionally committed after source implementation to trigger comprehensive validation.
+
+## Manual acceptance
+
+- Install FreeLLMAPI desktop on Windows and leave LAN access disabled.
+- Configure provider keys and a vice-free profile containing only no-charge, privacy-reviewed routes.
+- Copy the unified API key into VICE Settings and verify Test Connection finds auto:vice-free.
+- Send an approved text request; confirm X-Routed-Via identifies the serving model and that failover trail appears when available.
+- Exhaust one test provider quota in a controlled account and confirm FreeLLMAPI fails over within vice-free.
+- Verify Private Mode blocks both cloud choices and uses Ollama.
+- Confirm no request goes to paid or unreviewed providers; check provider usage dashboards.
+- No real API key or provider request was used during source implementation.
