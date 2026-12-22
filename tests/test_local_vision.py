@@ -1,3 +1,4 @@
+import ast
 import base64
 import tempfile
 import unittest
@@ -9,6 +10,21 @@ from vice.ai import OllamaClient
 
 
 class LocalVisionTests(unittest.TestCase):
+    def test_runtime_does_not_reach_vulnerable_pillow_imagemath_api(self):
+        # CVE-2026-137940 affects ImageMath integer division/modulo, not the
+        # Image.open/EXIF/thumbnail/convert/save operations used by VICE.
+        # Keep this API unreachable until a fixed Pillow release is available.
+        package_root = Path(__file__).resolve().parents[1] / "vice"
+        for source_path in package_root.rglob("*.py"):
+            tree = ast.parse(source_path.read_text(encoding="utf-8"), filename=str(source_path))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Name):
+                    self.assertNotEqual(node.id, "ImageMath", str(source_path))
+                elif isinstance(node, ast.Attribute):
+                    self.assertNotEqual(node.attr, "ImageMath", str(source_path))
+                elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+                    self.assertNotIn("PIL.ImageMath", node.value, str(source_path))
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.path = Path(self.temp.name) / "sample.png"
