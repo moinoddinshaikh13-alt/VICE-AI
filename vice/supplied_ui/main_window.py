@@ -82,6 +82,7 @@ from vice.database_protection import (
     rotate_database_encryption_key,
     recover_database_master_key,
 )
+from vice.privacy_storage import storage_inventory
 from vice.automation import due_reminders, due_recurring_reminders
 from vice.model_router import response_mode_for_think_toggle
 from vice.mode_workflows import ModeWorkflowCoordinator
@@ -3730,6 +3731,27 @@ class ViceMainWindow(QMainWindow):
         encryption_actions.addWidget(self.database_rotate_key_btn)
         encryption_actions.addWidget(self.database_recover_key_btn)
         bl.addLayout(encryption_actions)
+
+        storage_title = QLabel("VICE-managed local storage")
+        storage_title.setStyleSheet("font-size: 14px; font-weight: 600;")
+        bl.addWidget(storage_title)
+        storage_help = QLabel(
+            "Read-only inventory of VICE-managed files and folders. It does not open file contents "
+            "or delete anything. Shared Hugging Face and Ollama model caches and user-selected "
+            "exports are outside this inventory and are never removed by VICE cleanup."
+        )
+        storage_help.setWordWrap(True)
+        bl.addWidget(storage_help)
+        self.storage_inventory_refresh_btn = QPushButton("Refresh local storage inventory")
+        self.storage_inventory_refresh_btn.clicked.connect(self._refresh_storage_inventory)
+        bl.addWidget(self.storage_inventory_refresh_btn)
+        self.storage_inventory_output = QTextEdit()
+        self.storage_inventory_output.setReadOnly(True)
+        self.storage_inventory_output.setMinimumHeight(130)
+        self.storage_inventory_output.setMaximumHeight(230)
+        self.storage_inventory_output.setPlainText("Storage has not been scanned in this session.")
+        bl.addWidget(self.storage_inventory_output)
+
         self.backup_create_encrypted_btn.clicked.connect(self._create_encrypted_backup_from_ui)
         self.backup_restore_btn.clicked.connect(self._restore_selected_backup_from_ui)
         self.backup_refresh_btn.clicked.connect(self._refresh_backup_data)
@@ -3807,6 +3829,47 @@ class ViceMainWindow(QMainWindow):
         if status.get("state") == "unencrypted" and not status.get("sqlcipher_available"):
             message += " SQLCipher is not installed; encryption cannot be enabled until the security extra is installed."
         self.database_encryption_status_lbl.setText(message)
+
+    def _refresh_storage_inventory(self):
+        """Show aggregate metadata for VICE-managed storage without reading contents."""
+        if not hasattr(self, "storage_inventory_output"):
+            return
+        self.storage_inventory_refresh_btn.setEnabled(False)
+        self.storage_inventory_output.setPlainText("Scanning VICE-managed storage…")
+        try:
+            inventory = storage_inventory()
+            lines = [
+                "Read-only inventory — file contents were not opened.",
+                "External/shared model caches and user-selected exports are not included.",
+                "",
+            ]
+            for category, item in inventory.items():
+                if not item.get("exists"):
+                    lines.append(f"{category}: not present")
+                    continue
+                size = max(0, int(item.get("bytes", 0)))
+                if size >= 1024 ** 3:
+                    size_text = f"{size / (1024 ** 3):.2f} GiB"
+                elif size >= 1024 ** 2:
+                    size_text = f"{size / (1024 ** 2):.2f} MiB"
+                elif size >= 1024:
+                    size_text = f"{size / 1024:.1f} KiB"
+                else:
+                    size_text = f"{size} bytes"
+                files = int(item.get("files", 0))
+                folders = int(item.get("directories", 0))
+                suffix = " — scan limit reached" if item.get("truncated") else ""
+                lines.append(
+                    f"{category}: {files} file(s), {folders} folder(s), {size_text}{suffix}"
+                )
+                lines.append(f"  {item.get('path', '')}")
+            self.storage_inventory_output.setPlainText("\n".join(lines))
+        except Exception as exc:
+            self.storage_inventory_output.setPlainText(
+                f"Storage inventory could not be loaded: {safe_user_error(exc)}"
+            )
+        finally:
+            self.storage_inventory_refresh_btn.setEnabled(True)
 
     def _update_backup_controls(self, *_args):
         if not hasattr(self, "backup_create_encrypted_btn"):
