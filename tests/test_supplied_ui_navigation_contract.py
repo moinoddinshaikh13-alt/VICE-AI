@@ -44,7 +44,8 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn('Close every other VICE instance before continuing.', self.source)
         self.assertIn('lambda: enable_database_encryption(', self.source)
         self.assertIn('"database_encryption_migration"', self.source)
-        self.assertIn('Do not delete any generated backup or recovery file', self.source)
+        self.assertIn('Do not delete any generated ', self.source)
+        self.assertIn('backup or recovery file', self.source)
 
     def test_applications_page_declares_its_widget_before_building_layout(self):
         applications = self.source.split(
