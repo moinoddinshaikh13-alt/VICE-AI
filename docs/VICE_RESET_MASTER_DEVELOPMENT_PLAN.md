@@ -874,3 +874,14 @@ PR #28 remains draft and unmerged; all work remains on `vice-reset`.
 - The local read-only security report now shows whether SQLCipher database encryption is enabled. When disabled, it warns that Windows current-user ACLs are not equivalent to encryption. This is visibility only; it does not modify config or database state.
 - Fast Validation #530 passed 1,908 tests, including both enabled/disabled status cases and the Sherpa real-model smoke.
 - SEC-03 remains P0 and IN PROGRESS: the live database still defaults to plaintext SQLite; the active supplied PySide6 UI still lacks the full migration/recovery/key-rotation workflow present in legacy Tk. Next implementation must add a safe UI workflow with encrypted pre-migration backup, DPAPI master key, separately protected recovery file, staged SQLCipher conversion, integrity verification and atomic replacement. Do not silently change the encryption flag or touch an existing user DB.
+
+
+### SEC-03 continuation — opt-in database encryption migration UI
+
+- Added `vice/database_protection.py` and a supplied UI action under Tools → Data Protection to enable SQLCipher explicitly.
+- The workflow creates a full encrypted pre-migration backup including pairing state, verifies SQLCipher availability before creating artifacts, uses the DPAPI-protected key store, exports a distinct passphrase-protected recovery envelope outside the full VICE app-data root, decrypts and verifies that envelope, migrates through the existing staged SQLCipher backend, enables the config flag only after migration, and runs a final integrity check.
+- The full in-process operation is serialized by the database RLock. The UI warns the user to close other VICE instances; there is not yet a cross-process mutex.
+- Fast Validation Run #545's Python job passed 1,919 tests, including service orchestration and UI wiring. Sherpa real-model smoke was still in progress at the documentation checkpoint.
+- No real user DB/config/key was modified. Do not claim Windows hardware acceptance.
+- Remaining SEC-03: recovery-file import/key restoration and existing-key rotation controls in the supplied UI, policy decision for new-install encryption defaults, multi-process and power-loss acceptance, and physical Windows validation.
+- The comprehensive dependency/package gate is still separately blocked by Pillow 13.0.0 CVE-2026-137940 from Run #2191; this migration work does not remediate that advisory.
