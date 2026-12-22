@@ -3773,8 +3773,9 @@ class ViceMainWindow(QMainWindow):
         data_title.setStyleSheet("font-size: 14px; font-weight: 600;")
         bl.addWidget(data_title)
         data_help = QLabel(
-            "VICE keeps chat, memories, tasks, reminders and local device history until you delete them. "
-            "Nothing in these categories is automatically expired. Deletion below is permanent for the "
+            "VICE keeps chat, memories, tasks, reminders, pairing and notification history until you delete them. "
+            "Battery samples are retained for 7 days (maximum 500); replay nonces expire after 180 seconds. "
+            "Deletion below is permanent for the "
             "selected local database category. Existing backups, recovery archives and user-selected exports "
             "may retain separate copies; manage those separately below or in their chosen export location."
         )
