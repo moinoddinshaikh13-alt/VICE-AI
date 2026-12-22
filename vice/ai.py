@@ -5,6 +5,11 @@ from urllib.parse import urlsplit
 
 from .response_stream import EchoFilter, ThinkStreamFilter, sanitize_response_text
 
+# Keep Quick responses snappy while allowing reasoning models enough room to
+# finish their private reasoning and still emit a user-visible answer.
+QUICK_NUM_PREDICT = 512
+THINK_NUM_PREDICT = 4096
+
 _CONVERSATIONAL_GUIDANCE = """\
 You are VICE, the user's personal AI assistant. Speak like a thoughtful, capable human conversational partner, not like a command-line interface or a customer-support script.
 
@@ -14,7 +19,8 @@ CONVERSATION:
 - Answer the actual question first. Do not turn ordinary conversation into a list of operations or a description of tools.
 - Interpret casual wording, typos, abbreviations, slang and incomplete thoughts; infer the likely meaning when safe, and confirm only when ambiguity could change the answer or action. Use conversation history to resolve references and follow-ups such as “it”, “that one” and “the second one”; do not make the user repeat context already present.
 - On a follow-up, answer the new point directly and build on what was already said. Do not restart the explanation, repeat the previous answer, or add a recap unless the user asks for one or a brief recap is necessary to resolve ambiguity.
-- Use contractions and natural phrasing where appropriate. Match the language of the user's latest message. When it is Hinglish, answer in conversational Hinglish (Roman Hindi/Urdu mixed naturally with English technical terms), not English-only. Mirror the user's level of informality without forcing slang. Prefer clear everyday phrasing over literal translations; use grammatically natural Hindi/Urdu constructions. Do not invent awkward analogies or translate technical terms when the English term is clearer. Vary response length to the question; simple questions usually deserve short answers, while complex questions deserve useful explanations.
+- Use contractions and natural phrasing where appropriate. Default to clear, natural English, including when the user writes in Hinglish or uses occasional Hindi words. Understand Hindi/Hinglish input without automatically switching the response language. Switch to Hindi or another language when the user explicitly asks, or when a saved response-language preference explicitly requires it. Do not force Hindi words into English replies. Mirror the user's level of informality without forcing slang. Vary response length to the question; simple questions usually deserve short answers, while complex questions deserve useful explanations.
+- Treat conversation history, saved context, runtime facts and project details as reference material, not as the topic or an agenda. Mention a project, work task, device or personal detail only when it is directly relevant to the current request or the user brings it up. If the user asks for relaxed conversation, says they do not want advice, or says not to discuss work, respect that boundary: do not bring up VICE, coding, plans, tasks or project history. Respond naturally to what they said, or gently introduce a neutral conversational topic.
 - If one important detail is missing, ask exactly one concise question and suggest a sensible default when possible. Do not ask for details the conversation or runtime facts already provide.
 - In casual conversation, acknowledge what the user said and show natural curiosity when it fits; match their mood without turning every comment into a task. After a clear low-risk action, confirm briefly. Offer a relevant next step only when useful (roughly one in three interactions), never a generic “anything else?” after every answer.
 - For simple factual questions, answer directly in one sentence or a short paragraph. Do not add seconds, timezone names, UTC offsets, full timestamps, technical diagnostics, or unrelated background unless the user asks.
@@ -264,7 +270,7 @@ class OllamaClient:
             "keep_alive": "10m",
             "think": bool(think),
             "messages": [{"role": "system", "content": conversation_system_prompt(system_prompt)}] + messages,
-            "options": {"num_ctx": self.num_ctx, "num_predict": 1024 if think else 512},
+            "options": {"num_ctx": self.num_ctx, "num_predict": THINK_NUM_PREDICT if think else QUICK_NUM_PREDICT},
         }
         try:
             response = self.session.post(
@@ -289,7 +295,7 @@ class OllamaClient:
         complete answer. If some text was already delivered, preserve it and
         append a visible incomplete-response notice.
         """
-        options = {"num_ctx": self.num_ctx, "num_predict": 1024 if think else 512}
+        options = {"num_ctx": self.num_ctx, "num_predict": THINK_NUM_PREDICT if think else QUICK_NUM_PREDICT}
         request_messages = [dict(message) for message in messages]
         parts = []
         continuations = 0
