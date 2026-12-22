@@ -183,8 +183,7 @@ def validate_document_citations(answer, source_text):
 
 
 def export_document_pdf(content, destination, *, title="VICE Document Analysis"):
-    """Export searchable text as a PDF through Qt's native PDF and text-layout engines."""
-    import html
+    """Export user-approved searchable text as a PDF without overwriting files."""
     import os
     from pathlib import Path
 
@@ -202,57 +201,70 @@ def export_document_pdf(content, destination, *, title="VICE Document Analysis")
         raise FileExistsError("VICE will not overwrite an existing PDF export.")
 
     try:
-        from PySide6.QtCore import QByteArray, QBuffer, QIODevice, QRectF, QSizeF, QMarginsF
-        from PySide6.QtGui import (
-            QFont, QFontDatabase, QPageLayout, QPageSize,
-            QPainter, QPdfWriter, QTextDocument,
-        )
+        from fpdf import FPDF
     except ImportError as exc:
         raise RuntimeError(
-            "PDF export requires the optional PySide6 document runtime. Run install_document_extras.bat."
+            "PDF export requires the optional fpdf2 document runtime. Run install_document_extras.bat."
         ) from exc
 
-    font_family = "Arial"
+    font_family = "Helvetica"
+    shaping = False
     if any("\u0900" <= char <= "\u097f" for char in body + safe_title):
         font_path = find_devanagari_font()
         if font_path is None:
             raise RuntimeError(
                 "Hindi/Devanagari PDF text needs a supported Windows or Noto Sans Devanagari font."
             )
-        font_id = QFontDatabase.addApplicationFont(str(font_path))
-        families = QFontDatabase.applicationFontFamilies(font_id) if font_id >= 0 else []
-        if not families:
-            raise RuntimeError("The selected Devanagari font could not be registered with Qt.")
-        font_family = families[0]
+        try:
+            import uharfbuzz  # noqa: F401
+        except ImportError as exc:
+            raise RuntimeError(
+                "Hindi/Devanagari PDF shaping is unavailable. Run install_document_extras.bat."
+            ) from exc
+        font_family = "VICEDevanagari"
+        shaping = True
 
-    parts = [
-        "<!DOCTYPE html><html><head><meta charset='utf-8'><style>",
-        "body { color:#202938; font-family:'" + html.escape(font_family, quote=True) + "'; font-size:9.5pt; }",
-        "h1 { font-size:16pt; text-align:center; margin:0 0 18pt 0; color:#142033; }",
-        "h2 { font-size:12pt; margin:12pt 0 5pt 0; color:#142033; }",
-        "p { margin:0 0 6pt 0; line-height:1.35; }",
-        "pre { white-space:pre-wrap; font-family:Consolas,monospace; font-size:8pt; background:#F1F4F8; padding:6pt; }",
-        ".bullet { margin-left:14pt; }",
-        "</style></head><body>",
-        "<h1>" + html.escape(safe_title) + "</h1>",
-    ]
+    pdf = FPDF(unit="mm", format="A4")
+    pdf.set_margins(18, 18, 18)
+    pdf.set_auto_page_break(auto=True, margin=18)
+    pdf.set_title(safe_title)
+    pdf.set_author("VICE AI")
+    if shaping:
+        pdf.add_font(family=font_family, style="", fname=str(font_path))
+        pdf.add_font(family=font_family, style="B", fname=str(font_path))
+        pdf.set_text_shaping(True)
+    pdf.add_page()
+
+    def set_font(size, *, bold=False, code=False):
+        family = "Courier" if code and not shaping else font_family
+        pdf.set_font(family=family, style="B" if bold else "", size=size)
+
+    set_font(16, bold=True)
+    pdf.cell(0, 10, safe_title, align="C", new_x="LMARGIN", new_y="NEXT")
+    pdf.ln(5)
+
     in_code = False
     code_lines = []
     paragraph_lines = []
 
     def flush_paragraph():
         if paragraph_lines:
-            parts.append("<p>" + html.escape(" ".join(paragraph_lines)) + "</p>")
+            set_font(9.5)
+            pdf.multi_cell(0, 5, " ".join(paragraph_lines), align="L")
+            pdf.ln(1)
             paragraph_lines.clear()
 
     def flush_code():
         if code_lines:
-            parts.append("<pre>" + html.escape("\n".join(code_lines)) + "</pre>")
+            set_font(8, code=True)
+            pdf.set_fill_color(241, 244, 248)
+            pdf.multi_cell(0, 4.5, "\n".join(code_lines), fill=True, align="L")
+            pdf.ln(2)
             code_lines.clear()
 
     for raw_line in body.splitlines():
         line = raw_line.rstrip()
-        if line.strip().startswith("```"):
+        if line.strip().startswith(chr(96) * 3):
             flush_paragraph()
             if in_code:
                 flush_code()
@@ -268,82 +280,31 @@ def export_document_pdf(content, destination, *, title="VICE Document Analysis")
             flush_paragraph()
             level = len(line) - len(line.lstrip("#"))
             heading = line[level:].strip()
-            parts.append("<h2>" + html.escape(heading) + "</h2>")
+            set_font(16 if level == 1 else 12, bold=True)
+            pdf.multi_cell(0, 7 if level == 1 else 6, heading, align="L")
+            pdf.ln(1)
         elif line.lstrip().startswith(("- ", "* ", "• ")):
             flush_paragraph()
             bullet = line.lstrip()[2:].strip()
-            parts.append("<p class='bullet'>• " + html.escape(bullet) + "</p>")
+            set_font(9.5)
+            pdf.set_x(pdf.l_margin + 4)
+            pdf.multi_cell(0, 5, "• " + bullet, align="L")
+            pdf.ln(1)
         else:
             paragraph_lines.append(line.strip())
     flush_paragraph()
     flush_code()
-    parts.append("</body></html>")
 
-    payload = QByteArray()
-    buffer = QBuffer(payload)
-    if not buffer.open(QIODevice.OpenModeFlag.WriteOnly):
-        raise RuntimeError("Could not allocate an in-memory PDF buffer.")
-    painter = None
-    writer = None
+    payload = bytes(pdf.output())
+    if not payload.startswith(b"%PDF-") or len(payload) > 20 * 1024 * 1024:
+        raise RuntimeError("PDF generation produced an invalid or oversized document.")
+    descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     try:
-        writer = QPdfWriter(buffer)
-        writer.setResolution(144)
-        writer.setPageSize(QPageSize(QPageSize.PageSizeId.A4))
-        writer.setPageMargins(
-            QMarginsF(18, 18, 18, 18),
-            QPageLayout.Unit.Millimeter,
-        )
-        writer.setTitle(safe_title)
-        writer.setCreator("VICE AI")
-
-        document = QTextDocument()
-        document.setDefaultFont(QFont(font_family, 10))
-        document.setDocumentMargin(0)
-        document.setHtml("".join(parts))
-        page_rect = writer.pageLayout().paintRectPixels(writer.resolution())
-        page_width = float(page_rect.width())
-        page_height = float(page_rect.height())
-        if page_width <= 0 or page_height <= 0:
-            raise RuntimeError("Qt returned an invalid PDF page layout.")
-        document.setPageSize(QSizeF(page_width, page_height))
-        page_count = max(1, int(document.pageCount()))
-
-        painter = QPainter(writer)
-        if not painter.isActive():
-            raise RuntimeError("Qt could not start the PDF painter.")
-        for page in range(page_count):
-            if page and not writer.newPage():
-                raise RuntimeError("Qt could not create the next PDF page.")
-            painter.save()
-            painter.translate(float(page_rect.left()), float(page_rect.top()) - page * page_height)
-            document.drawContents(
-                painter,
-                QRectF(0, page * page_height, page_width, page_height),
-            )
-            painter.restore()
-        if not painter.end():
-            raise RuntimeError("Qt could not finalize the PDF document.")
-        painter = None
-        writer = None
-        buffer.close()
-        pdf_bytes = bytes(payload)
-        if not pdf_bytes.startswith(b"%PDF-") or len(pdf_bytes) > 20 * 1024 * 1024:
-            raise RuntimeError("Qt produced an invalid or oversized PDF.")
-        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
-        descriptor = os.open(target, flags, 0o600)
-        created = True
-        try:
-            with os.fdopen(descriptor, "wb") as output:
-                output.write(pdf_bytes)
-                output.flush()
-                os.fsync(output.fileno())
-        except Exception:
-            if created:
-                target.unlink(missing_ok=True)
-            raise
-    finally:
-        if painter is not None and painter.isActive():
-            painter.end()
-        if buffer.isOpen():
-            buffer.close()
+        with os.fdopen(descriptor, "wb") as output:
+            output.write(payload)
+            output.flush()
+            os.fsync(output.fileno())
+    except Exception:
+        target.unlink(missing_ok=True)
+        raise
     return target
