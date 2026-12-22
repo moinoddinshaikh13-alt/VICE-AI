@@ -695,7 +695,7 @@ The VICE RESET branch remains isolated on `vice-reset`; PR #28 remains a draft a
 
 **Phase status**
 - Phase 0 remains closed.
-- Phase 1 remains open. A repository-tree recheck at pre-change HEAD `ff0ce265ad5a0353a57afb4f9597fb32d708ef8f` found 113 Python modules under `vice/`. The full import/dynamic-reference/call graph and exhaustive entry-point verification have not been completed; do not mark Phase 1 complete.
+- At this historical checkpoint Phase 1 remained open. A repository-tree recheck at pre-change HEAD `ff0ce265ad5a0353a57afb4f9597fb32d708ef8f` found 113 Python modules under `vice/`; the full graph had not yet been completed. This status is superseded by the 300-file AST audit and Run #2189 closure record below.
 - Phase 2 source foundations exist and Tier 1 CI has passed, but local-model conversational quality remains unaccepted.
 - Physical HP Victus voice acceptance remains separate from automated CI.
 
