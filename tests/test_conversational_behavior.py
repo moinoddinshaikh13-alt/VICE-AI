@@ -46,9 +46,10 @@ class ConversationalBehaviorTests(unittest.TestCase):
         self.assertIn("Do not restart the explanation, repeat the previous answer", prompt)
         self.assertIn("ask exactly one concise question", prompt)
         self.assertIn("match their mood", prompt)
-        self.assertIn("Default to clear, natural English", prompt)
-        self.assertIn("Understand Hindi/Hinglish input without automatically switching the response language", prompt)
-        self.assertIn("Switch to Hindi or another language when the user explicitly asks", prompt)
+        self.assertIn("Match the language and code-switching style of the user's latest message", prompt)
+        self.assertIn("answer English in English, Hindi in Hindi, and Hinglish in natural Hinglish", prompt)
+        self.assertIn("must not override a clearly Hinglish or Hindi message", prompt)
+        self.assertIn("If the user explicitly asks for a different response language, follow that request", prompt)
         self.assertIn("Treat conversation history, saved context, runtime facts and project details as reference material", prompt)
         self.assertIn("do not bring up VICE, coding, plans, tasks or project history", prompt)
 
