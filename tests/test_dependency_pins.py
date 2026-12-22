@@ -77,7 +77,7 @@ class DependencyPinTests(unittest.TestCase):
         extras = pyproject["project"]["optional-dependencies"]
         all_manifests = "\\n".join(
             (ROOT / name).read_text(encoding="utf-8").lower()
-            for name in ("requirements-test.txt", "system-requirements.txt", "system-requirements-pinned.txt", "desktop-requirements.txt")
+            for name in ("requirements-test.txt", "system-requirements.txt", "system-requirements-pinned.txt", "desktop-requirements.txt", "document-requirements.txt")
         )
         self.assertNotIn("pillow", all_manifests)
         self.assertNotIn("pytesseract", all_manifests)
