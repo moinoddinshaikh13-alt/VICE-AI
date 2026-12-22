@@ -73,10 +73,11 @@ class BYOKService:
         if cancel_event is not None and cancel_event.is_set():
             raise InterruptedError("Cloud request cancelled before transmission.")
         api_key = self.vault.read(provider_id)
-        reservation_id, reserved = self.ledger.reserve(
-            provider_id, model_id, input_estimate, output_limit, price
-        )
+        reservation_id = None
         try:
+            reservation_id, reserved = self.ledger.reserve(
+                provider_id, model_id, input_estimate, output_limit, price
+            )
             result = self.adapter(
                 provider_id=provider_id, model_id=model_id, api_key=api_key,
                 messages=messages, max_output_tokens=output_limit, cancel_event=cancel_event,
@@ -90,10 +91,11 @@ class BYOKService:
         except Exception:
             # Once the network call may have started, retain the reservation as
             # ambiguous spend. Never refund an uncertain provider charge.
-            try:
-                self.ledger.settle(reservation_id, ambiguous=True)
-            except Exception:
-                pass
+            if reservation_id is not None:
+                try:
+                    self.ledger.settle(reservation_id, ambiguous=True)
+                except Exception:
+                    pass
             raise
         finally:
             api_key = None
