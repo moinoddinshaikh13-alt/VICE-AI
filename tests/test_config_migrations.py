@@ -109,7 +109,7 @@ class ConfigMigrationTests(unittest.TestCase):
         self.assertEqual(migrated["byok_per_request_limit_microusd"], 100000)
         self.assertEqual(migrated["byok_daily_limit_microusd"], 1000000)
         self.assertEqual(migrated["byok_monthly_limit_microusd"], 5000000)
-        self.assertEqual(migrated["config_schema_version"], 3)
+        self.assertEqual(migrated["config_schema_version"], 4)
 
     def test_byok_migration_rejects_invalid_flags_providers_models_and_budgets(self):
         invalid = (
@@ -121,7 +121,7 @@ class ConfigMigrationTests(unittest.TestCase):
         )
         for override in invalid:
             with self.subTest(override=override):
-                values = {"config_schema_version": 3, "byok_enabled": False,
+                values = {"config_schema_version": 4, "byok_enabled": False,
                           "byok_provider_id": "openai", "byok_model_id": "gpt-6-luna",
                           "byok_per_request_limit_microusd": 100000,
                           "byok_daily_limit_microusd": 1000000,
