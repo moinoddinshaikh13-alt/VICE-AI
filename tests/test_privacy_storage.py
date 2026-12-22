@@ -1,5 +1,7 @@
+import os
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from vice.privacy_storage import managed_storage_paths, storage_inventory, delete_storage_category
