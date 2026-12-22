@@ -39,7 +39,8 @@ class StreamingChatTests(unittest.TestCase):
         self.assertIn("answer English in English, Hindi in Hindi, and Hinglish in natural Hinglish", prompt)
         self.assertIn("must not override a clearly Hinglish or Hindi message", prompt)
         self.assertIn("Do not force Hindi words into English replies or flatten Hinglish input into English-only replies", prompt)
-        self.assertIn("do not bring up VICE, coding, plans, tasks or project history", prompt)
+        self.assertIn("do not bring up VICE, coding, plans, tasks, device diagnostics or project history", prompt)
+        self.assertIn("Never volunteer runtime telemetry such as the operating system, model name, worker state", prompt)
 
     def test_thinking_budget_is_larger_than_quick_budget(self):
         self.assertEqual(QUICK_NUM_PREDICT, 512)
