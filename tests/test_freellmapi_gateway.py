@@ -136,6 +136,32 @@ class FreeLLMAPIClientTests(unittest.TestCase):
                 client.verify_free_profile()
             self.assertFalse(session.calls[0][2]["allow_redirects"])
 
+    def test_missing_upstream_route_metadata_is_rejected(self):
+        session = FakeSession([FakeResponse({
+            "choices": [{"message": {"content": "answer"}}],
+        })])
+        client = FreeLLMAPIClient("key", session=session)
+        with self.assertRaisesRegex(FreeLLMAPIError, "did not identify"):
+            client.chat("hello")
+
+    def test_cache_route_marker_is_accepted(self):
+        session = FakeSession([FakeResponse(
+            {"choices": [{"message": {"content": "cached answer"}}]},
+            headers={"X-Routed-Via": "cache"},
+        )])
+        result = FreeLLMAPIClient("key", session=session).chat("hello")
+        self.assertEqual(result["routed_via"], "cache")
+
+    def test_cancelled_before_transmission_never_calls_gateway(self):
+        import threading
+        event = threading.Event()
+        event.set()
+        session = FakeSession([])
+        client = FreeLLMAPIClient("key", session=session)
+        with self.assertRaises(InterruptedError):
+            client.chat("hello", cancel_event=event)
+        self.assertEqual(session.calls, [])
+
     def test_oversized_response_is_rejected_before_json_parse(self):
         response = FakeResponse(b"{}", headers={"Content-Length": str(1_000_001)})
         client = FreeLLMAPIClient("key", session=FakeSession([response]))
