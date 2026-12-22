@@ -34,15 +34,30 @@ class SuppliedUIByokContractTests(unittest.TestCase):
         self.assertIn("No local action was taken", handler)
 
     def test_composer_defaults_to_local_ollama(self):
-        self.assertIn('self.chat_provider_box.addItem("Local", "local")', self.source)
-        self.assertIn('self.chat_provider_box.addItem("OpenAI", "openai")', self.source)
-        self.assertIn('self.chat_provider_box.currentData() == "openai"', self.source)
+        self.assertIn('self.chat_provider_box.addItem("Local AI", "local")', self.source)
+        self.assertIn('self.chat_provider_box.addItem("Automatic Cloud", "freellmapi")', self.source)
+        self.assertIn('self.chat_provider_box.addItem("Direct API", "openai")', self.source)
+        self.assertIn('selected_ai_mode == "openai"', self.source)
+        self.assertIn('selected_ai_mode == "freellmapi"', self.source)
 
     def test_settings_has_default_off_switch_and_hard_spending_limit_controls(self):
-        self.assertIn('QCheckBox("Enable OpenAI cloud requests (default off)")', self.source)
+        self.assertIn('QCheckBox("Enable Direct OpenAI API requests (default off)")', self.source)
         self.assertIn('QPushButton("Adjust hard limits")', self.source)
         self.assertIn("_refresh_byok_budget_status", self.source)
         self.assertIn("Ambiguous timeouts retain their full reservation", self.source)
+
+    def test_private_mode_is_a_persistent_cloud_block(self):
+        self.assertIn('QCheckBox("Private Mode — block all cloud AI requests")', self.source)
+        self.assertIn('"private_mode_enabled": bool(enabled)', self.source)
+        self.assertIn('if ai_config.get("private_mode_enabled") is True:', self.source)
+        self.assertIn('selected_ai_mode = "local"', self.source)
+
+    def test_freellmapi_gateway_uses_separate_unified_key_and_free_profile(self):
+        self.assertIn('vault.store("freellmapi", secret)', self.source)
+        self.assertIn('FreeLLMAPIService().test_connection()', self.source)
+        self.assertIn('auto:vice-free', self.source)
+        self.assertIn('The gateway may send the same message to multiple upstream providers', self.source)
+        self.assertIn('No local action was taken', self.source)
 
     def test_deleting_key_disables_cloud_feature(self):
         start = self.source.index("    def _delete_byok_credential(self):")
