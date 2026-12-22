@@ -3786,7 +3786,27 @@ class ViceMainWindow(QMainWindow):
             )
         except Exception as exc:
             self.backup_status_lbl.setText(f"Backup inventory could not be loaded: {safe_user_error(exc)}")
+        self._refresh_database_protection_status()
         self._update_backup_controls()
+
+    def _refresh_database_protection_status(self):
+        if not hasattr(self, "database_encryption_status_lbl"):
+            return
+        try:
+            status = database_protection_status()
+        except Exception as exc:
+            status = {
+                "state": "status_unavailable",
+                "encrypted": None,
+                "sqlcipher_available": False,
+                "key_state": "unknown",
+                "message": f"Database protection status could not be verified: {safe_user_error(exc)}",
+            }
+        self._database_protection_state = status
+        message = str(status.get("message") or "Database protection status is unavailable.")
+        if status.get("state") == "unencrypted" and not status.get("sqlcipher_available"):
+            message += " SQLCipher is not installed; encryption cannot be enabled until the security extra is installed."
+        self.database_encryption_status_lbl.setText(message)
 
     def _update_backup_controls(self, *_args):
         if not hasattr(self, "backup_create_encrypted_btn"):
@@ -3800,29 +3820,21 @@ class ViceMainWindow(QMainWindow):
         self.backup_create_legacy_btn.setEnabled(
             not self._backup_busy and legacy_allowed and self.backup_legacy_opt_in.isChecked()
         )
+        status = getattr(self, "_database_protection_state", {})
+        state = status.get("state")
+        sqlcipher_available = bool(status.get("sqlcipher_available"))
         if hasattr(self, "database_encryption_btn"):
-            try:
-                encryption_enabled = database_encryption_enabled()
-            except Exception:
-                encryption_enabled = None
             self.database_encryption_btn.setEnabled(
-                not self._backup_busy and encryption_enabled is False
+                not self._backup_busy and state == "unencrypted" and sqlcipher_available
             )
-            if self._backup_busy:
-                pass
-            elif encryption_enabled is True:
-                self.database_encryption_status_lbl.setText(
-                    "Live database encryption is enabled with SQLCipher."
-                )
-            elif encryption_enabled is False:
-                self.database_encryption_status_lbl.setText(
-                    "Live database encryption is OFF. Windows current-user ACLs restrict other accounts "
-                    "but are not equivalent to database encryption."
-                )
-            else:
-                self.database_encryption_status_lbl.setText(
-                    "Database encryption status could not be verified. The migration control is disabled."
-                )
+        if hasattr(self, "database_rotate_key_btn"):
+            self.database_rotate_key_btn.setEnabled(
+                not self._backup_busy and state == "encrypted"
+            )
+        if hasattr(self, "database_recover_key_btn"):
+            self.database_recover_key_btn.setEnabled(
+                not self._backup_busy and state == "key_missing"
+            )
         selected = self.backup_list.currentItem()
         selected_data = selected.data(Qt.ItemDataRole.UserRole) if selected else None
         restore_allowed = (
