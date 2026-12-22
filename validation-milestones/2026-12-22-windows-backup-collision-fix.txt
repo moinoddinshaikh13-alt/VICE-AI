@@ -1,0 +1,22 @@
+VICE RESET — WINDOWS ENCRYPTED BACKUP COLLISION FIX
+Date: 22 December 2026
+Branch: vice-reset
+
+Observed in comprehensive run #2201 after fixing the acceptance harness import path:
+- The disposable Windows SQLCipher/DPAPI harness advanced past package import and the full regression suite.
+- Windows Python 3.13 and 3.14 SQLCipher/DPAPI harnesses passed.
+- Windows Python 3.12 harness failed during key rotation with "Backup destination already exists. VICE will not overwrite backups."
+- Root cause: default encrypted backup filenames used second-resolution timestamps. Migration and immediate rotation could legitimately request two backups within the same second. The exclusive-create safety check correctly refused to overwrite, but the filename generator caused an avoidable collision.
+
+Fix:
+- Default encrypted backup filenames now include microseconds and an 8-character UUID suffix. Exclusive O_EXCL creation remains unchanged, so collisions still fail safely rather than overwrite.
+- Added a regression test that freezes the clock to an identical timestamp and verifies two consecutive default backups receive different filenames and both remain intact.
+
+Acceptance:
+1. Run the fast suite including the deterministic same-timestamp backup test.
+2. Re-run Windows SQLCipher/DPAPI/ACL acceptance on Python 3.11–3.14; verify migration, rotation, missing-key recovery, key equality/inequality and ACL checks all pass.
+3. Run the full Linux and Windows Python matrices.
+4. Verify Linux and Windows dependency audits/SBOM, Android companion build and Windows clean install/package smoke.
+5. Retain manual physical HP Victus and Poco acceptance as open gates.
+
+Do not close P0 security or Phase 1 until all CI and manual acceptance evidence is present.
