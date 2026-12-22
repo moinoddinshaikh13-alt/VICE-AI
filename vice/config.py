@@ -6,7 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG_PATH = ROOT / "config.json"
-CONFIG_SCHEMA_VERSION = 2
+CONFIG_SCHEMA_VERSION = 3
 PROMPT_SCHEMA_VERSION = 1
 _CONFIG_UPDATE_LOCK = threading.RLock()
 
@@ -129,6 +129,31 @@ def _migrate_config(current):
         )
     if current["live_intent_uncertain_policy"] != "ignore":
         raise ValueError("live_intent_uncertain_policy currently supports only 'ignore'.")
+
+    byok_defaults = {
+        "byok_enabled": False,
+        "byok_provider_id": "openai",
+        "byok_model_id": "gpt-6-luna",
+        "byok_daily_limit_microusd": 1_000_000,
+        "byok_monthly_limit_microusd": 5_000_000,
+        "byok_per_request_limit_microusd": 100_000,
+    }
+    for key, default in byok_defaults.items():
+        if key not in current:
+            current[key] = default
+            changed = True
+    if not isinstance(current["byok_enabled"], bool):
+        raise ValueError("byok_enabled must be true or false in config.json.")
+    if current["byok_provider_id"] != "openai":
+        raise ValueError("This build enables BYOK only for the reviewed OpenAI provider.")
+    if current["byok_model_id"] != "gpt-6-luna":
+        raise ValueError("This build enables only the reviewed gpt-6-luna pricing entry.")
+    for key in ("byok_daily_limit_microusd", "byok_monthly_limit_microusd", "byok_per_request_limit_microusd"):
+        value = current[key]
+        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+            raise ValueError(f"{key} must be a positive integer micro-USD amount.")
+    if current["byok_per_request_limit_microusd"] > current["byok_daily_limit_microusd"] or current["byok_daily_limit_microusd"] > current["byok_monthly_limit_microusd"]:
+        raise ValueError("BYOK spending limits must satisfy per-request <= daily <= monthly.")
 
     prompt_version = current.get("system_prompt_schema_version", 0)
     if isinstance(prompt_version, bool) or not isinstance(prompt_version, int) or prompt_version < 0:
