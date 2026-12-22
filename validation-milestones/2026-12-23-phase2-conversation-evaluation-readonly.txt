@@ -20,3 +20,7 @@ Actual candidate inference, human review, RTX 4050 VRAM measurements and ten-tur
 ## Validation
 
 Fast Validation and the full cross-platform Comprehensive Validation are triggered by this milestone commit on this isolated branch. Results will be recorded against the exact resulting source SHA after completion; no CI pass is claimed here.
+
+## Final model selection reconciliation
+
+The user's final choice is Qwen3.5 4B default for all local response modes and Qwen3 Instruct 4B as the only local fallback. The active config example, schema v5 migration, model router and model setup implement this. A stale README default paragraph was corrected. Fast CI then exposed three stale expectations in `tests/test_config_preferences.py`; those assertions were updated to Qwen3.5 default, Qwen3 Instruct fallback and schema v5. The standalone `qwen3:4b` identifier remains only as a legacy migration source and test fixture to safely upgrade old configs, not as an active model. No Ollama model was deleted from the user's machine and no model was downloaded.
