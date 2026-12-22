@@ -37,13 +37,20 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn('active_inference or active_background or active_voice_capture or active_browser or active_document', self.source)
 
     def test_data_protection_exposes_explicit_sqlcipher_migration_and_separate_recovery(self):
-        self.assertIn('QPushButton("Enable SQLCipher database encryption")', self.source)
+        self.assertIn('QPushButton("Enable SQLCipher encryption")', self.source)
         self.assertIn('self.database_encryption_btn.clicked.connect(self._enable_database_encryption_from_ui)', self.source)
         self.assertIn('QFileDialog.getSaveFileName(', self.source)
         self.assertIn('label="Recovery passphrase"', self.source)
         self.assertIn('Close every other VICE instance before continuing.', self.source)
         self.assertIn('lambda: enable_database_encryption(', self.source)
         self.assertIn('"database_encryption_migration"', self.source)
+        self.assertIn('QPushButton("Rotate encryption key")', self.source)
+        self.assertIn('QPushButton("Recover missing key")', self.source)
+        self.assertIn('self._rotate_database_key_from_ui', self.source)
+        self.assertIn('self._recover_database_key_from_ui', self.source)
+        self.assertIn('"database_key_rotation"', self.source)
+        self.assertIn('"database_key_recovery"', self.source)
+        self.assertIn('def _refresh_database_protection_status(self):', self.source)
         self.assertIn('Do not delete any generated ', self.source)
         self.assertIn('backup or recovery file', self.source)
 
