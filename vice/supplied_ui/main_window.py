@@ -7154,7 +7154,7 @@ class ViceMainWindow(QMainWindow):
         self._request_microphone_handoff("chat")
 
     def _start_chat_dictation_now(self):
-        worker = SpeechCaptureWorker(parent=self)
+        worker = SpeechCaptureWorker(parent=self, romanize_hindi=False)
         self.chat_speech_worker = worker
         icon_col = "#0F172A" if _is_light_hex(self.theme_cfg["bg"]) else "#94A3B8"
         self.chat_mic_btn.setIcon(make_mic_icon(icon_col, False))
