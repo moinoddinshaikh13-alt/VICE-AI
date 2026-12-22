@@ -50,9 +50,9 @@
 
 | ID | Priority | Work item | Status |
 |---|---|---|---|
-| SEC-01 | P0 | Complete security/privacy data-flow and egress audit | IN PROGRESS | Network boundary review started: local Ollama loopback-only; browser uses DNS-pinned public-only proxy; Android companion uses pinned HTTPS/HMAC/replay checks. Comprehensive Run #2191 found Pillow 13.0.0 CVE-2026-137940; VICE has no ImageMath call path, guarded by a new AST regression. VICE-managed ASR/Piper model files and local runtime environments are now counted in the privacy inventory (Fast Validation #528); Faster-Whisper HF cache and external Ollama store remain outside. Full data-flow/egress and remaining security review still open. |
+| SEC-01 | P0 | Complete security/privacy data-flow and egress audit | IN PROGRESS | Local Ollama loopback-only; browser DNS-pinned public-only proxy with dedicated WebSocket interception (Fast #525); Android pinned HTTPS/HMAC/replay controls. VICE ASR/Piper models and local environments are in storage inventory (Fast #528). Comprehensive #2191 found Pillow 13.0.0 CVE-2026-137940; ImageMath unreachable and AST-guarded, but dependency remains unpatched. Full egress/log/physical review remains open. |
 | SEC-02 | P0 | Establish API credential vault and BYOK threat model before cloud adapters | OPEN |
-| SEC-03 | P0 | Verify deletion, backup, encryption, ACL and recovery behavior | OPEN |
+| SEC-03 | P0 | Verify deletion, backup, encryption, ACL and recovery behavior | IN PROGRESS | Live DB encryption is off by default; supplied PySide6 UI lacks complete migration/recovery/key-rotation workflow. Local security report now explicitly displays encryption state and warns when disabled (Fast Validation #530 passed 1,908 tests). No live DB/config/key changed. |
 | CONV-01 | P1 | Evaluate local model quality with target-device conversational baseline | IN PROGRESS |
 | CONV-02 | P1 | Hinglish, ASR language routing and conversational context acceptance | OPEN |
 | AGENT-01 | P1 | Preserve deterministic action broker, provenance and approval boundaries | OPEN |
@@ -84,3 +84,5 @@
 - 2026-12-22: Security/privacy audit initial data-flow report added at `docs/VICE_RESET_SECURITY_PRIVACY_DATAFLOW_AUDIT.md`. Key finding: live DB encryption remains off by default and current supplied UI lacks the legacy migration/recovery/key-rotation workflow. No live DB/config/key changed. SEC-01 remains in progress; SEC-02 BYOK and SEC-03 encryption/recovery UX remain open.
 
 - 2026-12-22: Browser WebSocket egress gap corrected with `BrowserContext.route_web_socket("**/*", ...)`, registered before page creation and closed with policy code 1008. Fast Validation #525 passed 1,905 tests. Privacy storage inventory now counts VICE ASR model files, Piper voice models, isolated ASR environments and shared Python environments; those categories are not deletable through the helper. Fast Validation #528 passed 1,907 tests.
+
+- 2026-12-22: Local security status report now surfaces whether SQLCipher is enabled and warns that current-user ACLs are not equivalent to encryption. Fast Validation #530 passed 1,908 tests, including disabled/enabled status assertions and Sherpa real-model smoke. Full encryption migration/recovery UX remains the next SEC-03 implementation task.
