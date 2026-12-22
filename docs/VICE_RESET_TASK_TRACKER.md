@@ -50,13 +50,13 @@
 
 | ID | Priority | Work item | Status |
 |---|---|---|---|
-| SEC-01 | P0 | Complete security/privacy data-flow and egress audit | OPEN |
+| SEC-01 | P0 | Complete security/privacy data-flow and egress audit | IN PROGRESS | Network boundary review started: local Ollama loopback-only; browser uses DNS-pinned public-only proxy; Android companion uses pinned HTTPS/HMAC/replay checks. Comprehensive Run #2191 found Pillow 13.0.0 CVE-2026-137940; VICE has no ImageMath call path, guarded by a new AST regression. Full data-flow/egress and remaining security review still open. |
 | SEC-02 | P0 | Establish API credential vault and BYOK threat model before cloud adapters | OPEN |
 | SEC-03 | P0 | Verify deletion, backup, encryption, ACL and recovery behavior | OPEN |
 | CONV-01 | P1 | Evaluate local model quality with target-device conversational baseline | IN PROGRESS |
 | CONV-02 | P1 | Hinglish, ASR language routing and conversational context acceptance | OPEN |
 | AGENT-01 | P1 | Preserve deterministic action broker, provenance and approval boundaries | OPEN |
-| APP-01 | P1 | Application discovery and alias/ambiguity resolution regression | IMPLEMENTED — FAST CI VALIDATED; DEVICE ACCEPTANCE OPEN | Fast Validation #520 passed 1,903 tests; both new merged-label Calculator/calc regression tests passed. Full Windows voice/PC acceptance remains open.
+| APP-01 | P1 | Application discovery and alias/ambiguity resolution regression | IMPLEMENTED — FAST CI VALIDATED; COMPREHENSIVE BLOCKED BY DEPENDENCY AUDIT; DEVICE ACCEPTANCE OPEN | Fast Validation #520 passed 1,903 tests; both merged-label Calculator/calc regressions passed. Run #2191 passed all 10 platform/Android matrix jobs but failed dependency audit on Pillow CVE-2026-137940; Windows dependency audit and package smoke were skipped. Full Windows voice/PC acceptance remains open.
 | VOICE-01 | P1 | Windows Core Audio endpoint recovery, wake-word and ASR acceptance | OPEN |
 | UI-01 | P2 | Resolve known Qt worker shutdown warning and UI lifecycle issues | OPEN |
 | AND-01 | P2 | Android companion compatibility and security integration audit | OPEN |
@@ -78,3 +78,5 @@
 - 2026-12-22: Started APP-01 after Phase 1 closeout. Fixed built-in alias propagation across merged app display labels and added a regression for `calc` resolving Calculator rather than a Calc-prefixed lookalike. Fast Validation #519 is running; do not mark APP-01 complete until CI and the user's Windows voice/app-launch acceptance pass.
 
 - 2026-12-22: APP-01 resolver correction passed Fast Validation #520 (1,903 tests; two Calculator/calc regression tests green; Sherpa real-model smoke passed). A comprehensive cross-platform/package validation is being requested next. Physical HP Victus voice/app-launch acceptance remains open.
+
+- 2026-12-22: Comprehensive Run #2191 on milestone commit `26891269fd14d754c49bc1536cb37613cef77682`: all 10 Linux/Windows Python and Android jobs passed; dependency audit failed because Pillow 13.0.0 is affected by CVE-2026-137940. Windows dependency audit and clean-install/package smoke were skipped as downstream jobs. The Pillow advisory affects ImageMath integer divide/modulo; source scan found no VICE `ImageMath` usage. Added an AST regression guard to keep that API unreachable. Do not claim a clean dependency audit; track upgrade to the fixed Pillow release when available.
