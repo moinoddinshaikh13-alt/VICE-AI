@@ -19,7 +19,7 @@
 
 ## 2. Example configuration inventory
 
-The example file contains 48 top-level keys. Grouping below follows their purpose; exact consumers for every key are not yet proven. “Consumer mapping open” means the key was observed in the shipped template but a complete read/write/call-site search across all modules and UI settings has not yet been completed.
+The example file contains 48 top-level keys. This section preserves the initial grouped map; the complete per-key static read/write/literal-occurrence and test mapping is recorded in Section 10.
 
 | Group | Keys | Audit observation |
 |---|---|---|
@@ -60,7 +60,7 @@ The example file contains 48 top-level keys. Grouping below follows their purpos
 - The `tests` extra now includes reportlab[shaping] and NumPy; NumPy is pinned consistently at 2.3.2 across the test and voice manifests.
 - `system-requirements.txt` now permits Pillow 13 (`Pillow>=11,<14`), matching the pinned manifest and `pyproject.toml`'s `Pillow==13.0.0`.
 - The isolated Qwen ASR manifests remain separate by design because they use a dedicated Python 3.12 environment and a separately selected PyTorch wheel index.
-- The core `requirements.txt` and `requirements-core.txt` remain identical. A committed universal `uv.lock` is still required; the comprehensive workflow currently generates a temporary lock on the runner rather than checking a committed lockfile.
+- The core `requirements.txt` and `requirements-core.txt` remain identical. The universal `uv.lock` is now committed and checked by Comprehensive Validation; see Section 11 for its exact commit and final run evidence.
 
 ## 5. Packaging and release-manifest audit
 
@@ -80,16 +80,16 @@ The example file contains 48 top-level keys. Grouping below follows their purpos
 
 ## 6. Phase 1 closure gaps
 
-This audit is not a claim that Phase 1 is closed. Remaining evidence required:
-- Exact key-by-key config read/write/default/migration/validation/test map, including dynamic settings.
-- Relative import resolution and full Python AST dependency graph.
-- Subprocess/worker executable and IPC mapping.
-- Full packaging inclusion and dependency lock parity, including all requirement manifests.
-- CI workflow-to-test mapping and current branch workflow result.
-- Full documentation classification and stale-reference reconciliation.
-- Windows clean-install, package smoke and user-device acceptance evidence.
+At the time this initial dependency audit was written, Phase 1 was not closed. The following evidence gaps have since been resolved by the AST report, dependency/CI changes and Comprehensive Run #2189:
+- Exact key-by-key configuration map: completed in Section 10; 48 template keys and 75 config-like Python keys mapped, with test suites and inert/unused keys dispositioned.
+- Relative/dynamic imports and process workers: completed by the 300-file AST scan and process-boundary map; zero unresolved relative imports.
+- Packaging and dependency lock: universal `uv.lock` committed; 110 required paths present; package archive/installer smoke passed in Run #2189.
+- CI workflow-to-test mapping: complete test discovery and 13/13 comprehensive run evidence recorded in the source graph and master.
+- Documentation classification: 121-file catalogue and scope notices completed.
+- Windows clean-install/package smoke: passed in Run #2189.
 
-No application source, runtime config, database, installed dependency or model was changed.
+
+At this initial documentation-only checkpoint, no production application source, runtime config, database, installed dependency or model was changed. Later audit work updated test-only code, audit tooling, dependency manifests, the universal lockfile and CI workflow; no user runtime data was changed.
 
 
 ## 7. CI workflow implications
@@ -103,7 +103,7 @@ A read-only audit tool is now committed at `scripts/vice_reset_ast_audit.py`. It
 
 ## 9. Dependency security finding
 
-Comprehensive Run #2187 on `0dfe0ba7774253c89850e257bb6006817a42a5d1` generated an ephemeral `uv.lock` and a resolved dependency export. `pip-audit` found three known vulnerabilities in `uv==0.10.0` (PYSEC-2026-4321, CVE-2026-114110 and GHSA-4gg8-gxpx-9rph). The direct dev-security pin was updated to `uv==0.13.4`, the minimum fix version reported by the audit advisories. A new exact-SHA comprehensive audit is required to verify the update; no clean audit claim is made yet.
+Comprehensive Run #2187 on `0dfe0ba7774253c89850e257bb6006817a42a5d1` generated an ephemeral `uv.lock` and a resolved dependency export. `pip-audit` found three known vulnerabilities in `uv==0.10.0` (PYSEC-2026-4321, CVE-2026-114110 and GHSA-4gg8-gxpx-9rph). The direct dev-security pin was updated to `uv==0.13.4`, the minimum fix version reported by the audit advisories. The corrected pin was verified in Comprehensive Runs #2188 and #2189; main and Qwen audits on Linux and Windows reported zero known vulnerabilities, and SBOMs were generated.
 
 
 ## 10. Configuration read/write/validation/test map
@@ -165,7 +165,7 @@ The latest AST JSON artifact is attached to [Fast Validation Run #516](https://g
 - Comprehensive Run #2188 passed the Linux and Windows Python 3.11–3.14 matrices, Windows Python 3.14 core compatibility, Android assembleDebug/unit tests, both OS dependency audits and SBOM jobs. The package archive build and its import/config, PySide6, Sherpa/Pycaw and isolated neural-orb checks passed. The final packaged-source regression suite ran 1,901 tests with one failure: the Qt heartbeat test observed 6 callbacks vs an over-tight threshold of 10 under install-runner load. The threshold was reduced to 3 (multiple callbacks still prove the event loop is responsive) in test-only commit `b215fd82b6ea068e7d699efd16ccfd0d8a0ba9e5`. Run #2188 therefore finished 12/13 jobs. The test-only correction was validated by Fast Run #516 and then by Comprehensive Run #2189 on the lock-bearing SHA `7e5d01579d270a7da8bf8c2b66d34362ff881632`: 13/13 jobs passed, including Windows clean-install/package smoke and 1,901 packaged-source tests (2 expected real-model/tooling skips). The package artifact `vice-phase1-test-package-7e5d01579d270a7da8bf8c2b66d34362ff881632` was uploaded (2,884,587 bytes).
 
 
-**Final lock-bearing AST checkpoint:** Fast Validation Run #516 on `7e5d01579d270a7da8bf8c2b66d34362ff881632` passed 1,901 tests and Sherpa real-model smoke. The AST report confirms 300 Python files, 114 VICE modules, 172 test files, 859 internal import edges, 56 dynamic/discovery sites, 32 process sites, 527 tracked paths, 135 paths absent from the older checked-in release manifest, all 110 package-required paths present, and `uv.lock` tracked. Comprehensive Run #2189 is the final package/installer gate.
+**Final lock-bearing AST checkpoint:** Fast Validation Run #516 on `7e5d01579d270a7da8bf8c2b66d34362ff881632` passed 1,901 tests and Sherpa real-model smoke. The AST report confirms 300 Python files, 114 VICE modules, 172 test files, 859 internal import edges, 56 dynamic/discovery sites, 32 process sites, 527 tracked paths, 135 paths absent from the older checked-in release manifest, all 110 package-required paths present, and `uv.lock` tracked. Comprehensive Run #2189 passed 13/13 jobs, including the Windows package/installer gate.
 
 
 **Final dependency and package exit evidence:** [Comprehensive Validation Run #2189](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50930039233) passed 13/13 jobs on the committed-lock source SHA. `uv lock --check`, Linux/Windows main and Qwen dependency audits, CycloneDX SBOM generation, Python compatibility/security matrices, Android build/tests and Windows clean installer/package smoke all passed. No known dependency vulnerabilities were reported.
