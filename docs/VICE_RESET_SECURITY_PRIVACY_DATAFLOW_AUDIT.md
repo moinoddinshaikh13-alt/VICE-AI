@@ -371,3 +371,17 @@ Fast Validation #51108792291 passed 2,020 tests (19 expected skips) and the Sher
 Comprehensive Validation #51108792163 passed 13/13 jobs at this checkpoint. No real API key or live provider request was used. Physical installed-app acceptance and a user-initiated live API smoke remain manual checks.
 
 The local spend gate is not a provider-enforced invoice cap: provider invoices remain authoritative, and unexpected pricing/metering/fees can differ from VICE's conservative estimate. Python immutable strings cannot be guaranteed zeroized; malware executing as the same Windows user may access that user's Credential Manager. The ledger contains metadata only; if VICE database encryption is disabled, it inherits the database's existing at-rest protection. This review is internal, not an independent third-party penetration test.
+
+
+
+## FreeLLMAPI gateway and Private Mode review — 22 December 2026
+
+The new gateway is a separate egress boundary from direct OpenAI BYOK:
+
+- VICE constructs only `http://127.0.0.1:<port>/v1` from a validated port (desktop default 31415). The client rejects arbitrary hosts/paths, disables requests proxy inheritance, blocks redirects, bounds request/response sizes and accepts only JSON. The gateway key is a separate current-user Windows Credential Manager target named `freellmapi`.
+- VICE sends only the current user message to `/chat/completions`, with model `auto:vice-free`, `stream:false`, a bounded output cap and no system prompt, chat history, memory, files, screenshots, audio, browser state, tools or local action payload. Consent warns that the gateway may try multiple upstream providers with the same message. A successful response must identify the actual route through `X-Routed-Via`; fallback metadata is sanitized. Tool/function calls and tool finish reasons are rejected.
+- Connection testing performs only `GET /v1/models` and verifies the named alias; it does not send a prompt. No retries or VICE-side mode fallback occur. FreeLLMAPI owns its internal provider retries/failover and quota manager.
+- Private Mode is persisted and rechecked by both cloud services at preview/send boundaries. The chat selector is forced to Local AI; cloud choices are disabled. Enabling the lock requests cancellation of an active cloud worker. Cancellation cannot retract a message already received by an upstream provider.
+- Direct OpenAI BYOK and its local spend ledger remain separate. Ollama remains the local path and fresh-install default. Voice and local action execution do not route through FreeLLMAPI.
+
+**Residual limitation:** the FreeLLMAPI unified API does not prove that a named chain contains only no-cost models or that upstream accounts cannot incur charges. The user must configure `vice-free` using recurring free/no-payment-method routes and exclude trial credits, payment-dependent/paid routes and privacy-unreviewed providers. VICE explicitly discloses this limitation; no zero-bill guarantee is claimed. The gateway's HTTP loopback service also assumes the local FreeLLMAPI process and user's Windows profile are trusted. Real FreeLLMAPI install, key, profile and request smoke tests are manual acceptance and have not yet been performed.
