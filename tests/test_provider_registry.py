@@ -12,7 +12,7 @@ class ProviderRegistryTests(unittest.TestCase):
     def test_only_priced_model_is_allowed_and_has_a_bounded_output(self):
         price = get_model_price("openai", DEFAULT_MODEL)
         self.assertEqual(price.max_output_tokens, 1024)
-        self.assertIn("pricing", PRICING_SOURCE)
+        self.assertIn("gpt-6-luna", PRICING_SOURCE)
         with self.assertRaises(ValueError):
             get_model_price("openai", "user-controlled-model")
 if __name__ == "__main__": unittest.main()
