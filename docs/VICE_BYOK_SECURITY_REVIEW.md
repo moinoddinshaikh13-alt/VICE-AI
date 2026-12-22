@@ -1,6 +1,6 @@
 # VICE BYOK Security Review — Initial Text-Only Provider
 
-**Status:** Implementation and internal source review complete; comprehensive Windows/Linux validation pending.  
+**Status:** Implementation, internal source review and comprehensive hosted CI acceptance complete; manual live-provider/device acceptance remains.  
 **Date:** 22 December 2026  
 **Branch:** `vice-reset`  
 **Reviewed source commit:** `5d6d0da2c120aa34765bc80b0cb842f560e77694`  
@@ -89,4 +89,4 @@ Fast Validation run [#51107564495](https://github.com/moinoddinshaikh13-alt/VICE
 
 ## Acceptance decision
 
-**BYOK-01 through BYOK-05 are implemented in source. BYOK-06 internal source review and red-team coverage are implemented; final CI acceptance is pending the comprehensive run.** Cloud remains opt-in and no API key has been requested or stored by this work.
+**BYOK-01 through BYOK-06 implementation and hosted CI acceptance are complete.** Cloud remains opt-in. No API key was requested, stored or transmitted by this work. Physical installed-app acceptance and a user-initiated live API smoke remain manual checks.
