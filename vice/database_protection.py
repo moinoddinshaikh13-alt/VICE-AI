@@ -460,6 +460,11 @@ def recover_database_master_key(
     key_path = default_key_path()
     if key_path.is_symlink():
         raise RuntimeError("The protected key path is a symbolic link. Preserve it and resolve the unsafe path manually.")
+    if key_path.exists() and not replace_invalid_key:
+        raise FileExistsError(
+            "A protected key file already exists. VICE will not overwrite it; "
+            "use the explicit invalid-key recovery flow only after status verification."
+        )
     recovery = Path(recovery_path).expanduser()
     if recovery.is_symlink() or not recovery.is_file():
         raise FileNotFoundError("Select an existing regular VICE recovery file.")
