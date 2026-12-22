@@ -1,3 +1,5 @@
+import os
+import secrets
 import unittest
 
 from vice.credential_vault import (
@@ -91,6 +93,22 @@ class CredentialVaultTests(unittest.TestCase):
         target = next(iter(self.backend.entries))
         self.assertNotIn(secret, target)
         self.assertEqual(target, "VICE-AI/Provider/openai/default")
+
+    @unittest.skipUnless(os.name == "nt", "Real Credential Manager acceptance runs on Windows only.")
+    def test_real_windows_credential_manager_write_read_delete(self):
+        # CI uses a disposable Windows profile. On a developer profile, never
+        # overwrite an existing credential at this deterministic provider target.
+        real_vault = CredentialVault()
+        if real_vault.contains("google"):
+            self.skipTest("The Google provider credential already exists; refusing to overwrite it.")
+        secret = "VICE-CI-" + secrets.token_urlsafe(24)
+        try:
+            real_vault.store("google", secret)
+            self.assertTrue(real_vault.contains("google"))
+            self.assertEqual(real_vault.read("google"), secret)
+        finally:
+            real_vault.delete("google")
+        self.assertFalse(real_vault.contains("google"))
 
     def test_unknown_provider_is_rejected_before_backend_access(self):
         with self.assertRaises(ValueError):
