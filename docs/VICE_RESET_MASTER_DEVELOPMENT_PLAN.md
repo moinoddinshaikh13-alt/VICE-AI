@@ -885,3 +885,15 @@ PR #28 remains draft and unmerged; all work remains on `vice-reset`.
 - No real user DB/config/key was modified. Do not claim Windows hardware acceptance.
 - Remaining SEC-03: recovery-file import/key restoration and existing-key rotation controls in the supplied UI, policy decision for new-install encryption defaults, multi-process and power-loss acceptance, and physical Windows validation.
 - The comprehensive dependency/package gate is still separately blocked by Pillow 13.0.0 CVE-2026-137940 from Run #2191; this migration work does not remediate that advisory.
+
+
+### SEC-03 update — key rotation, missing-key recovery and startup gate
+
+- Extended `vice/database_protection.py` with a verified read-only status report, journal-aware key-rotation state, full-backup key rotation and missing-key recovery. Recovery validates the candidate key against the encrypted DB before installing it through DPAPI; it never overwrites an existing key file.
+- Tools → Data Protection now exposes verified status, enable encryption, rotate key and recover missing key controls. Actions are enabled only for matching verified database states.
+- Added `vice/supplied_ui/database_recovery.py`, a standalone recovery dialog with a background worker. `vice/supplied_ui/main.py` now checks database/key state before constructing `ViceMainWindow`, because that window loads chats/reminders and cannot initialize when the key is missing.
+- Startup handles a pending rotation journal before normal DB access. Status inspection itself is read-only and does not call the normal DB open path that can mutate a journal.
+- Fixed the SQLite header comparison to use the shared exact `_SQLITE_HEADER` constant; added regression coverage for plaintext/encrypted mismatch and pending journal state when the key file is absent.
+- [Fast Validation Run #569](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51021336810) passed 1,928 tests and both CI jobs, including Sherpa real-model smoke.
+- No live user DB/config/key was opened or changed. Still open: physical Windows/DPAPI/SQLCipher migration and recovery, power-loss and multi-process tests, invalid-existing-key recovery, and the default-encryption policy for new installs.
+- Comprehensive dependency/package validation remains separately blocked by Pillow 13.0.0 CVE-2026-137940 from Run #2191; do not conflate Fast Validation #569 with a clean dependency audit.
