@@ -11,7 +11,7 @@ class SuppliedUIFreeLLMAPIContractTests(unittest.TestCase):
         self.assertIn('self.chat_provider_box.addItem("Local AI", "local")', self.source)
         self.assertIn('self.chat_provider_box.addItem("Free Cloud", "freellmapi")', self.source)
         self.assertIn('self.chat_provider_box.addItem("OpenAI Direct", "openai")', self.source)
-        self.assertIn('self.chat_provider_box.currentData() == "freellmapi"', self.source)
+        self.assertIn('selected_provider == "freellmapi"', self.source)
 
     def test_gateway_key_is_stored_in_credential_manager_not_config(self):
         start = self.source.index("    def _store_freellmapi_credential(self):")
