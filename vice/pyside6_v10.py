@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
 
 from .pyside6_app import (
     ViceWindow, _Signals, _AppDiscoveryTask,
-    _ApprovedActionTask, _vice_icon,
+    _ApprovedActionTask, _vice_icon, _safe_exception_message,
 )
 from .neural_orb_widget import NeuralOrbWidget as SuppliedNeuralOrbWidget, OrbState
 from .wakeword import WakeWordListener
@@ -608,7 +608,7 @@ class ViceV10Window(ViceWindow):
             self.config.update(save_config_updates(updates))
             self.profile_save_status.setText("Profile saved to VICE's local configuration.")
         except Exception as exc:
-            self.profile_save_status.setText(f"Profile was not saved: {exc}")
+            self.profile_save_status.setText(f"Profile was not saved: {_safe_exception_message(exc)}")
 
     def _build_personalization_page(self):
         page = QWidget()
@@ -708,7 +708,7 @@ class ViceV10Window(ViceWindow):
             )
             self.personalization_status.setText("Preferences saved to VICE's local configuration.")
         except Exception as exc:
-            QMessageBox.warning(self, "Preferences not saved", str(exc))
+            QMessageBox.warning(self, "Preferences not saved", _safe_exception_message(exc))
 
     def _build_settings_page(self):
         page = QWidget()
@@ -785,7 +785,7 @@ class ViceV10Window(ViceWindow):
             self.notifications_toggle.blockSignals(True)
             self.notifications_toggle.setChecked(not enabled)
             self.notifications_toggle.blockSignals(False)
-            self.settings_status.setText(f"Notification setting was not changed: {exc}")
+            self.settings_status.setText(f"Notification setting was not changed: {_safe_exception_message(exc)}")
 
     def _set_v10_startup(self, enabled):
         try:
@@ -800,7 +800,7 @@ class ViceV10Window(ViceWindow):
             self.startup_toggle.blockSignals(True)
             self.startup_toggle.setChecked(not enabled)
             self.startup_toggle.blockSignals(False)
-            self.settings_status.setText(f"Startup setting was not changed: {exc}")
+            self.settings_status.setText(f"Startup setting was not changed: {_safe_exception_message(exc)}")
 
     def _open_settings_page(self):
         if self.busy:
@@ -885,7 +885,7 @@ class ViceV10Window(ViceWindow):
                 f"{len(rows)} reminder record(s) · pending reminders can be edited or deleted."
             )
         except Exception as exc:
-            self.reminder_status.setText(f"Could not load reminders: {exc}")
+            self.reminder_status.setText(f"Could not load reminders: {_safe_exception_message(exc)}")
 
     def _select_v10_reminder(self, current, _previous):
         if current is None:
@@ -925,7 +925,7 @@ class ViceV10Window(ViceWindow):
             self._clear_v10_reminder_form()
             self._refresh_v10_reminders()
         except Exception as exc:
-            QMessageBox.warning(self, "Reminder not saved", str(exc))
+            QMessageBox.warning(self, "Reminder not saved", _safe_exception_message(exc))
 
     def _delete_v10_reminder(self):
         current = self.reminder_list.currentItem()
@@ -1000,7 +1000,7 @@ class ViceV10Window(ViceWindow):
         try:
             self.pool.start(task)
         except Exception as exc:
-            failed(f"{type(exc).__name__}: {exc}")
+            failed(_safe_exception_message(exc))
 
     def _filter_v10_apps(self, value):
         term = str(value or "").strip().casefold()
@@ -1072,7 +1072,7 @@ class ViceV10Window(ViceWindow):
                 raise
         except Exception as exc:
             self.apps_launch.setEnabled(True)
-            QMessageBox.warning(self, "Launch not approved", str(exc))
+            QMessageBox.warning(self, "Launch not approved", _safe_exception_message(exc))
 
     def _activate_voice_aliases(self):
         self.transcript = self._voice_transcript
@@ -1377,7 +1377,7 @@ class ViceV10Window(ViceWindow):
             self.wake_toggle.blockSignals(True)
             self.wake_toggle.setChecked(False)
             self.wake_toggle.blockSignals(False)
-            self.wake_status.setText(f"Unavailable: {exc}")
+            self.wake_status.setText(f"Unavailable: {_safe_exception_message(exc)}")
             self.wake_status.setStyleSheet("color:#FF9696;")
             self.wake_toggle.setStyleSheet("color:#FF9696;")
 
