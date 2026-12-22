@@ -100,6 +100,36 @@ class ConfigMigrationTests(unittest.TestCase):
             self.assertNotIn(legacy, stored)
         self.assertEqual(stored["voice_rate"], 190)
 
+    def test_byok_migration_defaults_cloud_off_and_installs_hard_limits(self):
+        migrated, changed = config._migrate_config({"config_schema_version": 2})
+        self.assertTrue(changed)
+        self.assertFalse(migrated["byok_enabled"])
+        self.assertEqual(migrated["byok_provider_id"], "openai")
+        self.assertEqual(migrated["byok_model_id"], "gpt-6-luna")
+        self.assertEqual(migrated["byok_per_request_limit_microusd"], 100000)
+        self.assertEqual(migrated["byok_daily_limit_microusd"], 1000000)
+        self.assertEqual(migrated["byok_monthly_limit_microusd"], 5000000)
+        self.assertEqual(migrated["config_schema_version"], 3)
+
+    def test_byok_migration_rejects_invalid_flags_providers_models_and_budgets(self):
+        invalid = (
+            {"byok_enabled": "true"},
+            {"byok_provider_id": "https://attacker.example"},
+            {"byok_model_id": "unpriced-model"},
+            {"byok_per_request_limit_microusd": 0},
+            {"byok_daily_limit_microusd": 6000000},
+        )
+        for override in invalid:
+            with self.subTest(override=override):
+                values = {"config_schema_version": 3, "byok_enabled": False,
+                          "byok_provider_id": "openai", "byok_model_id": "gpt-6-luna",
+                          "byok_per_request_limit_microusd": 100000,
+                          "byok_daily_limit_microusd": 1000000,
+                          "byok_monthly_limit_microusd": 5000000}
+                values.update(override)
+                with self.assertRaises(ValueError):
+                    config._migrate_config(values)
+
     def test_future_schema_is_rejected_without_modification(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "config.json"
