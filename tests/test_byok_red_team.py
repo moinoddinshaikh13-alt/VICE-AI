@@ -56,7 +56,7 @@ class ByokRedTeamTests(unittest.TestCase):
         args, kwargs = _Connection.instances[0].requests[0]
         self.assertEqual(args[1], "/v1/responses")
         self.assertNotIn("sk-test-secret", str(args))
-        self.assertNotIn("sk-test-secret", kwargs["body"])
+        self.assertNotIn(b"sk-test-secret", kwargs["body"])
         self.assertEqual(kwargs["headers"]["Authorization"], "Bearer sk-test-secret")
 
     def test_transport_never_retries_a_post_after_connection_failure(self):
