@@ -3792,14 +3792,21 @@ class ViceMainWindow(QMainWindow):
     def _sync_ai_mode_controls(self):
         if not hasattr(self, "chat_provider_box"):
             return
-        private = load_config().get("private_mode_enabled") is True
+        config = load_config()
+        private = config.get("private_mode_enabled") is True
+        try:
+            vault = CredentialVault()
+            freellmapi_ready = config.get("freellmapi_enabled") is True and vault.contains("freellmapi")
+            openai_ready = config.get("byok_enabled") is True and vault.contains("openai")
+        except Exception:
+            freellmapi_ready = openai_ready = False
         model = self.chat_provider_box.model()
-        for mode in ("freellmapi", "openai"):
+        for mode, ready in (("freellmapi", freellmapi_ready), ("openai", openai_ready)):
             index = self.chat_provider_box.findData(mode)
             if index >= 0:
                 item = model.item(index) if hasattr(model, "item") else None
                 if item is not None:
-                    item.setEnabled(not private)
+                    item.setEnabled(not private and ready)
         if private and self.chat_provider_box.currentData() != "local":
             self.chat_provider_box.blockSignals(True)
             local_index = self.chat_provider_box.findData("local")
