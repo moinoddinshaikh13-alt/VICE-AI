@@ -40,6 +40,17 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn('self._start_background_job(job_id, callback)', self.source)
         self.assertIn('active_inference or active_background or active_voice_capture or active_browser or active_document', self.source)
 
+    def test_data_protection_exposes_read_only_managed_storage_inventory(self):
+        self.assertIn('from vice.privacy_storage import storage_inventory', self.source)
+        self.assertIn('QPushButton("Refresh local storage inventory")', self.source)
+        self.assertIn('self.storage_inventory_refresh_btn.clicked.connect(self._refresh_storage_inventory)', self.source)
+        self.assertIn('def _refresh_storage_inventory(self):', self.source)
+        self.assertIn('inventory = storage_inventory()', self.source)
+        self.assertIn('Read-only inventory — file contents were not opened.', self.source)
+        self.assertIn('Shared Hugging Face and Ollama model caches', self.source)
+        self.assertIn('are never removed by VICE cleanup.', self.source)
+        self.assertIn('if item.get("truncated")', self.source)
+
     def test_data_protection_exposes_explicit_sqlcipher_migration_and_separate_recovery(self):
         self.assertIn('QPushButton("Enable SQLCipher encryption")', self.source)
         self.assertIn('self.database_encryption_btn.clicked.connect(self._enable_database_encryption_from_ui)', self.source)
