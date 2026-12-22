@@ -47,8 +47,6 @@ class FreeLLMAPIService:
         settings = self.settings()
         if settings["private_mode"]:
             raise PermissionError("Private Mode is on. Cloud AI requests are blocked.")
-        if not settings["enabled"]:
-            raise RuntimeError("Automatic Free AI is disabled in VICE Settings.")
         key = self.vault.read("freellmapi")
         return self.client_factory(settings["port"]).list_ready_models(key)
 
