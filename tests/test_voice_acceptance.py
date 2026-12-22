@@ -140,6 +140,9 @@ class VoiceAcceptanceMetricsTests(unittest.TestCase):
 
         self.assertIsNone(report["results"][0]["error"])
         self.assertEqual(report["results"][0]["engine_used"], "faster-whisper")
+        self.assertEqual(report["results"][0]["environment_before"], {})
+        self.assertEqual(report["results"][0]["environment_after"], {})
+        self.assertIn("not peak VRAM measurements", report["resource_measurement_note"])
         self.assertEqual(report["results"][0]["text"], "open notepad")
         transcribe.assert_called_once_with(
             audio,
