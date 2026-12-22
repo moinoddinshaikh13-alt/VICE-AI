@@ -68,7 +68,10 @@ class DependencyPinTests(unittest.TestCase):
     def test_vulnerable_pillow_stack_is_removed_and_mss_is_pinned(self):
         system = (ROOT / "system-requirements.txt").read_text(encoding="utf-8").lower()
         pinned_system = self._pins("system-requirements-pinned.txt")
-        desktop = self._pins("desktop-requirements.txt")
+        desktop = [
+            line.strip() for line in (ROOT / "desktop-requirements.txt").read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.lstrip().startswith("#")
+        ]
         pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
         extras = pyproject["project"]["optional-dependencies"]
         all_manifests = "\\n".join(
