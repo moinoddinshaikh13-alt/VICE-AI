@@ -191,6 +191,34 @@ def _system_prompt_for_surface(config: dict, model: str, surface: str) -> str:
     return manager._system_prompt(runtime_facts=runtime_facts)
 
 
+def _thinking_snapshot(client: OllamaClient) -> dict:
+    """Read Ollama's advertised thinking controls without changing model state."""
+    try:
+        response = client.session.post(
+            client.base_url + "/api/show",
+            json={"model": client.model},
+            timeout=min(client.timeout, 10),
+        )
+        response.raise_for_status()
+        payload = response.json()
+        if not isinstance(payload, dict):
+            return {"available": True, "controls": None, "note": "Invalid /api/show response."}
+        controls = payload.get("thinking")
+        return {
+            "available": True,
+            "controls": controls if isinstance(controls, dict) else None,
+            "capabilities": payload.get("capabilities") if isinstance(payload.get("capabilities"), list) else None,
+            "metadata_present": isinstance(controls, dict),
+        }
+    except Exception as exc:
+        return {
+            "available": False,
+            "controls": None,
+            "metadata_present": False,
+            "error": f"{type(exc).__name__}: {str(exc)[:240]}",
+        }
+
+
 def _stream_chat(
     client: OllamaClient,
     messages: list[dict],
@@ -498,6 +526,7 @@ def run_benchmark(args) -> dict:
         num_ctx=num_ctx,
     )
     model_info, ollama_version = _model_snapshot(client)
+    thinking_info = _thinking_snapshot(client)
 
     surface_option = getattr(args, "surface", "both")
     surfaces = ("chat", "voice") if surface_option == "both" else (surface_option,)
@@ -560,6 +589,7 @@ def run_benchmark(args) -> dict:
         "python": sys.version,
         "ollama_version": ollama_version,
         "model": model_info,
+        "thinking_support": thinking_info,
         "configured_model": config.get("model"),
         "num_ctx": client.num_ctx,
         "num_predict": (
