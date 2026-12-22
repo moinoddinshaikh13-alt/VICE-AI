@@ -7,7 +7,7 @@ from .provider_registry import get_provider, get_model_price
 class ProviderRequestError(RuntimeError):
     pass
 
-def create_text_response(*, provider_id, model_id, api_key, messages, max_output_tokens=512, transport=provider_https_post):
+def create_text_response(*, provider_id, model_id, api_key, messages, max_output_tokens=512, transport=provider_https_post, cancel_event=None):
     provider = get_provider(provider_id)
     price = get_model_price(provider_id, model_id)
     if isinstance(max_output_tokens, bool) or not isinstance(max_output_tokens, int) or not 1 <= max_output_tokens <= price.max_output_tokens:
@@ -24,7 +24,10 @@ def create_text_response(*, provider_id, model_id, api_key, messages, max_output
         "store": False,
     }, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     try:
-        status, raw, request_id = transport(provider, body, api_key)
+        if cancel_event is None:
+            status, raw, request_id = transport(provider, body, api_key)
+        else:
+            status, raw, request_id = transport(provider, body, api_key, cancel_event=cancel_event)
     except ProviderTransportError:
         raise
     if status < 200 or status >= 300:
