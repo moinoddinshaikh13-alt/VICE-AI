@@ -38,6 +38,18 @@ class SuppliedUIByokContractTests(unittest.TestCase):
         self.assertIn('self.chat_provider_box.addItem("OpenAI", "openai")', self.source)
         self.assertIn('self.chat_provider_box.currentData() == "openai"', self.source)
 
+    def test_settings_has_default_off_switch_and_hard_spending_limit_controls(self):
+        self.assertIn('QCheckBox("Enable OpenAI cloud requests (default off)")', self.source)
+        self.assertIn('QPushButton("Adjust hard limits")', self.source)
+        self.assertIn("_refresh_byok_budget_status", self.source)
+        self.assertIn("Ambiguous timeouts retain their full reservation", self.source)
+
+    def test_deleting_key_disables_cloud_feature(self):
+        start = self.source.index("    def _delete_byok_credential(self):")
+        end = self.source.index("    def _build_tools_page(self):", start)
+        handler = self.source[start:end]
+        self.assertIn('save_config_updates({"byok_enabled": False})', handler)
+
     def test_ui_explains_deletion_does_not_revoke_provider_key(self):
         self.assertIn("This does not revoke the key at the provider.", self.source)
         self.assertIn("revoke it separately in the provider's account", self.source)
