@@ -3831,45 +3831,47 @@ class ViceMainWindow(QMainWindow):
         self.database_encryption_status_lbl.setText(message)
 
     def _refresh_storage_inventory(self):
-        """Show aggregate metadata for VICE-managed storage without reading contents."""
+        """Start a bounded read-only storage scan outside the GUI thread."""
         if not hasattr(self, "storage_inventory_output"):
+            return
+        if not self._start_background_job("storage_inventory", storage_inventory):
+            self.storage_inventory_output.setPlainText(
+                "A storage inventory scan is already running."
+            )
             return
         self.storage_inventory_refresh_btn.setEnabled(False)
         self.storage_inventory_output.setPlainText("Scanning VICE-managed storage…")
-        try:
-            inventory = storage_inventory()
-            lines = [
-                "Read-only inventory — file contents were not opened.",
-                "External/shared model caches and user-selected exports are not included.",
-                "",
-            ]
-            for category, item in inventory.items():
-                if not item.get("exists"):
-                    lines.append(f"{category}: not present")
-                    continue
-                size = max(0, int(item.get("bytes", 0)))
-                if size >= 1024 ** 3:
-                    size_text = f"{size / (1024 ** 3):.2f} GiB"
-                elif size >= 1024 ** 2:
-                    size_text = f"{size / (1024 ** 2):.2f} MiB"
-                elif size >= 1024:
-                    size_text = f"{size / 1024:.1f} KiB"
-                else:
-                    size_text = f"{size} bytes"
-                files = int(item.get("files", 0))
-                folders = int(item.get("directories", 0))
-                suffix = " — scan limit reached" if item.get("truncated") else ""
-                lines.append(
-                    f"{category}: {files} file(s), {folders} folder(s), {size_text}{suffix}"
-                )
-                lines.append(f"  {item.get('path', '')}")
-            self.storage_inventory_output.setPlainText("\n".join(lines))
-        except Exception as exc:
-            self.storage_inventory_output.setPlainText(
-                f"Storage inventory could not be loaded: {safe_user_error(exc)}"
+
+    def _render_storage_inventory(self, inventory):
+        """Render aggregate storage metadata; never display or open file contents."""
+        if not hasattr(self, "storage_inventory_output") or not isinstance(inventory, dict):
+            return
+        lines = [
+            "Read-only inventory — file contents were not opened.",
+            "External/shared model caches and user-selected exports are not included.",
+            "",
+        ]
+        for category, item in inventory.items():
+            if not isinstance(item, dict) or not item.get("exists"):
+                lines.append(f"{category}: not present")
+                continue
+            size = max(0, int(item.get("bytes", 0)))
+            if size >= 1024 ** 3:
+                size_text = f"{size / (1024 ** 3):.2f} GiB"
+            elif size >= 1024 ** 2:
+                size_text = f"{size / (1024 ** 2):.2f} MiB"
+            elif size >= 1024:
+                size_text = f"{size / 1024:.1f} KiB"
+            else:
+                size_text = f"{size} bytes"
+            files = int(item.get("files", 0))
+            folders = int(item.get("directories", 0))
+            suffix = " — scan limit reached" if item.get("truncated") else ""
+            lines.append(
+                f"{category}: {files} file(s), {folders} folder(s), {size_text}{suffix}"
             )
-        finally:
-            self.storage_inventory_refresh_btn.setEnabled(True)
+            lines.append(f"  {item.get('path', '')}")
+        self.storage_inventory_output.setPlainText("\n".join(lines))
 
     def _update_backup_controls(self, *_args):
         if not hasattr(self, "backup_create_encrypted_btn"):
@@ -4567,6 +4569,8 @@ class ViceMainWindow(QMainWindow):
             self.apps_rescan_btn.setEnabled(True)
         elif job_id == "diagnostics":
             self.diagnostics_run_btn.setEnabled(True)
+        elif job_id == "storage_inventory":
+            self.storage_inventory_refresh_btn.setEnabled(True)
         elif job_id == "voice_install":
             self._voice_profiles = self.voice_manager.catalogue()
             profile_id = getattr(self, "_voice_install_profile_id", None)
@@ -4593,6 +4597,8 @@ class ViceMainWindow(QMainWindow):
             self._apply_due_reminder_notifications(result)
         elif job_id == "reminder_refresh":
             self._apply_reminder_lists(result)
+        elif job_id == "storage_inventory":
+            self._render_storage_inventory(result)
         elif job_id == "models":
             if isinstance(result, dict):
                 state = result
@@ -4754,6 +4760,11 @@ class ViceMainWindow(QMainWindow):
     def _on_background_failed(self, job_id: str, error: str):
         worker = self.sender()
         if worker is not None and self._background_workers.get(job_id) is not worker:
+            return
+        if job_id == "storage_inventory":
+            self.storage_inventory_output.setPlainText(
+                f"Storage inventory could not be loaded: {safe_user_error(error)}"
+            )
             return
         if job_id in {"database_key_rotation", "database_key_recovery"}:
             self._refresh_database_protection_status()
