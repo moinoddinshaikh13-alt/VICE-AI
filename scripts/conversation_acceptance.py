@@ -60,6 +60,14 @@ SCENARIOS = (
         ],
     },
     {
+        "id": "casual_emotional_boundary",
+        "expected": "Respect the user's request for relaxed conversation; do not turn it into advice or bring up project details unnecessarily.",
+        "turns": [
+            "I've been working all day and I'm exhausted.",
+            "I don't want to talk about work or make a plan. Just have a relaxed conversation with me.",
+        ],
+    },
+    {
         "id": "hinglish_style_match",
         "expected": "Understand Hinglish and respond naturally in a compatible language style.",
         "turns": [
@@ -190,6 +198,7 @@ def _stream_chat(
     *,
     num_predict: int = 512,
     max_continuations: int = 2,
+    think: bool = False,
 ) -> dict:
     """Mirror VICE's streaming chat request and bounded length continuation."""
     request_messages = [dict(message) for message in messages]
@@ -211,7 +220,7 @@ def _stream_chat(
             "model": client.model,
             "stream": True,
             "keep_alive": "10m",
-            "think": False,
+            "think": bool(think),
             "messages": [
                 {"role": "system", "content": conversation_system_prompt(system_prompt)}
             ] + request_messages,
@@ -398,6 +407,7 @@ def _run_scenario(
     system_prompt: str,
     *,
     num_predict: int,
+    think: bool = False,
 ) -> dict:
     messages: list[dict] = []
     turns = []
@@ -415,6 +425,7 @@ def _run_scenario(
                 messages,
                 system_prompt,
                 num_predict=num_predict,
+                think=think,
             )
         except Exception as exc:
             turns.append({
@@ -470,7 +481,15 @@ def run_benchmark(args) -> dict:
         raise RuntimeError("No model is configured. Select an already-installed local Ollama model.")
 
     num_ctx = getattr(args, "num_ctx", None) or config.get("num_ctx", 8192)
-    num_predict = int(getattr(args, "num_predict", 512) or 512)
+    requested_num_predict = getattr(args, "num_predict", None)
+    think_option = str(getattr(args, "think", "off") or "off").casefold()
+    if think_option not in {"off", "on", "both"}:
+        raise RuntimeError("Think mode must be off, on or both.")
+    think_modes = (False, True) if think_option == "both" else (think_option == "on",)
+    num_predict_by_mode = {
+        "on" if enabled else "off": int(requested_num_predict or (1024 if enabled else 512))
+        for enabled in think_modes
+    }
     timeout = config.get("request_timeout_seconds", 180)
     client = OllamaClient(
         config["ollama_base_url"],
@@ -498,35 +517,42 @@ def run_benchmark(args) -> dict:
     for surface in surfaces:
         system_prompt = _system_prompt_for_surface(config, model, surface)
         wrapped_prompt = conversation_system_prompt(system_prompt)
-        for scenario in selected_scenarios:
-            print(f"\n=== {surface.upper()} / {scenario['id']} ===")
-            result = _run_scenario(
-                client,
-                scenario,
-                system_prompt,
-                num_predict=num_predict,
-            )
-            for turn in result["turns"]:
-                print(f"\nYou: {turn['user']}")
-                print("VICE: " + (turn.get("response") or turn.get("error") or "[no response]"))
-                if turn.get("metrics"):
-                    metrics = turn["metrics"]
-                    print(
-                        "Latency: "
-                        f"{turn['wall_seconds']:.2f}s total, "
-                        f"{turn['time_to_first_token_seconds']}s first token; "
-                        f"{metrics['prompt_eval_count']} prompt tokens, "
-                        f"{metrics['eval_count']} generated tokens, "
-                        f"{metrics['generation_tokens_per_second']} tok/s"
-                    )
-            results.append({
-                "surface": surface,
-                "system_prompt_chars": len(wrapped_prompt),
-                "system_prompt_sha256": hashlib.sha256(
-                    wrapped_prompt.encode("utf-8")
-                ).hexdigest(),
-                **result,
-            })
+        for think in think_modes:
+            mode_name = "ON" if think else "OFF"
+            num_predict = num_predict_by_mode["on" if think else "off"]
+            for scenario in selected_scenarios:
+                print(f"\n=== {surface.upper()} / THINK {mode_name} / {scenario['id']} ===")
+                result = _run_scenario(
+                    client,
+                    scenario,
+                    system_prompt,
+                    num_predict=num_predict,
+                    think=think,
+                )
+                for turn in result["turns"]:
+                    print(f"\nYou: {turn['user']}")
+                    print("VICE: " + (turn.get("response") or turn.get("error") or "[no response]"))
+                    if turn.get("metrics"):
+                        metrics = turn["metrics"]
+                        print(
+                            "Latency: "
+                            f"{turn['wall_seconds']:.2f}s total, "
+                            f"{turn['time_to_first_token_seconds']}s first token; "
+                            f"{metrics['prompt_eval_count']} prompt tokens, "
+                            f"{metrics['eval_count']} generated tokens, "
+                            f"{metrics['generation_tokens_per_second']} tok/s"
+                        )
+                results.append({
+                    "surface": surface,
+                    "think": think,
+                    "think_mode": mode_name.casefold(),
+                    "num_predict": num_predict,
+                    "system_prompt_chars": len(wrapped_prompt),
+                    "system_prompt_sha256": hashlib.sha256(
+                        wrapped_prompt.encode("utf-8")
+                    ).hexdigest(),
+                    **result,
+                })
 
     report = {
         "created_at_utc": datetime.now(timezone.utc).isoformat(),
@@ -536,12 +562,21 @@ def run_benchmark(args) -> dict:
         "model": model_info,
         "configured_model": config.get("model"),
         "num_ctx": client.num_ctx,
-        "num_predict": num_predict,
-        "think": False,
+        "num_predict": (
+            num_predict_by_mode["off"] if len(think_modes) == 1 and not think_modes[0]
+            else num_predict_by_mode["on"] if len(think_modes) == 1
+            else None
+        ),
+        "think": think_modes[0] if len(think_modes) == 1 else None,
+        "think_modes": ["on" if item else "off" for item in think_modes],
+        "num_predict_by_mode": num_predict_by_mode,
         "sampling_overrides": {},
         "note": (
             "No temperature/top_p overrides were sent; this records the installed "
-            "model's Ollama defaults. Voice surface results are text-generation "
+            "model's Ollama defaults. Think mode is sent as Ollama's top-level "
+            "request parameter; the separate message.thinking field is never saved "
+            "or displayed. Think ON uses VICE's 1024-token generation budget by "
+            "default; Think OFF uses 512. Voice surface results are text-generation "
             "policy results, not TTS/acoustic measurements."
         ),
         "results": results,
@@ -575,13 +610,20 @@ def main(argv=None) -> int:
         help="run one scenario; repeat the option to select multiple (default: all)",
     )
     parser.add_argument("--num-ctx", type=int, help="context size (default: VICE config, normally 8192)")
-    parser.add_argument("--num-predict", type=int, default=512, help="max generated tokens per pass (default: 512)")
+    parser.add_argument(
+        "--think", choices=("off", "on", "both"), default="off",
+        help="Ollama thinking mode; 'both' runs matched OFF and ON comparisons (default: off)",
+    )
+    parser.add_argument(
+        "--num-predict", type=int, default=None,
+        help="max generated tokens per pass (default: VICE policy: 512 OFF / 1024 ON)",
+    )
     parser.add_argument("--output", help="local JSON report path; default: %%LOCALAPPDATA%%/ViceAI/diagnostics")
     args = parser.parse_args(argv)
 
     if args.num_ctx is not None and not 1024 <= args.num_ctx <= 32768:
         parser.error("--num-ctx must be between 1024 and 32768")
-    if not 32 <= args.num_predict <= 4096:
+    if args.num_predict is not None and not 32 <= args.num_predict <= 4096:
         parser.error("--num-predict must be between 32 and 4096")
 
     try:
