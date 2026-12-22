@@ -56,7 +56,7 @@
 | CONV-01 | P1 | Evaluate local model quality with target-device conversational baseline | IN PROGRESS |
 | CONV-02 | P1 | Hinglish, ASR language routing and conversational context acceptance | OPEN |
 | AGENT-01 | P1 | Preserve deterministic action broker, provenance and approval boundaries | OPEN |
-| APP-01 | P1 | Application discovery and alias/ambiguity resolution regression | IN PROGRESS | 22 Dec: resolver now applies built-in aliases to merged secondary inventory labels; regression added for Calculator/calc vs Calc-prefixed lookalikes. Fast Validation #519 pending.
+| APP-01 | P1 | Application discovery and alias/ambiguity resolution regression | IMPLEMENTED — FAST CI VALIDATED; DEVICE ACCEPTANCE OPEN | Fast Validation #520 passed 1,903 tests; both new merged-label Calculator/calc regression tests passed. Full Windows voice/PC acceptance remains open.
 | VOICE-01 | P1 | Windows Core Audio endpoint recovery, wake-word and ASR acceptance | OPEN |
 | UI-01 | P2 | Resolve known Qt worker shutdown warning and UI lifecycle issues | OPEN |
 | AND-01 | P2 | Android companion compatibility and security integration audit | OPEN |
@@ -76,3 +76,5 @@
 - 2026-12-22: **Phase 1 CLOSED.** Comprehensive Validation Run #2189 passed 13/13 jobs on `7e5d01579d270a7da8bf8c2b66d34362ff881632`, including 1,901 packaged-source tests (2 expected skips), Linux/Windows dependency audits and SBOMs, Android assembleDebug/unit tests and Windows clean-install/package smoke. The test package artifact was uploaded. Physical device acceptance and cross-phase security/BYOK tasks remain open separately.
 
 - 2026-12-22: Started APP-01 after Phase 1 closeout. Fixed built-in alias propagation across merged app display labels and added a regression for `calc` resolving Calculator rather than a Calc-prefixed lookalike. Fast Validation #519 is running; do not mark APP-01 complete until CI and the user's Windows voice/app-launch acceptance pass.
+
+- 2026-12-22: APP-01 resolver correction passed Fast Validation #520 (1,903 tests; two Calculator/calc regression tests green; Sherpa real-model smoke passed). A comprehensive cross-platform/package validation is being requested next. Physical HP Victus voice/app-launch acceptance remains open.
