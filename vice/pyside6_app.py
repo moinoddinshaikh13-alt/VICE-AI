@@ -65,7 +65,7 @@ logger = logging.getLogger(__name__)
 
 def _safe_exception_message(exc):
     """Keep private paths, credentials and executor diagnostics out of chat/UI."""
-    return safe_user_error(_safe_exception_message(exc))
+    return safe_user_error(str(exc))
 
 
 APP_ICON_PATH = Path(__file__).resolve().parent.parent / "assets" / "vice.ico"
