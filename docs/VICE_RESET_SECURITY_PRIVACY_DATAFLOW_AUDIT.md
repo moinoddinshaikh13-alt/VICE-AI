@@ -371,3 +371,9 @@ Fast Validation #51108792291 passed 2,020 tests (19 expected skips) and the Sher
 Comprehensive Validation #51108792163 passed 13/13 jobs at this checkpoint. No real API key or live provider request was used. Physical installed-app acceptance and a user-initiated live API smoke remain manual checks.
 
 The local spend gate is not a provider-enforced invoice cap: provider invoices remain authoritative, and unexpected pricing/metering/fees can differ from VICE's conservative estimate. Python immutable strings cannot be guaranteed zeroized; malware executing as the same Windows user may access that user's Credential Manager. The ledger contains metadata only; if VICE database encryption is disabled, it inherits the database's existing at-rest protection. This review is internal, not an independent third-party penetration test.
+
+## FreeLLMAPI gateway boundary (new integration)
+
+The FreeLLMAPI client is separate from the public-internet BYOK transport. It connects only to IPv4 loopback 127.0.0.1 on a bounded configured port, uses no environment proxy, rejects redirects, and allows only GET /v1/models?execution_status=ready and POST /v1/chat/completions. Its unified API key is held in Windows Credential Manager under a separate freellmapi target. The request body contains only the current user message and the fixed auto:vice-free profile. Tool calls and non-text output are rejected.
+
+The gateway can forward one approved message to multiple upstream providers during failover. VICE's consent dialog explicitly discloses this. The profile must be manually curated with no-charge, privacy-reviewed routes. VICE can test that the named profile has a ready model but cannot verify all provider pricing, payment-method or retention terms. Keep FreeLLMAPI LAN access disabled. Private Mode is enforced in both the UI and the FreeLLMAPI/OpenAI services. Live gateway and provider-account acceptance is not yet claimed.
