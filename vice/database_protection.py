@@ -254,6 +254,19 @@ def database_protection_status() -> dict:
             "key_state": "present" if key_exists else "missing",
             "message": "The database is marked encrypted, but the SQLCipher driver is unavailable.",
         }
+    rotation_journal = key_path.with_name(key_path.name + ".rotation.json")
+    if rotation_journal.exists() or rotation_journal.is_symlink():
+        return {
+            "state": "rotation_recovery_pending",
+            "encrypted": True,
+            "sqlcipher_available": True,
+            "key_state": "rotation_pending",
+            "message": (
+                "A SQLCipher key-rotation recovery journal is present. Preserve the database, "
+                "protected key, journal, staging file and recovery files; startup will attempt "
+                "the existing journal recovery before opening the main UI."
+            ),
+        }
     if key_is_symlink:
         return {
             "state": "key_invalid_or_database_corrupt",
@@ -269,20 +282,6 @@ def database_protection_status() -> dict:
             "sqlcipher_available": True,
             "key_state": "missing",
             "message": "The database is encrypted but its protected DPAPI master-key file is missing.",
-        }
-
-    rotation_journal = key_path.with_name(key_path.name + ".rotation.json")
-    if rotation_journal.exists() or rotation_journal.is_symlink():
-        return {
-            "state": "rotation_recovery_pending",
-            "encrypted": True,
-            "sqlcipher_available": True,
-            "key_state": "rotation_pending",
-            "message": (
-                "A SQLCipher key-rotation recovery journal is present. Preserve the database, "
-                "protected key, journal, staging file and recovery files; restart VICE only after "
-                "the pending rotation has been reviewed."
-            ),
         }
 
     try:
