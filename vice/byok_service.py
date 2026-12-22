@@ -53,7 +53,7 @@ class BYOKService:
             "input_characters": sum(len(item["content"]) for item in selected),
             "max_output_tokens": max_output_tokens,
             "estimated_max_cost_microusd": self.ledger.estimate_microusd(
-                max(1, sum(len(x["content"]) for x in selected)),
+                max(1, sum(len(x["content"]) for x in selected) * 4),
                 max_output_tokens, price,
             ),
         }
@@ -69,7 +69,7 @@ class BYOKService:
         output_limit = int(preview.get("max_output_tokens", 0))
         validate_consent(preview.get("receipt"), provider_id, model_id, messages, output_limit)
         price = get_model_price(provider_id, model_id)
-        input_estimate = max(1, sum(len(x["content"]) for x in messages))
+        input_estimate = max(1, sum(len(x["content"]) for x in messages) * 4)
         if cancel_event is not None and cancel_event.is_set():
             raise InterruptedError("Cloud request cancelled before transmission.")
         api_key = self.vault.read(provider_id)
