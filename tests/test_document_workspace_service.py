@@ -177,13 +177,17 @@ class DocumentWorkspaceServiceTests(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             self.service.export_markdown(target)
 
-    @unittest.skipUnless(find_spec("reportlab"), "Optional ReportLab dependency is not installed.")
+    @unittest.skipUnless(find_spec("PySide6"), "Optional Qt PDF runtime is not installed.")
     def test_service_pdf_export_creates_real_non_overwriting_pdf(self):
         self.service.source_path = self.source
         self.service.answer = "Summary [Line 1]."
         target = self.root / "service-analysis.pdf"
         result = self.service.export_pdf(target)
         self.assertTrue(Path(result["path"]).read_bytes().startswith(b"%PDF"))
+        from pypdf import PdfReader
+        extracted = "\\n".join(page.extract_text() or "" for page in PdfReader(result["path"]).pages)
+        self.assertIn("Summary", extracted)
+        self.assertIn("Line 1", extracted)
         with self.assertRaises(FileExistsError):
             self.service.export_pdf(target)
 
@@ -193,6 +197,10 @@ class DocumentWorkspaceServiceTests(unittest.TestCase):
         created = export_document_pdf("# Summary\n\nA source-grounded result.", target)
         self.assertTrue(created.is_file())
         self.assertTrue(created.read_bytes().startswith(b"%PDF"))
+        from pypdf import PdfReader
+        extracted = "\\n".join(page.extract_text() or "" for page in PdfReader(str(created)).pages)
+        self.assertIn("Summary", extracted)
+        self.assertIn("source-grounded result", extracted)
         with self.assertRaises(FileExistsError):
             export_document_pdf("Another result.", target)
 
