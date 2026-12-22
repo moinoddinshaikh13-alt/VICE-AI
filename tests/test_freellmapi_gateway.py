@@ -136,6 +136,14 @@ class FreeLLMAPIClientTests(unittest.TestCase):
                 client.verify_free_profile()
             self.assertFalse(session.calls[0][2]["allow_redirects"])
 
+    def test_tool_finish_reason_is_rejected_without_tool_payload(self):
+        session = FakeSession([FakeResponse({
+            "choices": [{"message": {"content": "unexpected"}, "finish_reason": "tool_calls"}],
+        }, headers={"X-Routed-Via": "groq/model"})])
+        client = FreeLLMAPIClient("key", session=session)
+        with self.assertRaisesRegex(FreeLLMAPIError, "tool-bearing"):
+            client.chat("hello")
+
     def test_missing_upstream_route_metadata_is_rejected(self):
         session = FakeSession([FakeResponse({
             "choices": [{"message": {"content": "answer"}}],
