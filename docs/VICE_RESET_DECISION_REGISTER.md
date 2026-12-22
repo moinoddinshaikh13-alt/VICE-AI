@@ -17,9 +17,14 @@
 | ADR-009 | 2026-12-22 | Do not hand-edit `VICE_RELEASE_MANIFEST.json`; regenerate it through `package_release.py` in a controlled package build. | ACCEPTED | Manifest records generated archive contents and hashes; manual edits could misrepresent package evidence. |
 | ADR-010 | 2026-12-22 | Do not declare Phase 1 complete until source/config/test/CI/package/documentation audit gaps are resolved or explicitly accepted. | ACCEPTED | Prevent false completion claims. |
 | ADR-011 | 2026-12-22 | Keep database encryption default decision open pending key lifecycle, recovery and migration validation. | OPEN | Example config currently defaults encryption off; changing it without a recovery plan risks data loss or lockout. |
-| ADR-012 | 2026-12-22 | Align `pyproject.toml` optional extras with the maintained installation manifests. | ACCEPTED — IMPLEMENTED, CI CHECK PENDING | Test/document/voice/Piper/dev-security extras were reconciled; the flexible Pillow range now admits the pinned Pillow 13 release; dependency-parity regression tests were added. Comprehensive dependency audit remains pending. |
+| ADR-012 | 2026-12-22 | Align `pyproject.toml` optional extras with the maintained installation manifests. | ACCEPTED — IMPLEMENTED, CI VALIDATED | Test/document/voice/Piper/dev-security extras were reconciled; the flexible Pillow range now admits the pinned Pillow 13 release; dependency-parity regression tests were added. Comprehensive dependency audit remains pending. |
 
 ## Decision change protocol
 A decision changes only when evidence, trade-offs and impact are recorded here and the master plan is updated. Do not silently reinterpret an approved architecture direction as an implemented feature.
 
-| ADR-013 | 2026-12-22 | Keep a committed universal `uv.lock`; generate/check it in comprehensive CI and commit only the lockfile from the dependency job. | IMPLEMENTED — FINAL EXACT-HEAD CI PENDING | Lockfile committed at `b0871ec039c8d3c78c7da09d6909d77a2672be0c` (blob `767bf5dfb4b831c61727c89eec6f4dbf2897344d`). Comprehensive Run #2188 resolved and checked the lock; main and Qwen pip-audit jobs reported zero vulnerabilities and both CycloneDX SBOMs were generated. Run #2189 must validate the lock-bearing branch head and package smoke.
+| ADR-013 | 2026-12-22 | Keep a committed universal `uv.lock`; generate/check it in comprehensive CI and commit only the lockfile from the dependency job. | IMPLEMENTED — CI VALIDATED | Lockfile committed at `b0871ec039c8d3c78c7da09d6909d77a2672be0c` (blob `767bf5dfb4b831c61727c89eec6f4dbf2897344d`). Comprehensive Run #2188 resolved and checked the lock; main and Qwen pip-audit jobs reported zero vulnerabilities and both CycloneDX SBOMs were generated. Comprehensive Run #2189 passed 13/13 jobs on the lock-bearing source SHA, including `uv lock --check`, Linux/Windows audits, SBOMs and Windows package/installer smoke.
+
+
+## Phase 1 exit record — 22 December 2026
+
+The Phase 1 source/config/import/process/test/documentation audit and final CI/package acceptance are closed. Comprehensive Validation Run #2189 passed 13/13 jobs on `7e5d01579d270a7da8bf8c2b66d34362ff881632`. The tracker records all P1-01…P1-12 tasks closed/CI-validated. This does not close cross-phase SEC-01/02/03, model quality, voice/device acceptance, Android security or BYOK implementation.
