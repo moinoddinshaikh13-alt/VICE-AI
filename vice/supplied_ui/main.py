@@ -1,6 +1,6 @@
 """Launch the supplied VICE replacement desktop interface."""
 import sys
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 from .main_window import ViceMainWindow
 from .database_recovery import DatabaseRecoveryDialog
 from vice.database_protection import database_protection_status
@@ -51,7 +51,7 @@ def main():
 
     if protection.get("state") == "key_missing":
         recovery_dialog = DatabaseRecoveryDialog()
-        if recovery_dialog.exec() != recovery_dialog.DialogCode.Accepted:
+        if recovery_dialog.exec() != QDialog.DialogCode.Accepted:
             return 0
         protection = database_protection_status()
 
