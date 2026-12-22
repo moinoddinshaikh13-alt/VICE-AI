@@ -1,4 +1,3 @@
-import os
 import re
 import tempfile
 import threading
@@ -9,15 +8,8 @@ from unittest.mock import patch
 from vice.supplied_ui.document_ui_service import DocumentWorkspaceService
 from vice.documents import export_document_pdf
 
-from PySide6.QtWidgets import QApplication
-
 
 class DocumentWorkspaceServiceTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-        cls._qt_app = QApplication.instance() or QApplication([])
-
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
