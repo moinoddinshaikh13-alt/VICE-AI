@@ -70,6 +70,9 @@ class BYOKService:
         validate_consent(preview.get("receipt"), provider_id, model_id, messages, output_limit)
         price = get_model_price(provider_id, model_id)
         input_estimate = max(1, sum(len(x["content"]) for x in messages) * 4)
+        self.ledger.daily_limit = settings["daily_limit_microusd"]
+        self.ledger.monthly_limit = settings["monthly_limit_microusd"]
+        self.ledger.per_request_limit = settings["per_request_limit_microusd"]
         if cancel_event is not None and cancel_event.is_set():
             raise InterruptedError("Cloud request cancelled before transmission.")
         api_key = self.vault.read(provider_id)
