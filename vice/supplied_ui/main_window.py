@@ -3980,6 +3980,110 @@ class ViceMainWindow(QMainWindow):
                 "Another data-protection operation is already running. No migration was started."
             )
 
+    def _rotate_database_key_from_ui(self):
+        if self._backup_busy:
+            return
+        self._refresh_database_protection_status()
+        if getattr(self, "_database_protection_state", {}).get("state") != "encrypted":
+            QMessageBox.warning(
+                self, "Key rotation unavailable",
+                "VICE could not verify the encrypted database and protected key. No rotation was started.",
+            )
+            return
+        active_inference = bool(
+            self.active_inference is not None and self.active_inference.isRunning()
+        )
+        active_voice_capture = any(
+            worker is not None and worker.isRunning()
+            for worker in (self.speech_worker, self.chat_speech_worker)
+        )
+        if active_inference or active_voice_capture or getattr(self, "_browser_requests", {}) or getattr(self, "_document_requests", {}):
+            QMessageBox.warning(
+                self, "Key rotation unavailable while VICE is busy",
+                "Finish active chat, voice, browser and document operations before rotating the database key.",
+            )
+            return
+        backup_passphrase = self._prompt_backup_passphrase(
+            "Create encrypted pre-rotation backup", confirm=True
+        )
+        if backup_passphrase is None:
+            return
+        recovery_path, _ = QFileDialog.getSaveFileName(
+            self, "Save new master-key recovery file", "VICE-master-key-rotated.vicekey",
+            "VICE master-key recovery (*.vicekey)",
+        )
+        if not recovery_path:
+            return
+        recovery_passphrase = self._prompt_backup_passphrase(
+            "Protect new master-key recovery file", confirm=True, label="Recovery passphrase"
+        )
+        if recovery_passphrase is None:
+            return
+        if backup_passphrase == recovery_passphrase:
+            QMessageBox.warning(
+                self, "Use separate passphrases",
+                "The encrypted backup and new-key recovery file must use different passphrases.",
+            )
+            return
+        answer = QMessageBox.question(
+            self, "Rotate SQLCipher master key",
+            "VICE will create a full encrypted backup, generate a new SQLCipher key, "
+            "export a separate passphrase-protected recovery file, and atomically replace "
+            "the encrypted database through a validated staging copy. Close every other VICE "
+            "instance and keep both passphrases safe. Continue?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        self.backup_status_lbl.setText("Preparing protected backup and rotating the SQLCipher key…")
+        if not self._start_backup_job(
+            "database_key_rotation",
+            lambda: rotate_database_encryption_key(
+                backup_passphrase, recovery_path, recovery_passphrase
+            ),
+        ):
+            self.backup_status_lbl.setText("Another data-protection operation is already running.")
+
+    def _recover_database_key_from_ui(self):
+        if self._backup_busy:
+            return
+        self._refresh_database_protection_status()
+        if getattr(self, "_database_protection_state", {}).get("state") != "key_missing":
+            QMessageBox.warning(
+                self, "Key recovery unavailable",
+                "Recovery is available only when VICE verifies that the encrypted database is present "
+                "and the protected DPAPI key file is missing. Existing or invalid key files are never overwritten.",
+            )
+            return
+        recovery_path, _ = QFileDialog.getOpenFileName(
+            self, "Select VICE master-key recovery file", "",
+            "VICE master-key recovery (*.vicekey)",
+        )
+        if not recovery_path:
+            return
+        recovery_passphrase = self._prompt_backup_passphrase(
+            "Unlock master-key recovery file", label="Recovery passphrase"
+        )
+        if recovery_passphrase is None:
+            return
+        answer = QMessageBox.question(
+            self, "Recover missing SQLCipher key",
+            "VICE will decrypt the selected recovery envelope, verify that its key opens the "
+            "encrypted database and passes integrity validation, then install it using Windows DPAPI. "
+            "An existing protected key file will never be overwritten. Continue?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        self.backup_status_lbl.setText("Verifying the recovery key against the encrypted database…")
+        if not self._start_backup_job(
+            "database_key_recovery",
+            lambda: recover_database_master_key(recovery_path, recovery_passphrase),
+        ):
+            self.backup_status_lbl.setText("Another data-protection operation is already running.")
+
     def _create_legacy_backup_from_ui(self):
         if not self.backup_legacy_opt_in.isChecked():
             QMessageBox.warning(
@@ -4408,7 +4512,7 @@ class ViceMainWindow(QMainWindow):
             self.statusBar().showMessage("Voice model installed locally.", 6000)
         elif job_id in {
             "backup_create_encrypted", "backup_create_legacy", "backup_restore",
-            "database_encryption_migration",
+            "database_encryption_migration", "database_key_rotation", "database_key_recovery",
         }:
             self._backup_busy = False
             self._update_backup_controls()
@@ -4530,6 +4634,28 @@ class ViceMainWindow(QMainWindow):
                 "Keep both passphrases safe and store the recovery file separately. "
                 "Restart VICE before continuing.",
             )
+        elif job_id == "database_key_rotation":
+            self._refresh_backup_data()
+            self.backup_status_lbl.setText(
+                "SQLCipher key rotation completed and the new key passed integrity validation. Restart VICE."
+            )
+            QMessageBox.information(
+                self, "SQLCipher key rotated",
+                "The database key was rotated successfully.\n\n"
+                f"Encrypted pre-rotation backup: {Path(result.get('backup', '')).name}\n"
+                f"New master-key recovery file: {Path(result.get('recovery_file', '')).name}\n\n"
+                "Keep both passphrases safe and store the recovery file separately. Restart VICE.",
+            )
+        elif job_id == "database_key_recovery":
+            self._refresh_database_protection_status()
+            self.backup_status_lbl.setText(
+                "The recovered DPAPI key was verified against the encrypted database. Restart VICE."
+            )
+            QMessageBox.information(
+                self, "Database key recovered",
+                "The recovery key passed SQLCipher integrity validation and was installed using Windows DPAPI. "
+                "Restart VICE before continuing.",
+            )
         elif job_id == "backup_create_encrypted":
             self._refresh_backup_data()
             self.backup_status_lbl.setText(f"Encrypted backup created: {Path(result).name}")
@@ -4565,6 +4691,19 @@ class ViceMainWindow(QMainWindow):
     def _on_background_failed(self, job_id: str, error: str):
         worker = self.sender()
         if worker is not None and self._background_workers.get(job_id) is not worker:
+            return
+        if job_id in {"database_key_rotation", "database_key_recovery"}:
+            self._refresh_database_protection_status()
+            self.backup_status_lbl.setText(
+                "Database key maintenance did not complete. Preserve the encrypted backup, key-rotation journal "
+                "and all recovery files; inspect the error before retrying."
+            )
+            QMessageBox.critical(
+                self, "Database key maintenance failed",
+                "VICE could not complete the requested key operation.\n\n"
+                f"{safe_user_error(error, fallback='The operation failed safely.')}\n\n"
+                "Do not delete the database, protected key, rotation journal, encrypted backups or recovery files.",
+            )
             return
         if job_id == "database_encryption_migration":
             self._refresh_backup_data()
