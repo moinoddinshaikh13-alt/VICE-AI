@@ -3752,6 +3752,44 @@ class ViceMainWindow(QMainWindow):
         self.storage_inventory_output.setPlainText("Storage has not been scanned in this session.")
         bl.addWidget(self.storage_inventory_output)
 
+        data_title = QLabel("Personal data stored in the local database")
+        data_title.setStyleSheet("font-size: 14px; font-weight: 600;")
+        bl.addWidget(data_title)
+        data_help = QLabel(
+            "VICE keeps chat, memories, tasks, reminders and local device history until you delete them. "
+            "Nothing in these categories is automatically expired. Deletion below is permanent for the "
+            "selected local database category; create an encrypted backup first if you may need it later."
+        )
+        data_help.setWordWrap(True)
+        bl.addWidget(data_help)
+        data_actions = QHBoxLayout()
+        self.privacy_category_combo = QComboBox()
+        for label, category in (
+            ("Chat history and conversation context", "chat"),
+            ("Saved memories", "memories"),
+            ("Tasks and saved workflows", "tasks"),
+            ("Reminders", "reminders"),
+            ("Paired devices and replay nonces", "paired-devices"),
+            ("Device/battery history", "device-history"),
+            ("Notifications", "notifications"),
+            ("Audit events", "audit"),
+        ):
+            self.privacy_category_combo.addItem(label, category)
+        self.privacy_inventory_btn = QPushButton("Refresh database inventory")
+        self.privacy_delete_btn = QPushButton("Delete selected data")
+        data_actions.addWidget(self.privacy_category_combo, 1)
+        data_actions.addWidget(self.privacy_inventory_btn)
+        data_actions.addWidget(self.privacy_delete_btn)
+        bl.addLayout(data_actions)
+        self.privacy_data_output = QTextEdit()
+        self.privacy_data_output.setReadOnly(True)
+        self.privacy_data_output.setMinimumHeight(100)
+        self.privacy_data_output.setMaximumHeight(180)
+        self.privacy_data_output.setPlainText("Database inventory has not been scanned in this session.")
+        bl.addWidget(self.privacy_data_output)
+        self.privacy_inventory_btn.clicked.connect(self._refresh_privacy_data_inventory)
+        self.privacy_delete_btn.clicked.connect(self._delete_selected_privacy_data)
+
         self.backup_create_encrypted_btn.clicked.connect(self._create_encrypted_backup_from_ui)
         self.backup_restore_btn.clicked.connect(self._restore_selected_backup_from_ui)
         self.backup_refresh_btn.clicked.connect(self._refresh_backup_data)
@@ -3872,6 +3910,55 @@ class ViceMainWindow(QMainWindow):
             )
             lines.append(f"  {item.get('path', '')}")
         self.storage_inventory_output.setPlainText("\n".join(lines))
+
+    def _refresh_privacy_data_inventory(self):
+        """Read aggregate database row counts without exposing stored content."""
+        if not hasattr(self, "privacy_data_output"):
+            return
+        if not self._start_background_job("privacy_inventory", database.data_inventory):
+            self.privacy_data_output.setPlainText("A database inventory operation is already running.")
+            return
+        self.privacy_inventory_btn.setEnabled(False)
+        self.privacy_delete_btn.setEnabled(False)
+        self.privacy_data_output.setPlainText("Counting local database records…")
+
+    def _render_privacy_data_inventory(self, inventory):
+        if not hasattr(self, "privacy_data_output") or not isinstance(inventory, dict):
+            return
+        tables = inventory.get("tables") if isinstance(inventory.get("tables"), dict) else {}
+        lines = [
+            "Aggregate counts only — no record contents were read or displayed.",
+            f"Database size: {max(0, int(inventory.get('database_bytes', 0)))} bytes",
+            "",
+        ]
+        lines.extend(f"{name}: {max(0, int(count))} record(s)" for name, count in sorted(tables.items()))
+        self.privacy_data_output.setPlainText("\n".join(lines))
+
+    def _delete_selected_privacy_data(self):
+        if not hasattr(self, "privacy_category_combo"):
+            return
+        category = str(self.privacy_category_combo.currentData() or "")
+        label = self.privacy_category_combo.currentText()
+        if not category:
+            return
+        answer = QMessageBox.warning(
+            self,
+            "Permanently delete local data?",
+            f"This permanently deletes all VICE database records in:\n\n{label}\n\n"
+            "This cannot be undone. If you may need the records, create and verify an encrypted backup first. Continue?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        if not self._start_background_job(
+            "privacy_delete", lambda selected=category: database.delete_data(selected)
+        ):
+            self.privacy_data_output.setPlainText("Another privacy database operation is already running.")
+            return
+        self.privacy_inventory_btn.setEnabled(False)
+        self.privacy_delete_btn.setEnabled(False)
+        self.privacy_data_output.setPlainText(f"Deleting {label}…")
 
     def _update_backup_controls(self, *_args):
         if not hasattr(self, "backup_create_encrypted_btn"):
@@ -4585,6 +4672,9 @@ class ViceMainWindow(QMainWindow):
             self.diagnostics_run_btn.setEnabled(True)
         elif job_id == "storage_inventory":
             self.storage_inventory_refresh_btn.setEnabled(True)
+        elif job_id in {"privacy_inventory", "privacy_delete"}:
+            self.privacy_inventory_btn.setEnabled(True)
+            self.privacy_delete_btn.setEnabled(True)
         elif job_id == "voice_install":
             self._voice_profiles = self.voice_manager.catalogue()
             profile_id = getattr(self, "_voice_install_profile_id", None)
@@ -4613,6 +4703,16 @@ class ViceMainWindow(QMainWindow):
             self._apply_reminder_lists(result)
         elif job_id == "storage_inventory":
             self._render_storage_inventory(result)
+        elif job_id == "privacy_inventory":
+            self._render_privacy_data_inventory(result)
+        elif job_id == "privacy_delete":
+            deleted = result if isinstance(result, dict) else {}
+            total = sum(max(0, int(value)) for value in deleted.values())
+            details = ", ".join(f"{name}: {count}" for name, count in sorted(deleted.items()))
+            self.privacy_data_output.setPlainText(
+                f"Deletion completed. {total} record(s) removed.\n{details or 'No matching records were present.'}"
+            )
+            self._refresh_privacy_data_inventory()
         elif job_id == "models":
             if isinstance(result, dict):
                 state = result
@@ -4783,6 +4883,11 @@ class ViceMainWindow(QMainWindow):
         if job_id == "storage_inventory":
             self.storage_inventory_output.setPlainText(
                 f"Storage inventory could not be loaded: {safe_user_error(error)}"
+            )
+            return
+        if job_id in {"privacy_inventory", "privacy_delete"}:
+            self.privacy_data_output.setPlainText(
+                f"Privacy database operation failed: {safe_user_error(error)}"
             )
             return
         if job_id in {"database_key_rotation", "database_key_recovery"}:
