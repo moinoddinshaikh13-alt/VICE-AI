@@ -116,3 +116,25 @@ The Hugging Face Faster-Whisper cache and the external Ollama model store remain
 The read-only local security status report now includes the live database-encryption state. When encryption is disabled it explicitly states that Windows current-user ACLs are not equivalent to encryption; when SQLCipher is enabled it identifies the encrypted state. If the config status cannot be read, the report says the status is unavailable rather than guessing.
 
 Fast Validation Run #530 passed 1,908 tests, including assertions for both enabled and disabled report states. This improves visibility only; it does not enable encryption, migrate the database, create a key, or change user data. The supplied UI migration/recovery/rotation gap remains open.
+
+
+## 14. Opt-in SQLCipher migration workflow added — 22 December 2026
+
+The initial audit's finding that the supplied PySide6 UI lacked the complete database-encryption migration workflow is now partially addressed. The following implementation is present on `vice-reset`:
+
+- `vice/database_protection.py` provides an explicit, opt-in migration orchestrator. It is not called during startup.
+- The supplied UI's Tools → Data Protection page now exposes **Enable SQLCipher database encryption**. It asks for two distinct passphrases and a destination for the separate master-key recovery envelope. It warns the user to close other VICE instances and requires explicit confirmation.
+- SQLCipher driver preflight runs before creating a backup, DPAPI key or recovery file. If SQLCipher is unavailable, the operation stops without creating artifacts.
+- The pre-migration backup is encrypted and explicitly includes paired-device state for this recovery-only operation. Ordinary user-created encrypted backups continue to omit pairing tokens.
+- The DPAPI-protected master key is generated/loaded through the existing key store. A separate Scrypt + AES-GCM recovery envelope is exported outside both the live DB directory and the full `LOCALAPPDATA\\ViceAI` data root. The exported file is decrypted and compared with the protected key before migration.
+- The existing SQLCipher staged migration is then invoked. Only after it succeeds does the workflow verify and enable the configuration flag, then open the encrypted DB and run a final `PRAGMA quick_check`.
+- The entire in-process workflow holds the database RLock so VICE's own DB transactions cannot interleave between backup and migration. The UI warns that other VICE instances must be closed; this is not a cross-process mutex.
+- If the migration fails, generated encrypted recovery material is preserved. If migration succeeds but the config flag cannot be committed, the error explicitly says not to restart or delete recovery files and reports their paths.
+
+### Validation and remaining limitations
+
+- Fast Validation Run #545's Python job passed **1,919 tests**, including database-protection orchestration tests, SQLCipher preflight, full-app-data recovery-path rejection and the supplied UI wiring contract. The Sherpa real-model job was still running at the time this documentation update was made.
+- No live user DB/config/key was opened or changed. The workflow has not been run against a real Windows database.
+- This is an opt-in migration UI, not yet the complete key-lifecycle UI. Importing a recovery envelope after key loss, rotating an existing SQLCipher key, and restoring from recovery are still not exposed in the supplied UI.
+- The policy for making encryption the default on new installations remains a separate decision. Existing users are never silently migrated.
+- Cross-process exclusion is not enforced by a named OS mutex. The user is instructed to close other VICE instances; multi-process acceptance and crash/power-loss tests on Windows remain open.
