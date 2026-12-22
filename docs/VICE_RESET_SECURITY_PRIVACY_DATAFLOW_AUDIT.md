@@ -109,3 +109,10 @@ VICE now registers `context.route_web_socket("**/*", ...)` before creating/navig
 The local privacy inventory now includes VICE-managed ASR model files, Piper voice models, isolated ASR Python environments and the shared Python environment directory. They are inventory-only categories and cannot be deleted through the storage-category deletion helper. Fast Validation Run #528 passed 1,907 tests, including path resolution and non-deletability checks.
 
 The Hugging Face Faster-Whisper cache and the external Ollama model store remain outside the VICE-managed path inventory; these require a separate explicit cache-location strategy before they can be safely enumerated without counting unrelated user models.
+
+
+## 14. Encryption-state visibility — 22 December 2026
+
+The read-only local security status report now includes the live database-encryption state. When encryption is disabled it explicitly states that Windows current-user ACLs are not equivalent to encryption; when SQLCipher is enabled it identifies the encrypted state. If the config status cannot be read, the report says the status is unavailable rather than guessing.
+
+Fast Validation Run #530 passed 1,908 tests, including assertions for both enabled and disabled report states. This improves visibility only; it does not enable encryption, migrate the database, create a key, or change user data. The supplied UI migration/recovery/rotation gap remains open.
