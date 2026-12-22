@@ -130,6 +130,20 @@ class _WindowsCredentialManager:
         finally:
             self._free(pointer)
 
+    def contains(self, target: str) -> bool:
+        pointer = ctypes.POINTER(_CREDENTIALW)()
+        if not self._read(target, CRED_TYPE_GENERIC, 0, ctypes.byref(pointer)):
+            code = ctypes.get_last_error()
+            if code == ERROR_NOT_FOUND:
+                return False
+            raise CredentialVaultError(
+                f"Windows Credential Manager could not inspect the provider key (error {code})."
+            )
+        try:
+            return True
+        finally:
+            self._free(pointer)
+
     def delete(self, target: str) -> bool:
         if self._delete(target, CRED_TYPE_GENERIC, 0):
             return True
@@ -173,8 +187,12 @@ class CredentialVault:
         return bool(self._backend.delete(self._target(provider_id)))
 
     def contains(self, provider_id: str) -> bool:
+        target = self._target(provider_id)
+        contains = getattr(self._backend, "contains", None)
+        if callable(contains):
+            return bool(contains(target))
         try:
-            self._backend.read(self._target(provider_id))
+            self._backend.read(target)
             return True
         except KeyError:
             return False
