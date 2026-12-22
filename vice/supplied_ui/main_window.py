@@ -4023,7 +4023,7 @@ class ViceMainWindow(QMainWindow):
             )
             self.byok_store_btn.setEnabled(True)
             self.byok_delete_btn.setEnabled(configured)
-            self.byok_enable_check.setEnabled(configured)
+            self.byok_enable_check.setEnabled(configured and load_config().get("private_mode_enabled") is not True)
         except Exception:
             self.byok_status.setText(
                 "Windows Credential Manager is unavailable. No key was read or stored."
@@ -4085,6 +4085,8 @@ class ViceMainWindow(QMainWindow):
             QMessageBox.warning(self, "BYOK spending limits not saved", safe_user_error(exc))
     def _set_byok_enabled(self, enabled):
         try:
+            if enabled and load_config().get("private_mode_enabled") is True:
+                raise PermissionError("Private Mode is enabled. Cloud AI requests are blocked.")
             if enabled and not CredentialVault().contains("openai"):
                 raise RuntimeError("Add an OpenAI API key before enabling cloud requests.")
             save_config_updates({
