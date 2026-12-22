@@ -3822,7 +3822,13 @@ class ViceMainWindow(QMainWindow):
         if not accepted:
             return
         try:
-            save_config_updates({"freellmapi_port": int(port)})
+            save_config_updates({"freellmapi_port": int(port), "freellmapi_enabled": False, "freellmapi_free_profile_confirmed": False})
+            self.freellmapi_free_profile_check.blockSignals(True)
+            self.freellmapi_free_profile_check.setChecked(False)
+            self.freellmapi_free_profile_check.blockSignals(False)
+            self.freellmapi_enable_check.blockSignals(True)
+            self.freellmapi_enable_check.setChecked(False)
+            self.freellmapi_enable_check.blockSignals(False)
             self.freellmapi_port_status.setText(f"Local address: 127.0.0.1:{int(port)}")
             self.statusBar().showMessage("FreeLLMAPI local port saved.", 5000)
         except Exception as exc:
@@ -3879,6 +3885,13 @@ class ViceMainWindow(QMainWindow):
         try:
             vault.store("freellmapi", secret)
             secret = ""
+            save_config_updates({"freellmapi_enabled": False, "freellmapi_free_profile_confirmed": False})
+            self.freellmapi_free_profile_check.blockSignals(True)
+            self.freellmapi_free_profile_check.setChecked(False)
+            self.freellmapi_free_profile_check.blockSignals(False)
+            self.freellmapi_enable_check.blockSignals(True)
+            self.freellmapi_enable_check.setChecked(False)
+            self.freellmapi_enable_check.blockSignals(False)
             self._refresh_freellmapi_status()
             QMessageBox.information(
                 self, "Gateway key stored",
@@ -3929,12 +3942,11 @@ class ViceMainWindow(QMainWindow):
 
     def _set_freellmapi_free_profile_confirmed(self, confirmed):
         try:
-            updates = {"freellmapi_free_profile_confirmed": bool(confirmed)}
-            if not confirmed:
-                updates["freellmapi_enabled"] = False
-                self.freellmapi_enable_check.blockSignals(True)
-                self.freellmapi_enable_check.setChecked(False)
-                self.freellmapi_enable_check.blockSignals(False)
+            # Any change to this attestation requires a fresh, explicit enable action.
+            updates = {"freellmapi_free_profile_confirmed": bool(confirmed), "freellmapi_enabled": False}
+            self.freellmapi_enable_check.blockSignals(True)
+            self.freellmapi_enable_check.setChecked(False)
+            self.freellmapi_enable_check.blockSignals(False)
             save_config_updates(updates)
             self._refresh_freellmapi_status()
             self.statusBar().showMessage(
@@ -7185,9 +7197,9 @@ class ViceMainWindow(QMainWindow):
         layout.addWidget(warning)
         detail = QLabel(
             f"Gateway: 127.0.0.1:{load_config().get('freellmapi_port', 31415)}\n"
-            f"Profile/model: {preview['model_id']}\\n"
+            f"Profile/model: {preview['model_id']}\n"
             f"Input: {preview['input_characters']} characters  |  Maximum output: "
-            f"{preview['max_output_tokens']} tokens\\n"
+            f"{preview['max_output_tokens']} tokens\n"
             "Provider selection and automatic failover are managed by FreeLLMAPI."
         )
         detail.setWordWrap(True)
