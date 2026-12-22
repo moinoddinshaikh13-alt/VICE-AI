@@ -3898,7 +3898,8 @@ class ViceMainWindow(QMainWindow):
             )
         if hasattr(self, "database_recover_key_btn"):
             self.database_recover_key_btn.setEnabled(
-                not self._backup_busy and state == "key_missing"
+                not self._backup_busy
+                and state in {"key_missing", "key_invalid_or_database_corrupt"}
             )
         selected = self.backup_list.currentItem()
         selected_data = selected.data(Qt.ItemDataRole.UserRole) if selected else None
@@ -4114,13 +4115,16 @@ class ViceMainWindow(QMainWindow):
         if self._backup_busy:
             return
         self._refresh_database_protection_status()
-        if getattr(self, "_database_protection_state", {}).get("state") != "key_missing":
+        state = getattr(self, "_database_protection_state", {}).get("state")
+        if state not in {"key_missing", "key_invalid_or_database_corrupt"}:
             QMessageBox.warning(
                 self, "Key recovery unavailable",
-                "Recovery is available only when VICE verifies that the encrypted database is present "
-                "and the protected DPAPI key file is missing. Existing or invalid key files are never overwritten.",
+                "Recovery is available only when VICE detects a missing or invalid protected key "
+                "for an encrypted database. The selected recovery key must independently pass "
+                "SQLCipher integrity validation before any existing key file can be moved.",
             )
             return
+        replace_invalid_key = state == "key_invalid_or_database_corrupt"
         recovery_path, _ = QFileDialog.getOpenFileName(
             self, "Select VICE master-key recovery file", "",
             "VICE master-key recovery (*.vicekey)",
@@ -4132,11 +4136,19 @@ class ViceMainWindow(QMainWindow):
         )
         if recovery_passphrase is None:
             return
-        answer = QMessageBox.question(
-            self, "Recover missing SQLCipher key",
+        title = "Recover invalid SQLCipher key" if replace_invalid_key else "Recover missing SQLCipher key"
+        explanation = (
+            "VICE will first verify the selected recovery key against the encrypted database. "
+            "If it passes integrity validation, the invalid existing protected key will be moved "
+            "intact to a uniquely named quarantine file before the recovered key is installed. "
+            "A key that still opens the database will never be replaced. Continue?"
+            if replace_invalid_key else
             "VICE will decrypt the selected recovery envelope, verify that its key opens the "
             "encrypted database and passes integrity validation, then install it using Windows DPAPI. "
-            "An existing protected key file will never be overwritten. Continue?",
+            "An existing protected key file will never be overwritten. Continue?"
+        )
+        answer = QMessageBox.question(
+            self, title, explanation,
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
@@ -4145,7 +4157,9 @@ class ViceMainWindow(QMainWindow):
         self.backup_status_lbl.setText("Verifying the recovery key against the encrypted database…")
         if not self._start_backup_job(
             "database_key_recovery",
-            lambda: recover_database_master_key(recovery_path, recovery_passphrase),
+            lambda: recover_database_master_key(
+                recovery_path, recovery_passphrase, replace_invalid_key=replace_invalid_key
+            ),
         ):
             self.backup_status_lbl.setText("Another data-protection operation is already running.")
 
@@ -4720,10 +4734,15 @@ class ViceMainWindow(QMainWindow):
             self.backup_status_lbl.setText(
                 "The recovered DPAPI key was verified against the encrypted database. Restart VICE."
             )
+            quarantine = result.get("quarantined_invalid_key_file")
+            details = (
+                f" The invalid previous key was preserved as {Path(quarantine).name}."
+                if quarantine else ""
+            )
             QMessageBox.information(
                 self, "Database key recovered",
-                "The recovery key passed SQLCipher integrity validation and was installed using Windows DPAPI. "
-                "Restart VICE before continuing.",
+                "The recovery key passed SQLCipher integrity validation and was installed using Windows DPAPI."
+                + details + " Restart VICE before continuing.",
             )
         elif job_id == "backup_create_encrypted":
             self._refresh_backup_data()
