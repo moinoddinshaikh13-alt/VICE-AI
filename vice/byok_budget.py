@@ -2,7 +2,6 @@
 from __future__ import annotations
 from contextlib import contextmanager
 from datetime import datetime, timezone
-import math
 import sqlite3
 import threading
 import uuid
@@ -44,13 +43,15 @@ class UsageLedger:
 
     @staticmethod
     def estimate_microusd(input_tokens, output_tokens, price):
-        if min(input_tokens, output_tokens) < 0:
-            raise ValueError("Token estimates cannot be negative.")
-        raw = (
+        if any(isinstance(value, bool) or not isinstance(value, int) or value < 0
+               for value in (input_tokens, output_tokens)):
+            raise ValueError("Token estimates must be non-negative integers.")
+        numerator = (
             input_tokens * price.input_microusd_per_million
             + output_tokens * price.output_microusd_per_million
-        ) / 1_000_000
-        return int(math.ceil(raw * 1.5))  # conservative 50% input-token uncertainty margin
+        )
+        # Exact integer ceiling of 1.5x the standard-rate estimate.
+        return (numerator * 3 + 1_999_999) // 2_000_000
 
     def reserve(self, provider_id, model_id, input_tokens, output_tokens, price, *, now=None):
         timestamp = datetime.fromtimestamp(now, timezone.utc) if now is not None else datetime.now(timezone.utc)
@@ -83,10 +84,14 @@ class UsageLedger:
         if ambiguous or input_tokens is None or output_tokens is None or price is None:
             status, actual = "ambiguous", None
         else:
-            actual = int(math.ceil((
-                int(input_tokens) * price.input_microusd_per_million
-                + int(output_tokens) * price.output_microusd_per_million
-            ) / 1_000_000))
+            if any(isinstance(value, bool) or not isinstance(value, int) or value < 0
+                   for value in (input_tokens, output_tokens)):
+                raise ValueError("Provider token usage must be non-negative integers.")
+            numerator = (
+                input_tokens * price.input_microusd_per_million
+                + output_tokens * price.output_microusd_per_million
+            )
+            actual = (numerator + 999_999) // 1_000_000
             status = "settled"
         safe_request_id = str(provider_request_id or "")[:128]
         if any(ord(ch) < 32 or ord(ch) > 126 for ch in safe_request_id):
