@@ -1,7 +1,7 @@
-"""Standalone startup recovery dialog for a missing SQLCipher master key.
+"""Standalone startup recovery dialog for missing or invalid SQLCipher master keys.
 
 This dialog intentionally does not construct the main VICE window: that window
-loads chats and reminders during initialization, which requires the missing key.
+loads chats and reminders during initialization, which requires a usable key.
 """
 from __future__ import annotations
 
@@ -23,8 +23,9 @@ from vice.database_protection import recover_database_master_key
 
 
 class DatabaseRecoveryDialog(QDialog):
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, *, replace_invalid_key=False):
         super().__init__(parent)
+        self.replace_invalid_key = bool(replace_invalid_key)
         self.setWindowTitle("Recover VICE database key")
         self.setModal(True)
         self.setMinimumWidth(520)
@@ -37,12 +38,23 @@ class DatabaseRecoveryDialog(QDialog):
         heading.setStyleSheet("font-size: 18px; font-weight: 600;")
         layout.addWidget(heading)
 
-        explanation = QLabel(
-            "VICE detected an encrypted database whose protected Windows DPAPI key is missing. "
-            "Select the separate .vicekey recovery file created when database encryption was enabled. "
-            "VICE will verify the recovered key against the database before installing it. "
-            "An existing key file is never overwritten."
-        )
+        if self.replace_invalid_key:
+            explanation_text = (
+                "VICE detected that its existing protected Windows DPAPI key cannot unlock the "
+                "encrypted database. Select the separate .vicekey recovery file created when "
+                "database encryption was enabled. VICE will first prove that the recovery key "
+                "opens the database and passes integrity validation. Only then may the invalid "
+                "key be moved intact to a uniquely named quarantine file before the recovered "
+                "key is installed. A key that still opens the database will never be replaced."
+            )
+        else:
+            explanation_text = (
+                "VICE detected an encrypted database whose protected Windows DPAPI key is missing. "
+                "Select the separate .vicekey recovery file created when database encryption was "
+                "enabled. VICE will verify the recovered key against the database before installing it. "
+                "An existing key file is never overwritten."
+            )
+        explanation = QLabel(explanation_text)
         explanation.setWordWrap(True)
         layout.addWidget(explanation)
 
@@ -116,12 +128,16 @@ class DatabaseRecoveryDialog(QDialog):
         self.passphrase_input.clear()
         self.status_label.setText(
             "Verifying the recovery envelope and testing the key against the encrypted database…"
+            if not self.replace_invalid_key else
+            "Verifying the recovery envelope before preserving and replacing the invalid key…"
         )
         self._pending_result = None
         self._pending_error = None
         worker = FunctionWorker(
             "startup_database_key_recovery",
-            lambda: recover_database_master_key(path, passphrase),
+            lambda: recover_database_master_key(
+                path, passphrase, replace_invalid_key=self.replace_invalid_key
+            ),
             self,
         )
         self._worker = worker
@@ -148,7 +164,11 @@ class DatabaseRecoveryDialog(QDialog):
             QMessageBox.information(
                 self, "Database key recovered",
                 "The recovery key was verified and installed using Windows DPAPI. "
-                "VICE can now load the encrypted database.",
+                + (
+                    "The invalid previous key was preserved in a separate quarantine file. "
+                    if self._pending_result.get("quarantined_invalid_key_file") else ""
+                )
+                + "VICE can now load the encrypted database.",
             )
             self.accept()
             return
