@@ -921,7 +921,7 @@ PR #28 remains draft and unmerged; all work remains on `vice-reset`.
 
 ### BYOK credential vault design
 
-The complete design and implementation record is in [VICE_BYOK_CREDENTIAL_VAULT_DESIGN.md](VICE_BYOK_CREDENTIAL_VAULT_DESIGN.md), with the source-level threat review in [VICE_BYOK_SECURITY_REVIEW.md](VICE_BYOK_SECURITY_REVIEW.md). BYOK-01..05 now implement Windows Credential Manager Generic Credentials, one fixed OpenAI endpoint/model, DNS-pinned HTTPS, default-off per-turn exact-payload consent, current-message-only context, configurable hard local budget reservations and a text-only Responses adapter. API keys are not serialized to config, SQLite, prompts, logs, backups or exports. Fast Validation #51107564495 passed 2,020 tests (19 expected skips) and Sherpa smoke. Comprehensive Validation #51108792163 passed 13/13 jobs. No live API key or provider request was used.
+The complete design and implementation record is in [VICE_BYOK_CREDENTIAL_VAULT_DESIGN.md](VICE_BYOK_CREDENTIAL_VAULT_DESIGN.md), with the source-level threat review in [VICE_BYOK_SECURITY_REVIEW.md](VICE_BYOK_SECURITY_REVIEW.md). BYOK-01..06 implement Windows Credential Manager Generic Credentials, one fixed OpenAI endpoint/model, DNS-pinned HTTPS, default-off per-turn exact-payload consent, current-message-only context, configurable hard local budget reservations, a text-only Responses adapter, red-team coverage and source-level security review. API keys are not serialized to config, SQLite, prompts, logs, backups or exports. Fast Validation #51108792291 passed 2,020 tests (19 expected skips) and Sherpa smoke. Comprehensive Validation #51108792163 passed 13/13 jobs. No live API key or provider request was used.
 
 ### Pillow CVE-2026-137940 dependency removal
 
