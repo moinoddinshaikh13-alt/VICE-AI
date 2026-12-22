@@ -2,7 +2,7 @@
 from __future__ import annotations
 import http.client
 import ipaddress
-import json
+import re
 import socket
 import ssl
 import threading
@@ -96,7 +96,7 @@ def provider_https_post(provider, body, api_key, *, timeout=CONNECT_TIMEOUT, can
         if len(payload) > MAX_RESPONSE_BYTES:
             raise ProviderTransportError("Provider response exceeded the allowed size.")
         request_id = response.getheader("x-request-id") or response.getheader("openai-request-id") or ""
-        if len(request_id) > 128 or any(ord(ch) < 32 or ord(ch) > 126 for ch in request_id):
+        if not re.fullmatch(r"req_[A-Za-z0-9_-]{1,120}", request_id):
             request_id = ""
         return response.status, payload, request_id
     except ProviderTransportError:
