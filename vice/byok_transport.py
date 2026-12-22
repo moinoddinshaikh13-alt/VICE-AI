@@ -85,6 +85,11 @@ def provider_https_post(provider, body, api_key, *, timeout=CONNECT_TIMEOUT, can
         response = connection.getresponse()
         if response.status in {301, 302, 303, 307, 308}:
             raise ProviderTransportError("The provider attempted a redirect; it was blocked.")
+        if 200 <= response.status < 300:
+            content_type = (response.getheader("Content-Type") or "").split(";", 1)[0].strip().casefold()
+            content_encoding = (response.getheader("Content-Encoding") or "identity").strip().casefold()
+            if content_type != "application/json" or content_encoding not in {"", "identity"}:
+                raise ProviderTransportError("The provider returned an unsupported response format; it was blocked.")
         length = response.getheader("Content-Length")
         if length:
             try:
