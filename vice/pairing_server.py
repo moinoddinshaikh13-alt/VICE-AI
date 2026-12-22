@@ -459,10 +459,13 @@ class VicePairingServer:
                             owner.revoked_devices.add(device_id)
                         try:
                             revoked = database.revoke_paired_device(device_id)
-                        except Exception:
+                        except Exception as exc:
                             with owner.chat_sessions_lock:
                                 owner.revoked_devices.discard(device_id)
-                            logger.exception("Could not revoke paired phone on the VICE PC.")
+                            logger.warning(
+                                "Could not revoke paired phone on the VICE PC (%s).",
+                                type(exc).__name__,
+                            )
                             self._send(500, {
                                 "error":"unpair_failed",
                                 "detail":"The PC could not revoke this pairing. Phone credentials were not cleared.",
