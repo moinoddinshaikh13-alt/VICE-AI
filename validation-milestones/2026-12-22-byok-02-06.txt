@@ -24,9 +24,18 @@ Fast validation:
 - URL: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51107564495
 
 Comprehensive validation:
-PENDING — this milestone commit triggers the full Linux Python 3.11–3.14 matrix, Windows Python 3.11–3.14 SQLCipher/DPAPI/ACL and real Credential Manager tests, Windows core compatibility, Linux/Windows dependency audit and SBOM, Android assembleDebug, and Windows clean-install/package/installer smoke. Do not mark BYOK-06 fully CI accepted until the exact comprehensive run is 13/13 success.
+PASS — Comprehensive Validation run #51108792163, commit 9a249c8cf821f0c83647f646f1cd3509dc21233a, conclusion success, 13/13 jobs. URL: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51108792163
+- Linux Python 3.11, 3.12, 3.13 and 3.14 passed.
+- Windows Python 3.11, 3.12, 3.13 and 3.14 SQLCipher/DPAPI/ACL suites passed; native Credential Manager write/read/delete passed on each version.
+- Windows Python 3.14 core compatibility passed.
+- Android companion assembleDebug passed.
+- Linux and Windows dependency audits/SBOM passed.
+- Windows clean installer, clean config/import, supplied PySide6 workspace import, Sherpa/Pycaw runtime imports and package smoke passed.
+- Packaged-source regression suite: 2,020 passed, 2 expected skips.
+Fast Validation #51108792291 also passed on the same branch head: 2,020 passed, 19 expected skips, Sherpa real-model smoke passed. URL: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51108792291
+BYOK-06 hosted CI acceptance is complete.
 
-Manual acceptance still required:
+Manual acceptance still required (not a hosted-CI blocker):
 - Installed-app Settings/composer behavior on the user's Windows device.
 - Optional user-initiated real API smoke using the user's own OpenAI key after reviewing provider terms and spend caps.
 - Provider invoice and usage comparison.
