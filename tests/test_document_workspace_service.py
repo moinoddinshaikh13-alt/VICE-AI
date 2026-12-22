@@ -1,15 +1,22 @@
+import os
 import tempfile
 import threading
 import unittest
-from importlib.util import find_spec
 from pathlib import Path
 from unittest.mock import patch
 
 from vice.supplied_ui.document_ui_service import DocumentWorkspaceService
 from vice.documents import export_document_pdf
 
+from PySide6.QtWidgets import QApplication
+
 
 class DocumentWorkspaceServiceTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        cls._qt_app = QApplication.instance() or QApplication([])
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
@@ -177,7 +184,6 @@ class DocumentWorkspaceServiceTests(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             self.service.export_markdown(target)
 
-    @unittest.skipUnless(find_spec("PySide6"), "Optional Qt PDF runtime is not installed.")
     def test_service_pdf_export_creates_real_non_overwriting_pdf(self):
         self.service.source_path = self.source
         self.service.answer = "Summary [Line 1]."
@@ -191,10 +197,9 @@ class DocumentWorkspaceServiceTests(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             self.service.export_pdf(target)
 
-    @unittest.skipUnless(find_spec("reportlab"), "Optional ReportLab dependency is not installed.")
     def test_pdf_export_creates_real_non_overwriting_pdf(self):
         target = self.root / "analysis.pdf"
-        created = export_document_pdf("# Summary\n\nA source-grounded result.", target)
+        created = export_document_pdf("# Summary\\n\\nA source-grounded result.", target)
         self.assertTrue(created.is_file())
         self.assertTrue(created.read_bytes().startswith(b"%PDF"))
         from pypdf import PdfReader
