@@ -3643,6 +3643,12 @@ class ViceMainWindow(QMainWindow):
         freellmapi_actions.addWidget(self.freellmapi_delete_btn)
         freellmapi_actions.addWidget(self.freellmapi_test_btn)
         freellmapi_layout.addLayout(freellmapi_actions)
+        self.freellmapi_free_profile_check = QCheckBox(
+            "I checked vice-free: only no-charge free models and providers whose privacy terms I reviewed"
+        )
+        self.freellmapi_free_profile_check.setChecked(load_config().get("freellmapi_free_profile_confirmed", False) is True)
+        self.freellmapi_free_profile_check.toggled.connect(self._set_freellmapi_free_profile_confirmed)
+        freellmapi_layout.addWidget(self.freellmapi_free_profile_check)
         self.freellmapi_enable_check = QCheckBox("Enable Automatic Free AI (default off)")
         self.freellmapi_enable_check.setChecked(load_config().get("freellmapi_enabled", False) is True)
         self.freellmapi_enable_check.toggled.connect(self._set_freellmapi_enabled)
@@ -3832,13 +3838,15 @@ class ViceMainWindow(QMainWindow):
                 message = "Private Mode is active. FreeLLMAPI requests are blocked."
             elif configured and config.get("freellmapi_enabled") is True:
                 message = "Gateway key stored. Automatic Free AI is enabled. Test the connection to verify the vice-free profile."
+            elif configured and config.get("freellmapi_free_profile_confirmed") is not True:
+                message = "Gateway key stored. Review the vice-free profile and confirm it contains only no-charge, privacy-reviewed routes before enabling cloud use."
             elif configured:
                 message = "Gateway key stored securely. Automatic Free AI is currently disabled."
             else:
                 message = "No FreeLLMAPI unified key stored. Add the key copied from the FreeLLMAPI desktop app."
             self.freellmapi_status.setText(message)
             self.freellmapi_delete_btn.setEnabled(configured)
-            self.freellmapi_enable_check.setEnabled(configured and config.get("ai_private_mode") is not True)
+            self.freellmapi_enable_check.setEnabled(configured and config.get("freellmapi_free_profile_confirmed") is True and config.get("ai_private_mode") is not True)
         except Exception:
             self.freellmapi_status.setText("Windows Credential Manager is unavailable. No gateway key was read or changed.")
             self.freellmapi_store_btn.setEnabled(False)
@@ -3893,7 +3901,10 @@ class ViceMainWindow(QMainWindow):
             return
         try:
             CredentialVault().delete("freellmapi")
-            save_config_updates({"freellmapi_enabled": False})
+            save_config_updates({"freellmapi_enabled": False, "freellmapi_free_profile_confirmed": False})
+            self.freellmapi_free_profile_check.blockSignals(True)
+            self.freellmapi_free_profile_check.setChecked(False)
+            self.freellmapi_free_profile_check.blockSignals(False)
             self.freellmapi_enable_check.blockSignals(True)
             self.freellmapi_enable_check.setChecked(False)
             self.freellmapi_enable_check.blockSignals(False)
@@ -3916,10 +3927,33 @@ class ViceMainWindow(QMainWindow):
             QMessageBox.warning(self, "FreeLLMAPI connection failed", safe_user_error(exc))
         self._refresh_freellmapi_status()
 
+    def _set_freellmapi_free_profile_confirmed(self, confirmed):
+        try:
+            updates = {"freellmapi_free_profile_confirmed": bool(confirmed)}
+            if not confirmed:
+                updates["freellmapi_enabled"] = False
+                self.freellmapi_enable_check.blockSignals(True)
+                self.freellmapi_enable_check.setChecked(False)
+                self.freellmapi_enable_check.blockSignals(False)
+            save_config_updates(updates)
+            self._refresh_freellmapi_status()
+            self.statusBar().showMessage(
+                "Free profile acknowledged. Test the connection before enabling Automatic Free AI."
+                if confirmed else "Free profile acknowledgement removed; Automatic Free AI disabled.",
+                7000,
+            )
+        except Exception as exc:
+            self.freellmapi_free_profile_check.blockSignals(True)
+            self.freellmapi_free_profile_check.setChecked(not bool(confirmed))
+            self.freellmapi_free_profile_check.blockSignals(False)
+            QMessageBox.warning(self, "Free profile setting not saved", safe_user_error(exc))
+
     def _set_freellmapi_enabled(self, enabled):
         try:
             if enabled and not CredentialVault().contains("freellmapi"):
                 raise RuntimeError("Add the FreeLLMAPI unified key before enabling Automatic Free AI.")
+            if enabled and load_config().get("freellmapi_free_profile_confirmed") is not True:
+                raise RuntimeError("Review the vice-free profile and confirm it contains only no-charge, privacy-reviewed routes first.")
             save_config_updates({"freellmapi_enabled": bool(enabled)})
             self._refresh_freellmapi_status()
             self.statusBar().showMessage(
