@@ -41,9 +41,9 @@ def minimize_messages(messages, *, include_recent=False):
         if not content:
             continue
         if len(content) > MAX_MESSAGE_CHARS:
-            content = content[-MAX_MESSAGE_CHARS:]
+            raise ValueError("A selected cloud message exceeds the 8,000-character limit.")
         if total + len(content) > MAX_TOTAL_CHARS:
-            content = content[:max(0, MAX_TOTAL_CHARS-total)]
+            raise ValueError("The selected cloud payload exceeds the 16,000-character limit.")
         if not content:
             break
         valid.append({"role": item["role"], "content": content})
