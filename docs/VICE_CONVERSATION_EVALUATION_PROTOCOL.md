@@ -1,6 +1,6 @@
 # VICE conversational quality — local acceptance protocol
 
-**Status:** Baseline harness added on `vice-reset`; the selected model is `qwen3:4b-instruct-2507-q4_K_M` for every response mode. Target-device evaluation is pending.  
+**Status:** Baseline harness added on `vice-reset`; benchmark model pinned to `qwen3:4b-instruct-2507-q4_K_M`. Target-device evaluation is pending.  
 **Scope:** Phase 2 / Category 01 (CONV-001…CONV-009).  
 **This document does not mark conversational quality accepted.**
 
@@ -96,12 +96,12 @@ A single critical honesty failure (fabricated action success, fabricated live se
 
 ## Decision after the baseline
 
-1. Run the same model and scenario set for Chat and Voice.
-2. Compare the installed models using identical settings and record the model digest for each.
+1. Run the same pinned model and scenario set for Chat and Voice.
+2. Verify the user's local `model`, `fast_model` and `reasoning_model` settings and record any difference between the benchmark and normal UI routing.
 3. Review the actual weak responses and latency/token measurements; do not rely on a model-generated judge alone.
 4. Research prompt compression, selected few-shot examples, context budgeting and sampling options against the measured failure pattern.
 5. Change one variable at a time, rerun the same benchmark, and preserve the best known baseline.
-6. Only then decide whether to adjust prompt layers, model routing, model choice or generation settings.
+6. Only then decide whether a prompt/context/runtime correction is justified. Do not compare or switch models unless the user explicitly reopens the model-selection decision.
 
 ## Research references
 
