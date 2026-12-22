@@ -64,8 +64,7 @@ def build_action_failure(reason_code, *, detail="", suggestion=None, diagnostic_
     """Build a concise failure message; diagnostic details stay in local logs."""
     if diagnostic_detail:
         logging.getLogger(__name__).debug(
-            "Suppressed action diagnostic detail: %s",
-            str(diagnostic_detail)[:2000],
+            "Suppressed action diagnostic detail."
         )
     code = str(reason_code or "").strip().casefold()
     heading, default_suggestion = _FAILURES.get(
@@ -73,7 +72,7 @@ def build_action_failure(reason_code, *, detail="", suggestion=None, diagnostic_
     )
     parts = [heading]
     safe_detail = str(detail or "").strip()
-    if safe_detail:
+    if safe_detail and not _INTERNAL_DIAGNOSTIC.search(safe_detail):
         parts.append(safe_detail[:500])
     next_step = str(suggestion or default_suggestion).strip()
     if next_step:
@@ -86,6 +85,9 @@ def build_action_failure(reason_code, *, detail="", suggestion=None, diagnostic_
 # an operation and never expose proposal IDs, inventory data or executor logs.
 _INTERNAL_DIAGNOSTIC = re.compile(
     r"\b(?:action_id|proposal_id|conversation_id|task_id|hwnd|pid)\s*[:=]|"
+    r"\b(?:password|passwd|token|api[_-]?key|secret|authorization|cookie)\s*[:=]|"
+    r"\bBearer\s+\S+|https?://[^/\s:@]+:[^/@\s]+@|"
+    r"(?<![\w])(?:[A-Z]:[\\/]|\\\\|/(?:home|Users)/)|"
     r"\b0x[0-9a-f]{6,}\b|Traceback|File \".+\", line \d+",
     re.IGNORECASE,
 )
