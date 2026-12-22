@@ -13,6 +13,7 @@ from pathlib import Path
 
 from . import database
 from .config import database_encryption_enabled, database_path
+from .key_store import default_key_path
 
 
 _SQLITE_HEADER = b"SQLite format 3\x00"
@@ -84,7 +85,7 @@ def enable_database_encryption(
             raise RuntimeError("Database encryption was enabled by another operation; nothing was changed.")
 
         from .encrypted_backup import create_encrypted_backup
-        from .key_store import default_key_path, load_or_create_master_key
+        from .key_store import load_or_create_master_key
         from .key_recovery import export_recovery_file, import_recovery_file
         from .sqlcipher_backend import load_sqlcipher, migrate_plaintext_database
 
