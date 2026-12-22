@@ -156,7 +156,7 @@ Tasks:
 ### Phase 1 — Full architecture, runtime and documentation governance audit
 **Goal:** understand what actually runs and establish one reliable project-control system before changing application code.
 
-**Current source-graph evidence:** `docs/VICE_RESET_SOURCE_DEPENDENCY_GRAPH.md` now records the 300-file Python AST scan: all 114 `vice/` modules parsed, 859 internal import edges, zero unresolved relative imports and zero syntax errors. It also classifies 56 dynamic import/discovery sites and 32 process sites, with worker/IPC boundaries mapped. The latest config key map and test references are in `docs/VICE_RESET_CONFIGURATION_AND_DEPENDENCY_AUDIT.md`. Phase 1 remains open only for the committed universal lockfile, clean Linux/Windows dependency audit/SBOM and successful Windows package/installer smoke.
+**Current source-graph evidence:** `docs/VICE_RESET_SOURCE_DEPENDENCY_GRAPH.md` now records the 300-file Python AST scan: all 114 `vice/` modules parsed, 859 internal import edges, zero unresolved relative imports and zero syntax errors. It also classifies 56 dynamic import/discovery sites and 32 process sites, with worker/IPC boundaries mapped. The latest config key map and test references are in `docs/VICE_RESET_CONFIGURATION_AND_DEPENDENCY_AUDIT.md`. Phase 1 is CLOSED after the universal lockfile, clean Linux/Windows dependency audits/SBOM and successful Windows package/installer smoke were verified in Comprehensive Run #2189.
 
 **Phase 1 audit artifacts (current):**
 - `docs/VICE_RESET_SOURCE_DEPENDENCY_GRAPH.md` — runtime and module graph first pass, representative tests, packaging reachability.
@@ -194,7 +194,7 @@ Trace both text and voice paths:
 
 Do not delete or consolidate code or documentation merely because an earlier note suggests doing so. First inspect its callers, purpose, evidence and dependencies.
 
-**Deliverable:** the architecture map, 48-key configuration consumer/writer/test map, 300-file AST import scan, 32 process-boundary inventory, test-to-CI map, 121-file documentation catalogue, reset tracker and decision register are now recorded. Phase 1 remains open only while the new universal `uv.lock` is committed and the comprehensive dependency audit/SBOM plus Windows package/installer smoke pass on an exact branch head.
+**Deliverable:** the architecture map, 48-key configuration consumer/writer/test map, 300-file AST import scan, 32 process-boundary inventory, test-to-CI map, 121-file documentation catalogue, reset tracker and decision register are now recorded. Phase 1 is CLOSED: the universal `uv.lock` is committed and Comprehensive Run #2189 passed the dependency audit/SBOM and Windows package/installer smoke on the lock-bearing source SHA.
 
 ### Phase 2 — Conversation intelligence and natural response
 **Goal:** make conversation the centre of VICE.
@@ -473,7 +473,7 @@ Update this table as work progresses. Do not mark a phase complete without evide
 | Phase | Status | Evidence / commit | Remaining blockers |
 |---|---|---|---|
 | 0 Baseline | **Closed — verified** | Rechecked 21 Dec 2026: `vice-reset` HEAD `7cb7b810b20494d008698ed69a5ff6da0ea38d3c`; source branch still at its recorded base `e36b560f83789246e921650b50b727f66107ee03`; parent/provenance documented; draft PR #28 remains open and unmerged; current fast validation #422 passed; comprehensive #2185 passed 13/13 on code-bearing commit `7cb7b810b20494d008698ed69a5ff6da0ea38d3c` | No Phase 0 blocker. Continue live branch/CI checks at each work batch; do not interpret Phase 2 CI as a Phase 0 blocker |
-| 1 Architecture and documentation audit | **IN PROGRESS — final packaged-source rerun pending** | Fast Runs #513 and #516 passed 1,901 tests and Sherpa real-model smoke; #516 includes the committed `uv.lock`. Its AST artifact records 300 Python files, 114 VICE modules, 859 internal import edges, zero unresolved relative imports, 56 dynamic sites and 32 process sites, with all 110 required package paths present. Run #2188 passed Linux/Windows Python matrices, Android, patched Linux/Windows dependency audits and SBOMs; universal `uv.lock` committed. Package build and runtime import checks passed. | Packaged-source suite had one timing-sensitive Qt heartbeat assertion failure (6 callbacks vs threshold 10); test-only threshold corrected to 3 in `b215fd82b6ea068e7d699efd16ccfd0d8a0ba9e5`. Run #2189 must pass package/installer smoke on the lock-bearing exact head. |
+| 1 Architecture and documentation audit | **CLOSED — accepted** | Fast Run #516 and Comprehensive Run #2189 passed 1,901 tests and Sherpa real-model smoke. AST artifact records 300 Python files, 114 VICE modules, 859 internal import edges, zero unresolved relative imports, 56 dynamic sites and 32 process sites, with all 110 required package paths present. Comprehensive Run #2189 passed 13/13 jobs on lock-bearing source SHA `7e5d01579d270a7da8bf8c2b66d34362ff881632`, including Linux/Windows dependency audits/SBOMs, Android and Windows package/installer smoke. | Phase 1 exit criteria satisfied. Physical HP Victus/Poco acceptance and cross-phase security/BYOK tasks remain separate. |
 | 2 Conversation intelligence | **In progress — implementation foundations validated; model quality not accepted** | User-selected local baseline remains `qwen3:4b-instruct-2507-q4_K_M`; model config migration and application-discovery correction are on `vice-reset`. Fast Run #492 passed on code commit `804abebed7ddb362f9392565a7ecd2acd352818d`; current HEAD is documentation-only beyond that code commit. | Run/review the real local-model baseline and compare cloud candidates only after provider architecture audit; verify conversational quality, latency, follow-ups and actual voice separately. Physical HP Victus acceptance remains open. |
 
 | 3 Memory | Not started | | |
@@ -799,7 +799,7 @@ The reset task tracker is now present and is the live task-status authority. The
 **Documentation reconciliation update:** `docs/VICE_RESET_DOCUMENTATION_CATALOGUE.md` classifies the 121 documentation files present at its inventory snapshot. Root-level README and CURRENT_STATE now explicitly scope their historical branch/CI claims to `feature/vice-complete-refinement`. No historical source-branch evidence was rewritten as reset-branch validation.
 
 
-### Latest VICE RESET session checkpoint — 22 December 2026
+### Latest VICE RESET session checkpoint — 22 December 2026 (Phase 1 closed)
 
 - Working branch: `vice-reset`; keep it isolated. PR #28 remains draft and unmerged.
 - Phase 0 is closed. Phase 1's architecture/config/import/process/test/documentation inventories are complete; final dependency-lock and package CI gates remain open.
@@ -816,3 +816,6 @@ The reset task tracker is now present and is the live task-status authority. The
 
 
 **2026-12-22 lock-bearing checkpoint:** `uv.lock` is committed; Fast Validation #516 passed 1,901 tests and Sherpa real-model smoke on the lock-bearing source snapshot. The final Comprehensive Validation Run #2189 is underway after the packaged-source Qt heartbeat test threshold correction. Keep Phase 1 open until Run #2189 passes 13/13 jobs, including Windows package/installer smoke.
+
+
+**Phase 1 closure record:** all P1-01…P1-12 audit tasks are closed/CI-validated. The final exact CI gate is [Comprehensive Validation Run #2189](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50930039233), 13/13 jobs passed. The branch remains `vice-reset`; PR #28 remains draft and unmerged. Later changes to the master, tracker and audit documents are documentation-only closeout records; no production application source changed after the tested source SHA.
