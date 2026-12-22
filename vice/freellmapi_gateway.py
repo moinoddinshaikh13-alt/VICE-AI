@@ -192,7 +192,8 @@ class FreeLLMAPIClient:
             raise FreeLLMAPIError("FreeLLMAPI did not return a completed chat choice.")
         choice = choices[0]
         answer = choice.get("message")
-        if not isinstance(answer, dict) or answer.get("tool_calls") or answer.get("function_call"):
+        if (not isinstance(answer, dict) or answer.get("tool_calls") or answer.get("function_call")
+                or choice.get("finish_reason") in {"tool_calls", "function_call"}):
             raise FreeLLMAPIError("VICE blocked a tool-bearing or non-text gateway response.")
         text = answer.get("content")
         if not isinstance(text, str) or not text.strip() or len(text) > 100_000:
