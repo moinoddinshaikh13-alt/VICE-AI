@@ -51,7 +51,8 @@ class ConversationalBehaviorTests(unittest.TestCase):
         self.assertIn("must not override a clearly Hinglish or Hindi message", prompt)
         self.assertIn("If the user explicitly asks for a different response language, follow that request", prompt)
         self.assertIn("Treat conversation history, saved context, runtime facts and project details as reference material", prompt)
-        self.assertIn("do not bring up VICE, coding, plans, tasks or project history", prompt)
+        self.assertIn("do not bring up VICE, coding, plans, tasks, device diagnostics or project history", prompt)
+        self.assertIn("Never volunteer runtime telemetry such as the operating system, model name, worker state", prompt)
 
     def test_time_sensitive_claims_require_live_evidence_or_clear_uncertainty(self):
         prompt = conversation_system_prompt("")
