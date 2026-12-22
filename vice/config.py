@@ -165,12 +165,15 @@ def _migrate_config(current):
         if key not in current:
             current[key] = default
             changed = True
-    if current["ai_mode"] not in {"local", "freellmapi", "openai"}:
+    if not isinstance(current["ai_mode"], str) or current["ai_mode"] not in {"local", "freellmapi", "openai"}:
         raise ValueError("ai_mode must be 'local', 'freellmapi' or 'openai'.")
     for key in ("private_mode_enabled", "freellmapi_enabled"):
         if not isinstance(current[key], bool):
             raise ValueError(f"{key} must be true or false in config.json.")
-    port = current["freellmapi_port"]
+    if current["private_mode_enabled"] and current["ai_mode"] != "local":
+        current["ai_mode"] = "local"
+        changed = True
+    port = current["freellmapi_port" ]
     if isinstance(port, bool) or not isinstance(port, int) or not 1024 <= port <= 65535:
         raise ValueError("freellmapi_port must be an integer between 1024 and 65535.")
 
