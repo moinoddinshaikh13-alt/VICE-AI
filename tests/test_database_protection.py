@@ -242,6 +242,7 @@ class DatabaseProtectionTests(unittest.TestCase):
         rotated = {"status": "rotated", "recovery_file": str(recovery)}
         with patch.object(database_protection, "_ensure_windows_dpapi"), \
              patch.object(database_protection, "database_encryption_enabled", return_value=True), \
+             patch.object(database_protection, "database_path", return_value=self.database), \
              patch.object(database_protection.database, "database_exclusive", return_value=nullcontext()), \
              patch("vice.encrypted_backup.create_encrypted_backup", return_value=backup) as create_backup, \
              patch("vice.key_rotation.rotate_encrypted_database_key", return_value=rotated) as rotate, \
@@ -270,6 +271,7 @@ class DatabaseProtectionTests(unittest.TestCase):
         reopened_connection.execute.return_value.fetchone.return_value = ("ok",)
         with patch.object(database_protection, "_ensure_windows_dpapi"), \
              patch.object(database_protection, "database_encryption_enabled", return_value=True), \
+             patch.object(database_protection, "database_path", return_value=self.database), \
              patch.object(database_protection.database, "database_exclusive", return_value=nullcontext()), \
              patch("vice.key_recovery.import_recovery_file", return_value=self.key) as import_key, \
              patch("vice.sqlcipher_backend.connect_encrypted", return_value=verified_connection) as connect, \
