@@ -59,9 +59,19 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn('def _delete_selected_managed_storage(self):', self.source)
         self.assertIn('delete_storage_category(selected)', self.source)
         self.assertIn('VICE\'s isolated browser profile', self.source)
-        self.assertIn('phone-transfers', self.source) if 'phone-transfers' in self.source else None
         self.assertIn('elif job_id == "storage_delete":', self.source)
         self.assertIn('Do not delete them unless you have verified another recovery path.', self.source)
+
+    def test_chat_data_deletion_clears_live_ui_and_summary_cache(self):
+        delete_handler = self.source.split(
+            '    def _delete_selected_privacy_data(self):', 1
+        )[1].split('    def _refresh_privacy_data_inventory(self):', 1)[0]
+        self.assertIn('category == "chat" and self._inference_workers', delete_handler)
+        completion = self.source.split('elif job_id == "privacy_delete":', 1)[1].split('elif job_id == "models":', 1)[0]
+        self.assertIn('cache.clear()', completion)
+        self.assertIn('self.chats = load_chats()', completion)
+        self.assertIn('self._render_recent_chats()', completion)
+        self.assertIn('self._load_active_chat()', completion)
 
     def test_data_protection_exposes_confirmed_category_scoped_database_deletion(self):
         self.assertIn('self.privacy_category_combo = QComboBox()', self.source)
