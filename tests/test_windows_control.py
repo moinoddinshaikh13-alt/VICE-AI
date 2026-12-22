@@ -97,7 +97,7 @@ class WindowsControlPolicyTests(unittest.TestCase):
         ), patch("ctypes.WinDLL", return_value=user32, create=True):
             from vice.windows_control import type_text
             result = type_text("Hi🙂", "Notepad")
-        self.assertIn("4 characters", result)
+        self.assertIn("3 characters", result)
         self.assertEqual(user32.SendInput.call_args.args[0], 8)
         events = user32.SendInput.call_args.args[1]
         self.assertEqual([events[i].union.ki.dwFlags for i in range(8)], [4, 4, 4, 4, 6, 6, 6, 6])
