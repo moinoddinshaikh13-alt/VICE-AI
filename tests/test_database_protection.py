@@ -217,11 +217,8 @@ class DatabaseProtectionTests(unittest.TestCase):
     def test_status_does_not_trigger_pending_key_rotation_recovery(self):
         self.database.write_bytes(b"SQLCipher encrypted database header")
         key_path = database_protection.default_key_path()
-        key_path.parent.mkdir(parents=True, exist_ok=True)
-        key_path.write_bytes(b"protected-key-placeholder")
         journal = key_path.with_name(key_path.name + ".rotation.json")
         journal.write_text("pending", encoding="utf-8")
-        self.addCleanup(lambda: key_path.unlink(missing_ok=True))
         self.addCleanup(lambda: journal.unlink(missing_ok=True))
         with patch.object(database_protection, "database_encryption_enabled", return_value=True), \
              patch.object(database_protection, "database_path", return_value=self.database):
