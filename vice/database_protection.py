@@ -470,6 +470,11 @@ def recover_database_master_key(
 
     load_sqlcipher()
     with database.database_exclusive():
+        if key_path.exists() and not replace_invalid_key:
+            raise FileExistsError(
+                "A protected key file already exists. VICE will not overwrite it; "
+                "use the explicit invalid-key recovery flow only after status verification."
+            )
         master_key = import_recovery_file(recovery, recovery_passphrase)
         # Prove the recovery envelope is correct before inspecting or moving the
         # existing key. A corrupt database therefore cannot trigger quarantine.
