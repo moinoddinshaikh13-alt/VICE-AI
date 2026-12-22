@@ -310,6 +310,7 @@ class DatabaseProtectionTests(unittest.TestCase):
         key_path.parent.mkdir(parents=True, exist_ok=True)
         original = b"corrupt protected key bytes"
         key_path.write_bytes(original)
+        self.recovery.write_bytes(b"authenticated recovery envelope")
         self.addCleanup(lambda: key_path.unlink(missing_ok=True))
         connection = Mock()
         connection.execute.return_value.fetchone.return_value = ("ok",)
@@ -349,6 +350,7 @@ class DatabaseProtectionTests(unittest.TestCase):
         key_path.parent.mkdir(parents=True, exist_ok=True)
         original = b"valid protected key bytes"
         key_path.write_bytes(original)
+        self.recovery.write_bytes(b"authenticated recovery envelope")
         self.addCleanup(lambda: key_path.unlink(missing_ok=True))
         connection = Mock()
         connection.execute.return_value.fetchone.return_value = ("ok",)
@@ -374,6 +376,7 @@ class DatabaseProtectionTests(unittest.TestCase):
         key_path.parent.mkdir(parents=True, exist_ok=True)
         original = b"corrupt protected key bytes"
         key_path.write_bytes(original)
+        self.recovery.write_bytes(b"authenticated recovery envelope")
         self.addCleanup(lambda: key_path.unlink(missing_ok=True))
         connection = Mock()
         connection.execute.return_value.fetchone.return_value = ("database malformed",)
