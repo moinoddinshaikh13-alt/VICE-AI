@@ -2,7 +2,7 @@
 
 This script never opens VICE's real database or key. It redirects VICE's
 configuration, database, DPAPI key and backup root into a fresh temporary
-sandbox, then exercises migration, rotation, missing-key recovery and ACLs.
+sandbox, then exercises migration, rotation, missing-key recovery, invalid-key recovery and ACLs.
 Run on Windows with the normal VICE Python environment and SQLCipher extra.
 """
 from __future__ import annotations
@@ -127,6 +127,47 @@ def run_acceptance() -> dict:
                             missing_key_hold.unlink()
                         else:
                             missing_key_hold.replace(key_path)
+
+                # Replace the disposable active key with known-corrupt bytes.
+                # Recovery must first prove the external envelope against the
+                # encrypted DB, preserve the corrupt bytes, then install DPAPI.
+                invalid_key_hold = key_path.with_name(key_path.name + ".invalid-acceptance-hold")
+                if invalid_key_hold.exists():
+                    raise FileExistsError("Unexpected invalid-key acceptance hold exists; refusing to overwrite it.")
+                key_path.replace(invalid_key_hold)
+                corrupt_key_bytes = b"VICE disposable invalid DPAPI key acceptance marker"
+                key_path.write_bytes(corrupt_key_bytes)
+                try:
+                    checks["invalid_key_detected"] = (
+                        database_protection_status()["state"] == "key_invalid_or_database_corrupt"
+                    )
+                    invalid_recovery = recover_database_master_key(
+                        rotation_recovery,
+                        "rotation-recovery-passphrase-2026",
+                        replace_invalid_key=True,
+                    )
+                    quarantine_path = Path(invalid_recovery.get("quarantined_invalid_key_file", ""))
+                    checks["invalid_key_recovery_completed"] = (
+                        invalid_recovery.get("status") == "recovered"
+                    )
+                    checks["invalid_key_original_preserved"] = (
+                        quarantine_path.is_file()
+                        and quarantine_path.read_bytes() == corrupt_key_bytes
+                    )
+                    checks["invalid_key_recovery_state_verified"] = (
+                        database_protection_status()["state"] == "encrypted"
+                    )
+                    checks["invalid_key_recovery_matches_rotation"] = (
+                        load_existing_master_key() == new_key
+                    )
+                finally:
+                    # If the recovery operation did not install a replacement,
+                    # restore the pre-test disposable key from its hold file.
+                    if invalid_key_hold.exists():
+                        if key_path.exists():
+                            invalid_key_hold.unlink()
+                        else:
+                            invalid_key_hold.replace(key_path)
 
                 checks["key_acl_applied"] = secure_current_user_acl(key_path, is_directory=False) is True
                 acl = __import__("subprocess").run(
