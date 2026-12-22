@@ -307,14 +307,17 @@ The current supplied UI now offers aggregate database inventory, explicit catego
 
 - Chat history and conversation context (messages, conversations, summaries and conversation action state).
 - Saved memories.
-- Tasks and saved workflows (task-step children are removed through foreign-key cascade; legacy orphan task steps are explicitly cleaned).
+- Tasks and saved workflows (task steps, including legacy orphan rows, are explicitly deleted and counted).
 - Reminders (one-time and recurring).
-- Device/battery history.
 - Device/battery history.
 - Notifications.
 - Audit events.
 
 The UI requires a separate confirmation, runs deletion through the existing background worker and database transaction lock, and refreshes the aggregate inventory. Chat deletion is blocked while an inference worker is active; after successful deletion it clears the supplied UI's in-memory chat list and model summary cache to prevent stale content from remaining available in the running session.
+
+### Paired-device lifecycle exception
+
+Paired-device removal is deliberately not exposed as a generic database delete. The authenticated companion unpair/revoke flow marks the device revoked and clears its in-memory phone chat session. Generic row deletion would bypass that live-session cleanup and could leave a stale session available if the same device identifier were paired again. The database deletion helper therefore fails closed for the paired-device category. Replay nonces expire automatically outside the 180-second request window.
 
 ### VICE-managed file cleanup
 
@@ -333,6 +336,6 @@ The actual ASR temporary path was corrected in the inventory: ASR WAV files are 
 
 ### Evidence and remaining gates
 
-New regression coverage is in `tests/test_data_privacy.py`, `tests/test_privacy_storage.py` and `tests/test_supplied_ui_navigation_contract.py`. Existing `tests/test_audio_temp.py`, `tests/test_runtime_logging.py`, browser, safe HTTP and Android pairing tests cover adjacent controls. The source/test implementation is committed; Fast Validation for the final snapshot is pending.
+New regression coverage is in `tests/test_data_privacy.py`, `tests/test_privacy_storage.py` and `tests/test_supplied_ui_navigation_contract.py`. Existing `tests/test_audio_temp.py`, `tests/test_runtime_logging.py`, browser, safe HTTP and Android pairing tests cover adjacent controls, including authenticated unpair clearing the in-memory phone chat session. The source/test implementation is committed; Fast Validation for the final snapshot is pending.
 
 Hosted CI cannot verify the actual HP Victus storage paths, real UI confirmation flow, the user's existing backup/export copies, Windows Firewall or packet capture, nor Poco LAN pairing/revocation. These remain explicit physical acceptance gates. Deletion is not claimed to securely erase SSD wear-levelled blocks, filesystem snapshots, backups or user-managed copies.
