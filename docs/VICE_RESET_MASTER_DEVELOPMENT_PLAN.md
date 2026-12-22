@@ -856,3 +856,14 @@ Pillow 13.0.0 is affected by [CVE-2026-137940](https://github.com/python-pillow/
 5. Re-run comprehensive dependency/SBOM/package validation when the Pillow advisory can be remediated.
 
 PR #28 remains draft and unmerged; all work remains on `vice-reset`.
+
+
+### Security continuation update — 22 December 2026
+
+- The initial privacy/data-flow audit is now in `docs/VICE_RESET_SECURITY_PRIVACY_DATAFLOW_AUDIT.md` on `vice-reset`.
+- Browser WebSocket protection was strengthened after the audit identified that the old `resource_type == "websocket"` check was not a reliable interception boundary. VICE now registers Playwright's dedicated `BrowserContext.route_web_socket("**/*", ...)` before page creation and closes each socket with policy code 1008 without connecting to the remote peer. This API is documented from Playwright 1.48 onward; the project browser extra requires Playwright >=1.50. Fast Validation #525 passed 1,905 tests.
+- Privacy storage inventory now counts VICE-managed ASR model files, Piper voice files, isolated ASR environments and shared Python environments. These are inventory-only and cannot be deleted through the category deletion helper. Fast Validation #528 passed 1,907 tests.
+- Faster-Whisper's Hugging Face cache and Ollama's external model store are still outside the VICE-managed inventory. No blanket deletion is provided for either.
+- The comprehensive validation remains blocked by Pillow 13.0.0 CVE-2026-137940 (Run #2191); do not suppress the advisory. VICE does not call the vulnerable ImageMath API, and an AST regression guard is in place, but the dependency is not yet patched.
+- Security work has identified a high-priority data-at-rest gap: SQLCipher encryption defaults off, and the active supplied PySide6 UI does not expose the complete legacy migration/recovery/key-rotation workflow. Next implement a reviewed supplied-UI protection flow without touching live user data or silently changing the encryption flag.
+- **Branch hygiene incident:** one creation call omitted the target branch and briefly created the security audit document on default branch `main`; it was immediately deleted in a follow-up commit and recreated on `vice-reset`. No production source or other files were changed on `main`; its current tree has no copy of the audit document. Continue all future file creation with explicit `branch: "vice-reset"`.
