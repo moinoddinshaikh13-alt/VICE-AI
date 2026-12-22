@@ -885,7 +885,7 @@ def accept_request_nonce(device_id, nonce, timestamp, now=None, window_seconds=1
 _DATA_TABLES = {
     "chat": ("conversation_action_state", "messages", "conversation_summaries", "conversations"),
     "audit": ("audit_events",),
-    "tasks": ("task_runs", "workflow_definitions"),
+    "tasks": ("task_steps", "task_runs", "workflow_definitions"),
     "memories": ("user_memories",),
     "reminders": ("reminders", "recurring_reminders"),
     "paired-devices": ("paired_devices", "request_nonces"),
@@ -931,10 +931,6 @@ def delete_data(category):
         for table in _DATA_TABLES[category]:
             cursor = db.execute(f"DELETE FROM {table}")
             deleted[table] = max(0, int(cursor.rowcount))
-        if category == "tasks":
-            # Defensive cleanup if a legacy database had foreign keys disabled on earlier writes.
-            cursor = db.execute("DELETE FROM task_steps WHERE run_id NOT IN (SELECT id FROM task_runs)")
-            deleted["orphan_task_steps"] = max(0, int(cursor.rowcount))
     return deleted
 
 
