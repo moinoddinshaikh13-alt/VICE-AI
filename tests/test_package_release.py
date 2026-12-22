@@ -46,9 +46,13 @@ class PackageReleaseTests(unittest.TestCase):
                 "linux/vice-release-requirements.txt": "linux requirements",
                 "linux/pip-audit.json": "{}",
                 "linux/sbom.cdx.json": "{}",
+                "linux/pip-audit-pdf.json": "{}",
+                "linux/sbom-pdf.cdx.json": "{}",
                 "windows/vice-release-requirements-win.txt": "windows requirements",
                 "windows/pip-audit-windows.json": "{}",
                 "windows/sbom-windows.cdx.json": "{}",
+                "windows/pip-audit-pdf-windows.json": "{}",
+                "windows/sbom-pdf-windows.cdx.json": "{}",
             }
             for name, value in files.items():
                 (evidence / name).write_text(value, encoding="utf-8")
@@ -189,9 +193,13 @@ class PackageReleaseTests(unittest.TestCase):
                 "linux/vice-release-requirements.txt": "linux requirements",
                 "linux/pip-audit.json": "{}",
                 "linux/sbom.cdx.json": "{}",
+                "linux/pip-audit-pdf.json": "{}",
+                "linux/sbom-pdf.cdx.json": "{}",
                 "windows/vice-release-requirements-win.txt": "windows requirements",
                 "windows/pip-audit-windows.json": "{}",
                 "windows/sbom-windows.cdx.json": "{}",
+                "windows/pip-audit-pdf-windows.json": "{}",
+                "windows/sbom-pdf-windows.cdx.json": "{}",
             }
             for name, value in files.items():
                 (evidence / name).write_text(value, encoding="utf-8")
