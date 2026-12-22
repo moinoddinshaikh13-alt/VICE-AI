@@ -3962,7 +3962,16 @@ class ViceMainWindow(QMainWindow):
         if not accepted:
             return
         try:
-            save_config_updates({"freellmapi_port": int(port), "freellmapi_enabled": False})
+            updates = {"freellmapi_port": int(port), "freellmapi_enabled": False}
+            if load_config().get("ai_mode") == "freellmapi":
+                updates["ai_mode"] = "local"
+            save_config_updates(updates)
+            if hasattr(self, "chat_provider_box"):
+                self.chat_provider_box.blockSignals(True)
+                local_index = self.chat_provider_box.findData("local")
+                if local_index >= 0:
+                    self.chat_provider_box.setCurrentIndex(local_index)
+                self.chat_provider_box.blockSignals(False)
             self._freellmapi_profile_verified = False
             self._refresh_freellmapi_status()
             self.statusBar().showMessage("FreeLLMAPI port updated. Test the connection before re-enabling Automatic Cloud AI.", 8000)
