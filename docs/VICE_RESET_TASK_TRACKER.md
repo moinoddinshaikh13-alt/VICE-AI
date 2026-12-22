@@ -2,7 +2,7 @@
 
 **Authority:** `docs/VICE_RESET_MASTER_DEVELOPMENT_PLAN.md`  
 **Branch:** `vice-reset`  
-**Last tested source SHA:** `7e5d01579d270a7da8bf8c2b66d34362ff881632` (Comprehensive Run #2189; subsequent commits are documentation/PR metadata only)  
+**Last comprehensively regression-tested source SHA:** `507777712d1d15278a19e60d932e273096448262` (Comprehensive Run #2203: all 12 platform/security/dependency jobs passed; Windows clean-install/package smoke is still running)  
 **Updated:** 22 December 2026
 
 > This tracker is reset-specific. Historical trackers remain preserved as evidence and are not current status authority. A task is not complete without a commit plus the applicable test/CI/hardware evidence.
