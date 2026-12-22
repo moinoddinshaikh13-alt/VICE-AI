@@ -867,3 +867,10 @@ PR #28 remains draft and unmerged; all work remains on `vice-reset`.
 - The comprehensive validation remains blocked by Pillow 13.0.0 CVE-2026-137940 (Run #2191); do not suppress the advisory. VICE does not call the vulnerable ImageMath API, and an AST regression guard is in place, but the dependency is not yet patched.
 - Security work has identified a high-priority data-at-rest gap: SQLCipher encryption defaults off, and the active supplied PySide6 UI does not expose the complete legacy migration/recovery/key-rotation workflow. Next implement a reviewed supplied-UI protection flow without touching live user data or silently changing the encryption flag.
 - **Branch hygiene incident:** one creation call omitted the target branch and briefly created the security audit document on default branch `main`; it was immediately deleted in a follow-up commit and recreated on `vice-reset`. No production source or other files were changed on `main`; its current tree has no copy of the audit document. Continue all future file creation with explicit `branch: "vice-reset"`.
+
+
+### Database-encryption visibility checkpoint — 22 December 2026
+
+- The local read-only security report now shows whether SQLCipher database encryption is enabled. When disabled, it warns that Windows current-user ACLs are not equivalent to encryption. This is visibility only; it does not modify config or database state.
+- Fast Validation #530 passed 1,908 tests, including both enabled/disabled status cases and the Sherpa real-model smoke.
+- SEC-03 remains P0 and IN PROGRESS: the live database still defaults to plaintext SQLite; the active supplied PySide6 UI still lacks the full migration/recovery/key-rotation workflow present in legacy Tk. Next implementation must add a safe UI workflow with encrypted pre-migration backup, DPAPI master key, separately protected recovery file, staged SQLCipher conversion, integrity verification and atomic replacement. Do not silently change the encryption flag or touch an existing user DB.
