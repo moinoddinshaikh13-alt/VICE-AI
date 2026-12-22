@@ -15,7 +15,7 @@ This is a source-level audit checkpoint, not an independent penetration test, ph
 4. The Android companion is opt-in. It defaults to localhost; LAN binding requires an explicit choice. Its API uses HTTPS, a manually compared certificate fingerprint, per-device token/HMAC/timestamp/nonce checks, persistent replay prevention, rate limits and biometric step-up for app actions. Android notification history is encrypted locally and is not forwarded to the PC.
 5. **High-priority data-at-rest gap:** live desktop database encryption remains OFF by default. Windows ACLs restrict the database directory to the current user, but plaintext SQLite content remains readable to processes running as that user. The supplied PySide6 UI now exposes an opt-in SQLCipher migration, key rotation and missing-key recovery workflow, with startup recovery before the main database-dependent window. The workflow is automated-test validated, but physical Windows/DPAPI acceptance, real-user-database migration, power-loss and cross-process tests remain open. No user database was migrated.
 6. The BYOK/cloud-provider layer is not implemented. There is no current cloud LLM fallback or API-key vault; do not enable cloud model routing until the separate provider, credential-vault, egress and cost-control design is implemented.
-7. Dependency audit Run #2191 found Pillow 13.0.0 affected by CVE-2026-137940. Rather than suppressing the advisory or pinning an unreleased version, the source and direct manifests have now removed Pillow, pytesseract and PyAutoGUI. The replacement uses Qt QImageReader, MSS, native Windows input and Tesseract CLI stdin. The committed uv.lock is still stale; the advisory is not considered resolved until lock regeneration and clean Linux/Windows audits/SBOMs pass.
+7. Dependency audit Run #2191 found Pillow 13.0.0 affected by CVE-2026-137940. VICE removed Pillow, pytesseract and PyAutoGUI and replaced their uses with Qt QImageReader, MSS, native Windows input and Tesseract CLI stdin. Comprehensive Validation Run #2203 then passed universal lockfile checks, Linux/Windows dependency audits, CycloneDX SBOM generation and Windows package/installer smoke on `507777712d1d15278a19e60d932e273096448262`. SEC-06 is CI-validated; physical package/runtime review remains open.
 
 ## Data-flow map
 
@@ -24,7 +24,7 @@ This is a source-level audit checkpoint, not an independent penetration test, ph
 | Chat and task planning | User text, bounded conversation context | Local Ollama on loopback | Strict loopback URL validation; HTTP proxy environment disabled; no remote fallback | Database at-rest encryption is off by default |
 | Voice / ASR / wake word / TTS | Microphone audio and recognized text | Local ASR/wake/TTS runtimes and local Ollama | Local model lanes; Faster-Whisper cache uses local-only loading; no automatic cloud ASR/TTS path observed | Physical device and long-session acceptance remains open |
 | Documents | Selected PDF/DOCX/XLSX/TXT contents | Local extraction and local Ollama | Bounded file sizes/pages/sheets/rows/text; no cloud document endpoint observed | Content persists in local conversation history unless deleted |
-| Local vision / OCR | Selected image bytes and user question | Bounded Qt QImageReader, local Ollama loopback, local Tesseract CLI | File-root restrictions, symlink rejection, 20 MB source cap, 32 MP decode cap, bounded JPEG output; no remote image endpoint | Confirm the rebuilt lock removes Pillow transitively and retain physical Windows OCR/vision acceptance |
+| Local vision / OCR | Selected image bytes and user question | Bounded Qt QImageReader, local Ollama loopback, local Tesseract CLI | File-root restrictions, symlink rejection, 20 MB source cap, 32 MP decode cap, bounded JPEG output; no remote image endpoint | Comprehensive Run #2203 passed lock/audit/SBOM/package gates; retain physical Windows OCR/vision acceptance |
 | Browser automation | User-approved URL, page text, user-entered search query | Public websites via pinned proxy | Public IP validation, DNS pinning, redirect revalidation, private/loopback rejection, method allowlist, no WebSockets, cross-host restrictions after typing, downloads disabled, isolated browser context | Websites receive the requests/search terms the user intentionally sends; browser persistence is opt-in and retains cookies/site state |
 | Diagnostics | Local config, Ollama inventory, DB integrity and installed modules | Local process and loopback Ollama only | Local report; no report upload; Ollama endpoint must be loopback | Continue reviewing all diagnostics/log call sites |
 | Android pairing / chat | Pair code, paired-device token, phone chat, approved action | HTTPS over local LAN to VICE PC; local Ollama thereafter | TLS 1.2+, exact certificate fingerprint pin, HMAC-signed requests, timestamp/nonce replay checks, persistent nonce store, rate limits, bounded per-device in-memory chat sessions | Physical Poco/HP LAN and Windows Firewall acceptance remains open |
@@ -76,8 +76,8 @@ This is a source-level audit checkpoint, not an independent penetration test, ph
 - [CVE-2026-137940](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9) affects Pillow 13.0.0's `ImageMath` integer division/modulo edge case. The upstream source fix was merged at [f1d7ae17507a9131ee5f7599dd045a6ef4d40e08](https://github.com/python-pillow/Pillow/commit/f1d7ae17507a9131ee5f7599dd045a6ef4d40e08), but no fixed stable Pillow release was available at this checkpoint.
 - VICE no longer needs Pillow: local vision uses bounded Qt QImageReader; screen capture uses MSS 10.2.0; visual clicks use native Win32 SendInput with a screen-corner failsafe; OCR invokes the installed Tesseract executable using PNG bytes on stdin and parses bounded TSV output.
 - Removed Pillow, pytesseract and PyAutoGUI from pyproject optional extras and the direct system, desktop and test requirements manifests. The AST regression test now forbids PIL imports and ImageMath use across VICE source. Added image decode/scaling, MSS capture, Tesseract transport and native-input tests.
-- The committed uv.lock has not yet been regenerated on this source state. It may still contain the old Pillow resolution. The dependency issue is **mitigated in source/direct manifests but not yet closed**.
-- Required gate: comprehensive CI must regenerate/check uv.lock, prove Pillow is absent from the resolved all-extras dependency graph, pass Linux and Windows pip-audit, produce both SBOMs, and pass package/installer smoke. No vulnerability ignore/suppression is allowed.
+- At this historical checkpoint, the committed uv.lock had not yet been regenerated. This was subsequently resolved by Comprehensive Run #2203; see Section 18 for the verified lock/audit/SBOM/package result.
+- Required gate (now passed in CI): Comprehensive Run #2203 checked the universal uv.lock, passed Linux and Windows pip-audit, generated both CycloneDX SBOMs, and passed Windows package/installer smoke. No vulnerability ignore/suppression was used. Physical runtime/package review remains open.
 
 ## Open P0 security tasks
 
@@ -86,7 +86,7 @@ This is a source-level audit checkpoint, not an independent penetration test, ph
 3. **SEC-03 — Database encryption and recovery acceptance:** migration, key rotation, missing-key recovery and startup journal recovery are implemented in the supplied UI/service path and passed Fast Validation #569 (1,928 tests plus Sherpa smoke). SQLCipher is available as an optional pinned security extra. Remaining work: decide the default for new installations; test actual migration, key rotation and recovery on disposable Windows databases and the HP Victus; validate power-loss and cross-process behavior; add a reviewed path for an existing but invalid/corrupt DPAPI key file; and verify backup restoration without touching user data.
 4. **SEC-04 — Data inventory/deletion/retention:** include DB, browser profile, logs, model caches, local config, backups, transfers and exports. Define user-visible retention/deletion behavior and ensure no automatic deletion of user-created files.
 5. **SEC-05 — Physical authentication and LAN acceptance:** validate Windows Hello on the HP Victus; validate Android strong-biometric pairing/step-up, certificate rotation/re-pair, Windows Firewall Private-only scope, LAN disconnect/reconnect and revoked-device behavior on the Poco.
-6. **SEC-06 — Dependency security:** direct manifests/source have removed Pillow/pytesseract/PyAutoGUI. Regenerate uv.lock and prove Pillow is absent from the all-extras resolution; rerun Linux/Windows audits, SBOMs and clean-install/package smoke. Keep this open until those gates pass.
+6. **SEC-06 — Dependency security:** CI lockfile, all-extras dependency audit, Linux/Windows pip-audit, SBOM and Windows package/installer gates passed in Comprehensive Run #2203. Physical HP Victus package/runtime review remains open.
 
 ## Explicit non-actions
 
@@ -168,11 +168,11 @@ Fast Validation Run #571 passed 1,928 tests and both jobs, including Sherpa real
 
 The provider and credential-vault threat model is complete in `docs/VICE_BYOK_CREDENTIAL_VAULT_DESIGN.md` and ADR-014. The design selects Windows Credential Manager Generic Credentials for current-user scoped secrets, prohibits secret serialization, fixes provider host allowlists, requires DNS-pinned HTTPS, defaults cloud off, requires per-request payload consent and budget checks, disallows silent retries/fallback and keeps cloud output outside the action-execution authority. No credential vault, API key or provider adapter has been implemented.
 
-### Pillow dependency removal — lock/audit pending
+### Pillow dependency removal — historical checkpoint (superseded by Section 18)
 
 A source/dependency review found Pillow was present only for local image decode/resize/OCR and indirectly through PyAutoGUI/pytesseract. Those functions have been moved to bounded Qt QImageReader, MSS 10.2.0, native Windows SendInput and local Tesseract CLI over stdin. Pillow, pytesseract and PyAutoGUI were removed from the direct pyproject, desktop, system and test manifests. New regression tests cover image decoding/scaling, MSS capture, Tesseract TSV transport, native click/failsafe and absence of PIL imports.
 
-The universal uv.lock still requires regeneration. Do not call CVE-2026-137940 resolved until the comprehensive Linux and Windows audits confirm that Pillow is absent from the resolved dependency graph and all package/SBOM gates pass.
+At this historical checkpoint the universal uv.lock still required regeneration. Comprehensive Run #2203 later passed the lock, audit, SBOM and package gates; see Section 18.
 
 ### Real Windows acceptance harness
 
@@ -191,7 +191,7 @@ The script requires the SQLCipher security extra and Windows DPAPI. It creates a
 - SEC-01: complete egress/log-callsite and physical Android/LAN/Windows review remains open.
 - SEC-02: design complete; implementation and provider tests remain open.
 - SEC-03: hosted Windows acceptance pending; physical device, power-loss and multi-process tests remain open.
-- SEC-06: uv.lock regeneration and comprehensive audit/SBOM/package validation pending.
+- SEC-06: CI validation passed in Comprehensive Run #2203; physical HP Victus package/runtime review remains open.
 
 
 ## 17. Network egress route review — source-level result, 22 December 2026
@@ -256,3 +256,18 @@ The inventory/deletion contract remains:
 - User-selected exports and files in the explicit phone-share folder remain user-managed data, not disposable cache.
 
 This resolves the ownership-policy ambiguity without falsely claiming that external caches are inventoried or managed. SEC-04 remains open until the UI clearly distinguishes managed data, external shared caches and user-selected exports, and the retention/deletion behavior is accepted.
+
+
+## 18. Comprehensive dependency-security and Windows package gate — 22 December 2026
+
+Comprehensive Validation Run #2203 completed successfully on commit `507777712d1d15278a19e60d932e273096448262`, with all **13/13 jobs successful**. The verified job set includes:
+
+- Linux Python 3.11, 3.12, 3.13 and 3.14 compatibility suites.
+- Windows Python 3.11, 3.12, 3.13 and 3.14 SQLCipher/DPAPI/ACL suites.
+- Dependency lock, Linux dependency audit and SBOM.
+- Windows dependency audit and SBOM.
+- Android companion `assembleDebug`.
+- Windows clean-install smoke and Phase 1 package.
+
+The run published Linux/Windows dependency-security reports, four disposable Windows security-acceptance reports, the Phase 1 test package and the Android debug artifact. This closes the CI portion of SEC-06 and corroborates the Phase 1 exit record. It does not constitute physical HP Victus runtime acceptance, review of the final release artifact by the user, or an Android device security test.
+
