@@ -3883,8 +3883,7 @@ class ViceMainWindow(QMainWindow):
         if not accepted:
             return
         try:
-            vault.store("freellmapi", secret)
-            secret = ""
+            # Disable the route and clear its attestation before changing gateway identity.
             save_config_updates({"freellmapi_enabled": False, "freellmapi_free_profile_confirmed": False})
             self.freellmapi_free_profile_check.blockSignals(True)
             self.freellmapi_free_profile_check.setChecked(False)
@@ -3892,6 +3891,8 @@ class ViceMainWindow(QMainWindow):
             self.freellmapi_enable_check.blockSignals(True)
             self.freellmapi_enable_check.setChecked(False)
             self.freellmapi_enable_check.blockSignals(False)
+            vault.store("freellmapi", secret)
+            secret = ""
             self._refresh_freellmapi_status()
             QMessageBox.information(
                 self, "Gateway key stored",
@@ -3900,7 +3901,7 @@ class ViceMainWindow(QMainWindow):
             )
         except Exception:
             secret = ""
-            QMessageBox.warning(self, "Gateway key not stored", "VICE could not store that key. No plaintext copy was saved.")
+            QMessageBox.warning(self, "Gateway key update incomplete", "VICE could not complete the gateway-key update. Automatic Free AI remains disabled until the key and free-profile confirmation are checked again.")
             self._refresh_freellmapi_status()
 
     def _delete_freellmapi_credential(self):
