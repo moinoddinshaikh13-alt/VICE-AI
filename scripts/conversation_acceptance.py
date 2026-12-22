@@ -27,7 +27,7 @@ from vice.ai import (
     QUICK_NUM_PREDICT, THINK_NUM_PREDICT,
 )
 from vice.response_stream import EchoFilter, ThinkStreamFilter
-from vice.config import load_config
+from vice.config import CONFIG_PATH
 from vice.runtime_context import build_fallback_chat_runtime_facts
 from vice.supplied_ui.vice_backend import OllamaManager
 
@@ -133,6 +133,15 @@ _METRIC_FIELDS = (
     "eval_count",
     "eval_duration",
 )
+
+
+def _load_config_read_only() -> dict:
+    """Read VICE settings without applying or persisting config migrations."""
+    with CONFIG_PATH.open("r", encoding="utf-8") as stream:
+        config = json.load(stream)
+    if not isinstance(config, dict):
+        raise RuntimeError("The local VICE configuration must contain a JSON object.")
+    return config
 
 
 def _diagnostics_root() -> Path:
@@ -515,7 +524,7 @@ def _run_scenario(
 
 
 def run_benchmark(args) -> dict:
-    config = load_config()
+    config = _load_config_read_only()
     model = str(getattr(args, "model", None) or config.get("model") or "").strip()
     if not model:
         raise RuntimeError("No model is configured. Select an already-installed local Ollama model.")
@@ -602,7 +611,17 @@ def run_benchmark(args) -> dict:
         "ollama_version": ollama_version,
         "model": model_info,
         "thinking_support": thinking_info,
+        "config_read_only": True,
         "configured_model": config.get("model"),
+        "configured_model_settings": {
+            key: config.get(key)
+            for key in ("model", "fast_model", "reasoning_model")
+        },
+        "candidate_model_pinned": model,
+        "model_routing_note": (
+            "This benchmark calls the explicitly pinned candidate directly. It does not "
+            "exercise VICE's Quick/Auto/Think model-selection router."
+        ),
         "num_ctx": client.num_ctx,
         "num_predict": (
             num_predict_by_mode["off"] if len(think_modes) == 1 and not think_modes[0]
