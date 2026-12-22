@@ -194,7 +194,7 @@ The first implementation slice is now present on `vice-reset`:
 - The supplied desktop Settings page allows add/replace/delete for the allowlisted provider IDs using a password-masked prompt. It clearly states that cloud inference remains disabled, does not write secrets to config, and warns that local deletion does not revoke the provider-side key.
 - Presence checks use native Credential Manager read/free without copying the secret into Python bytes.
 
-**Not complete:** no provider endpoint registry/transport/adapter, per-request consent, cost ledger, cloud routing or cloud request is enabled. Settings UI currently manages storage only. The local Ollama path remains the only active inference path. Do not enter or send a real API key until the remaining gates are implemented and reviewed.
+**Historical checkpoint note:** this paragraph records the state immediately after BYOK-01 only. BYOK-02 through BYOK-06 implementation and the current validation boundary are recorded in Section 14 and `docs/VICE_BYOK_SECURITY_REVIEW.md`.
 
 
 
