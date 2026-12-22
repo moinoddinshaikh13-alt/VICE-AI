@@ -42,6 +42,8 @@ def create_text_response(*, provider_id, model_id, api_key, messages, max_output
         raise ProviderRequestError("The provider returned an invalid response. No response body was logged.") from None
     if not isinstance(data, dict):
         raise ProviderRequestError("The provider returned an invalid response object.")
+    if data.get("status") != "completed":
+        raise ProviderRequestError("The provider response did not complete. No automatic retry was attempted.")
     output = data.get("output")
     texts = []
     if isinstance(output, list):
@@ -65,9 +67,12 @@ def create_text_response(*, provider_id, model_id, api_key, messages, max_output
     text = "".join(texts)
     if not text or len(text) > 100_000:
         raise ProviderRequestError("The provider returned an empty or oversized text response.")
-    usage = data.get("usage") or {}
-    input_tokens, output_tokens = usage.get("input_tokens"), usage.get("output_tokens")
-    if any(isinstance(value, bool) or not isinstance(value, int) or value < 0 for value in (input_tokens, output_tokens)):
+    usage = data.get("usage")
+    if not isinstance(usage, dict):
         input_tokens = output_tokens = None
+    else:
+        input_tokens, output_tokens = usage.get("input_tokens"), usage.get("output_tokens")
+        if any(isinstance(value, bool) or not isinstance(value, int) or value < 0 for value in (input_tokens, output_tokens)):
+            input_tokens = output_tokens = None
     return {"text": text, "input_tokens": input_tokens, "output_tokens": output_tokens,
             "request_id": request_id, "price": price}
