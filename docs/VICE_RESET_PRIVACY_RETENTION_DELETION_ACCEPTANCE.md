@@ -18,8 +18,8 @@ This avoids silently deleting user history or scheduled work. The user can inspe
 | User memories | Local database; no automatic expiry | Delete **Saved memories** |
 | One-time/recurring reminders | Local database; no automatic expiry | Delete **Reminders** |
 | Task runs, steps and saved workflow definitions | Local database; no automatic expiry | Delete **Tasks and saved workflows**; task-step children and legacy orphan rows are removed |
-| Paired-device records and request nonces | Local database; retained until unpair/delete | Delete **Paired devices and replay nonces**; use the normal revoke flow when only one device should be revoked |
-| Battery/device history | Local database; no automatic expiry | Delete **Device/battery history** |
+| Paired-device records and request nonces | Paired-device records remain until revoke/delete; replay nonces are pruned when older than the 180-second request window | Delete **Paired devices and replay nonces**; use the normal revoke flow when only one device should be revoked |
+| Battery/device history | Local database; samples expire after 7 days and are capped at the newest 500 | Delete **Device/battery history** |
 | Notifications | Local database; no automatic expiry | Delete **Notifications** |
 | Audit events | Local database; no automatic expiry | Delete **Audit events** |
 | Runtime logs | Local `vice-runtime.log`; rotates at 1,000,000 bytes with three rotated files | Delete **VICE runtime logs** |
