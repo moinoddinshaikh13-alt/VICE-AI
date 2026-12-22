@@ -260,6 +260,9 @@ Tasks:
 **Goal:** make existing application operations reliable and connect actual UI automation.
 
 Tasks:
+- Build a canonical main-application registry from authoritative Windows install/package/Start Menu/App Paths sources; keep supporting files, DLLs, uninstallers, updaters, crash reporters and helper executables associated with their parent app rather than exposing them as independent user applications.
+- Deduplicate the same application across registry, Start Menu, PATH, package and shortcut discovery using stable launch identity while preserving genuinely distinct editions/versions.
+- Resolve natural names, aliases, abbreviations, voice transcription variants and user-defined aliases against canonical application records; rank the main application above internal components and reject unsafe/non-launchable candidates.
 - Fix duplicate application identities/aliases, including Calculator, Control Panel and File Explorer.
 - Bind launch/close verification to the correct application identity.
 - Resolve “close it” and similar references from recent task context.
