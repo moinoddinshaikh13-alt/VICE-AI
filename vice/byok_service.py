@@ -65,8 +65,10 @@ class BYOKService:
         if explicit_consent is not True:
             raise PermissionError("The user must explicitly approve this individual cloud request.")
         settings = self.settings()
+        if settings["private_mode"]:
+            raise BYOKDisabled("Private Mode is enabled. Cloud AI requests are blocked.")
         if not settings["enabled"]:
-            raise BYOKDisabled("Cloud inference is disabled in VICE Settings.")
+            raise BYOKDisabled("Direct OpenAI API requests are disabled in VICE Settings.")
         provider_id, model_id = settings["provider_id"], settings["model_id"]
         messages = preview.get("messages")
         output_limit = int(preview.get("max_output_tokens", 0))
