@@ -151,3 +151,12 @@ The key-lifecycle surface has since been extended:
 - Existing invalid/corrupt key-file recovery remains fail-closed and requires a separate reviewed recovery procedure; the UI only offers direct recovery when the protected key file is verified missing.
 - The policy for making encryption the default on new installations remains a separate decision. Existing users are never silently migrated.
 - Cross-process exclusion is not enforced by a named OS mutex. The user is instructed to close other VICE instances; multi-process acceptance and crash/power-loss tests on Windows remain open.
+
+
+## 15. Database recovery package-integrity gate — 22 December 2026
+
+A packaging review found that the source package builder recursively included the new database-protection files, but its explicit `REQUIRED` set did not name them. This meant a future packaging regression could omit a critical recovery module without the package builder's required-file check identifying the omission.
+
+Corrected `package_release.py` to require the supplied startup recovery dialog, background worker, database-protection orchestrator, DPAPI key store, recovery envelope, key-rotation service, SQLCipher backend, security settings, Windows ACL helper, security dependency manifest, security-extra installer and their related tests. Extended `tests/test_package_release.py` to assert that these files are present in both Android-inclusive and Windows-only package archives.
+
+Fast Validation Run #571 was queued for the package-builder and test changes. This correction is not yet validated until that run passes. The previous Run #569 result remains the validation evidence for the underlying database-protection source/UI changes. No live user data was accessed or modified.
