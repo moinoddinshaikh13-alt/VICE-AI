@@ -7,7 +7,7 @@ class OpenAIResponsesTests(unittest.TestCase):
         seen={}
         def transport(provider,body,key):
             seen["provider"]=provider; seen["body"]=json.loads(body); seen["key"]=key
-            raw=json.dumps({"output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Hello"}]}],"usage":{"input_tokens":10,"output_tokens":4}}).encode()
+            raw=json.dumps({"status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Hello"}]}],"usage":{"input_tokens":10,"output_tokens":4}}).encode()
             return 200,raw,"req_1"
         result=create_text_response(provider_id="openai",model_id="gpt-6-luna",api_key="secret",messages=[{"role":"user","content":"Hi"}],transport=transport)
         self.assertEqual(result["text"],"Hello")
