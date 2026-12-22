@@ -183,25 +183,18 @@ def validate_document_citations(answer, source_text):
 
 
 def export_document_pdf(content, destination, *, title="VICE Document Analysis"):
-    """Export user-approved analysis text as a searchable PDF without overwriting files."""
+    """Export searchable text as a PDF through Qt's native PDF and text-layout engines."""
+    import html
+    import math
+    import os
     from pathlib import Path
-    from xml.sax.saxutils import escape
-
-    try:
-        from reportlab.lib import colors
-        from reportlab.lib.enums import TA_CENTER
-        from reportlab.lib.pagesizes import A4
-        from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
-        from reportlab.lib.units import mm
-        from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Preformatted
-    except ImportError as exc:
-        raise RuntimeError(
-            "PDF export requires ReportLab. Run install_document_extras.bat and restart VICE."
-        ) from exc
 
     body = str(content or "").strip()
     if not body:
         raise ValueError("There is no analysis text to export.")
+    if len(body) > 200_000:
+        raise ValueError("PDF export text exceeds the 200,000-character limit.")
+    safe_title = str(title or "VICE Document Analysis")[:300]
     target = Path(destination).expanduser()
     if target.suffix.lower() != ".pdf":
         raise ValueError("Choose a PDF (.pdf) output file.")
@@ -209,69 +202,53 @@ def export_document_pdf(content, destination, *, title="VICE Document Analysis")
     if target.exists() or target.is_symlink():
         raise FileExistsError("VICE will not overwrite an existing PDF export.")
 
-    font_name = "Helvetica"
-    shaping = False
-    if any("\u0900" <= char <= "\u097f" for char in body + str(title)):
-        try:
-            from reportlab.pdfbase import pdfmetrics
-            from reportlab.pdfbase.ttfonts import TTFont
-            font_path = find_devanagari_font()
-            if font_path is None:
-                raise RuntimeError(
-                    "Hindi/Devanagari PDF text needs a supported Windows or Noto Sans Devanagari font."
-                )
-            import uharfbuzz  # noqa: F401
-            font_name = "VICEDevanagari"
-            try:
-                pdfmetrics.getFont(font_name)
-            except KeyError:
-                pdfmetrics.registerFont(TTFont(font_name, str(font_path)))
-            pdfmetrics.registerFontFamily(
-                font_name, normal=font_name, bold=font_name,
-                italic=font_name, boldItalic=font_name,
-            )
-            shaping = True
-        except ImportError as exc:
+    try:
+        from PySide6.QtCore import QByteArray, QBuffer, QIODevice, QRectF, QSizeF, QMarginsF
+        from PySide6.QtGui import (
+            QFont, QFontDatabase, QPageLayout, QPageSize,
+            QPainter, QPdfWriter, QTextDocument,
+        )
+    except ImportError as exc:
+        raise RuntimeError(
+            "PDF export requires the optional PySide6 desktop runtime. Run install_desktop.bat."
+        ) from exc
+
+    font_family = "Segoe UI"
+    if any("\u0900" <= char <= "\u097f" for char in body + safe_title):
+        font_path = find_devanagari_font()
+        if font_path is None:
             raise RuntimeError(
-                "Hindi/Devanagari PDF shaping is unavailable. Run install_document_extras.bat."
-            ) from exc
+                "Hindi/Devanagari PDF text needs a supported Windows or Noto Sans Devanagari font."
+            )
+        font_id = QFontDatabase.addApplicationFont(str(font_path))
+        families = QFontDatabase.applicationFontFamilies(font_id) if font_id >= 0 else []
+        if not families:
+            raise RuntimeError("The selected Devanagari font could not be registered with Qt.")
+        font_family = families[0]
 
-    styles = getSampleStyleSheet()
-    title_style = ParagraphStyle(
-        "ViceDocumentTitle", parent=styles["Title"], alignment=TA_CENTER,
-        fontName=font_name, shaping=shaping, fontSize=16, leading=21,
-        textColor=colors.HexColor("#142033"), spaceAfter=8 * mm,
-    )
-    heading_style = ParagraphStyle(
-        "ViceDocumentHeading", parent=styles["Heading2"],
-        fontName=font_name, shaping=shaping, fontSize=12, leading=15,
-        spaceBefore=4 * mm, spaceAfter=2 * mm,
-    )
-    body_style = ParagraphStyle(
-        "ViceDocumentBody", parent=styles["BodyText"],
-        fontName=font_name, shaping=shaping, fontSize=9.5, leading=14,
-        spaceAfter=2 * mm, wordWrap="CJK",
-    )
-    code_style = ParagraphStyle(
-        "ViceDocumentCode", parent=styles["Code"],
-        fontName=font_name, fontSize=8, leading=11,
-        backColor=colors.HexColor("#F1F4F8"), borderPadding=5,
-    )
-
-    story = [Paragraph(escape(str(title)), title_style)]
+    parts = [
+        "<!DOCTYPE html><html><head><meta charset='utf-8'><style>",
+        "body { color:#202938; font-family:'" + html.escape(font_family, quote=True) + "'; font-size:9.5pt; }",
+        "h1 { font-size:16pt; text-align:center; margin:0 0 18pt 0; color:#142033; }",
+        "h2 { font-size:12pt; margin:12pt 0 5pt 0; color:#142033; }",
+        "p { margin:0 0 6pt 0; line-height:1.35; }",
+        "pre { white-space:pre-wrap; font-family:Consolas,monospace; font-size:8pt; background:#F1F4F8; padding:6pt; }",
+        ".bullet { margin-left:14pt; }",
+        "</style></head><body>",
+        "<h1>" + html.escape(safe_title) + "</h1>",
+    ]
     in_code = False
     code_lines = []
     paragraph_lines = []
 
     def flush_paragraph():
         if paragraph_lines:
-            story.append(Paragraph(escape(" ".join(paragraph_lines)), body_style))
+            parts.append("<p>" + html.escape(" ".join(paragraph_lines)) + "</p>")
             paragraph_lines.clear()
 
     def flush_code():
         if code_lines:
-            story.append(Preformatted("\n".join(code_lines), code_style))
-            story.append(Spacer(1, 2 * mm))
+            parts.append("<pre>" + html.escape("\n".join(code_lines)) + "</pre>")
             code_lines.clear()
 
     for raw_line in body.splitlines():
@@ -292,30 +269,82 @@ def export_document_pdf(content, destination, *, title="VICE Document Analysis")
             flush_paragraph()
             level = len(line) - len(line.lstrip("#"))
             heading = line[level:].strip()
-            story.append(Paragraph(escape(heading), title_style if level == 1 else heading_style))
+            parts.append("<h2>" + html.escape(heading) + "</h2>")
         elif line.lstrip().startswith(("- ", "* ", "• ")):
             flush_paragraph()
             bullet = line.lstrip()[2:].strip()
-            story.append(Paragraph("• " + escape(bullet), body_style))
+            parts.append("<p class='bullet'>• " + html.escape(bullet) + "</p>")
         else:
             paragraph_lines.append(line.strip())
     flush_paragraph()
     flush_code()
+    parts.append("</body></html>")
 
-    created = False
+    payload = QByteArray()
+    buffer = QBuffer(payload)
+    if not buffer.open(QIODevice.OpenModeFlag.WriteOnly):
+        raise RuntimeError("Could not allocate an in-memory PDF buffer.")
+    painter = None
+    writer = None
     try:
-        with target.open("xb") as output:
-            created = True
-            document = SimpleDocTemplate(
-                output, pagesize=A4, rightMargin=18 * mm, leftMargin=18 * mm,
-                topMargin=18 * mm, bottomMargin=18 * mm,
-                title=str(title), author="VICE AI",
+        writer = QPdfWriter(buffer)
+        writer.setResolution(144)
+        writer.setPageSize(QPageSize(QPageSize.PageSizeId.A4))
+        writer.setPageMargins(
+            QMarginsF(18, 18, 18, 18),
+            QPageLayout.Unit.Millimeter,
+        )
+        writer.setTitle(safe_title)
+        writer.setCreator("VICE AI")
+
+        document = QTextDocument()
+        document.setDefaultFont(QFont(font_family, 10))
+        document.setDocumentMargin(0)
+        document.setHtml("".join(parts))
+        page_rect = writer.pageLayout().paintRectPixels(writer.resolution())
+        page_width = float(page_rect.width())
+        page_height = float(page_rect.height())
+        if page_width <= 0 or page_height <= 0:
+            raise RuntimeError("Qt returned an invalid PDF page layout.")
+        document.setPageSize(QSizeF(page_width, page_height))
+        page_count = max(1, int(document.pageCount()))
+
+        painter = QPainter(writer)
+        if not painter.isActive():
+            raise RuntimeError("Qt could not start the PDF painter.")
+        for page in range(page_count):
+            if page and not writer.newPage():
+                raise RuntimeError("Qt could not create the next PDF page.")
+            painter.save()
+            painter.translate(float(page_rect.left()), float(page_rect.top()) - page * page_height)
+            document.drawContents(
+                painter,
+                QRectF(0, page * page_height, page_width, page_height),
             )
-            document.build(story)
-    except FileExistsError:
-        raise
-    except Exception:
-        if created:
-            target.unlink(missing_ok=True)
-        raise
+            painter.restore()
+        if not painter.end():
+            raise RuntimeError("Qt could not finalize the PDF document.")
+        painter = None
+        writer = None
+        buffer.close()
+        pdf_bytes = bytes(payload)
+        if not pdf_bytes.startswith(b"%PDF-") or len(pdf_bytes) > 20 * 1024 * 1024:
+            raise RuntimeError("Qt produced an invalid or oversized PDF.")
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+        descriptor = os.open(target, flags, 0o600)
+        created = True
+        try:
+            with os.fdopen(descriptor, "wb") as output:
+                output.write(pdf_bytes)
+                output.flush()
+                os.fsync(output.fileno())
+        except Exception:
+            if created:
+                target.unlink(missing_ok=True)
+            raise
+    finally:
+        if painter is not None and painter.isActive():
+            painter.end()
+        if buffer.isOpen():
+            buffer.close()
     return target
