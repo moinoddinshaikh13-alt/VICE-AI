@@ -906,3 +906,34 @@ PR #28 remains draft and unmerged; all work remains on `vice-reset`.
 - Fast Validation Run #571 passed **1,928 tests** and Sherpa real-model keyword/acoustic smoke. Both package archive assertions passed.
 - Corrected the security audit and README to remove stale claims that the supplied UI lacked migration/recovery/rotation and that Windows CI had not exercised DPAPI/ACL.
 - SEC-03 remains open for physical Windows/DPAPI acceptance, real disposable-database migration/rotation/recovery on the HP Victus, cross-process/power-loss testing, invalid-existing-key recovery and the new-install encryption-default decision. No live user database was touched.
+
+
+## P0 security follow-through — 22 December 2026
+
+### BYOK credential vault design
+
+The complete BYOK credential and provider threat model is recorded in [VICE_BYOK_CREDENTIAL_VAULT_DESIGN.md](VICE_BYOK_CREDENTIAL_VAULT_DESIGN.md). The selected design uses Windows Credential Manager Generic Credentials under the current user's profile, fixed provider host allowlists, DNS-pinned HTTPS, default-off cloud use, per-request payload consent, local cost ceilings, no silent fallback/retry, and no cloud-originated tool execution. It explicitly forbids API keys in config, SQLite, logs, prompts, backups or exports. ADR-014 records the design. This is a design deliverable only: no API key has been requested/stored and no provider adapter is implemented.
+
+### Pillow CVE-2026-137940 dependency removal
+
+Instead of suppressing the advisory or pinning an unreleased Pillow version, VICE source and direct dependency manifests now remove Pillow, pytesseract and PyAutoGUI:
+- Local vision uses bounded Qt QImageReader and in-memory JPEG encoding.
+- Screen capture uses MSS 10.2.0, which is dependency-free.
+- Visual clicks use native Windows SendInput and retain a screen-corner fail-safe.
+- OCR invokes the installed Tesseract executable with PNG bytes on stdin and parses bounded TSV output; no screenshot temp file or Python Pillow wrapper is required.
+- Added tests for Qt image decoding/scaling, MSS capture, Tesseract stdin/TSV parsing, native click flags/fail-safe and no-Pillow imports.
+- Updated pyproject.toml, system and desktop manifests, and requirements-test.txt.
+
+The committed universal uv.lock still needs regeneration from the changed manifests. Do not mark SEC-06 resolved until comprehensive Linux and Windows pip-audit, SBOM, package and installer jobs pass on the lock-updated source.
+
+### Disposable Windows SQLCipher/DPAPI acceptance
+
+Added scripts/windows_security_acceptance.py. It redirects LOCALAPPDATA, config, database, key, backup and recovery destinations into a disposable temporary sandbox and exercises real Windows DPAPI, SQLCipher migration, key rotation, missing-key recovery, integrity and ACL checks. The comprehensive Windows matrix now runs this harness on each supported Python version and uploads its JSON report. This provides hosted-Windows acceptance evidence, not physical HP Victus acceptance. The user's live database and key are never opened by the harness.
+
+### Current honest acceptance boundary
+
+- SEC-01 remains open for full network/log callsite review, cross-feature egress testing and physical device/LAN acceptance.
+- SEC-02 design is complete; Credential Manager implementation and provider adapters remain not started.
+- SEC-03 service/UI code is fast-CI validated; hosted-Windows and physical-device SQLCipher acceptance are pending.
+- SEC-06 dependency source/manifests are changed; lock regeneration and comprehensive audit/SBOM/package validation are pending.
+- No live database, DPAPI key, provider credential or user device was modified.
