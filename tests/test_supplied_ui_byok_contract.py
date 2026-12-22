@@ -19,8 +19,24 @@ class SuppliedUIByokContractTests(unittest.TestCase):
         handler = self.source[start:end]
         self.assertNotIn("save_config_updates", handler)
         self.assertNotIn("json.dump", handler)
-        self.assertIn("Cloud inference is not enabled yet", handler)
-        self.assertIn("local Ollama", handler)
+        self.assertIn("Cloud requests remain disabled until", handler)
+        self.assertIn("local Ollama", self.source)
+
+    def test_chat_cloud_path_shows_exact_payload_and_bypasses_action_broker(self):
+        start = self.source.index("    def _send_byok_chat_message(self, text, chat):")
+        end = self.source.index("    def _send_chat_message(self):", start)
+        handler = self.source[start:end]
+        self.assertIn("preview[\"messages\"][0][\"content\"]", handler)
+        self.assertIn("I authorize sending this exact message", handler)
+        self.assertIn("explicit_consent=True", handler)
+        self.assertNotIn("process_request(", handler)
+        self.assertIn("include_recent=False", handler)
+        self.assertIn("No local action was taken", handler)
+
+    def test_composer_defaults_to_local_ollama(self):
+        self.assertIn('self.chat_provider_box.addItem("Local", "local")', self.source)
+        self.assertIn('self.chat_provider_box.addItem("OpenAI", "openai")', self.source)
+        self.assertIn('self.chat_provider_box.currentData() == "openai"', self.source)
 
     def test_ui_explains_deletion_does_not_revoke_provider_key(self):
         self.assertIn("This does not revoke the key at the provider.", self.source)
