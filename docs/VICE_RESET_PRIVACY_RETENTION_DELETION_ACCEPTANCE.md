@@ -85,7 +85,7 @@ Relevant existing/new regression coverage:
 - `tests/test_runtime_logging.py`: privacy formatter and bounded rotating log behavior.
 - `tests/test_pinned_proxy.py`, `tests/test_safe_http.py`, `tests/test_pairing_server.py` and `tests/test_step_up_auth.py`: network and Android negative-path controls.
 
-The source/test changes are committed on `vice-reset`; Fast Validation and comprehensive validation for this privacy snapshot are still to be recorded. No claim of CI validation is made by this document.
+The source/test changes are committed on `vice-reset`; Fast Validation #733 passed on source/test snapshot `3057552393e77dca351cda19845a0a083f2c7e81`: 1,965 tests passed (18 expected skips) and Sherpa real-model keyword/acoustic smoke passed. Comprehensive cross-platform/package validation is requested next. No claim of CI validation is made by this document.
 
 ## 5. Remaining acceptance gates
 
