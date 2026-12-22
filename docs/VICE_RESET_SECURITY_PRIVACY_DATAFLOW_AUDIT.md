@@ -336,6 +336,6 @@ The actual ASR temporary path was corrected in the inventory: ASR WAV files are 
 
 ### Evidence and remaining gates
 
-New regression coverage is in `tests/test_data_privacy.py`, `tests/test_privacy_storage.py` and `tests/test_supplied_ui_navigation_contract.py`. Existing `tests/test_audio_temp.py`, `tests/test_runtime_logging.py`, browser, safe HTTP and Android pairing tests cover adjacent controls, including authenticated unpair clearing the in-memory phone chat session. The source/test implementation is committed; Fast Validation for the final snapshot is pending.
+New regression coverage is in `tests/test_data_privacy.py`, `tests/test_privacy_storage.py` and `tests/test_supplied_ui_navigation_contract.py`. Existing `tests/test_audio_temp.py`, `tests/test_runtime_logging.py`, browser, safe HTTP and Android pairing tests cover adjacent controls, including authenticated unpair clearing the in-memory phone chat session. Fast Validation #733 passed on source/test snapshot `3057552393e77dca351cda19845a0a083f2c7e81`: 1,965 tests passed (18 expected skips) and Sherpa real-model keyword/acoustic smoke passed. Comprehensive cross-platform/package validation is requested next.
 
 Hosted CI cannot verify the actual HP Victus storage paths, real UI confirmation flow, the user's existing backup/export copies, Windows Firewall or packet capture, nor Poco LAN pairing/revocation. These remain explicit physical acceptance gates. Deletion is not claimed to securely erase SSD wear-levelled blocks, filesystem snapshots, backups or user-managed copies.
