@@ -311,6 +311,9 @@ def _send_unicode_text(value):
     import ctypes
     from ctypes import wintypes
 
+    class POINT(ctypes.Structure):
+        _fields_ = [("x", wintypes.LONG), ("y", wintypes.LONG)]
+
     class MOUSEINPUT(ctypes.Structure):
         _fields_ = [
             ("dx", wintypes.LONG), ("dy", wintypes.LONG),
