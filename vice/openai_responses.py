@@ -1,0 +1,61 @@
+"""Text-only OpenAI Responses adapter. No tools, images, audio, or provider state."""
+from __future__ import annotations
+import json
+from .byok_transport import provider_https_post, ProviderTransportError
+from .provider_registry import get_provider, get_model_price
+
+class ProviderRequestError(RuntimeError):
+    pass
+
+def create_text_response(*, provider_id, model_id, api_key, messages, max_output_tokens=512, transport=provider_https_post):
+    provider = get_provider(provider_id)
+    price = get_model_price(provider_id, model_id)
+    if isinstance(max_output_tokens, bool) or not isinstance(max_output_tokens, int) or not 1 <= max_output_tokens <= price.max_output_tokens:
+        raise ValueError("The requested output token limit is outside the reviewed model bounds.")
+    if not isinstance(messages, list) or not messages or len(messages) > 8:
+        raise ValueError("The text-only request has an invalid message list.")
+    safe_messages = []
+    for message in messages:
+        if not isinstance(message, dict) or message.get("role") not in {"user", "assistant"} or not isinstance(message.get("content"), str):
+            raise ValueError("Only plain user/assistant text messages are supported.")
+        safe_messages.append({"role": message["role"], "content": message["content"]})
+    body = json.dumps({
+        "model": model_id, "input": safe_messages, "max_output_tokens": max_output_tokens,
+        "store": False,
+    }, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    try:
+        status, raw, request_id = transport(provider, body, api_key)
+    except ProviderTransportError:
+        raise
+    if status < 200 or status >= 300:
+        if status in {401, 403}:
+            raise ProviderRequestError("The provider rejected the credential. Check or replace the stored key.")
+        if status == 429:
+            raise ProviderRequestError("The provider rate limit was reached. VICE did not retry.")
+        raise ProviderRequestError(f"The provider returned HTTP status {int(status)}. VICE did not retry.")
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (UnicodeError, ValueError):
+        raise ProviderRequestError("The provider returned an invalid response. No response body was logged.") from None
+    output = data.get("output")
+    texts = []
+    if isinstance(output, list):
+        for item in output:
+            if not isinstance(item, dict):
+                continue
+            # Reject tool/function outputs and every non-message item.
+            if item.get("type") != "message" or item.get("role") != "assistant":
+                raise ProviderRequestError("The provider returned a non-text response item; it was blocked.")
+            for part in item.get("content", []):
+                if not isinstance(part, dict) or part.get("type") != "output_text" or not isinstance(part.get("text"), str):
+                    raise ProviderRequestError("The provider returned non-text content; it was blocked.")
+                texts.append(part["text"])
+    text = "".join(texts)
+    if not text or len(text) > 100_000:
+        raise ProviderRequestError("The provider returned an empty or oversized text response.")
+    usage = data.get("usage") or {}
+    input_tokens, output_tokens = usage.get("input_tokens"), usage.get("output_tokens")
+    if not isinstance(input_tokens, int) or not isinstance(output_tokens, int) or min(input_tokens, output_tokens) < 0:
+        input_tokens = output_tokens = None
+    return {"text": text, "input_tokens": input_tokens, "output_tokens": output_tokens,
+            "request_id": request_id, "price": price}
