@@ -59,17 +59,25 @@ def select_model_for_request(
     else:
         desired = reasoning if is_complex_request(request) else fast
 
-    if desired in {default, client.model}:
+    fallback = str(config.get("fallback_model", "")).strip()
+    if desired in {default, client.model} and not fallback:
         return desired
 
     try:
-        installed = set(client.available_models() or [])
+        installed = {str(name).strip() for name in (client.available_models() or []) if str(name).strip()}
     except Exception:
-        # Discovery failure must not block the normal configured-model path.
+        # Discovery failure must not block the configured default-model path.
         return default
     if desired in installed:
         return desired
-    # A missing optional fast/reasoning model must not prevent a response.
+    # Prefer the explicitly configured fallback before any secondary routing
+    # target. This keeps a missing default model from producing a dead request.
+    if fallback and fallback in installed:
+        return fallback
     if fast in installed:
         return fast
+    if default in installed:
+        return default
+    # Preserve the default name so the normal Ollama error path explains that
+    # no configured model is available; never download one automatically.
     return default
