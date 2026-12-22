@@ -1,0 +1,31 @@
+import unittest
+from pathlib import Path
+
+
+class SuppliedUIByokContractTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.source = (Path(__file__).resolve().parents[1] / "vice" / "supplied_ui" / "main_window.py").read_text(encoding="utf-8")
+
+    def test_settings_ui_uses_windows_credential_vault_and_password_input(self):
+        self.assertIn("from vice.credential_vault import CredentialVault", self.source)
+        self.assertIn("QLineEdit.EchoMode.Password", self.source)
+        self.assertIn("vault.store(provider, secret)", self.source)
+        self.assertIn("CredentialVault().delete(provider)", self.source)
+
+    def test_key_is_not_written_to_config_and_cloud_stays_disabled(self):
+        start = self.source.index("    def _store_byok_credential(self):")
+        end = self.source.index("    def _delete_byok_credential(self):", start)
+        handler = self.source[start:end]
+        self.assertNotIn("save_config_updates", handler)
+        self.assertNotIn("json.dump", handler)
+        self.assertIn("Cloud inference is not enabled yet", handler)
+        self.assertIn("local Ollama", handler)
+
+    def test_ui_explains_deletion_does_not_revoke_provider_key(self):
+        self.assertIn("This does not revoke the key at the provider.", self.source)
+        self.assertIn("revoke it separately in the provider's account", self.source)
+
+
+if __name__ == "__main__":
+    unittest.main()
