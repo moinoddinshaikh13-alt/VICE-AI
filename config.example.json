@@ -61,6 +61,6 @@
   "workflow_scheduler_enabled": false,
   "workflow_scheduler_paused": false,
   "workflow_scheduler_background_enabled": false,
-  "config_schema_version": 4,
+  "config_schema_version": 5,
   "system_prompt_schema_version": 1
 }
