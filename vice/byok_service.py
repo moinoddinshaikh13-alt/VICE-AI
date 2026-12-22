@@ -28,6 +28,7 @@ class BYOKService:
         config = self._load_config()
         return {
             "enabled": config.get("byok_enabled", False) is True,
+            "private_mode": config.get("ai_private_mode", False) is True,
             "provider_id": config.get("byok_provider_id", DEFAULT_PROVIDER),
             "model_id": config.get("byok_model_id", DEFAULT_MODEL),
             "daily_limit_microusd": config.get("byok_daily_limit_microusd", 1_000_000),
@@ -37,6 +38,8 @@ class BYOKService:
 
     def preview(self, messages, *, include_recent=False, max_output_tokens=512):
         settings = self.settings()
+        if settings["private_mode"]:
+            raise BYOKDisabled("Private Mode is on. Cloud AI requests are blocked.")
         if not settings["enabled"]:
             raise BYOKDisabled("Cloud inference is disabled in VICE Settings.")
         price = get_model_price(settings["provider_id"], settings["model_id"])
