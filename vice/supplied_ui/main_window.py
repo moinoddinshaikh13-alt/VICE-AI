@@ -3737,8 +3737,8 @@ class ViceMainWindow(QMainWindow):
         bl.addWidget(storage_title)
         storage_help = QLabel(
             "Read-only inventory of VICE-managed files and folders. It does not open file contents "
-            "or delete anything. Shared Hugging Face and Ollama model caches and user-selected "
-            "exports are outside this inventory and are never removed by VICE cleanup."
+            "or delete anything. Shared Hugging Face/Ollama model caches, user-selected exports, "
+            "and phone transfer/share folders are user-managed and are never removed by VICE cleanup."
         )
         storage_help.setWordWrap(True)
         bl.addWidget(storage_help)
@@ -3775,7 +3775,8 @@ class ViceMainWindow(QMainWindow):
         data_help = QLabel(
             "VICE keeps chat, memories, tasks, reminders and local device history until you delete them. "
             "Nothing in these categories is automatically expired. Deletion below is permanent for the "
-            "selected local database category; create an encrypted backup first if you may need it later."
+            "selected local database category. Existing backups, recovery archives and user-selected exports "
+            "may retain separate copies; manage those separately below or in their chosen export location."
         )
         data_help.setWordWrap(True)
         bl.addWidget(data_help)
