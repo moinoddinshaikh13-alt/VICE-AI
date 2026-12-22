@@ -188,7 +188,7 @@ def database_protection_status() -> dict:
         }
     try:
         with target.open("rb") as stream:
-            plaintext = stream.read(16) == b"SQLite format 3\\x00"
+            plaintext = stream.read(16) == _SQLITE_HEADER
     except OSError:
         return {
             "state": "database_unreadable",
