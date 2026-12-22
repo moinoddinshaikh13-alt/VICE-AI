@@ -3727,6 +3727,7 @@ class ViceMainWindow(QMainWindow):
         byok_layout.addWidget(self.byok_status)
         lay.addWidget(byok_card)
         self._refresh_byok_credential_status()
+        self._apply_ai_privacy_lock()
 
         diagnostics_card = QFrame()
         diagnostics_card.setObjectName("Card")
@@ -3951,7 +3952,7 @@ class ViceMainWindow(QMainWindow):
             )
             self.byok_store_btn.setEnabled(True)
             self.byok_delete_btn.setEnabled(configured)
-            self.byok_enable_check.setEnabled(configured)
+            self.byok_enable_check.setEnabled(configured and load_config().get("ai_private_mode") is not True)
         except Exception:
             self.byok_status.setText(
                 "Windows Credential Manager is unavailable. No key was read or stored."
@@ -7146,7 +7147,7 @@ class ViceMainWindow(QMainWindow):
         warning.setWordWrap(True)
         layout.addWidget(warning)
         detail = QLabel(
-            f"Gateway: 127.0.0.1:{load_config().get('freellmapi_port', 31415)}\\n"
+            f"Gateway: 127.0.0.1:{load_config().get('freellmapi_port', 31415)}\n"
             f"Profile/model: {preview['model_id']}\\n"
             f"Input: {preview['input_characters']} characters  |  Maximum output: "
             f"{preview['max_output_tokens']} tokens\\n"
@@ -7161,7 +7162,6 @@ class ViceMainWindow(QMainWindow):
         consent = QCheckBox(
             "I approve sending this exact message to FreeLLMAPI and allow failover to providers in the vice-free profile."
         )
-        consent.setWordWrap(True)
         layout.addWidget(consent)
         actions = QHBoxLayout()
         actions.addStretch()
