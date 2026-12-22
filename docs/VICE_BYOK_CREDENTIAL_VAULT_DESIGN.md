@@ -1,6 +1,6 @@
 # VICE AI — BYOK Provider and Windows Credential Vault Design
 
-**Status:** DESIGN COMPLETE — BYOK-01 vault implementation added; provider boundary and cloud routing remain disabled  
+**Status:** DESIGN COMPLETE — BYOK-01 vault and local Settings management implemented; CI pending; provider boundary and cloud routing remain disabled  
 **Branch:** vice-reset  
 **Date:** 22 December 2026  
 **Authority:** ADR-005 through ADR-007  
@@ -190,6 +190,11 @@ The first implementation slice is now present on `vice-reset`:
 - Secrets are UTF-8 validated, reject empty/NUL/oversized values, and are capped at 2,048 bytes.
 - Persistence is `CRED_PERSIST_LOCAL_MACHINE` in the current user's Credential Manager profile. Non-Windows production construction fails closed; there is no file/config/SQLite/environment fallback.
 - `tests/test_credential_vault.py` covers provider isolation, add/read/replace/delete, malformed values, size limits and a disposable-profile real Windows API round-trip. The native Windows test refuses to overwrite an existing Google credential.
-- `package_release.py` requires the vault module and test; archive assertions verify both are packaged.
+- `package_release.py` requires the vault module and lifecycle test; archive assertions verify they are packaged.
+- The supplied desktop Settings page allows add/replace/delete for the allowlisted provider IDs using a password-masked prompt. It clearly states that cloud inference remains disabled, does not write secrets to config, and warns that local deletion does not revoke the provider-side key.
+- Presence checks use native Credential Manager read/free without copying the secret into Python bytes.
 
-**Not complete:** no provider registry/transport/adapter, per-request consent, cost ledger, cloud routing, settings UI, or cloud request is enabled. The local Ollama path remains the only active inference path. Do not enter or send a real API key until the remaining gates are implemented and reviewed.
+**Not complete:** no provider endpoint registry/transport/adapter, per-request consent, cost ledger, cloud routing or cloud request is enabled. Settings UI currently manages storage only. The local Ollama path remains the only active inference path. Do not enter or send a real API key until the remaining gates are implemented and reviewed.
+
+
+The implementation has also added a settings card in the supplied PySide6 workspace. It supports password-masked add/replace/delete and status inspection only. It does not enable cloud inference. The UI warns that deleting a local credential does not revoke the provider-side key.
