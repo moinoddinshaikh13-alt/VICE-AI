@@ -60,11 +60,13 @@ class FreeLLMAPIClient:
         watcher = None
         if cancel_event is not None:
             def close_on_cancel():
-                if cancel_event.wait(self.timeout):
-                    try:
-                        self.session.close()
-                    except Exception:
-                        pass
+                while not stop_watcher.wait(0.05):
+                    if cancel_event.is_set():
+                        try:
+                            self.session.close()
+                        except Exception:
+                            pass
+                        return
             watcher = threading.Thread(target=close_on_cancel, name="vice-freellmapi-cancel", daemon=True)
             watcher.start()
         response = None
@@ -83,15 +85,14 @@ class FreeLLMAPIClient:
                 stream=True,
             )
         except requests.RequestException:
+            stop_watcher.set()
+            if watcher is not None:
+                watcher.join(timeout=0.2)
             if cancel_event is not None and cancel_event.is_set():
                 raise InterruptedError("The FreeLLMAPI request was cancelled; the provider may have processed it.") from None
             raise FreeLLMAPIError(
                 "VICE could not reach FreeLLMAPI on this PC. Check that the FreeLLMAPI desktop app is running and its port is correct."
             ) from None
-        finally:
-            stop_watcher.set()
-            if watcher is not None:
-                watcher.join(timeout=0.2)
         try:
             status = int(response.status_code)
             if 300 <= status < 400:
@@ -123,6 +124,8 @@ class FreeLLMAPIClient:
                         raise FreeLLMAPIError("FreeLLMAPI response exceeded the local size limit.")
                     chunks.append(chunk)
             except requests.RequestException:
+                if cancel_event is not None and cancel_event.is_set():
+                    raise InterruptedError("The FreeLLMAPI request was cancelled; the provider may have processed it.") from None
                 raise FreeLLMAPIError("The FreeLLMAPI response was interrupted. No retry was attempted.") from None
             raw = b"".join(chunks)
             try:
@@ -133,6 +136,9 @@ class FreeLLMAPIClient:
                 raise FreeLLMAPIError("FreeLLMAPI returned an invalid response object.")
             return data, response.headers
         finally:
+            stop_watcher.set()
+            if watcher is not None:
+                watcher.join(timeout=0.2)
             try:
                 response.close()
             except Exception:
