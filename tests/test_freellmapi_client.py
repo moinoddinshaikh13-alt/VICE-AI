@@ -67,7 +67,7 @@ class FreeLLMAPIClientTests(unittest.TestCase):
                     client.list_ready_models("freellmapi-test-key")
     def test_missing_ready_free_profile_is_rejected(self):
         client = FreeLLMAPIClient(session=FakeSession(FakeResponse(payload={"data": [{"id": "auto"}]})))
-        with self.assertRaisesRegex(FreeLLMAPIError, "vice-free profile"):
+        with self.assertRaisesRegex(FreeLLMAPIError, "vice-free.*profile"):
             client.list_ready_models("freellmapi-test-key")
 
     def test_chat_uses_only_current_message_and_fixed_profile_without_tools(self):
