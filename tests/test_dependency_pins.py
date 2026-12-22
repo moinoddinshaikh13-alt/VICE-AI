@@ -66,6 +66,7 @@ class DependencyPinTests(unittest.TestCase):
         self.assertIn("uv==0.13.4", pyproject["project"]["optional-dependencies"]["dev-security"])
 
     def test_vulnerable_pillow_stack_is_removed_and_mss_is_pinned(self):
+        self.assertEqual(self._pins("pdf-requirements.txt"), ["fpdf2==2.9.0"])
         system = (ROOT / "system-requirements.txt").read_text(encoding="utf-8").lower()
         pinned_system = self._pins("system-requirements-pinned.txt")
         desktop = [
