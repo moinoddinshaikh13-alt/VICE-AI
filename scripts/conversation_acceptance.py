@@ -232,11 +232,15 @@ def _stream_chat(
     messages: list[dict],
     system_prompt: str,
     *,
-    num_predict: int = 512,
+    num_predict: int | None = None,
     max_continuations: int = 2,
     think: bool = False,
 ) -> dict:
     """Mirror VICE's streaming chat request and bounded length continuation."""
+    if num_predict is None:
+        num_predict = THINK_NUM_PREDICT if think else QUICK_NUM_PREDICT
+    else:
+        num_predict = int(num_predict)
     request_messages = [dict(message) for message in messages]
     all_parts: list[str] = []
     aggregate = {field: 0 for field in _METRIC_FIELDS}
