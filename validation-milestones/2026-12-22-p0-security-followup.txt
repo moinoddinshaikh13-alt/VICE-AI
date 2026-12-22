@@ -24,3 +24,19 @@ Required acceptance:
 8. Preserve physical HP Victus SQLCipher/DPAPI acceptance and Poco LAN/biometric/packet-capture as manual gates.
 
 No user live database, key, Android device, or provider credential may be touched by CI.
+
+
+LATEST FAST ACCEPTANCE — Run #616, 22 December 2026
+- Source SHA: 109cdbb0b65e67f5b734d7a3257c014c92457901.
+- 1,939 Python tests passed.
+- Sherpa real-model keyword/acoustic smoke passed.
+- Qt PDF export now runs under an offscreen QApplication; extracted PDF text assertions normalize layout whitespace.
+- PDF contract test now checks QPdfWriter/QTextDocument, PySide6 document dependency, no ReportLab/Pillow and exclusive file creation.
+- Windows database fixture explicitly closes the setup connection before temporary-directory cleanup.
+
+A previous comprehensive run #2195 on an earlier source commit confirmed:
+- Universal lock regeneration and lock check passed.
+- Linux and Windows dependency audits passed with no known vulnerabilities.
+- Linux and Windows CycloneDX SBOM generation passed.
+- Android companion assembleDebug and unit tests passed.
+- Linux/Windows full regression tests were blocked by the then-unfixed Qt PDF assertions. This new milestone run must rerun the complete matrix and the real-Windows SQLCipher acceptance harness on the latest source.
