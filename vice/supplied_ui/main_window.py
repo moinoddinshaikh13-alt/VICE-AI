@@ -4069,10 +4069,14 @@ class ViceMainWindow(QMainWindow):
             return
         try:
             configured = CredentialVault().contains(self._selected_byok_provider())
+            config = load_config()
+            private = config.get("private_mode_enabled") is True
             self.byok_status.setText(
-                ("Key stored in this Windows user profile. Cloud is " + ("enabled by explicit setting." if load_config().get("byok_enabled") is True else "disabled."))
+                "OpenAI key stored. Private Mode is active, so all cloud requests are blocked."
+                if configured and private else
+                ("Key stored in this Windows user profile. Direct API is " + ("enabled by explicit setting." if config.get("byok_enabled") is True else "disabled."))
                 if configured else
-                "No key stored for OpenAI. Cloud requests cannot be sent."
+                "No key stored for OpenAI. Direct API requests cannot be sent."
             )
             self.byok_store_btn.setEnabled(True)
             self.byok_delete_btn.setEnabled(configured)
