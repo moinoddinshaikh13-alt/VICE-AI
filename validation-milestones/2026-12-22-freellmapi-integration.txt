@@ -23,7 +23,7 @@ VICE requires a FreeLLMAPI profile named vice-free and uses only auto:vice-free.
 
 ## CI acceptance
 
-Fast Validation #51147266227 passed on source/test SHA `c9201479a73c31310cebe5d254b92f5e2eba8202`: **2,051 tests passed, 19 expected skips**, and Sherpa real-model keyword/acoustic smoke passed. Comprehensive Validation is now being triggered on the reconciled milestone commit so its Linux/Windows/Android/dependency/package matrix checks this exact source and test state.
+Fast Validation #51147751133 passed on final milestone SHA `d044e46e4f6cda9ff5ec7b4aa3219ce1e8a72a62`: **2,051 tests passed, 19 expected skips**, and Sherpa real-model keyword/acoustic smoke passed. Comprehensive Validation #51147751061 passed **13/13 jobs** on the same SHA: Linux Python 3.11–3.14; Windows Python 3.11–3.14 SQLCipher/DPAPI/ACL; Windows Python 3.14 core compatibility; Linux/Windows dependency audits and SBOMs; Android assembleDebug; and Windows clean-install/package smoke. Each Windows security job passed 2,051 tests (2 expected skips) and the disposable real-Windows SQLCipher/DPAPI/ACL harness. The packaged-source regression suite passed 2,051 tests (2 expected skips). The source and package CI gate is accepted; real gateway/provider/device tests remain deferred until the user installs FreeLLMAPI.
 
 ## Manual acceptance
 
