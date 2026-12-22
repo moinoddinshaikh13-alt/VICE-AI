@@ -129,32 +129,29 @@ The provider abstraction audit must include chat, streaming, structured JSON/too
 9. Do not mark source implementation, CI validation, hardware acceptance or security review as interchangeable states.
 10. Keep documentation updates coherent and bounded; do not create another parallel master plan or another redundant tracker.
 
-## 7. Remaining audit work
+## 7. Phase 1 audit closeout
 
-This inventory is not the final Phase 1 closeout. The following work remains:
+The following Phase 1 deliverables are complete and evidence-backed:
 
-- Complete the repository-wide source/reference graph, including dynamic imports, plugin/worker registrations and alternate launch/packaging paths. Remote targeted source inspection is useful but is not equivalent to a local static call graph.
-- Complete the configuration-key-to-runtime-consumer and dependency-to-feature matrices.
-- Map all active text, voice, task-planning, browser, document, memory, Android and legacy paths to their tests and failure/cancellation behavior.
-- Reconcile all reset phase status claims against current source, tests and exact CI evidence.
-- Finish the document-by-document classification of the remaining technical references and historical records.
-- Continue reconciling inherited task IDs and evidence into the existing reset tracker and decision register; do not create parallel trackers.
-- Update the reset master and user-facing README/current-state references after the inventory and phase audit have been reviewed.
-- Keep Phase 1 OPEN until its own source-level exit criteria are satisfied.
+- Repository-wide AST source inventory: 300 Python files, all 114 `vice/` modules, 859 internal import edges, zero syntax errors and zero unresolved relative imports. Dynamic import/discovery and process sites are classified.
+- Configuration consumer/writer/test map: all 48 example keys, 75 config-like Python keys, direct read/write references, validation semantics and relevant test suites. Unused/inert keys are explicitly dispositioned.
+- Process/worker map: Qwen ASR JSONL worker, scheduler, app discovery/launch, UI automation, setup/model scripts, power, ACL and wireless subprocesses are mapped with protocols/return paths and tests.
+- Runtime path/test/CI map: Chat, Voice, task planning, browser, documents, memory, Android, legacy paths and package/installer acceptance are linked to tests and CI jobs.
+- Dependency/package closure: optional extras align with requirements manifests; patched `uv==0.13.4`; universal `uv.lock` committed and checked; Linux/Windows main and Qwen audits report zero vulnerabilities; CycloneDX SBOMs generated; 110 required package paths present; Windows package/installer smoke passed.
+- Documentation governance: 121-file catalogue created, conflicting authority and stale branch instructions scoped, reset master/tracker/decision register established, root README/current-state references scoped, and historical records preserved.
+- Exact comprehensive validation: Run #2189 passed 13/13 jobs on lock-bearing SHA `7e5d01579d270a7da8bf8c2b66d34362ff881632`, including Windows package/installer smoke and 1,901 packaged-source tests (two expected real-model/tooling skips).
 
-## 8. Explicit non-actions
+**Phase 1 is CLOSED.** The current reset tracker and master plan record the final evidence. Physical device acceptance and the cross-phase security/privacy/BYOK work remain open under their own tasks; they are not represented as Phase 1 completion.
+## 8. Explicit non-actions and scope boundaries
 
-At this audit checkpoint:
+At Phase 1 closeout:
 
-- No application source code was changed.
-- No model was downloaded or switched.
+- No production application source was rewritten. One test-only Qt heartbeat assertion was made resilient to timer coalescing under loaded Windows CI; the AST audit script, dependency declarations and CI workflow were updated as audit tooling/validation changes.
+- The universal `uv.lock` was generated and committed; no application model was downloaded or switched.
 - No API key was collected or stored.
-- No dependencies were installed.
-- No database, credential, permission or user data was changed.
-- No branch was merged, rebased or force-pushed.
-- No physical HP Victus or Poco acceptance is claimed.
-
-
+- No runtime database, credential, permission or user data was changed.
+- No branch was merged, rebased or force-pushed. PR #28 remains draft and unmerged.
+- No physical HP Victus or Poco device acceptance is claimed. CI package/installer smoke is not a substitute for actual microphone, speaker, GPU, wake-word and UI acceptance.
 ## 2026-12-22 — Reset governance artifacts created
 
 The following reset-specific documents are now the current working controls and are linked from `docs/VICE_RESET_MASTER_DEVELOPMENT_PLAN.md`:
@@ -166,19 +163,14 @@ The following reset-specific documents are now the current working controls and 
 
 Historical trackers and prior branch plans remain preserved. They are not current reset status authorities. Unique requirements and evidence must be reconciled into the existing reset tracker before any historical file is retired or marked superseded.
 
-## Current unresolved governance / audit gaps
+## Remaining items outside the Phase 1 exit gate
 
-- The full AST-level dependency graph is not complete. Relative imports, dynamic import targets, process worker protocols and Qt signal/call edges remain open.
-- The configuration example is not an exhaustive runtime-key registry; dynamically created and UI-written keys still need a complete map.
-- At the initial inventory snapshot, 128 tracked paths were not represented in the 391 listed entries. The later 526-path AST snapshot found 134 unlisted paths; adding the committed `uv.lock` increased the current difference to 135. The manifest remains an older release snapshot and the package builder generates a fresh archive manifest. Regenerate through the package builder, not by hand.
-- Test modules have been mapped for representative execution paths, but the complete workflow-to-test matrix and current CI results are not established by this documentation-only batch.
-- Windows package smoke, ACL checks and user-device acceptance remain external validation requirements.
-
-No historical document was deleted or bulk-moved.
-
-
+- The checked-in `VICE_RELEASE_MANIFEST.json` remains an older snapshot with 135 current tracked paths not listed. The package builder generates a fresh manifest in the release archive; Run #2189 verified that archive and installer. Do not hand-edit the historical manifest.
+- `app_name` has no Python consumer; `live_show_listening_indicator` is defaulted/validated/tested but has no active runtime read. Barge-in remains unsupported and uncertain-intent policy remains `ignore`; these are explicitly documented product/configuration limitations.
+- Physical HP Victus/Poco acceptance remains required for real microphone, wake-word, ASR, TTS, GPU, UI automation and Android pairing behavior.
+- P0 security/privacy data-flow, BYOK credential vault, deletion/backup/encryption/recovery and cloud-egress design remain open cross-phase work. Phase 1 closure does not imply those features are implemented or security-audited.
 ## 2026-12-22 — Governance reconciliation
 
 A file-by-file catalogue of the 121 documentation files present at the inventory snapshot is now available at `docs/VICE_RESET_DOCUMENTATION_CATALOGUE.md`. It classifies reset controls, narrow technical references, inherited requirements/research/audits and historical test evidence. The catalogue is linked from the reset master. Root-level `README.md` and `CURRENT_STATE.md` now explicitly state that their status snapshots describe the inherited refinement branch, not `vice-reset`. The inherited `VICE_COMPLETE_REFINEMENT_TRACKER.md` and `docs/refinement/VICE_AI_MASTER_WORKING_DOCUMENT.md` also now carry explicit scope notices identifying them as refinement-branch references, so their old mandatory-start instructions do not compete with the reset master.
 
-The earlier inventory text above is preserved as a record of what was proposed at that checkpoint. The reset-specific tracker and decision register have since been created and are now authoritative for current task and decision status. Phase 1 remains open in the tracker; the existence of the governance files does not close the technical audit. The master plan and tracker are the current continuation references. The 48-key configuration example is still only a sample/default registry, not a complete runtime-key inventory.
+The earlier inventory text above is preserved as a record of what was proposed at that checkpoint. The reset-specific tracker and decision register have since been created and are now authoritative for current task and decision status. Phase 1 is now closed in the tracker after Comprehensive Run #2189 passed 13/13 jobs on the lock-bearing source SHA. The master plan and tracker are the current continuation references. The 48-key configuration example remains a sample/default registry; the completed AST map records 75 config-like Python keys, including 27 runtime-only UI/task-state keys.
