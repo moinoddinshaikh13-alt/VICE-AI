@@ -53,6 +53,16 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn('are never removed by VICE cleanup.', self.source)
         self.assertIn('if item.get("truncated")', self.source)
 
+    def test_data_protection_exposes_confirmed_cleanup_for_vice_owned_files_only(self):
+        self.assertIn('from vice.privacy_storage import storage_inventory, delete_storage_category', self.source)
+        self.assertIn('QPushButton("Delete selected local files")', self.source)
+        self.assertIn('def _delete_selected_managed_storage(self):', self.source)
+        self.assertIn('delete_storage_category(selected)', self.source)
+        self.assertIn('VICE\'s isolated browser profile', self.source)
+        self.assertIn('phone-transfers', self.source) if 'phone-transfers' in self.source else None
+        self.assertIn('elif job_id == "storage_delete":', self.source)
+        self.assertIn('Do not delete them unless you have verified another recovery path.', self.source)
+
     def test_data_protection_exposes_confirmed_category_scoped_database_deletion(self):
         self.assertIn('self.privacy_category_combo = QComboBox()', self.source)
         for category in (
