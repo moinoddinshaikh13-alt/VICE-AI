@@ -16,9 +16,19 @@ class LocalVisionTests(unittest.TestCase):
             tree = ast.parse(source_path.read_text(encoding="utf-8"), filename=str(source_path))
             for node in ast.walk(tree):
                 if isinstance(node, ast.Import):
-                    self.assertFalse(any(alias.name == "PIL" or alias.name.startswith("PIL.") for alias in node.names), str(source_path))
+                    blocked = ("PIL", "pyautogui", "pyscreeze", "pytesseract")
+                    self.assertFalse(
+                        any(alias.name == name or alias.name.startswith(name + ".")
+                            for alias in node.names for name in blocked),
+                        str(source_path),
+                    )
                 elif isinstance(node, ast.ImportFrom):
-                    self.assertFalse(node.module == "PIL" or str(node.module or "").startswith("PIL."), str(source_path))
+                    blocked = ("PIL", "pyautogui", "pyscreeze", "pytesseract")
+                    module = str(node.module or "")
+                    self.assertFalse(
+                        any(module == name or module.startswith(name + ".") for name in blocked),
+                        str(source_path),
+                    )
                 elif isinstance(node, ast.Name):
                     self.assertNotEqual(node.id, "ImageMath", str(source_path))
                 elif isinstance(node, ast.Attribute):
