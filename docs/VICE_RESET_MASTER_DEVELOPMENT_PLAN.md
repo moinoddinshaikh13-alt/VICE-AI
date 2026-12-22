@@ -819,3 +819,40 @@ The reset task tracker is now present and is the live task-status authority. The
 
 
 **Phase 1 closure record:** all P1-01…P1-12 audit tasks are closed/CI-validated. The final exact CI gate is [Comprehensive Validation Run #2189](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50930039233), 13/13 jobs passed. The branch remains `vice-reset`; PR #28 remains draft and unmerged. Later changes to the master, tracker and audit documents are documentation-only closeout records; no production application source changed after the tested source SHA.
+
+
+## Latest continuation checkpoint — 22 December 2026: application aliases and security audit
+
+**Phase 1 remains CLOSED.** The next implementation work is tracked separately from the Phase 1 audit.
+
+### APP-01 — Calculator / calc alias correction
+
+- `vice/application_resolver.py` now applies built-in aliases to every retained inventory label, including secondary labels merged under one launch identity.
+- This closes the case where Windows discovery kept `Calculator` as a secondary label for a shared `calc.exe` identity but the resolver only applied the built-in `calc` alias to the primary display name.
+- Regression coverage added at resolver level and discovery-merge level. `tests/test_local_vision.py` also now guards against accidentally calling the vulnerable Pillow `ImageMath` API.
+- Fast Validation #520 passed 1,903 tests; Fast Validation #522 passed 1,904 tests, including both alias regressions and the ImageMath reachability guard. Sherpa real-model smoke passed in both.
+- [Comprehensive Run #2191](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51011380269) passed all 10 Linux/Windows Python and Android jobs but failed the Linux dependency audit on Pillow CVE-2026-137940. Windows dependency audit and clean-install/package smoke were skipped downstream. APP-01 is implementation/fast-CI validated; physical HP Victus voice/app-launch acceptance remains open.
+
+### SEC-01 — Security/privacy data-flow audit started
+
+- Added [`docs/VICE_RESET_SECURITY_PRIVACY_DATAFLOW_AUDIT.md`](VICE_RESET_SECURITY_PRIVACY_DATAFLOW_AUDIT.md).
+- Confirmed the primary model paths are local-only: Ollama is loopback-only with proxy inheritance disabled; ASR/wake/TTS model paths are local; document and image content are passed to local inference.
+- Browser automation is an intentional public-Internet path with a DNS-pinned public-only proxy, request-method restrictions, WebSocket blocking and cross-host restrictions after typed data. Search terms and browsing requests are sent to the sites the user chooses.
+- Android companion is opt-in, defaults to localhost, uses HTTPS certificate pinning, per-device HMAC/timestamp/nonce replay protection and biometric step-up for remote app launches. Android notification history is locally encrypted and is not forwarded to the PC.
+- No automatic analytics, telemetry or crash-report upload path was found in the source scan.
+- High-priority gap: live database encryption is OFF by default. Windows ACLs restrict the database to the current user, but this is not equivalent to encryption. The active supplied PySide6 UI exposes encrypted backup controls but not the full legacy migration/recovery/key-rotation workflow. No user DB/config/key was modified.
+- BYOK/provider adapters remain unimplemented; no API key vault exists. Do not enable cloud model routing until the provider/credential/egress threat model is implemented.
+
+### Current dependency blocker
+
+Pillow 13.0.0 is affected by [CVE-2026-137940](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9). VICE currently uses ordinary image decode/resize/convert/OCR operations and does not call the vulnerable `PIL.ImageMath` API; an AST guard now prevents introducing that API. This is a reachability mitigation, not a patched dependency. Pillow 13.1.0 is unreleased as of this checkpoint; do not pin a future version or suppress the advisory. Keep the comprehensive dependency/package gate open until a fixed stable release or a reviewed patched-wheel strategy is available.
+
+### Next priority order
+
+1. Continue SEC-01: complete network/data egress review and add negative tests for SSRF/DNS rebinding/redirects/browser requests/log content.
+2. SEC-03: design the encrypted-by-default policy for new installs and a safe migration/recovery/key-rotation flow in the supplied PySide6 UI. Do not change the user's live DB or encryption flag without a separately reviewed migration.
+3. SEC-04/05: storage inventory/deletion/retention and physical Windows Hello/Poco companion acceptance.
+4. SEC-02: BYOK vault and cloud provider boundary only after threat model approval.
+5. Re-run comprehensive dependency/SBOM/package validation when the Pillow advisory can be remediated.
+
+PR #28 remains draft and unmerged; all work remains on `vice-reset`.
