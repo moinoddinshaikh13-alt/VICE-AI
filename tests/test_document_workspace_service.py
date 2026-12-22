@@ -192,7 +192,7 @@ class DocumentWorkspaceServiceTests(unittest.TestCase):
         result = self.service.export_pdf(target)
         self.assertTrue(Path(result["path"]).read_bytes().startswith(b"%PDF"))
         from pypdf import PdfReader
-        extracted = re.sub(r"\\s+", " ", " ".join(page.extract_text() or "" for page in PdfReader(result["path"]).pages))
+        extracted = re.sub(r"\s+", " ", " ".join(page.extract_text() or "" for page in PdfReader(result["path"]).pages))
         self.assertIn("Summary", extracted)
         self.assertIn("Line 1", extracted)
         with self.assertRaises(FileExistsError):
@@ -200,11 +200,11 @@ class DocumentWorkspaceServiceTests(unittest.TestCase):
 
     def test_pdf_export_creates_real_non_overwriting_pdf(self):
         target = self.root / "analysis.pdf"
-        created = export_document_pdf("\\n".join(("# Summary", "", "A source-grounded result.")), target)
+        created = export_document_pdf("\n".join(("# Summary", "", "A source-grounded result.")), target)
         self.assertTrue(created.is_file())
         self.assertTrue(created.read_bytes().startswith(b"%PDF"))
         from pypdf import PdfReader
-        extracted = re.sub(r"\\s+", " ", " ".join(page.extract_text() or "" for page in PdfReader(str(created)).pages))
+        extracted = re.sub(r"\s+", " ", " ".join(page.extract_text() or "" for page in PdfReader(str(created)).pages))
         self.assertIn("Summary", extracted)
         self.assertIn("source-grounded result", extracted)
         with self.assertRaises(FileExistsError):
