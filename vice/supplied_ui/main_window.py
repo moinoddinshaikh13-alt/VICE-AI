@@ -3836,10 +3836,10 @@ class ViceMainWindow(QMainWindow):
             config = load_config()
             if config.get("ai_private_mode") is True:
                 message = "Private Mode is active. FreeLLMAPI requests are blocked."
-            elif configured and config.get("freellmapi_enabled") is True:
-                message = "Gateway key stored. Automatic Free AI is enabled. Test the connection to verify the vice-free profile."
             elif configured and config.get("freellmapi_free_profile_confirmed") is not True:
                 message = "Gateway key stored. Review the vice-free profile and confirm it contains only no-charge, privacy-reviewed routes before enabling cloud use."
+            elif configured and config.get("freellmapi_enabled") is True:
+                message = "Gateway key stored. Automatic Free AI is enabled. Test the connection to verify the vice-free profile."
             elif configured:
                 message = "Gateway key stored securely. Automatic Free AI is currently disabled."
             else:
