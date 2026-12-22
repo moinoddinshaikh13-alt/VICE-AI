@@ -178,7 +178,7 @@ Do not enable any cloud provider until all gates pass:
 - BYOK-06: red-team tests, Windows acceptance and independent review.
 - BYOK-07: add further providers only after repeating the provider-specific endpoint, auth, pricing and data-handling review.
 
-**Current status:** BYOK-01 through BYOK-05 are implemented on `vice-reset`; Fast Validation has passed 2,020 tests and 19 expected skips with Sherpa smoke. Comprehensive Windows/Linux/Android/package validation is pending. No real API key or live provider call was used. Local Ollama remains default and no fallback exists.
+**Current status:** BYOK-01 through BYOK-06 are implemented and hosted-CI accepted on `vice-reset`. Fast Validation #51108792291 passed 2,020 tests (19 expected skips) and Sherpa smoke; Comprehensive Validation #51108792163 passed 13/13 jobs including the full Windows/Linux/Android/package matrix. No real API key or live provider call was used. Local Ollama remains default and no fallback exists.
 
 
 ## 13. Implementation checkpoint — BYOK-01
