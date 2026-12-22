@@ -92,20 +92,24 @@ class DataPrivacyTests(unittest.TestCase):
     def test_task_deletion_removes_task_steps_and_legacy_orphans(self):
         import sqlite3
         now = "2030-01-01T00:00:00+00:00"
-        with sqlite3.connect(self.path) as db:
-            db.execute(
-                "INSERT INTO task_runs(description,source,status,created_at,updated_at) "
-                "VALUES(?,?,?,?,?)", ("private task", "test", "completed", now, now)
-            )
-            run_id = db.execute("SELECT id FROM task_runs ORDER BY id DESC LIMIT 1").fetchone()[0]
-            db.execute(
-                "INSERT INTO task_steps(run_id,operation,target_summary,status,created_at) "
-                "VALUES(?,?,?,?,?)", (run_id, "open_app", "private target", "completed", now)
-            )
-            db.execute(
-                "INSERT INTO task_steps(run_id,operation,target_summary,status,created_at) "
-                "VALUES(?,?,?,?,?)", (999999, "open_app", "legacy orphan", "failed", now)
-            )
+        db = sqlite3.connect(self.path)
+        try:
+            with db:
+                db.execute(
+                    "INSERT INTO task_runs(description,source,status,created_at,updated_at) "
+                    "VALUES(?,?,?,?,?)", ("private task", "test", "completed", now, now)
+                )
+                run_id = db.execute("SELECT id FROM task_runs ORDER BY id DESC LIMIT 1").fetchone()[0]
+                db.execute(
+                    "INSERT INTO task_steps(run_id,operation,target_summary,status,created_at) "
+                    "VALUES(?,?,?,?,?)", (run_id, "open_app", "private target", "completed", now)
+                )
+                db.execute(
+                    "INSERT INTO task_steps(run_id,operation,target_summary,status,created_at) "
+                    "VALUES(?,?,?,?,?)", (999999, "open_app", "legacy orphan", "failed", now)
+                )
+        finally:
+            db.close()
         before = data_inventory()
         self.assertEqual(before["tables"]["task_steps"], 2)
         result = delete_data("tasks")
