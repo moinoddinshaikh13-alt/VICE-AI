@@ -10,15 +10,16 @@ from vice.ai import OllamaClient
 
 
 class LocalVisionTests(unittest.TestCase):
-    def test_runtime_does_not_reach_vulnerable_pillow_imagemath_api(self):
-        # CVE-2026-137940 affects ImageMath integer division/modulo, not the
-        # Image.open/EXIF/thumbnail/convert/save operations used by VICE.
-        # Keep this API unreachable until a fixed Pillow release is available.
+    def test_runtime_does_not_import_pillow_or_imagemath(self):
         package_root = Path(__file__).resolve().parents[1] / "vice"
         for source_path in package_root.rglob("*.py"):
             tree = ast.parse(source_path.read_text(encoding="utf-8"), filename=str(source_path))
             for node in ast.walk(tree):
-                if isinstance(node, ast.Name):
+                if isinstance(node, ast.Import):
+                    self.assertFalse(any(alias.name == "PIL" or alias.name.startswith("PIL.") for alias in node.names), str(source_path))
+                elif isinstance(node, ast.ImportFrom):
+                    self.assertFalse(node.module == "PIL" or str(node.module or "").startswith("PIL."), str(source_path))
+                elif isinstance(node, ast.Name):
                     self.assertNotEqual(node.id, "ImageMath", str(source_path))
                 elif isinstance(node, ast.Attribute):
                     self.assertNotEqual(node.attr, "ImageMath", str(source_path))
@@ -28,11 +29,11 @@ class LocalVisionTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.path = Path(self.temp.name) / "sample.png"
-        try:
-            from PIL import Image
-        except ImportError:
-            self.skipTest("Pillow not installed")
-        Image.new("RGB", (320, 180), "white").save(self.path)
+        from PySide6.QtCore import Qt
+        from PySide6.QtGui import QImage
+        image = QImage(320, 180, QImage.Format.Format_RGB32)
+        image.fill(Qt.GlobalColor.white)
+        self.assertTrue(image.save(str(self.path), "PNG"))
         self.addCleanup(self.temp.cleanup)
 
     def test_prepares_local_image_as_bounded_jpeg(self):
