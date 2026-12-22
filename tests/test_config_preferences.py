@@ -81,7 +81,7 @@ class ConfigPreferenceTests(unittest.TestCase):
             self.assertEqual(second[key], selected)
             self.assertEqual(stored_after_first_load[key], selected)
             self.assertEqual(stored_after_second_load[key], selected)
-        self.assertEqual(stored_after_first_load["config_schema_version"], 3)
+        self.assertEqual(stored_after_first_load["config_schema_version"], 4)
         self.assertEqual(stored_after_first_load["voice_rate"], 175)
 
     def test_model_migration_preserves_custom_model_selections(self):
