@@ -35,6 +35,42 @@ def find_devanagari_font(font_roots=None):
     return None
 
 
+def find_unicode_font(font_roots=None):
+    """Find a locally installed Unicode TrueType font for searchable PDF text."""
+    roots = list(font_roots) if font_roots is not None else [
+        Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts",
+        Path.home() / "AppData/Local/Microsoft/Windows/Fonts",
+        Path("/usr/share/fonts/truetype/dejavu"),
+        Path("/usr/share/fonts/truetype/liberation2"),
+        Path("/usr/share/fonts/truetype/noto"),
+        Path("/usr/local/share/fonts"),
+        Path.home() / ".local/share/fonts",
+        Path.home() / ".fonts",
+    ]
+    preferred = (
+        "arial.ttf", "segoeui.ttf", "calibri.ttf",
+        "DejaVuSans.ttf", "LiberationSans-Regular.ttf",
+        "NotoSans-Regular.ttf",
+    )
+    patterns = (
+        "*Arial*.ttf", "*SegoeUI*.ttf", "*DejaVuSans.ttf",
+        "*LiberationSans-Regular.ttf", "*NotoSans-Regular.ttf",
+    )
+    for root in roots:
+        root = Path(root).expanduser()
+        if not root.is_dir():
+            continue
+        for filename in preferred:
+            candidate = root / filename
+            if candidate.is_file():
+                return candidate
+        for pattern in patterns:
+            for candidate in sorted(root.glob(pattern)):
+                if candidate.is_file():
+                    return candidate
+    return None
+
+
 def extract_document_text(path_text, *, include_anchors=False):
     path = Path(path_text)
     if not path.is_file() or path.is_symlink():
@@ -209,19 +245,27 @@ def export_document_pdf(content, destination, *, title="VICE Document Analysis")
 
     font_family = "Helvetica"
     shaping = False
-    if any("\u0900" <= char <= "\u097f" for char in body + safe_title):
-        font_path = find_devanagari_font()
+    all_text = body + safe_title
+    has_devanagari = any("\u0900" <= char <= "\u097f" for char in all_text)
+    needs_unicode_font = any(ord(char) > 127 for char in all_text)
+    font_path = None
+    if needs_unicode_font:
+        font_path = find_devanagari_font() if has_devanagari else find_unicode_font()
         if font_path is None:
+            if has_devanagari:
+                raise RuntimeError(
+                    "Hindi/Devanagari PDF text needs a supported Windows or Noto Sans Devanagari font."
+                )
             raise RuntimeError(
-                "Hindi/Devanagari PDF text needs a supported Windows or Noto Sans Devanagari font."
+                "This PDF contains Unicode characters but no supported Arial, DejaVu Sans or Noto Sans font was found."
             )
         try:
             import uharfbuzz  # noqa: F401
         except ImportError as exc:
             raise RuntimeError(
-                "Hindi/Devanagari PDF shaping is unavailable. Run install_document_extras.bat."
+                "Unicode PDF text shaping is unavailable. Run install_document_extras.bat."
             ) from exc
-        font_family = "VICEDevanagari"
+        font_family = "VICEUnicode"
         shaping = True
 
     pdf = FPDF(unit="mm", format="A4")
