@@ -25,7 +25,16 @@ Tests cover multiple-GPU CSV parsing, N/A fields, peak/minimum aggregation, abse
 
 ## Validation
 
-Fast Validation and Comprehensive Validation are triggered by this milestone commit. Record exact run IDs, source SHA, test count and job outcomes after completion. No CI pass is claimed in this file until those runs finish.
+## Hosted validation — passed
+
+- Fast Validation #737: run `51177460968`, source SHA `50d98a551f168ca8f506e24e9b3a494b349438b8`, 2,059 tests passed, 19 expected skips.
+- Comprehensive Validation #2207: run `51177460690`, same source SHA, 13/13 jobs passed.
+- Windows Python 3.11, 3.12, 3.13 and 3.14 SQLCipher/DPAPI/ACL test jobs passed; Windows Python 3.14 core compatibility passed.
+- Linux Python 3.11–3.14 passed; Android companion assembleDebug passed; Linux and Windows dependency audit/SBOM jobs passed.
+- Windows clean-install smoke passed: installer, installed import/config, supplied PySide6 workspace, Sherpa-ONNX/Pycaw voice runtime, isolated neural-orb lifecycle and full packaged-source regression (2,059 tests; 2 expected skips).
+- Phase 1 package artifact uploaded: `vice-phase1-test-package-bcf1304a5a05854ddca82bf127a519289c0c62c6`.
+
+CI validates the instrumentation contract, not actual RTX 4050 resource readings. Target-device acceptance below remains open.
 
 ## Target-device acceptance still required
 
