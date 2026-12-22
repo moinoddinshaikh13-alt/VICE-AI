@@ -21,6 +21,15 @@ class DatabaseProtectionTests(unittest.TestCase):
         self.key = bytes(range(32))
         self.addCleanup(self.temp.cleanup)
         self.addCleanup(lambda: self.recovery.unlink(missing_ok=True))
+        self.sqlcipher_patcher = patch("vice.sqlcipher_backend.load_sqlcipher")
+        self.sqlcipher_mock = self.sqlcipher_patcher.start()
+        self.addCleanup(self.sqlcipher_patcher.stop)
+        self.key_path_patcher = patch(
+            "vice.key_store.default_key_path",
+            return_value=self.root.parent / "ViceAI" / "security" / "master-key.dpapi",
+        )
+        self.key_path_patcher.start()
+        self.addCleanup(self.key_path_patcher.stop)
 
     def _patch_workflow(self):
         connection = Mock()
@@ -81,6 +90,31 @@ class DatabaseProtectionTests(unittest.TestCase):
                     "separate recovery passphrase",
                 )
         backup.assert_not_called()
+
+    def test_recovery_file_must_be_outside_full_vice_app_data_root(self):
+        stack, _ = self._patch_workflow()
+        internal_path = self.root.parent / "ViceAI" / "security" / "recovery.vicekey"
+        with stack[0], stack[1], stack[2], stack[3], stack[4] as backup:
+            with self.assertRaisesRegex(ValueError, "outside VICE's local data directory"):
+                database_protection.enable_database_encryption(
+                    "different backup passphrase", internal_path.resolve(),
+                    "separate recovery passphrase",
+                )
+        backup.assert_not_called()
+
+    def test_sqlcipher_preflight_fails_before_backup_or_key_creation(self):
+        from vice.sqlcipher_backend import SQLCipherUnavailable
+
+        stack, _ = self._patch_workflow()
+        with patch("vice.sqlcipher_backend.load_sqlcipher", side_effect=SQLCipherUnavailable("missing")):
+            with stack[0], stack[1], stack[2], stack[3], stack[4] as backup, stack[5] as key:
+                with self.assertRaisesRegex(RuntimeError, "SQLCipher"):
+                    database_protection.enable_database_encryption(
+                        "different backup passphrase", self.recovery.resolve(),
+                        "separate recovery passphrase",
+                    )
+        backup.assert_not_called()
+        key.assert_not_called()
 
     def test_existing_recovery_file_is_never_overwritten(self):
         self.recovery.write_bytes(b"user recovery file")
