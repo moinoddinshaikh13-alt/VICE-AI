@@ -28,6 +28,7 @@ class SuppliedUIFreeLLMAPIContractTests(unittest.TestCase):
         self.assertIn("preview[\"messages\"][0][\"content\"]", handler)
         self.assertIn("one or more external providers", handler)
         self.assertIn("vice-free", handler)
+        self.assertIn("Answered by", self.source)
         self.assertIn("I approve sending this exact message", handler)
         self.assertIn("explicit_consent=True", handler)
         self.assertNotIn("process_request(", handler)
