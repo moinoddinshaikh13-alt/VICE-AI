@@ -3634,6 +3634,9 @@ class ViceMainWindow(QMainWindow):
         self.byok_delete_btn.clicked.connect(self._delete_byok_credential)
         byok_actions.addWidget(self.byok_store_btn)
         byok_actions.addWidget(self.byok_delete_btn)
+        self.byok_limits_btn = QPushButton("Adjust hard limits")
+        self.byok_limits_btn.clicked.connect(self._adjust_byok_limits)
+        byok_actions.addWidget(self.byok_limits_btn)
         byok_actions.addStretch()
         byok_layout.addLayout(byok_actions)
         self.byok_enable_check = QCheckBox("Enable OpenAI cloud requests (default off)")
@@ -3646,6 +3649,7 @@ class ViceMainWindow(QMainWindow):
         )
         self.byok_budget_status.setWordWrap(True)
         byok_layout.addWidget(self.byok_budget_status)
+        self._refresh_byok_budget_status()
         self.byok_status = QLabel("Checking Windows Credential Manager…")
         self.byok_status.setWordWrap(True)
         byok_layout.addWidget(self.byok_status)
@@ -3716,6 +3720,57 @@ class ViceMainWindow(QMainWindow):
             self.byok_delete_btn.setEnabled(False)
             self.byok_enable_check.setEnabled(False)
 
+    def _refresh_byok_budget_status(self):
+        if not hasattr(self, "byok_budget_status"):
+            return
+        try:
+            from vice.byok_budget import UsageLedger
+            config = load_config()
+            ledger = UsageLedger(
+                daily_limit_microusd=config.get("byok_daily_limit_microusd", 1000000),
+                monthly_limit_microusd=config.get("byok_monthly_limit_microusd", 5000000),
+                per_request_limit_microusd=config.get("byok_per_request_limit_microusd", 100000),
+            )
+            snapshot = ledger.snapshot()
+            money = lambda amount: "$%.4f" % (int(amount) / 1000000)
+            self.byok_budget_status.setText(
+                "Local estimated usage (UTC): today "
+                + money(snapshot["daily_used_microusd"]) + " / " + money(snapshot["daily_limit_microusd"])
+                + "; month " + money(snapshot["monthly_used_microusd"]) + " / " + money(snapshot["monthly_limit_microusd"])
+                + ". Per-request hard ceiling: " + money(ledger.per_request_limit)
+                + ". Ambiguous timeouts retain their full reservation. Provider invoices remain authoritative."
+            )
+        except Exception:
+            self.byok_budget_status.setText(
+                "The local spend ledger could not be verified. Cloud requests remain blocked until it is available."
+            )
+
+    def _adjust_byok_limits(self):
+        try:
+            config = load_config()
+            monthly, ok = QInputDialog.getDouble(
+                self, "Monthly BYOK spending limit", "Maximum monthly spend (USD):",
+                config.get("byok_monthly_limit_microusd", 5000000) / 1000000, 0.01, 1000.00, 2,
+            )
+            if not ok: return
+            daily, ok = QInputDialog.getDouble(
+                self, "Daily BYOK spending limit", "Maximum daily spend (USD):",
+                min(config.get("byok_daily_limit_microusd", 1000000) / 1000000, monthly), 0.01, monthly, 2,
+            )
+            if not ok: return
+            per_request, ok = QInputDialog.getDouble(
+                self, "Per-request BYOK spending limit", "Maximum cost reservation for one request (USD):",
+                min(config.get("byok_per_request_limit_microusd", 100000) / 1000000, daily), 0.01, daily, 2,
+            )
+            if not ok: return
+            save_config_updates({
+                "byok_monthly_limit_microusd": int(round(monthly * 1000000)),
+                "byok_daily_limit_microusd": int(round(daily * 1000000)),
+                "byok_per_request_limit_microusd": int(round(per_request * 1000000)),
+            })
+            self._refresh_byok_budget_status()
+        except Exception as exc:
+            QMessageBox.warning(self, "BYOK spending limits not saved", safe_user_error(exc))
     def _set_byok_enabled(self, enabled):
         try:
             if enabled and not CredentialVault().contains("openai"):
@@ -3726,6 +3781,7 @@ class ViceMainWindow(QMainWindow):
                 "byok_model_id": "gpt-6-luna",
             })
             self._refresh_byok_credential_status()
+            self._refresh_byok_budget_status()
             self.statusBar().showMessage(
                 "OpenAI cloud requests enabled; each message still requires confirmation."
                 if enabled else "OpenAI cloud requests disabled. Local Ollama remains the default.",
