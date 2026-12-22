@@ -1,6 +1,6 @@
 # VICE AI — BYOK Provider and Windows Credential Vault Design
 
-**Status:** DESIGN COMPLETE — implementation not started  
+**Status:** DESIGN COMPLETE — BYOK-01 vault implementation added; provider boundary and cloud routing remain disabled  
 **Branch:** vice-reset  
 **Date:** 22 December 2026  
 **Authority:** ADR-005 through ADR-007  
@@ -179,3 +179,17 @@ Do not enable any cloud provider until all gates pass:
 - BYOK-07: add further providers only after repeating the provider-specific endpoint, auth, pricing and data-handling review.
 
 **Current status:** design complete; no credential-vault or cloud-provider implementation is present. The local-only product path remains unchanged.
+
+
+## 13. Implementation checkpoint — BYOK-01
+
+The first implementation slice is now present on `vice-reset`:
+
+- `vice/credential_vault.py` wraps Windows Credential Manager Generic Credentials using `CredWriteW`, `CredReadW`, `CredDeleteW` and `CredFree`.
+- Provider IDs are constrained to a fixed identifier allowlist; target names are deterministic and do not contain key material.
+- Secrets are UTF-8 validated, reject empty/NUL/oversized values, and are capped at 2,048 bytes.
+- Persistence is `CRED_PERSIST_LOCAL_MACHINE` in the current user's Credential Manager profile. Non-Windows production construction fails closed; there is no file/config/SQLite/environment fallback.
+- `tests/test_credential_vault.py` covers provider isolation, add/read/replace/delete, malformed values, size limits and a disposable-profile real Windows API round-trip. The native Windows test refuses to overwrite an existing Google credential.
+- `package_release.py` requires the vault module and test; archive assertions verify both are packaged.
+
+**Not complete:** no provider registry/transport/adapter, per-request consent, cost ledger, cloud routing, settings UI, or cloud request is enabled. The local Ollama path remains the only active inference path. Do not enter or send a real API key until the remaining gates are implemented and reviewed.
