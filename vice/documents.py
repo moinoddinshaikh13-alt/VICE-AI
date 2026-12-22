@@ -212,7 +212,7 @@ def export_document_pdf(content, destination, *, title="VICE Document Analysis")
             "PDF export requires the optional PySide6 document runtime. Run install_document_extras.bat."
         ) from exc
 
-    font_family = "Segoe UI"
+    font_family = "Arial"
     if any("\u0900" <= char <= "\u097f" for char in body + safe_title):
         font_path = find_devanagari_font()
         if font_path is None:
