@@ -53,6 +53,25 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn('are never removed by VICE cleanup.', self.source)
         self.assertIn('if item.get("truncated")', self.source)
 
+    def test_data_protection_exposes_confirmed_category_scoped_database_deletion(self):
+        self.assertIn('self.privacy_category_combo = QComboBox()', self.source)
+        for category in (
+            '"chat"', '"memories"', '"tasks"', '"reminders"',
+            '"paired-devices"', '"device-history"', '"notifications"', '"audit"',
+        ):
+            with self.subTest(category=category):
+                self.assertIn(category, self.source)
+        self.assertIn('QPushButton("Refresh database inventory")', self.source)
+        self.assertIn('QPushButton("Delete selected data")', self.source)
+        self.assertIn('def _refresh_privacy_data_inventory(self):', self.source)
+        self.assertIn('database.data_inventory', self.source)
+        self.assertIn('def _delete_selected_privacy_data(self):', self.source)
+        self.assertIn('database.delete_data(selected)', self.source)
+        self.assertIn('QMessageBox.StandardButton.Cancel', self.source)
+        self.assertIn('This permanently deletes all VICE database records in:', self.source)
+        self.assertIn('elif job_id == "privacy_delete":', self.source)
+        self.assertIn('elif job_id == "privacy_inventory":', self.source)
+
     def test_data_protection_exposes_explicit_sqlcipher_migration_and_separate_recovery(self):
         self.assertIn('QPushButton("Enable SQLCipher encryption")', self.source)
         self.assertIn('self.database_encryption_btn.clicked.connect(self._enable_database_encryption_from_ui)', self.source)
