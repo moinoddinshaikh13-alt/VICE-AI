@@ -3852,10 +3852,6 @@ class ViceMainWindow(QMainWindow):
                     if self._active_generation_cancel is not None:
                         self._active_generation_cancel.set()
                     active_worker.stop()
-                    self.statusBar().showMessage(
-                        "Private Mode enabled. Cancellation requested for the in-flight cloud request; the provider may already have received it.",
-                        12000,
-                    )
                 # The lock takes effect before any future cloud dispatch.
                 if hasattr(self, "chat_provider_box"):
                     self.chat_provider_box.blockSignals(True)
@@ -3864,7 +3860,7 @@ class ViceMainWindow(QMainWindow):
                         self.chat_provider_box.setCurrentIndex(index)
                     self.chat_provider_box.blockSignals(False)
                 self.statusBar().showMessage(
-                    "Private Mode enabled. All cloud AI requests are blocked; VICE uses local Ollama.",
+                    "Private Mode enabled. New cloud requests are blocked; any in-flight cloud request is asked to cancel, but the provider may already have received it. VICE uses local Ollama.",
                     9000,
                 )
             else:
