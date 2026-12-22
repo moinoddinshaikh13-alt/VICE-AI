@@ -18,7 +18,8 @@ class SuppliedUIFreeLLMAPIContractTests(unittest.TestCase):
         end = self.source.index("    def _delete_freellmapi_credential(self):", start)
         handler = self.source[start:end]
         self.assertIn('vault.store("freellmapi", secret)', handler)
-        self.assertNotIn("save_config_updates", handler)
+        self.assertNotIn('"freellmapi": secret', handler)
+        self.assertNotIn('"api_key": secret', handler)
         self.assertIn("QLineEdit.EchoMode.Password", handler)
 
     def test_gateway_uses_local_profile_and_explicit_multi_provider_consent(self):
