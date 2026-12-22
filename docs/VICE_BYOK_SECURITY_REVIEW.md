@@ -52,7 +52,7 @@ The internal source review found no key serialization to config, SQLite, prompts
 - Pricing version: 22 December 2026; local table is valid only until 22 March 2027. After that date cloud use is blocked until the rate table is reviewed again.
 - Standard text rates used: USD $0.10 / 1M input tokens and $0.50 / 1M output tokens.
 - Official model/API reference: https://developers.openai.com/api/docs/models/gpt-6-luna
-- The request does not enable prompt caching, tools, images, audio, batch, fast or regional processing.
+- The request does not explicitly enable prompt caching, tools, images, audio, batch, fast or regional processing.
 
 ## Hard budget semantics and limitations
 
@@ -75,7 +75,7 @@ The new regression suites cover:
 - real Windows Credential Manager round-trip in disposable CI profiles;
 - BYOK ledger inventory/deletion and backup schema compatibility.
 
-Fast Validation run [#51107564495](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51107564495) passed 2,020 tests with 19 expected skips and the Sherpa real-model smoke. The latest content-type, secret-ledger assertion and model-source test changes are in the subsequent source commit and are awaiting the next fast run. Comprehensive Linux/Windows, Android and package/installer validation is the next gate.
+Fast Validation run [#51107564495](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51107564495) passed 2,020 tests with 19 expected skips and the Sherpa real-model smoke. The latest content-type enforcement, secret-ledger assertion and model-specific pricing-source test are included in source commit `5d6d0da2c120aa34765bc80b0cb842f560e77694`; Fast Validation #51107564495 passed on that exact commit. Comprehensive Linux/Windows, Android and package/installer validation is the next gate.
 
 ## Residual risks and explicit non-claims
 
