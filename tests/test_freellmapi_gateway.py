@@ -189,6 +189,25 @@ class FreeLLMAPIServiceTests(unittest.TestCase):
         self.assertEqual(result["routed_via"], "groq/llama-test")
         self.assertEqual(self.vault.reads, 1)
 
+    def test_connection_check_is_allowed_before_cloud_mode_is_enabled(self):
+        self.config["freellmapi_enabled"] = False
+        result = self.service.test_connection()
+        self.assertTrue(result["connected"])
+        self.assertEqual(self.vault.reads, 1)
+
+    def test_private_mode_blocks_gateway_connection_check(self):
+        self.config["private_mode_enabled"] = True
+        with self.assertRaisesRegex(PermissionError, "Private Mode"):
+            self.service.test_connection()
+        self.assertEqual(self.vault.reads, 0)
+
+    def test_private_mode_changed_after_preview_blocks_gateway_send(self):
+        preview = self.service.preview([{"role": "user", "content": "private message"}])
+        self.config["private_mode_enabled"] = True
+        with self.assertRaisesRegex(PermissionError, "Private Mode"):
+            self.service.send(preview, explicit_consent=True)
+        self.assertEqual(self.vault.reads, 0)
+
     def test_disabled_gateway_fails_closed(self):
         self.config["freellmapi_enabled"] = False
         with self.assertRaisesRegex(PermissionError, "disabled"):
