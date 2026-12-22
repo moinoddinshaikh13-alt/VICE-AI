@@ -13,7 +13,7 @@ This is a source-level audit checkpoint, not an independent penetration test, ph
 2. No automatic telemetry, analytics SDK, crash-report upload or background chat-upload path was found in the source scan. Diagnostics explicitly report locally and do not upload.
 3. Browser automation is the intentional public-Internet egress path. It uses a DNS-pinned proxy, rejects private/loopback destinations, validates redirects, blocks WebSockets through Playwright's dedicated context WebSocket route, and restricts browser requests to GET/HEAD/OPTIONS. Search terms and browsing requests are still sent to the external sites the user chooses.
 4. The Android companion is opt-in. It defaults to localhost; LAN binding requires an explicit choice. Its API uses HTTPS, a manually compared certificate fingerprint, per-device token/HMAC/timestamp/nonce checks, persistent replay prevention, rate limits and biometric step-up for app actions. Android notification history is encrypted locally and is not forwarded to the PC.
-5. **High-priority data-at-rest gap:** live desktop database encryption remains OFF by default. Windows ACLs restrict the database directory to the current user, but plaintext SQLite content remains readable to processes running as that user. The supplied PySide6 UI now exposes an opt-in SQLCipher migration, key rotation and missing-key recovery workflow, plus an invalid-key recovery flow that verifies the recovery envelope before quarantining an invalid existing key. The workflow has prior automated-test evidence; the new invalid-key path is awaiting Fast Validation. Physical Windows/DPAPI acceptance, real-user-database migration, power-loss and cross-process tests remain open. No user database was migrated.
+5. **High-priority data-at-rest gap:** live desktop database encryption remains OFF by default. Windows ACLs restrict the database directory to the current user, but plaintext SQLite content remains readable to processes running as that user. The supplied PySide6 UI exposes opt-in SQLCipher migration, key rotation, missing-key and invalid-existing-key recovery. Comprehensive Validation #2204 passed all 13 jobs, including four real-Windows DPAPI/SQLCipher/ACL matrix jobs and clean-install/package smoke. Physical Windows/DPAPI acceptance, real-user-database migration, power-loss and cross-process tests remain open. No user database was migrated.
 6. The BYOK/cloud-provider layer is not implemented. There is no current cloud LLM fallback or API-key vault; do not enable cloud model routing until the separate provider, credential-vault, egress and cost-control design is implemented.
 7. Dependency audit Run #2191 found Pillow 13.0.0 affected by CVE-2026-137940. VICE removed Pillow, pytesseract and PyAutoGUI and replaced their uses with Qt QImageReader, MSS, native Windows input and Tesseract CLI stdin. Comprehensive Validation Run #2203 then passed universal lockfile checks, Linux/Windows dependency audits, CycloneDX SBOM generation and Windows package/installer smoke on `507777712d1d15278a19e60d932e273096448262`. SEC-06 is CI-validated; physical package/runtime review remains open.
 
@@ -84,7 +84,7 @@ This is a source-level audit checkpoint, not an independent penetration test, ph
 1. **SEC-01 — Complete egress/data-flow review:** verify every runtime network path, browser redirect/DNS-rebinding/WebRTC behavior, model download route, log call site and companion endpoint. Add negative tests for private IPs, DNS rebinding, redirects, non-GET requests, WebSockets and cross-host data entry.
 2. **SEC-02 — BYOK vault and provider boundary:** design complete in [VICE_BYOK_CREDENTIAL_VAULT_DESIGN.md](VICE_BYOK_CREDENTIAL_VAULT_DESIGN.md); implementation not started. Windows Credential Manager Generic Credentials, fixed provider endpoints, DNS-pinned HTTPS, per-request payload consent, cost ceilings, no silent fallback and local action-policy enforcement are specified. Do not add a provider until the implementation gates in that design pass.
 3. **SEC-03 — Database encryption and recovery acceptance:** migration, key rotation, missing-key recovery and startup journal recovery are implemented in the supplied UI/service path and passed Fast Validation #569 (1,928 tests plus Sherpa smoke). SQLCipher is available as an optional pinned security extra. Remaining work: validate the newly implemented invalid-existing-key recovery path in CI; decide the default for new installations; test actual migration, key rotation and recovery on disposable Windows databases and the HP Victus; validate power-loss and cross-process behavior; and verify backup restoration without touching user data.
-4. **SEC-04 — Data inventory/deletion/retention:** include DB, browser profile, logs, model caches, local config, backups, transfers and exports. Define user-visible retention/deletion behavior and ensure no automatic deletion of user-created files.
+4. **SEC-04 — Data inventory/deletion/retention:** implemented user-triggered aggregate database inventory, confirmed category-scoped DB deletion, and confirmed cleanup of explicitly VICE-owned logs/backups/recovery/browser profile/settings/watchlist. Durable database records are not automatically expired. Shared model caches, config, database/key material, models/environments, user-selected exports and phone transfer/share folders are not generic cleanup targets. See `docs/VICE_RESET_PRIVACY_RETENTION_DELETION_ACCEPTANCE.md`. Fast CI and physical-device acceptance are pending.
 5. **SEC-05 — Physical authentication and LAN acceptance:** validate Windows Hello on the HP Victus; validate Android strong-biometric pairing/step-up, certificate rotation/re-pair, Windows Firewall Private-only scope, LAN disconnect/reconnect and revoked-device behavior on the Poco.
 6. **SEC-06 — Dependency security:** CI lockfile, all-extras dependency audit, Linux/Windows pip-audit, SBOM and Windows package/installer gates passed in Comprehensive Run #2203. Physical HP Victus package/runtime review remains open.
 
@@ -255,7 +255,7 @@ The inventory/deletion contract remains:
 - Never delete, prune or relocate external model caches from VICE's privacy cleanup controls. Give the user an explicit manual path and explain that Ollama models may be shared with other apps.
 - User-selected exports and files in the explicit phone-share folder remain user-managed data, not disposable cache.
 
-The Data Protection page now provides a user-triggered, read-only aggregate inventory of VICE-managed storage and explicitly states that shared model caches and user-selected exports are excluded. The view does not open file contents or delete anything. This resolves the UI distinction for those excluded categories, but SEC-04 remains open until the retention/deletion semantics and the user-managed phone-transfer/share categories are clearly explained and accepted.
+The Data Protection page initially provided only a user-triggered, read-only aggregate inventory. That was insufficient because database and file deletion helpers were not user-accessible. The UI now exposes confirmed category-scoped database deletion and VICE-owned file cleanup; the updated retention/deletion contract is recorded in Section 21. Shared model caches, user-selected exports and phone transfer/share folders remain outside VICE cleanup.
 
 
 ## 18. Comprehensive dependency-security and Windows package gate — 22 December 2026
@@ -296,4 +296,43 @@ Safety order:
 
 If installation fails immediately after quarantine, the service attempts to restore the original key to its active path; if that cannot be done, the error retains the quarantine path. A symbolic-link or non-regular key path is not replaced. A corrupt database cannot trigger quarantine because the recovery key must pass the first integrity check.
 
-Regression tests cover successful invalid-key quarantine, refusal to replace a valid key, and refusal to quarantine when the recovery key fails database integrity. Fast Validation #702 is pending. This does not yet prove cross-process exclusion, power-loss behavior or physical HP Victus DPAPI/SQLCipher acceptance; SEC-03 remains open.
+Regression tests cover successful invalid-key quarantine, refusal to replace a valid key, and refusal to quarantine when the recovery key fails database integrity. Fast Validation #711 and Comprehensive Validation #2204 passed; all 13 comprehensive jobs succeeded, including Windows clean-install/package smoke. This does not prove cross-process exclusion, power-loss behavior or physical HP Victus DPAPI/SQLCipher acceptance; SEC-03 remains open.
+
+
+## 21. Privacy retention and deletion controls — 22 December 2026
+
+The current supplied UI now offers aggregate database inventory, explicit category-scoped database deletion and confirmed cleanup of VICE-owned storage files.
+
+### Database deletion categories
+
+- Chat history and conversation context (messages, conversations, summaries and conversation action state).
+- Saved memories.
+- Tasks and saved workflows (task-step children are removed through foreign-key cascade; legacy orphan task steps are explicitly cleaned).
+- Reminders (one-time and recurring).
+- Paired devices and replay nonces.
+- Device/battery history.
+- Notifications.
+- Audit events.
+
+The UI requires a separate confirmation, runs deletion through the existing background worker and database transaction lock, and refreshes the aggregate inventory. Chat deletion is blocked while an inference worker is active; after successful deletion it clears the supplied UI's in-memory chat list and model summary cache to prevent stale content from remaining available in the running session.
+
+### VICE-managed file cleanup
+
+Confirmed cleanup is exposed only for runtime logs, VICE backup archives, VICE recovery archives, the VICE-only browser profile, browser settings and the app watchlist. The storage helper matches narrow VICE filename patterns for backup/recovery/log files, rejects symlink roots and preserves unrelated files. Browser-profile cleanup is limited to VICE's isolated profile and does not touch a personal browser profile.
+
+The actual ASR temporary path was corrected in the inventory: ASR WAV files are written under `ViceAI/temp/vice-asr-*.wav`, not the process-wide temporary directory. The inventory now scans that VICE-owned directory using a strict prefix and `.wav` suffix filter.
+
+### Retention contract
+
+- Durable database categories are retained until user-directed deletion; no automatic expiry is applied.
+- Runtime logs rotate at 1 MB with three rotated files.
+- Stale ASR temporary WAV files older than 24 hours are cleaned when the next ASR temp file is created; normal ASR processing also removes its current temp file.
+- Backup and recovery archives are retained until user-directed cleanup. The UI warns that these files may be the only restore/key-recovery path.
+- Deleting a DB category does not rewrite existing backups, recovery archives or user-selected exports; those copies must be managed separately.
+- User-selected exports and phone transfer/share folders are user-managed. Shared Ollama/Hugging Face caches, VICE-managed models/environments, config, database, master key and pairing TLS material are not generic deletion targets.
+
+### Evidence and remaining gates
+
+New regression coverage is in `tests/test_data_privacy.py`, `tests/test_privacy_storage.py` and `tests/test_supplied_ui_navigation_contract.py`. Existing `tests/test_audio_temp.py`, `tests/test_runtime_logging.py`, browser, safe HTTP and Android pairing tests cover adjacent controls. The source/test implementation is committed; Fast Validation for the final snapshot is pending.
+
+Hosted CI cannot verify the actual HP Victus storage paths, real UI confirmation flow, the user's existing backup/export copies, Windows Firewall or packet capture, nor Poco LAN pairing/revocation. These remain explicit physical acceptance gates. Deletion is not claimed to securely erase SSD wear-levelled blocks, filesystem snapshots, backups or user-managed copies.
