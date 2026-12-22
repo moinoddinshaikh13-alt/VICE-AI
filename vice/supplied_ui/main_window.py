@@ -2188,6 +2188,11 @@ class ViceMainWindow(QMainWindow):
         c_lay = QHBoxLayout(comp)
         c_lay.setContentsMargins(16, 6, 12, 6)
         c_lay.setSpacing(8)
+        self.chat_provider_box = QComboBox()
+        self.chat_provider_box.addItem("Local", "local")
+        self.chat_provider_box.addItem("OpenAI", "openai")
+        self.chat_provider_box.setFixedWidth(92)
+        self.chat_provider_box.setToolTip("Choose local Ollama or an explicitly approved OpenAI cloud request.")
         self.chat_input = QLineEdit()
         self.chat_input.setObjectName("ComposerInput")
         self.chat_input.setPlaceholderText("Message VICE…")
@@ -2204,6 +2209,7 @@ class ViceMainWindow(QMainWindow):
         self.chat_send_btn.setObjectName("PrimaryBtn")
         self.chat_send_btn.setFixedSize(36, 36)
         self.chat_send_btn.clicked.connect(self._send_chat_message)
+        c_lay.addWidget(self.chat_provider_box)
         c_lay.addWidget(self.chat_input, 1)
         c_lay.addWidget(self.chat_mic_btn)
         c_lay.addWidget(self.chat_stop_btn)
@@ -6770,6 +6776,101 @@ class ViceMainWindow(QMainWindow):
             return True
         return False
 
+    def _send_byok_chat_message(self, text, chat):
+        """Show the exact minimal cloud payload and require per-turn approval."""
+        from vice.byok_service import BYOKService
+        try:
+            service = BYOKService()
+            if not CredentialVault().contains("openai"):
+                QMessageBox.warning(
+                    self, "OpenAI key not configured",
+                    "Add an OpenAI API key in Settings before selecting OpenAI. No message was sent."
+                )
+                return
+            preview = service.preview([{"role": "user", "content": text}], include_recent=False)
+        except Exception as exc:
+            QMessageBox.warning(self, "Cloud request unavailable", safe_user_error(exc))
+            return
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Review OpenAI cloud request")
+        dialog.setMinimumSize(560, 420)
+        layout = QVBoxLayout(dialog)
+        warning = QLabel(
+            "This request leaves this PC and is sent to OpenAI using your API key. "
+            "Only the current message below is included. Chat history, saved memories, "
+            "documents, screenshots, audio, browser data and local tools are excluded. "
+            "OpenAI's API billing and data-handling terms apply."
+        )
+        warning.setWordWrap(True)
+        layout.addWidget(warning)
+        detail = QLabel(
+            f"Provider: OpenAI  |  Model: {preview['model_id']}\n"
+            f"Input: {preview['input_characters']} characters  |  Maximum output: "
+            f"{preview['max_output_tokens']} tokens\n"
+            f"Reserved cost ceiling: ${preview['estimated_max_cost_microusd'] / 1_000_000:.6f} USD"
+        )
+        detail.setWordWrap(True)
+        layout.addWidget(detail)
+        payload_view = QTextEdit()
+        payload_view.setReadOnly(True)
+        payload_view.setPlainText(preview["messages"][0]["content"])
+        layout.addWidget(payload_view, 1)
+        consent = QCheckBox(
+            "I authorize sending this exact message to OpenAI for this response."
+        )
+        layout.addWidget(consent)
+        actions = QHBoxLayout()
+        actions.addStretch()
+        cancel_button = QPushButton("Cancel")
+        send_button = QPushButton("Send to OpenAI")
+        send_button.setEnabled(False)
+        consent.toggled.connect(send_button.setEnabled)
+        cancel_button.clicked.connect(dialog.reject)
+        send_button.clicked.connect(dialog.accept)
+        actions.addWidget(cancel_button)
+        actions.addWidget(send_button)
+        layout.addLayout(actions)
+        if dialog.exec() != QDialog.DialogCode.Accepted or not consent.isChecked():
+            return
+
+        self.chat_input.clear()
+        if not chat["messages"]:
+            chat["title"] = text[:34]
+            rename_chat(chat["id"], chat["title"])
+            self._render_recent_chats()
+        append_chat_message(chat["id"], "user", text)
+        chat["messages"].append({"role": "user", "content": text})
+        request_generation = self._request_generation
+        self._load_active_chat()
+        self._active_stream_label = self._add_bubble(self.chat_stream_lay, "assistant", "", "VICE · OpenAI")
+        self._active_generation_cancel = threading.Event()
+        cancel_event = self._active_generation_cancel
+        self._set_generation_controls(True)
+
+        def _work(_on_chunk):
+            result = service.send(preview, explicit_consent=True, cancel_event=cancel_event)
+            return result["text"], ""
+
+        worker = InferenceWorker(
+            _work, self, generation=None, cancel_event=cancel_event,
+            preserve_request_outcome=True,
+        )
+        self.active_inference = self._register_inference_worker(
+            worker,
+            on_completed=lambda reply, note, outcome=None: (
+                self._finish_chat_request(chat, reply, note, outcome=outcome)
+                if request_generation == self._request_generation
+                else self._record_request_action_result(
+                    chat, "chat", "This cloud request was cancelled. No local action was taken."
+                )
+            ),
+            on_failed=lambda error, outcome=None: self._handle_request_worker_failure(
+                chat, "chat", request_generation, error, outcome=outcome
+            ),
+        )
+        worker.start()
+
     def _send_chat_message(self):
         text = self.chat_input.text().strip()
         if not text:
@@ -6791,6 +6892,9 @@ class ViceMainWindow(QMainWindow):
             return
         c = next((x for x in self.chats if x["id"] == self.active_chat_id), None)
         if not c:
+            return
+        if getattr(self, "chat_provider_box", None) is not None and self.chat_provider_box.currentData() == "openai":
+            self._send_byok_chat_message(text, c)
             return
         self.chat_input.clear()
         if not c["messages"]:
