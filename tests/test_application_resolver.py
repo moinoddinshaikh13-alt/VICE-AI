@@ -138,6 +138,24 @@ class ApplicationResolverTests(unittest.TestCase):
         self.assertEqual(result.application["name"], "Calc")
         self.assertEqual(result.matches[0].matched_on, "name")
 
+    def test_calculator_default_alias_survives_merged_secondary_display_label(self):
+        # Windows discovery can collapse multiple labels for one executable
+        # into a primary name plus inventory aliases. The built-in "calc"
+        # alias must still identify Calculator, not a Calc-prefixed lookalike.
+        calculator = {
+            "name": "Calc Mathematics",
+            "aliases": ["Calculator"],
+            "cmd": ["C:/Windows/System32/calc.exe"],
+        }
+        lookalike = {
+            "name": "Calc Mathematics Pro",
+            "cmd": ["C:/Apps/CalcMathPro.exe"],
+        }
+        result = resolve_application("calc", [calculator, lookalike], aliases={})
+        self.assertEqual(result.status, "matched")
+        self.assertEqual(result.application["name"], "Calc Mathematics")
+        self.assertEqual(result.matches[0].matched_on, "default_alias")
+
     def test_saved_alias_beats_fuzzy_name_lookalikes(self):
         target = {"name": "My Editor", "cmd": ["C:/Apps/Editor.exe"]}
         lookalike = {"name": "Workbanch", "cmd": ["C:/Apps/Workbanch.exe"]}
