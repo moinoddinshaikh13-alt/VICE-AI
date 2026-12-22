@@ -891,7 +891,7 @@ PR #28 remains draft and unmerged; all work remains on `vice-reset`.
 - The full in-process operation is serialized by the database RLock. The UI warns the user to close other VICE instances; there is not yet a cross-process mutex.
 - Fast Validation Run #545's Python job passed 1,919 tests, including service orchestration and UI wiring. Sherpa real-model smoke was still in progress at the documentation checkpoint.
 - No real user DB/config/key was modified. Do not claim Windows hardware acceptance.
-- Remaining SEC-03: recovery-file import/key restoration and existing-key rotation controls in the supplied UI, policy decision for new-install encryption defaults, multi-process and power-loss acceptance, and physical Windows validation.
+- Remaining SEC-03 at this checkpoint: recovery-file import/key restoration and existing-key rotation controls in the supplied UI, policy decision for new-install encryption defaults, multi-process and power-loss acceptance, and physical Windows validation.
 - The comprehensive dependency/package gate is still separately blocked by Pillow 13.0.0 CVE-2026-137940 from Run #2191; this migration work does not remediate that advisory.
 
 
@@ -903,7 +903,7 @@ PR #28 remains draft and unmerged; all work remains on `vice-reset`.
 - Startup handles a pending rotation journal before normal DB access. Status inspection itself is read-only and does not call the normal DB open path that can mutate a journal.
 - Fixed the SQLite header comparison to use the shared exact `_SQLITE_HEADER` constant; added regression coverage for plaintext/encrypted mismatch and pending journal state when the key file is absent.
 - [Fast Validation Run #569](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51021336810) passed 1,928 tests and both CI jobs, including Sherpa real-model smoke.
-- No live user DB/config/key was opened or changed. Still open: physical Windows/DPAPI/SQLCipher migration and recovery, power-loss and multi-process tests, invalid-existing-key recovery, and the default-encryption policy for new installs.
+- No live user DB/config/key was opened or changed. Missing-key recovery and startup journal recovery are implemented. Physical Windows/DPAPI/SQLCipher migration and recovery, power-loss and multi-process tests, and the default-encryption policy for new installs remain open. Invalid-existing-key recovery was implemented on 22 December 2026 and is awaiting its new Fast Validation result.
 - Comprehensive dependency/package validation remains separately blocked by Pillow 13.0.0 CVE-2026-137940 from Run #2191; do not conflate Fast Validation #569 with a clean dependency audit.
 
 
@@ -913,7 +913,7 @@ PR #28 remains draft and unmerged; all work remains on `vice-reset`.
 - Both Android-inclusive and Windows-only package tests assert those files are present in the generated archives.
 - Fast Validation Run #571 passed **1,928 tests** and Sherpa real-model keyword/acoustic smoke. Both package archive assertions passed.
 - Corrected the security audit and README to remove stale claims that the supplied UI lacked migration/recovery/rotation and that Windows CI had not exercised DPAPI/ACL.
-- SEC-03 remains open for physical Windows/DPAPI acceptance, real disposable-database migration/rotation/recovery on the HP Victus, cross-process/power-loss testing, invalid-existing-key recovery and the new-install encryption-default decision. No live user database was touched.
+- SEC-03 remains open for physical Windows/DPAPI acceptance, real disposable-database migration/rotation/recovery on the HP Victus, cross-process/power-loss testing and the new-install encryption-default decision. Invalid-existing-key recovery is now implemented and awaiting Fast Validation. No live user database was touched.
 
 
 ## P0 security follow-through — 22 December 2026
@@ -942,6 +942,13 @@ Added scripts/windows_security_acceptance.py. It redirects LOCALAPPDATA, config,
 
 - SEC-01 remains open for full network/log callsite review, cross-feature egress testing and physical device/LAN acceptance.
 - SEC-02 design is complete; Credential Manager implementation and provider adapters remain not started.
-- SEC-03 service/UI code is fast-CI validated; hosted-Windows and physical-device SQLCipher acceptance are pending.
+- Existing SEC-03 service/UI paths have prior fast-CI and hosted-Windows evidence. The newly added invalid-existing-key recovery service/UI and its regression tests are awaiting Fast Validation; physical-device SQLCipher acceptance remains pending.
 - SEC-06 dependency source/manifests are changed; lock regeneration and comprehensive audit/SBOM/package validation are pending.
 - No live database, DPAPI key, provider credential or user device was modified.
+
+
+### SEC-03 continuation — invalid protected-key recovery
+
+On 22 December 2026, extended `recover_database_master_key()` with an explicit `replace_invalid_key` mode. The service first authenticates the selected recovery envelope and verifies its key against the live encrypted DB with `PRAGMA quick_check`. It then tests any existing protected key independently. A key that still opens the database is never replaced. An invalid regular key file is atomically moved to a unique sibling quarantine file after an identity recheck and exclusive destination reservation; its bytes are preserved. The recovered key is installed through the existing DPAPI store, which retains exclusive-create semantics. If installation fails after quarantine, the service attempts to restore the original file and reports the quarantine location if restoration fails.
+
+The startup recovery dialog and Tools → Data Protection flow now expose this path only when status is `key_invalid_or_database_corrupt`. A database-corruption case cannot trigger quarantine unless the separately recovered key itself passes the database integrity check. Regression coverage includes successful quarantine, refusal to replace a valid key and fail-closed behavior when the recovery key does not pass integrity. Fast Validation #702 is running; do not close SEC-03 until that CI result and the physical HP Victus, power-loss and cross-process acceptance gates are complete.
