@@ -36,7 +36,7 @@ class SuppliedUIByokContractTests(unittest.TestCase):
     def test_composer_defaults_to_local_ollama(self):
         self.assertIn('self.chat_provider_box.addItem("Local AI", "local")', self.source)
         self.assertIn('self.chat_provider_box.addItem("OpenAI Direct", "openai")', self.source)
-        self.assertIn('self.chat_provider_box.currentData() == "openai"', self.source)
+        self.assertIn('selected_provider == "openai"', self.source)
 
     def test_settings_has_default_off_switch_and_hard_spending_limit_controls(self):
         self.assertIn('QCheckBox("Enable OpenAI cloud requests (default off)")', self.source)
