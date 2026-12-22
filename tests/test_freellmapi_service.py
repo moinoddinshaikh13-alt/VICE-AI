@@ -18,6 +18,8 @@ class FakeClient:
     def __init__(self, port):
         self.port = port
         self.calls = []
+    def close(self):
+        pass
     def list_ready_models(self, key):
         self.calls.append(("models", key))
         return ["auto", FREE_PROFILE_MODEL]
