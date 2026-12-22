@@ -2189,10 +2189,21 @@ class ViceMainWindow(QMainWindow):
         c_lay.setContentsMargins(16, 6, 12, 6)
         c_lay.setSpacing(8)
         self.chat_provider_box = QComboBox()
-        self.chat_provider_box.addItem("Local", "local")
-        self.chat_provider_box.addItem("OpenAI", "openai")
-        self.chat_provider_box.setFixedWidth(92)
-        self.chat_provider_box.setToolTip("Choose local Ollama or an explicitly approved OpenAI cloud request.")
+        self.chat_provider_box.addItem("Local AI", "local")
+        self.chat_provider_box.addItem("Automatic Cloud", "freellmapi")
+        self.chat_provider_box.addItem("Direct API", "openai")
+        self.chat_provider_box.setFixedWidth(142)
+        self.chat_provider_box.setToolTip(
+            "Local AI uses Ollama. Automatic Cloud uses the FreeLLMAPI vice-free chain. "
+            "Direct API uses your OpenAI key. Private Mode blocks both cloud choices."
+        )
+        ai_settings = load_config()
+        initial_ai_mode = "local" if ai_settings.get("private_mode_enabled") is True else ai_settings.get("ai_mode", "local")
+        initial_ai_index = self.chat_provider_box.findData(initial_ai_mode)
+        if initial_ai_index >= 0:
+            self.chat_provider_box.setCurrentIndex(initial_ai_index)
+        self.chat_provider_box.currentIndexChanged.connect(self._on_ai_mode_changed)
+        self._sync_ai_mode_controls()
         self.chat_input = QLineEdit()
         self.chat_input.setObjectName("ComposerInput")
         self.chat_input.setPlaceholderText("Message VICE…")
