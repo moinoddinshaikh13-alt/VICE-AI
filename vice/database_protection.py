@@ -271,8 +271,32 @@ def database_protection_status() -> dict:
             "message": "The database is encrypted but its protected DPAPI master-key file is missing.",
         }
 
+    rotation_journal = key_path.with_name(key_path.name + ".rotation.json")
+    if rotation_journal.exists() or rotation_journal.is_symlink():
+        return {
+            "state": "rotation_recovery_pending",
+            "encrypted": True,
+            "sqlcipher_available": True,
+            "key_state": "rotation_pending",
+            "message": (
+                "A SQLCipher key-rotation recovery journal is present. Preserve the database, "
+                "protected key, journal, staging file and recovery files; restart VICE only after "
+                "the pending rotation has been reviewed."
+            ),
+        }
+
     try:
-        connection = database.connect_database()
+        # Inspect the protected key without calling database.connect_database(),
+        # because normal DB startup may automatically mutate a pending rotation
+        # journal. This status check must not initiate recovery or change files.
+        from .key_store import _default_protector
+        from .sqlcipher_backend import connect_encrypted
+
+        _protect, unprotect = _default_protector()
+        key = unprotect(key_path.read_bytes())
+        if not isinstance(key, bytes) or len(key) != 32:
+            raise ValueError("Protected master key has an invalid value.")
+        connection = connect_encrypted(target, key)
         try:
             check = connection.execute("PRAGMA quick_check").fetchone()
             if not check or check[0] != "ok":
