@@ -44,17 +44,16 @@ class SuppliedUISkillsIntegrationContractTests(unittest.TestCase):
     def test_pdf_export_is_a_real_optional_document_service(self):
         source = self.read("vice/documents.py")
         self.assertIn("def export_document_pdf(", source)
-        self.assertIn("QPdfWriter", source)
-        self.assertIn("QTextDocument", source)
+        self.assertIn("from fpdf import FPDF", source)
         self.assertIn("os.O_EXCL", source)
         self.assertNotIn("reportlab", source.lower())
-        self.assertIn("QBuffer", source)
+        self.assertNotIn("Pillow", source)
         requirements = self.read("document-requirements.txt")
         self.assertIn("PySide6==6.10.3", requirements)
         self.assertNotIn("reportlab", requirements.lower())
         self.assertNotIn("pillow", requirements.lower())
         installer = self.read("install_document_extras.bat")
-        self.assertIn("PDF export support", installer)
+        self.assertIn("searchable PDF export support", installer)
 
 
 if __name__ == "__main__":
