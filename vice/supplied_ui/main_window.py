@@ -4731,9 +4731,14 @@ class ViceMainWindow(QMainWindow):
         elif job_id in {"storage_inventory", "storage_delete"}:
             self.storage_inventory_refresh_btn.setEnabled(True)
             self.storage_delete_btn.setEnabled(True)
-        elif job_id in {"privacy_inventory", "privacy_delete"}:
+        elif job_id == "privacy_inventory":
             self.privacy_inventory_btn.setEnabled(True)
             self.privacy_delete_btn.setEnabled(True)
+        elif job_id == "privacy_delete":
+            inventory_worker = self._background_workers.get("privacy_inventory")
+            inventory_running = bool(inventory_worker and inventory_worker.isRunning())
+            self.privacy_inventory_btn.setEnabled(not inventory_running)
+            self.privacy_delete_btn.setEnabled(not inventory_running)
         elif job_id == "voice_install":
             self._voice_profiles = self.voice_manager.catalogue()
             profile_id = getattr(self, "_voice_install_profile_id", None)
