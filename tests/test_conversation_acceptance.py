@@ -161,6 +161,7 @@ class ConversationAcceptanceTests(unittest.TestCase):
         )
         payload = client.session.calls[0][1]["json"]
         self.assertIs(payload["think"], True)
+        self.assertEqual(payload["options"]["num_predict"], 4096)
         self.assertEqual(result["text"], "Final answer.")
         self.assertNotIn("private reasoning", result["text"])
 
