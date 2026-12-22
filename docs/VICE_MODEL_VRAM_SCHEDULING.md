@@ -1,8 +1,8 @@
 # VICE local-model evaluation and VRAM scheduling
 
-**Status:** Design and evidence record only. No production model default, Ollama settings, ASR device policy or user runtime configuration is changed by this document.
+**Status:** User-approved model selection is implemented in the Phase 2 branch: `qwen3.5:4b` is the default for Quick/Auto/Think and `qwen3:4b-instruct-2507-q4_K_M` is the explicit fallback. The target-device VRAM/ASR coexistence policy remains unvalidated; no Ollama context, keep-alive or ASR device settings have been changed.
 
-## 1. Decision under evaluation
+## 1. Approved model decision
 
 The previous target-PC conversation benchmark already established that `qwen3:4b-instruct-2507-q4_K_M` was fast but did not meet VICE's conversational-quality bar. The existing report is:
 
@@ -10,7 +10,7 @@ The previous target-PC conversation benchmark already established that `qwen3:4b
 
 It covered 41 turns and both Chat/Voice surfaces. The report had zero automatic heuristic flags, but manual review identified poor Hinglish, awkward/garbled language, repeated correction handling, verbosity, stale current-product information and one severe Voice continuation that repeated content and ended incomplete. Human rubric fields were not filled. Do not treat zero heuristic flags as a quality pass.
 
-The user has now downloaded the Ollama candidate `qwen3.5:4b` (reported download size approximately 3.3–3.5 GB). This is an evaluation candidate, **not yet the approved VICE default**. Keep the existing selected model setting unchanged until the new candidate passes quality, latency and coexistence tests. Do not pull or download any model automatically.
+The user has made the final model decision: `qwen3.5:4b` is the default conversation model for Quick, Auto and Think. `qwen3:4b-instruct-2507-q4_K_M` is the configured fallback if Qwen3.5 is not installed. The obsolete standalone `qwen3:4b` model is not a supported selection. Config schema v5 migrates exact former shipped defaults to Qwen3.5, preserves custom model names, and adds the Qwen3 Instruct fallback. The model router checks the installed local Ollama inventory and chooses the fallback without downloading anything. Target-device latency, VRAM and voice coexistence acceptance remain open; these measurements do not reverse the user's model choice automatically.
 
 ## 2. Candidate model facts and memory implications
 
@@ -75,12 +75,12 @@ Use local diagnostics only. Do not upload private transcripts or audio to extern
 
 ## 6. Evaluation sequence
 
-1. Confirm the installed tag/digest and current GPU baseline; do not alter the active VICE model config.
-2. Run one targeted paired conversational acceptance harness with `--model qwen3.5:4b --surface both --think both --scenario casual_emotional_boundary --scenario natural_follow_up --scenario correction_handling --scenario honest_ai_identity`. This compares the same four high-value scenarios in Chat/Voice and Think OFF/ON (36 user turns total), sends Ollama's top-level `think` flag, uses VICE's 512-token OFF / 4096-token ON budgets by default, and does not change VICE's default model. It checks the casual-conversation boundary, context/follow-up, correction handling and honest identity without repeating the entire benchmark.
-3. Compare the candidate report with the already-existing 21 December Qwen3 Instruct report. Human-review the same scenarios; automatic flags alone are insufficient.
-4. Run the voice acceptance harness against the same microphone/sample conditions while recording `ollama ps` and GPU memory. Test Qwen ASR with the LLM resident and then Faster-Whisper fallback.
-5. Only after measurements, decide whether to retain the candidate, adjust its Ollama sampling parameters, implement a GPU resource coordinator, or use CPU ASR while the LLM is resident.
-6. If Qwen3.5 passes quality and coexistence, make a separately reviewed config-default change with rollback and regression tests. Until then, it remains an installed candidate only.
+1. Confirm the installed Qwen3.5 and Qwen3 Instruct fallback tags/digests, then capture the idle GPU baseline.
+2. Keep Qwen3.5 as the configured default and load it through VICE; capture `ollama ps`, VRAM, cold/warm latency and token speed.
+3. Run the voice acceptance harness while Qwen3.5 remains resident. Record Qwen3-ASR's selected CUDA/CPU device and Faster-Whisper fallback behavior.
+4. Test ten consecutive voice turns, recording any CUDA OOM, ASR fallback, transcript regression, model reload or UI stall.
+5. Verify fallback routing by temporarily testing the router with Qwen3.5 absent from the installed inventory (without uninstalling the user's actual model); ensure Qwen3 Instruct is selected and no model is downloaded.
+6. Implement any shared GPU resource coordination only if measurements show a real contention problem. Keep the user-approved model choice; adjust ASR scheduling or safe resource settings based on evidence.
 
 ## 7. Useful PowerShell diagnostics
 
