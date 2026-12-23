@@ -379,7 +379,7 @@ class VoiceReadinessTests(unittest.TestCase):
             for path in _sherpa_model_files(kws):
                 path.write_bytes(b"fixture")
             (kws / "keywords.txt").write_text(
-                "v i s :2.0 #0.15 @VICE\nh e y v i s :2.0 #0.12 @HEY_VICE\n", encoding="utf-8"
+                "h e y v i s :2.0 #0.12 @HEY_VICE\n", encoding="utf-8"
             )
             with patch(
                 "importlib.util.find_spec",
