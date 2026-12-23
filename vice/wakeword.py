@@ -475,7 +475,18 @@ class WakeWordListener:
                 from .voice import _read_audio_frames, _select_capture_sample_rate, resolve_input_device
                 from .microphone_capture import acquire_microphone_capture, release_microphone_capture
 
-                spotter = _create_sherpa_keyword_spotter(model_path)
+                if self._active_engine == "porcupine":
+                    spotter = _create_porcupine_keyword_spotter(
+                        self.porcupine_access_key,
+                        self.porcupine_keyword_path,
+                        sensitivity=self.porcupine_sensitivity,
+                    )
+                    frame_samples = spotter.frame_length
+                    detector_name = spotter.detector_name
+                else:
+                    spotter = _create_sherpa_keyword_spotter(model_path)
+                    frame_samples = FRAME_SAMPLES
+                    detector_name = "Sherpa-ONNX CPU KWS"
                 keyword_stream = spotter.create_stream()
 
                 try:
@@ -529,7 +540,7 @@ class WakeWordListener:
                         from .voice import _select_capture_channels, _MonoInputStream
                         capture_channels = _select_capture_channels(sd, selected_input, sample_rate=capture_rate)
                         native_blocksize = max(
-                            1, int(round(FRAME_SAMPLES * capture_rate / SAMPLE_RATE))
+                            1, int(round(frame_samples * capture_rate / SAMPLE_RATE))
                         )
                         native_stream = sd.RawInputStream(
                             samplerate=capture_rate,
@@ -553,11 +564,13 @@ class WakeWordListener:
                                 input_device=str(info.get("name", "Windows default microphone")),
                                 input_host_api=host or None,
                                 sample_rate=capture_rate,
+                                frame_ms=round(frame_samples * 1000 / SAMPLE_RATE, 1),
+                                detector=detector_name,
                                 retry_count=retry_count,
                                 audio_level=0.0,
                             )
                             if on_detector:
-                                on_detector("Sherpa-ONNX CPU KWS")
+                                on_detector(detector_name)
 
                             from .voice import _ResampledInputStream
                             mono_stream = _MonoInputStream(native_stream, capture_channels)
@@ -577,7 +590,7 @@ class WakeWordListener:
                             while not self._stop.is_set() and not self._device_changed.is_set():
                                 data, overflowed = _read_audio_frames(
                                     stream,
-                                    FRAME_SAMPLES,
+                                    frame_samples,
                                     cancel_event=self._stop,
                                     device_changed=self._device_changed,
                                     timeout_seconds=2.5,
@@ -587,7 +600,7 @@ class WakeWordListener:
                                 # Normalize bytes, memoryviews, arrays and adapter
                                 # buffers once. Only a complete int16 frame may reach
                                 # Sherpa or make the listener report healthy capture.
-                                audio = _normalize_pcm16_frame(data, FRAME_SAMPLES)
+                                audio = _normalize_pcm16_frame(data, frame_samples)
                                 if not audio:
                                     if not ready_announced and time.monotonic() >= first_frame_deadline:
                                         raise RuntimeError(
