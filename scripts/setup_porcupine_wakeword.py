@@ -79,7 +79,9 @@ def main() -> int:
     except Exception as exc:
         temporary.unlink(missing_ok=True)
         print(
-            f"Porcupine model generation failed: {type(exc).__name__}: {exc}",
+            f"Porcupine model generation failed ({type(exc).__name__}). "
+            "Check the AccessKey, network connection and Picovoice account; "
+            "provider exception details are withheld to protect credentials.",
             file=sys.stderr,
         )
         return 1
