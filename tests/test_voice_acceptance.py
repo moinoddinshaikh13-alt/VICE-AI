@@ -2,7 +2,7 @@ import importlib.util
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "voice_acceptance.py"
 SPEC = importlib.util.spec_from_file_location("vice_voice_acceptance", SCRIPT)
