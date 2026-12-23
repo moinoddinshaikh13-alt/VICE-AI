@@ -127,7 +127,7 @@ class RealWakeWordAcousticSmokeTests(unittest.TestCase):
             root = Path(temp)
             raw = root / "keywords_raw.txt"
             generated = root / "keywords.txt"
-            raw.write_text("VICE :2.0 #0.15 @VICE\nHEY VICE :2.0 #0.12 @HEY_VICE\n", encoding="utf-8")
+            raw.write_text("VICE @VICE\nHEY VICE @HEY_VICE\n", encoding="utf-8")
             subprocess.run(
                 [
                     "sherpa-onnx-cli", "text2token",
