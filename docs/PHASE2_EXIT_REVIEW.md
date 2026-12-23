@@ -2,7 +2,7 @@
 
 **Branch:** `feature/phase2-conversation-quality`  
 **Base / PR target:** `vice-reset` (PR #30; draft)  
-**Review status:** Repository-side review in progress; Phase 2 is **not yet accepted**.  
+**Review status:** **Phase 2 implementation complete; testing and final acceptance pending.**  
 **Scope:** Conversation continuity, context isolation, response quality, local model evaluation, voice acceptance and regression evidence.
 
 ## 1. Approved model configuration
@@ -43,9 +43,9 @@ At the final reviewed branch head `8057cce3da1e6ad6a1bd709c1ecf7eac2e6e6c5a`:
 - Both final-head runs were triggered by draft PR #30 targeting `vice-reset`.
 - These runs establish hosted CI success for the exact reviewed branch head. They do not execute the local Ollama model comparison or target-device voice acceptance.
 
-## 3. Remaining repository-side acceptance work
+## 3. Pending testing and final acceptance
 
-The following must be completed before a Phase 2 acceptance claim:
+The following are explicitly deferred to the target-device/model testing gate. They do not block the implementation-complete milestone, but they do block final tested/production acceptance:
 
 - Run the local acceptance harness against the approved default `qwen3.5:4b` for Chat and Voice, Think OFF and ON, using the agreed scenario set.
 - Run the same controlled scenario set against the retained Qwen3 Instruct fallback for comparison, without changing configured defaults.
@@ -68,9 +68,11 @@ These checks cannot be certified by hosted CI or source inspection:
 
 Record test date, device, OS, model digest, audio device, scenario, observed result and logs. Do not include private conversation content or credentials in public CI artifacts.
 
-## 5. Exit criteria
+## 5. Milestone decision and acceptance criteria
 
-Phase 2 may be marked **complete** only when all of the following are true:
+**Implementation milestone: COMPLETE.** The repository-side implementation and hosted CI work for this Phase 2 milestone are complete. The final branch head's fast and comprehensive CI are green.
+
+**Testing / final acceptance milestone: PENDING.** The following remain required before claiming that Phase 2 is fully tested or production-accepted:
 
 1. Source-level conversation routing and isolation tests pass.
 2. Default and fallback model evaluations are complete and manually reviewed.
@@ -82,4 +84,6 @@ Phase 2 may be marked **complete** only when all of the following are true:
 
 ## 6. Current decision
 
-**Phase 2 remains open.** Repository-level architecture and selected regression coverage are in place, and fast plus comprehensive hosted CI both pass on the exact reviewed branch head. The local model comparison, manual response review and target-device acceptance have not been established by this review. Do not label those items passed until their evidence is attached.
+**Phase 2 implementation is COMPLETE; testing is PENDING.** Repository-level implementation, regression coverage and final-head hosted CI are complete for this milestone. The local model comparison, manual response review and target-device acceptance have not yet been established. Keep these as explicit pending test gates; do not label them passed.
+
+**Next phase:** proceed to canonical Phase 3 — Quick / Think / Auto — as defined in `docs/VICE_MASTER_ROADMAP.md`. The older voice-first Phase 3 heading in `docs/PHASE2_3_STATUS.md` is now identified as a legacy execution note, not the canonical phase sequence.
