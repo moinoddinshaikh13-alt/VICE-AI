@@ -8,6 +8,7 @@ on:
       - vice-reset
       - feature/phase2-conversation-quality
       - feature/phase3-memory-continuity
+      - feature/phase4-voice-reliability
     paths:
       - 'validation-milestones/**'
   workflow_dispatch:
