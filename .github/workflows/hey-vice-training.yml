@@ -44,6 +44,7 @@ jobs:
         run: |
           git clone --depth 1 "$OWW_REPO" training-upstream/openWakeWord
           git clone --depth 1 "$PIPER_REPO" training-upstream/piper-sample-generator
+          python -m pip install --no-deps -e training-upstream/openWakeWord
       - name: Download Piper checkpoint
         run: |
           mkdir -p training-upstream/piper-sample-generator/models
