@@ -25,9 +25,6 @@ def _build_listener(args):
 
     cfg = load_config()
     root = PROJECT_ROOT
-    legacy_model = Path(cfg.get("vosk_model_path", "models/vosk-model-small-en-us-0.15"))
-    if not legacy_model.is_absolute():
-        legacy_model = root / legacy_model
     configured = cfg.get("wake_word_model_path")
     if configured and Path(str(configured)).name == (
         "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01"
@@ -41,7 +38,7 @@ def _build_listener(args):
     if not keyword_model.is_absolute():
         keyword_model = root / keyword_model
     listener = WakeWordListener(
-        str(legacy_model),
+        "",
         "hey vice",
         input_device=args.device if args.device is not None else cfg.get("voice_input_device", "default"),
         keyword_model_path=str(keyword_model),
