@@ -86,11 +86,6 @@ def _run_attempt(listener_factory, index, total, timeout, voice_threshold, phras
     reconnects = []
 
     listener = listener_factory()
-    wake_count = {"value": 0}
-
-    def on_wake():
-        wake_count["value"] += 1
-
     def on_status(snapshot):
         latest["snapshot"] = dict(snapshot)
         if not armed.is_set():
@@ -154,19 +149,26 @@ def _run_attempt(listener_factory, index, total, timeout, voice_threshold, phras
             f"MISS / FALSE REJECT · no wake event within {timeout:.1f}s "
             f"· last mic level {level * 100:.0f}%"
         )
+    print(
+        "Listener:", result["detector"], "·", result["input_device"],
+        "·", result["input_host_api"], "· frames:", result["audio_frames"],
+        "· reconnects:", result["reconnects"],
+    )
     if result["error"]:
         print("Listener error:", result["error"])
-    if result["reconnects"]:
-        print("Stream reconnects during attempt:", result["reconnects"])
     return result
 
 
-def _run_soak(listener_factory, duration, voice_threshold):
+def _run_soak(listener_factory, duration):
     ready = threading.Event()
     errors = []
     reconnects = []
     latest = {"snapshot": {}}
+    wake_count = {"value": 0}
     listener = listener_factory()
+
+    def on_wake():
+        wake_count["value"] += 1
 
     def on_status(snapshot):
         latest["snapshot"] = dict(snapshot)
