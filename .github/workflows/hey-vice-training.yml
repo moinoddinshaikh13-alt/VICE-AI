@@ -78,7 +78,9 @@ jobs:
           cfg["output_dir"]=str(Path("candidate-output").resolve())
           cfg["false_positive_validation_data_path"]=str(Path("validation_set_features.npy").resolve())
           cfg["feature_data_files"]={}
-          cfg["n_samples"]=1000\n          cfg["n_samples_val"]=200\n          cfg["tts_batch_size"]=56
+          cfg["n_samples"]=1000
+          cfg["n_samples_val"]=200
+          cfg["tts_batch_size"]=56
           cfg["batch_n_per_class"]={"adversarial_negative":32,"positive":32}
           cfg["rir_paths"]=[]
           cfg["background_paths"]=[]
