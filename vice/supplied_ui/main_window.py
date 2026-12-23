@@ -8623,14 +8623,23 @@ class ViceMainWindow(QMainWindow):
         except RuntimeError:
             self._live_session.standby()
             self._live_generation = self._live_session.activate()
+        # ACTIVATE is not yet LISTENING. The capture scheduler below refuses
+        # to open the microphone until the session has made this transition.
+        # Perform it here so an empty wake transcript still starts the first
+        # live speech-capture worker instead of leaving the UI falsely "listening".
+        if not self._live_session.listening(self._live_generation):
+            self._end_live_session(
+                "Live Mode could not enter its listening state.",
+                restore_wake=True,
+            )
+            return False
         self._live_mode_active = True
         self._live_capture_pending = False
         self._live_idle_timer.start()
-        self.voice_status_lbl.setText("Live Mode active · Listening…")
+        self.voice_status_lbl.setText("Live Mode starting · Opening microphone…")
         self._update_live_mode_setting_status()
         if wake_transcript:
-            if self._live_session.listening(self._live_generation):
-                self._on_live_transcript(wake_transcript)
+            self._on_live_transcript(wake_transcript)
         else:
             self._start_next_live_capture()
         return True
