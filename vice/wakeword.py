@@ -361,7 +361,7 @@ class WakeWordListener:
                             sd, selected_input, target_rate=SAMPLE_RATE
                         )
                         from .voice import _select_capture_channels, _MonoInputStream
-                        capture_channels = _select_capture_channels(sd, selected_input)
+                        capture_channels = _select_capture_channels(sd, selected_input, sample_rate=capture_rate)
                         native_blocksize = max(
                             1, int(round(FRAME_SAMPLES * capture_rate / SAMPLE_RATE))
                         )
