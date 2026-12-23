@@ -160,9 +160,7 @@ jobs:
         with:
           name: hey-vice-feature-checkpoint-${{ github.run_id }}
           path: |
-            candidate-output/hey_vice/*features*.npy
-            candidate-output/hey_vice/positive_test/*.wav
-            candidate-output/hey_vice/negative_test/*.wav
+            candidate-output/hey_vice/
             validation_set_features.npy
             training-config.yml
             clip-manifest.json
