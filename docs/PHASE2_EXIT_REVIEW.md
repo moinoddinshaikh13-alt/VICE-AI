@@ -33,11 +33,15 @@
 
 ### CI evidence at the reviewed baseline
 
-At commit `aed75bbc3d02cdd4b70d701938778c6d6ac24189`:
+At the earlier baseline commit `aed75bbc3d02cdd4b70d701938778c6d6ac24189`:
 - VICE fast validation run #971: passed.
 - VICE validation run #2259: passed.
-- The branch is the head of draft PR #30 targeting `vice-reset`.
-- These runs validate the committed repository state at that SHA. They do not validate later documentation commits until their own CI runs finish.
+
+At the final reviewed branch head `8057cce3da1e6ad6a1bd709c1ecf7eac2e6e6c5a`:
+- VICE fast validation run #973: passed (2/2 jobs).
+- VICE validation run #2261: passed (13/13 jobs), including Windows Python 3.11–3.14 SQLCipher/DPAPI/ACL coverage, Linux Python 3.11–3.14, dependency audit and SBOM, Android `assembleDebug`, and Windows clean-install/package smoke.
+- Both final-head runs were triggered by draft PR #30 targeting `vice-reset`.
+- These runs establish hosted CI success for the exact reviewed branch head. They do not execute the local Ollama model comparison or target-device voice acceptance.
 
 ## 3. Remaining repository-side acceptance work
 
@@ -47,9 +51,8 @@ The following must be completed before a Phase 2 acceptance claim:
 - Run the same controlled scenario set against the retained Qwen3 Instruct fallback for comparison, without changing configured defaults.
 - Review all responses manually for naturalness, contextual accuracy, directness, concision, language matching and honesty. A critical fabricated-memory/action/capability claim is a failure regardless of average score.
 - Review diagnostic flags and latency/token metrics; record model digest, prompt hash, cold versus warm latency and completion status.
-- Add or adjust prompt/runtime behaviour only when a reproducible failure is identified; add regression tests for each code correction.
-- Re-run fast and comprehensive CI against the final code commit and record the exact SHAs and run URLs.
-- Reconcile the Phase 2 tracker and documentation with actual evidence.
+- Add or adjust prompt/runtime behaviour only when a reproducible failure is identified; add regression tests for each code correction. Do not make speculative prompt changes without a reproducible failing sample.
+- Reconcile the Phase 2 tracker with the local model and target-device evidence after those checks.
 
 ## 4. Target-device acceptance (requires the user's Windows PC)
 
@@ -79,4 +82,4 @@ Phase 2 may be marked **complete** only when all of the following are true:
 
 ## 6. Current decision
 
-**Phase 2 remains open.** Repository-level architecture and selected regression coverage are in place, and the recorded CI baseline is green. The model comparison, manual response review, complete final-head CI evidence and target-device acceptance have not been established by this review. Do not label those items passed until their evidence is attached.
+**Phase 2 remains open.** Repository-level architecture and selected regression coverage are in place, and fast plus comprehensive hosted CI both pass on the exact reviewed branch head. The local model comparison, manual response review and target-device acceptance have not been established by this review. Do not label those items passed until their evidence is attached.
