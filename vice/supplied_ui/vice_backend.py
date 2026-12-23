@@ -714,10 +714,16 @@ class WindowsActionBroker:
 
 
     def _load_action_state_strict(self, conversation_id):
-        """Read conversation state without hiding storage or schema failures."""
+        """Read conversation state without hiding storage or schema failures.
+
+        Database schema initialization belongs to application startup and explicit
+        store operations. Re-running the full schema initializer on every request
+        adds DDL work to the routing hot path and can interfere with concurrent
+        SQLite transactions. A missing/unavailable schema still raises here, so
+        pending-clarification transitions remain fail-closed.
+        """
         if conversation_id is None:
             return {}
-        _ensure_db()
         record = database.get_conversation_action_state(int(conversation_id))
         if record is None:
             return {}
@@ -748,6 +754,10 @@ class WindowsActionBroker:
                 state.update(updates)
                 return database.save_conversation_action_state(int(conversation_id), state)
         except Exception:
+            logging.getLogger(__name__).exception(
+                "Could not persist conversation action state for conversation %r",
+                conversation_id,
+            )
             return False
 
     def _clear_pending_question(self, conversation_id, pending_state=None, expected_pending=None):
