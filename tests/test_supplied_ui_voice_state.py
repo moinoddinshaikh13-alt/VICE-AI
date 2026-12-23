@@ -971,5 +971,73 @@ class SuppliedWorkspaceVoiceStateTests(unittest.TestCase):
         self.assertEqual(resumed, [True])
 
 
+
+@unittest.skipUnless(HAS_SUPPLIED_UI, "PySide6 supplied desktop UI is optional")
+class WakeAcknowledgementHandoffTests(unittest.TestCase):
+    def test_wake_acknowledgement_is_spoken_before_followup_microphone_opens(self):
+        from vice.wake_acknowledgements import INITIAL_GREETING, WakeAcknowledgementPicker
+
+        callbacks = []
+        microphone_starts = []
+        spoken = []
+
+        class _FakeTimer:
+            @staticmethod
+            def singleShot(_delay, _parent, callback):
+                callbacks.append(callback)
+
+        class _FakeTTS:
+            def speak(self, text, rate=1.0):
+                spoken.append((text, rate))
+
+        class _FakeButton:
+            def setEnabled(self, _enabled):
+                pass
+
+        class _FakeStatus:
+            def setText(self, _text):
+                pass
+
+        window = type("WakeWindow", (), {})()
+        window._wake_word_resume_requested = False
+        window._wake_followup_pending = False
+        window._wake_followup_generation = 0
+        window._wake_followup_command = ""
+        window._wake_ack_picker = WakeAcknowledgementPicker()
+        window._microphone_handoff_generation = 4
+        window.wake_worker = None
+        window.wake_btn = _FakeButton()
+        window.voice_status_lbl = _FakeStatus()
+        window.tts = _FakeTTS()
+        window.broker = _Broker()
+        window._live_mode_enabled = False
+        window._set_wake_button_state = lambda *_args, **_kwargs: None
+        window._navigate = lambda _target: None
+        window._toggle_voice_mic = lambda: microphone_starts.append(True)
+
+        with patch("vice.supplied_ui.main_window.QTimer", _FakeTimer):
+            ViceMainWindow._on_wakeword_detected(window, "")
+            self.assertEqual(len(callbacks), 1)
+            callbacks.pop(0)()  # microphone-release continuation
+
+        self.assertEqual(spoken, [(INITIAL_GREETING, 1.0)])
+        self.assertEqual(microphone_starts, [])
+        self.assertTrue(window._wake_followup_pending)
+
+        self.assertTrue(
+            ViceMainWindow._complete_wake_followup(
+                window, window._wake_followup_generation
+            )
+        )
+        self.assertEqual(microphone_starts, [True])
+        self.assertFalse(window._wake_followup_pending)
+        self.assertFalse(
+            ViceMainWindow._complete_wake_followup(
+                window, window._wake_followup_generation
+            )
+        )
+        self.assertEqual(microphone_starts, [True])
+
+
 if __name__ == "__main__":
     unittest.main()
