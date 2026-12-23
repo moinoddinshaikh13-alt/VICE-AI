@@ -51,6 +51,8 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements-core.txt -r requirements-test.txt
           python -m pip install --no-deps -r pdf-requirements.txt
+      - name: Audit tracked files for removed wake-vendor references
+        run: python scripts/audit_legacy_wake_dependencies.py
       - name: Compile application and test sources
         run: python -m compileall -q main.py launch_vice.py vice tests
       - name: Generate read-only VICE RESET AST/config/process audit

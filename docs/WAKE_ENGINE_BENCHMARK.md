@@ -44,3 +44,24 @@ The upstream project still describes custom training as an advanced/early workfl
 - Measure warm and cold model load, RSS, sustained CPU use, p50/p95 frame inference, positive recall, negative false accepts and background false triggers.
 - Run live microphone tests and endpoint-disconnect/reconnect tests on the HP Victus.
 - Do not replace Sherpa until a custom Hey VICE model meets the agreed recall/false-accept targets and wins the resource/latency comparison.
+
+
+## Building the labelled Hey VICE corpus
+
+The repository does not contain a user-recorded corpus. Do not substitute built-in Hey Jarvis/Alexa clips or generated speech for real Hey VICE positive samples. Use the local, consent-based collector after installing VICE's existing `sounddevice` and `numpy` dependencies:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\collect_wakeword_corpus.py --output "$env:LOCALAPPDATA\ViceAI\wake-corpus" --speaker-id speaker_01 --takes 10
+```
+
+It records 10 takes each of the positive phrase, near-word negatives and background speech by default. Use pseudonymous speaker IDs, obtain each speaker's consent, avoid bystanders, and keep the corpus local. The collector writes mono 16 kHz PCM16 WAVs plus a JSONL label manifest. It does not upload audio or train a model. Add separate speakers and quiet/noisy-room conditions before drawing conclusions.
+
+Compare each model on the same corpus:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\compare_wakeword_engines.py --engine sherpa --model "$env:LOCALAPPDATA\ViceAI\models\sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20" --corpus "$env:LOCALAPPDATA\ViceAI\wake-corpus" --json-out sherpa-corpus-report.json
+.\.venv\Scripts\python.exe scripts\compare_wakeword_engines.py --engine openwakeword --model "C:\path\to\hey_vice.onnx" --melspec "C:\path\to\melspectrogram.onnx" --embedding "C:\path\to\embedding_model.onnx" --corpus "$env:LOCALAPPDATA\ViceAI\wake-corpus" --json-out openwakeword-corpus-report.json
+.\.venv\Scripts\python.exe scripts\compare_wakeword_engines.py --engine microwakeword --model "C:\path\to\hey_vice.json" --corpus "$env:LOCALAPPDATA\ViceAI\wake-corpus" --json-out microwakeword-corpus-report.json
+```
+
+The comparison runner reports per-label hits, misses/false activations, first detection offset and frame-processing latency. Sherpa is the baseline. Thresholds must be calibrated and reported separately; a model comparison is valid only when the same held-out recordings are used. The scripts prepare and evaluate the corpus, but actual recording and model training remain local steps because VICE needs your voice, consenting additional speakers, and representative room/background audio.
