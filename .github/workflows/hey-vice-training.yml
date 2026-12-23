@@ -229,16 +229,26 @@ jobs:
           AudioFeatures(device="cpu",ncpu=1,inference_framework="onnx")
           print("Training feature-model preflight PASS")
           PY
+      - name: Rebuild training config and validate feature checkpoint
+        run: |
+          curl --fail --location --retry 5 --retry-all-errors https://huggingface.co/datasets/davidscripka/openwakeword_features/resolve/985bf1b47e7f19c07741af82bfe32d5a9dc56096/validation_set_features.npy --output candidate-output/hey_vice/validation_set_features.npy
+          echo "a56a8a0f8e0efb91900acc6de4c0cdf4c564842e8475a7d49b36c039e17a690f  candidate-output/hey_vice/validation_set_features.npy" | sha256sum --check
+          python - <<'PY'
+          import yaml, numpy as np
+          from pathlib import Path
+          root=Path("candidate-output/hey_vice")
+          for name in ("positive_features_train.npy","negative_features_train.npy","positive_features_test.npy","negative_features_test.npy"):
+              a=np.load(root/name,mmap_mode="r")
+              print(name,a.shape,a.dtype)
+              assert a.ndim==3 and a.shape[0]>0
+          cfg=yaml.safe_load(Path("wakeword-training/hey-vice.yml").read_text())
+          cfg.update(piper_sample_generator_path=str(Path("training-upstream/piper-sample-generator").resolve()),output_dir=str(Path("candidate-output").resolve()),n_samples=1000,n_samples_val=200,tts_batch_size=56,steps=1500,batch_n_per_class={"adversarial_negative":32,"positive":32},feature_data_files={},rir_paths=[],background_paths=[],background_paths_duplication_rate=[])
+          cfg["false_positive_validation_data_path"]=str((root/"validation_set_features.npy").resolve())
+          (root/"training-config.yml").write_text(yaml.safe_dump(cfg,sort_keys=False))
+          print("Feature checkpoint and training configuration: PASS")
+          PY
       - name: Train classifier and export ONNX
         run: |
-          python - <<'PY'
-          import yaml
-          from pathlib import Path
-          cfg=yaml.safe_load(Path("candidate-output/hey_vice/training-config.yml").read_text())
-          cfg["output_dir"]=str(Path("candidate-output").resolve())
-          cfg["false_positive_validation_data_path"]=str(Path("candidate-output/hey_vice/validation_set_features.npy").resolve())
-          Path("candidate-output/hey_vice/training-config.yml").write_text(yaml.safe_dump(cfg,sort_keys=False))
-          PY
           python training-upstream/openWakeWord/openwakeword/train.py --training_config candidate-output/hey_vice/training-config.yml --train_model
           test -s candidate-output/hey_vice.onnx
       - uses: actions/upload-artifact@v7
