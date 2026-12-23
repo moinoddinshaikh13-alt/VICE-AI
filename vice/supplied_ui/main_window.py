@@ -981,10 +981,17 @@ class ViceMainWindow(QMainWindow):
         # Auto remains available as a separate, explicit response-mode choice.
         self.response_mode = "quick"
         self.chats: List[Dict] = load_chats()
-        if not self.chats:
+        # A populated recent conversation must not silently become the Standard
+        # Mode voice context after application restart. Reuse an empty draft if
+        # one exists; otherwise create a fresh conversation while preserving all
+        # previously saved chats for intentional selection from Recent Chats.
+        from vice.conversation_session import find_empty_startup_conversation
+        startup_chat = find_empty_startup_conversation(self.chats)
+        if startup_chat is None:
             new_id = create_chat()
-            self.chats = [{"id": str(new_id), "title": "New chat", "messages": []}]
-        self.active_chat_id: str = self.chats[0]["id"]
+            startup_chat = {"id": str(new_id), "title": "New chat", "messages": []}
+            self.chats.insert(0, startup_chat)
+        self.active_chat_id: str = str(startup_chat["id"])
 
         self.reminders: List[Dict] = get_reminders()
         self.recurring_reminders: List[Dict] = get_recurring_reminders()
