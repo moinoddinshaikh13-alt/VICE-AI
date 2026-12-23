@@ -9,6 +9,7 @@ from vice.wakeword import (
     WakeWordListener,
     WakeWordUnavailable,
     _create_sherpa_keyword_spotter,
+    _create_porcupine_keyword_spotter,
     _is_vice_keyword,
     _model_is_ready,
     _normalize_keyword_result,
@@ -62,6 +63,74 @@ class ModelValidationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             with self.assertRaisesRegex(WakeWordUnavailable, "setup_voice_model"):
                 _create_sherpa_keyword_spotter(Path(root), SimpleNamespace(KeywordSpotter=lambda **_: object()))
+
+
+class PorcupineAdapterTests(unittest.TestCase):
+    def test_factory_builds_custom_detector_and_streams_native_frames(self):
+        import numpy as np
+
+        captured = {}
+
+        class FakeEngine:
+            sample_rate = 16000
+            frame_length = 512
+
+            def process(self, frame):
+                captured.setdefault("frames", []).append(list(frame))
+                return 0
+
+            def delete(self):
+                captured["deleted"] = True
+
+        class FakeModule:
+            @staticmethod
+            def create(**kwargs):
+                captured["kwargs"] = kwargs
+                return FakeEngine()
+
+        with tempfile.TemporaryDirectory() as root:
+            model = Path(root) / "hey-vice_windows.ppn"
+            model.write_bytes(b"model")
+            detector = _create_porcupine_keyword_spotter(
+                "test-access-key", model, sensitivity=0.65,
+                porcupine_module=FakeModule,
+            )
+            stream = detector.create_stream()
+            stream.accept_waveform(16000, np.full(1024, 0.1, dtype=np.float32))
+            self.assertTrue(detector.is_ready(stream))
+            detector.decode_stream(stream)
+            self.assertEqual(detector.get_result(stream), "hey vice")
+            self.assertEqual(len(captured["frames"][0]), 512)
+            self.assertEqual(captured["kwargs"]["sensitivities"], [0.65])
+            self.assertEqual(captured["kwargs"]["keyword_paths"], [str(model)])
+            detector.reset_stream(stream)
+            self.assertFalse(detector.is_ready(stream))
+            detector.close()
+            self.assertTrue(captured["deleted"])
+
+    def test_factory_requires_access_key_and_custom_model(self):
+        with tempfile.TemporaryDirectory() as root:
+            model = Path(root) / "missing.ppn"
+            with self.assertRaisesRegex(WakeWordUnavailable, "VICE_PORCUPINE_ACCESS_KEY"):
+                _create_porcupine_keyword_spotter("", model)
+            model.write_bytes(b"model")
+            with self.assertRaisesRegex(WakeWordUnavailable, "sensitivity"):
+                _create_porcupine_keyword_spotter(
+                    "test-key", model, sensitivity=1.5,
+                    porcupine_module=SimpleNamespace(create=lambda **_: object()),
+                )
+
+    def test_listener_requires_porcupine_key_and_model_when_explicitly_selected(self):
+        listener = WakeWordListener(
+            "unused",
+            detector_engine="porcupine",
+            porcupine_access_key="",
+            porcupine_keyword_path="missing.ppn",
+        )
+        with self.assertRaisesRegex(WakeWordUnavailable, "Porcupine requires"):
+            listener.start(lambda: None)
+        self.assertEqual(listener.state, "ERROR")
+
 
 
 class PCMFrameNormalizationTests(unittest.TestCase):
