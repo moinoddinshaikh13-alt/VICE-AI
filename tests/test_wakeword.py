@@ -442,7 +442,6 @@ class RuntimeDetectionTests(unittest.TestCase):
         from types import ModuleType
         from unittest.mock import patch
         from vice import voice
-        import numpy as np
 
         with tempfile.TemporaryDirectory() as root:
             model = Path(root) / "hey-vice_windows.ppn"
