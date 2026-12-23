@@ -1,0 +1,82 @@
+# Phase 2 — Conversation Quality Exit Review
+
+**Branch:** `feature/phase2-conversation-quality`  
+**Base / PR target:** `vice-reset` (PR #30; draft)  
+**Review status:** Repository-side review in progress; Phase 2 is **not yet accepted**.  
+**Scope:** Conversation continuity, context isolation, response quality, local model evaluation, voice acceptance and regression evidence.
+
+## 1. Approved model configuration
+
+- Default conversation model: `qwen3.5:4b`.
+- Fallback model: `qwen3:4b-instruct-2507-q4_K_M`.
+- The fallback must remain available. Do not remove it or change model defaults as part of evaluation.
+- The acceptance harness pins the model under test and reads configuration without invoking migration-capable configuration loading. It does not download models or modify runtime settings.
+
+## 2. Repository-side evidence already present
+
+### Conversation context and isolation
+
+- The desktop UI's main voice and chat paths use the active chat's message list and conversation ID. They are two interfaces to the same selected conversation, not separate histories.
+- Creating a chat inserts an empty chat and makes it active; selecting a recent chat changes the active ID and reloads its messages.
+- Conversation summaries are keyed by conversation ID, and the context tests include isolation checks for two conversations.
+- Runtime capability facts describe process, platform and feature readiness. They are not a personal-memory retrieval mechanism.
+- Automatic conversation summaries are disabled by default in the reviewed configuration. When disabled, the context builder returns bounded history without loading or generating a summary.
+- These source-level findings do not replace end-to-end testing of the installed desktop application and its persistent database.
+
+### Prompt, language and response diagnostics
+
+- The evaluation harness uses VICE's production prompt builder and surface policies rather than maintaining a duplicate prompt.
+- It records response text, prompt hash, model digest, timing and token metrics, and includes conservative flags for repeated sentences, possible continuation-prompt echo and unrequested recaps.
+- The harness does not rewrite model output. Diagnostic flags are review aids, not quality verdicts.
+- Hindi-to-Roman transliteration has focused unit coverage for mixed Hinglish, preserved English/punctuation/spacing, unchanged English, unknown Hindi words, conjuncts and final schwa.
+- Transliteration improves script consistency; it cannot repair words incorrectly recognized by ASR or guarantee natural model-generated Hinglish.
+
+### CI evidence at the reviewed baseline
+
+At commit `aed75bbc3d02cdd4b70d701938778c6d6ac24189`:
+- VICE fast validation run #971: passed.
+- VICE validation run #2259: passed.
+- The branch is the head of draft PR #30 targeting `vice-reset`.
+- These runs validate the committed repository state at that SHA. They do not validate later documentation commits until their own CI runs finish.
+
+## 3. Remaining repository-side acceptance work
+
+The following must be completed before a Phase 2 acceptance claim:
+
+- Run the local acceptance harness against the approved default `qwen3.5:4b` for Chat and Voice, Think OFF and ON, using the agreed scenario set.
+- Run the same controlled scenario set against the retained Qwen3 Instruct fallback for comparison, without changing configured defaults.
+- Review all responses manually for naturalness, contextual accuracy, directness, concision, language matching and honesty. A critical fabricated-memory/action/capability claim is a failure regardless of average score.
+- Review diagnostic flags and latency/token metrics; record model digest, prompt hash, cold versus warm latency and completion status.
+- Add or adjust prompt/runtime behaviour only when a reproducible failure is identified; add regression tests for each code correction.
+- Re-run fast and comprehensive CI against the final code commit and record the exact SHAs and run URLs.
+- Reconcile the Phase 2 tracker and documentation with actual evidence.
+
+## 4. Target-device acceptance (requires the user's Windows PC)
+
+These checks cannot be certified by hosted CI or source inspection:
+
+- Confirm New Chat begins with empty history; switching recent chats never mixes messages; restart restores the correct conversation.
+- Confirm the main window and voice input continue the visibly selected conversation, and that an explicit new-chat action resets context without deleting saved chats.
+- Test actual Hindi/Hinglish microphone capture, ASR transcript quality and Romanization.
+- Test the Bluetooth microphone and headset removal/reconnect behaviour.
+- Measure voice response latency with the approved default model loaded; verify ASR/model coexistence and available VRAM.
+- Verify TTS output, interruption/cancellation and repeated voice sessions without restarting VICE.
+- Confirm the assistant does not claim to remember facts absent from the active conversation or available, explicitly enabled memory sources.
+
+Record test date, device, OS, model digest, audio device, scenario, observed result and logs. Do not include private conversation content or credentials in public CI artifacts.
+
+## 5. Exit criteria
+
+Phase 2 may be marked **complete** only when all of the following are true:
+
+1. Source-level conversation routing and isolation tests pass.
+2. Default and fallback model evaluations are complete and manually reviewed.
+3. No unresolved critical honesty or cross-conversation contamination defect remains.
+4. Hinglish/English response quality meets the agreed human rubric; any remaining model limitations are explicitly documented.
+5. Target-device voice and microphone acceptance passes.
+6. Full regression and required CI workflows pass on the final branch head.
+7. This review and the project tracker reflect the same final evidence.
+
+## 6. Current decision
+
+**Phase 2 remains open.** Repository-level architecture and selected regression coverage are in place, and the recorded CI baseline is green. The model comparison, manual response review, complete final-head CI evidence and target-device acceptance have not been established by this review. Do not label those items passed until their evidence is attached.
