@@ -11,6 +11,11 @@ on:
   workflow_dispatch:
     inputs:
       checkpoint_run_id:
+        description: "Existing generated-clips run ID to resume from; leave blank for fresh generation"
+        required: false
+        default: ""
+    inputs:
+      checkpoint_run_id:
         description: "Existing generated-clips run ID to resume from; blank generates new clips"
         required: false
         default: ""
@@ -27,6 +32,7 @@ env:
   PYTHON_VERSION: '3.12'
   OWW_REPO: https://github.com/dscripka/openWakeWord.git
   PIPER_REPO: https://github.com/dscripka/piper-sample-generator.git
+  CHECKPOINT_RUN_ID: ${{ inputs.checkpoint_run_id || (github.event_name == 'push' && '51446231669') || github.run_id }}
   CHECKPOINT_RUN_ID: ${{ inputs.checkpoint_run_id || (github.event_name == 'push' && '51446231669') || github.run_id }}
 
 jobs:
@@ -96,14 +102,17 @@ jobs:
           PY
       - uses: actions/upload-artifact@v7
         with:
-          name: hey-vice-generated-clips-${{ github.run_id }}
-          path: candidate-output/hey_vice/
+          name: hey-vice-generated-clips-${{ env.CHECKPOINT_RUN_ID }}
+          run-id: ${{ env.CHECKPOINT_RUN_ID }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ./
           if-no-files-found: error
           retention-days: 7
 
   features:
     name: Extract features from saved clips
     needs: generate
+    if: ${{ always() && (needs.generate.result == 'success' || needs.generate.result == 'skipped') }}
     if: ${{ always() && (needs.generate.result == 'success' || needs.generate.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -127,6 +136,7 @@ jobs:
         with:
           name: hey-vice-generated-clips-${{ env.CHECKPOINT_RUN_ID }}
           run-id: ${{ env.CHECKPOINT_RUN_ID }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
           path: .
       - name: Download official openWakeWord feature models and verify ONNX files
         run: |
@@ -200,6 +210,7 @@ jobs:
         uses: actions/download-artifact@v7
         with:
           name: hey-vice-feature-checkpoint-${{ github.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
           path: .
       - name: Download official feature models required by trainer initialization
         run: |
@@ -231,7 +242,7 @@ jobs:
             candidate-output/hey_vice.onnx
             candidate-output/hey_vice/positive_test/*.wav
             candidate-output/hey_vice/negative_test/*.wav
-            clip-manifest.json
+            candidate-output/hey_vice/clip-manifest.json
           if-no-files-found: error
           retention-days: 7
 
@@ -254,6 +265,7 @@ jobs:
         uses: actions/download-artifact@v7
         with:
           name: hey-vice-model-checkpoint-${{ github.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
           path: .
       - name: Download official feature models and preflight ONNX runtime
         run: |
@@ -263,9 +275,9 @@ jobs:
           curl --fail --location --retry 5 --retry-all-errors https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/embedding_model.onnx --output "$MODEL_DIR/embedding_model.onnx"
       - name: Evaluate held-out clips and create candidate evidence
         run: |
-          python scripts/evaluate_openwakeword_candidate.py --model hey_vice.onnx --positive-dir candidate-output/hey_vice/positive_test --negative-dir candidate-output/hey_vice/negative_test --report candidate-evaluation.json
+          python scripts/evaluate_openwakeword_candidate.py --model candidate-output/hey_vice.onnx --positive-dir candidate-output/hey_vice/positive_test --negative-dir candidate-output/hey_vice/negative_test --report candidate-evaluation.json
           mkdir -p hey-vice-candidate
-          cp hey_vice.onnx hey-vice-candidate/
+          cp candidate-output/hey_vice.onnx hey-vice-candidate/
           cp candidate-evaluation.json hey-vice-candidate/
           cp candidate-output/hey_vice/clip-manifest.json hey-vice-candidate/
           cp wakeword-training/hey-vice.yml hey-vice-candidate/training-config-template.yml
