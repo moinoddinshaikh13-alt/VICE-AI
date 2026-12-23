@@ -215,20 +215,14 @@ jobs:
           from pathlib import Path
           p=Path("training-upstream/openWakeWord/openwakeword/train.py")
           s=p.read_text()
-          old='''        "--convert_to_tflite",
-        help="Convert the trained ONNX model to TFLite format",
-        action="store_true",
-        default="False",
-        required=False'''
-          new='''        "--convert_to_tflite",
-        help="Convert the trained ONNX model to TFLite format",
-        action="store_true",
-        default=False,
-        required=False'''
-          if old not in s:
+          start=s.index('        "--convert_to_tflite",')
+          end=s.index('    )',start)
+          option=s[start:end]
+          if 'default="False"' not in option:
               raise SystemExit("Expected upstream TFLite flag default not found; refusing unverified patch")
-          p.write_text(s.replace(old,new,1))
-          print("Patched upstream string-default truthiness bug; ONNX-only training will skip optional TFLite conversion.")
+          s=s[:start]+option.replace('default="False"','default=False',1)+s[end:]
+          p.write_text(s)
+          print("Patched upstream TFLite flag default; ONNX-only training skips optional TFLite conversion.")
           PY
       - name: Restore feature checkpoint
         uses: actions/download-artifact@v7
