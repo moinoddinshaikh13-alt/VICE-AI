@@ -82,7 +82,7 @@ class WakeWordModelInstallerTests(unittest.TestCase):
             for name in setup.REQUIRED_FILES:
                 (model_dir / name).write_bytes(b"model fixture")
             keyword_file = model_dir / "keywords.txt"
-            original = "V AY1 S @VICE\nHH EY1 V AY1 S @HEY_VICE\n"
+            original = "HH EY1 V AY1 S @HEY_VICE\n"
             keyword_file.write_text(original, encoding="utf-8")
             with patch.object(setup, "shutil") as mocked_shutil, patch.object(
                 setup.subprocess, "run", side_effect=RuntimeError("text2token failed")
