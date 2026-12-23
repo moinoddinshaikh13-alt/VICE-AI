@@ -59,8 +59,8 @@ class WakeWordModelInstallerTests(unittest.TestCase):
             def generate(*args, **kwargs):
                 temporary = model_dir / "keywords.txt.tmp"
                 temporary.write_text(
-                    "V AY1 S :2.0 #0.15 @VICE\\n"
-                    "HH EY1 V AY1 S :2.0 #0.12 @HEY_VICE\\n",
+                    "V AY1 S :2.0 #0.15 @VICE\n"
+                    "HH EY1 V AY1 S :2.0 #0.12 @HEY_VICE\n",
                     encoding="utf-8",
                 )
             with patch.object(setup, "shutil") as mocked_shutil, patch.object(
