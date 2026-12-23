@@ -38,7 +38,7 @@ class WakeDetectorEngineSelectionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unsupported wake_word_engine"):
             normalize_engine_name("auto")
         with self.assertRaisesRegex(ValueError, "Unsupported wake_word_engine"):
-            normalize_engine_name("porcupine")
+            normalize_engine_name("unsupported-engine")
 
     def test_openwakeword_requires_local_custom_classifier_and_feature_models(self):
         with tempfile.TemporaryDirectory() as root:

@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 TOKENS = (
     "porcu" + "pine",
     "pico" + "voice",
-    "pv" + "porcupine",
+    "pv" + "porcu" + "pine",
     "pv" + "accesskey",
 )
 

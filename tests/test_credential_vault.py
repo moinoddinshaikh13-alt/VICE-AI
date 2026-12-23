@@ -4,7 +4,7 @@ import unittest
 
 from vice.credential_vault import (
     CredentialVault, CredentialVaultError, MAX_SECRET_BYTES,
-    SUPPORTED_PROVIDER_IDS, ServiceCredentialVault, _validate_provider_id,
+    SUPPORTED_PROVIDER_IDS, _validate_provider_id,
 )
 
 
@@ -118,26 +118,7 @@ class CredentialVaultTests(unittest.TestCase):
             self.vault.contains("custom-provider")
         self.assertEqual(self.backend.reads, [])
 
-    def test_picovoice_service_key_uses_separate_credential_manager_namespace(self):
-        service_vault = ServiceCredentialVault(backend=self.backend)
-        service_vault.store("picovoice", "picovoice-test-secret")
-        self.assertEqual(
-            self.backend.entries["VICE-AI/Service/picovoice/wake-word"],
-            b"picovoice-test-secret",
-        )
-        self.assertEqual(service_vault.read("picovoice"), "picovoice-test-secret")
-        self.assertTrue(service_vault.contains("picovoice"))
-        self.assertTrue(service_vault.delete("picovoice"))
-        self.assertFalse(service_vault.contains("picovoice"))
-        self.assertNotIn("picovoice", SUPPORTED_PROVIDER_IDS)
 
-    def test_service_vault_rejects_unknown_service_and_malformed_key(self):
-        service_vault = ServiceCredentialVault(backend=self.backend)
-        with self.assertRaises(ValueError):
-            service_vault.store("arbitrary", "secret")
-        with self.assertRaises(ValueError):
-            service_vault.store("picovoice", "bad\x00secret")
-        self.assertEqual(self.backend.writes, [])
 
 
 if __name__ == "__main__":

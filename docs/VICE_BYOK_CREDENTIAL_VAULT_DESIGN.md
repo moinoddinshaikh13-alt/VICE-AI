@@ -35,7 +35,7 @@ Use the Windows Credential Manager Generic Credential API through a small, audit
 - Credential type: CRED_TYPE_GENERIC.
 - Persistence: CRED_PERSIST_LOCAL_MACHINE for the current Windows user's local profile, not a machine-wide shared credential.
 - Target names are deterministic and namespaced, for example VICE-AI/Provider/openai/default; provider IDs come from a fixed allowlist.
-- Non-BYOK SDK credentials use a separate service-only allowlist and target namespace, e.g. `VICE-AI/Service/picovoice/wake-word`; they do not appear in the BYOK provider UI or expand its provider allowlist.
+- Non-BYOK service credentials, if introduced, require a separately reviewed service-only allowlist and target namespace; they must not appear in the BYOK provider UI or expand its provider allowlist.
 - Enforce a conservative UTF-8 secret limit of 2,048 bytes, below the Windows Generic Credential blob limit. Reject empty, oversized, malformed or NUL-containing values.
 - Read and write only under the current user's Windows logon context. Do not use LocalSystem, machine-scope DPAPI or a shared service account.
 
