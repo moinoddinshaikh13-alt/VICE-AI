@@ -51,4 +51,13 @@ Run the live acceptance test on the HP Victus with the built-in microphone and e
 - Whether detection continues after 10, 30 and 60 minutes.
 - Device removal/reconnection and Windows default endpoint changes.
 
+Use the live acceptance tool on the laptop (run it from the VICE Python environment):
+
+```powershell
+python scripts/wakeword_live_acceptance.py --engine auto --attempts 30 --negative-attempts 30
+python scripts/wakeword_live_acceptance.py --engine auto --soak-seconds 600
+```
+
+The first command measures live wake recall and approximate latency from the first captured frame above a configurable mic-energy threshold to the wake callback. The second checks continuous microphone-frame progress for ten minutes and fails on stalls or unexpected wake triggers. Both tools retain no PCM audio.
+
 A passing unit test or hosted CI run is not proof of acoustic accuracy. Do not claim Alexa-equivalent performance until these measurements pass on the target laptop.
