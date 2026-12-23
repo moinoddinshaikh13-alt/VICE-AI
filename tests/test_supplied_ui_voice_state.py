@@ -590,7 +590,7 @@ class SuppliedWorkspaceVoiceStateTests(unittest.TestCase):
 
             worker.listening = True
             ViceMainWindow._on_wakeword_status(
-                window, "Wake-word listener listening · say VICE"
+                window, "Wake-word listener listening · say Hey VICE"
             )
             self.assertEqual(window.wake_btn.objectName(), "WakeOn")
 
