@@ -169,7 +169,6 @@ class WakeWordListener:
         sample_rate: int = SAMPLE_RATE,
         input_device=None,
         keyword_model_path=None,
-        *,
     ):
         self.model_path = Path(model_path)
         self.wake_word = str(wake_word or "").strip().casefold()
@@ -178,7 +177,7 @@ class WakeWordListener:
         self.keyword_model_path = Path(keyword_model_path) if keyword_model_path else None
         self.first_frame_timeout_seconds = FIRST_FRAME_TIMEOUT_SECONDS
         if self.wake_word != "hey vice":
-            raise ValueError("VICE's configured wake phrase is 'VICE'.")
+            raise ValueError("VICE's only configured wake phrase is 'Hey VICE'.")
         if self.sample_rate != SAMPLE_RATE:
             raise ValueError("VICE wake-word detectors require 16 kHz audio.")
 
