@@ -435,6 +435,103 @@ class RuntimeDetectionTests(unittest.TestCase):
             self.assertEqual(spotter.reset_count, 1)
             self.assertEqual(errors, [])
 
+    def test_porcupine_uses_native_32ms_frames_and_shared_capture_handoff(self):
+        import sys
+        import threading
+        from contextlib import ExitStack
+        from types import ModuleType
+        from unittest.mock import patch
+        from vice import voice
+        import numpy as np
+
+        with tempfile.TemporaryDirectory() as root:
+            model = Path(root) / "hey-vice_windows.ppn"
+            model.write_bytes(b"test model")
+            opened = {}
+            ready = threading.Event()
+            woke = threading.Event()
+            errors = []
+            detector_names = []
+
+            class FakeNativeStream:
+                def __enter__(self):
+                    return self
+                def __exit__(self, *_args):
+                    return False
+                def read(self, count):
+                    return b"\x00\x00" * count, False
+
+            class FakePorcupine:
+                sample_rate = 16000
+                frame_length = 512
+                deleted = False
+                def process(self, frame):
+                    self.last_frame_size = len(frame)
+                    return 0
+                def delete(self):
+                    self.deleted = True
+
+            engine = FakePorcupine()
+            fake_porcupine = ModuleType("pvporcupine")
+            fake_porcupine.create = lambda **_kwargs: engine
+
+            fake_audio = ModuleType("sounddevice")
+            devices = [{
+                "name": "Fake microphone",
+                "max_input_channels": 1,
+                "default_samplerate": 16000.0,
+                "hostapi": 0,
+            }]
+            def query_devices(device=None, kind=None):
+                if kind == "input":
+                    return dict(devices[0])
+                return devices if device is None else devices[int(device)]
+            fake_audio.query_devices = query_devices
+            fake_audio.query_hostapis = lambda _index: {"name": "Windows WASAPI"}
+            def raw_input_stream(**kwargs):
+                opened.update(kwargs)
+                return FakeNativeStream()
+            fake_audio.RawInputStream = raw_input_stream
+
+            listener = WakeWordListener(
+                str(Path(root) / "unused"),
+                input_device="0",
+                detector_engine="porcupine",
+                porcupine_access_key="test-access-key",
+                porcupine_keyword_path=str(model),
+            )
+            with ExitStack() as stack:
+                stack.enter_context(patch.dict(sys.modules, {
+                    "pvporcupine": fake_porcupine,
+                    "sounddevice": fake_audio,
+                }))
+                stack.enter_context(patch.object(voice, "resolve_input_device", return_value=0))
+                stack.enter_context(patch.object(voice, "_select_capture_sample_rate", return_value=16000))
+                stack.enter_context(patch.object(
+                    voice, "_read_audio_frames",
+                    side_effect=lambda stream, count, **_kwargs: stream.read(count),
+                ))
+                stack.enter_context(patch(
+                    "vice.core_audio.register_capture_device_notifications", return_value=None
+                ))
+                listener.start(
+                    woke.set,
+                    on_error=errors.append,
+                    on_ready=ready.set,
+                    on_detector=detector_names.append,
+                )
+                self.assertTrue(ready.wait(3), f"Porcupine listener did not become ready: {errors!r}")
+                self.assertTrue(woke.wait(3), f"Porcupine did not trigger: {errors!r}")
+                listener.stop(wait=True, timeout=2)
+
+            self.assertEqual(opened["samplerate"], 16000)
+            self.assertEqual(opened["blocksize"], 512)
+            self.assertEqual(detector_names, ["Picovoice Porcupine"])
+            self.assertEqual(engine.last_frame_size, 512)
+            self.assertTrue(engine.deleted)
+            self.assertEqual(listener.status["state"], "TRIGGERED")
+            self.assertEqual(errors, [])
+
     def test_listener_reopens_on_core_audio_default_device_change(self):
         import sys
         import threading
