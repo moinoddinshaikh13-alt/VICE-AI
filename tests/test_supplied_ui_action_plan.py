@@ -8,6 +8,24 @@ from vice.agent import ActionExecutionResult, ActionVerificationError
 from vice.task_planner import InterpretedRequest, TaskStep
 
 
+_action_state_test_patch = patch(
+    "vice.supplied_ui.vice_backend.database.get_conversation_action_state",
+    return_value=None,
+)
+
+
+def setUpModule():
+    _action_state_test_patch.start()
+
+
+def tearDownModule():
+    _action_state_test_patch.stop()
+
+from vice.supplied_ui.vice_backend import WindowsActionBroker
+from vice.agent import ActionExecutionResult, ActionVerificationError
+from vice.task_planner import InterpretedRequest, TaskStep
+
+
 class TaskPlanPolicyExecutionTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

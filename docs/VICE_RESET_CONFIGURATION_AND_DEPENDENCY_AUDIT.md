@@ -14,7 +14,7 @@
 - Standard user-folder aliases in search roots are resolved to Windows Known Folder locations. A legacy single Documents default is expanded; explicit custom roots are preserved.
 - A config schema newer than the running build is rejected rather than downgraded.
 - Live Mode safety settings are explicitly validated: booleans, bounded timeouts, barge-in must remain disabled, and uncertain-intent policy must be `ignore`.
-- Migration changes only the former shipped `qwen3:4b` defaults for `model`, `fast_model` and `reasoning_model`; customized model names are preserved. Legacy response preference keys migrate into `vice_ui_personalization`.
+- Schema v5 migrates exact former shipped model defaults to `qwen3.5:4b`, preserves customized model names, and configures `qwen3:4b-instruct-2507-q4_K_M` as the fallback. The obsolete standalone `qwen3:4b` is retained only as a legacy migration identifier; it is not an active default or recommended selectable model. Legacy response preference keys migrate into `vice_ui_personalization`.
 - Database encryption is read from the explicit `database_encryption_enabled` flag and currently defaults to false if absent. This is a deployment/security posture to resolve, not proof of a data leak.
 
 ## 2. Example configuration inventory
@@ -114,7 +114,7 @@ Source: `vice/config.py`.
 
 - `CONFIG_SCHEMA_VERSION=2`; `PROMPT_SCHEMA_VERSION=1`.
 - `load_config()` loads the local JSON object, applies additive migrations, preserves unknown keys and user-defined values, then normalizes standard Windows known-folder aliases for `search_roots`.
-- `_migrate_config()` rejects malformed/negative/future schema versions; migrates only the previously shipped `qwen3:4b` model default to `qwen3:4b-instruct-2507-q4_K_M` and preserves custom model choices.
+- `_migrate_config()` rejects malformed/negative/future schema versions; migrates former shipped defaults to `qwen3.5:4b`, adds `qwen3:4b-instruct-2507-q4_K_M` as fallback, and preserves custom model choices.
 - Missing Live Mode defaults are added without overwriting user values. Boolean fields are type-checked; `live_session_idle_seconds` must be 5–300, `live_turn_start_timeout_seconds` 2–30, and `live_turn_max_seconds` 3–60. Barge-in is explicitly rejected as unsupported, and the uncertain-intent policy currently accepts only `ignore`.
 - The system-prompt schema migration preserves the saved prompt and advances only the schema marker. Legacy response preference keys migrate into `vice_ui_personalization`.
 - Writes use an RLock, temporary file, fsync and atomic replace; updates preserve unknown keys. The database path is under `%LOCALAPPDATA%\\ViceAI\\vice.db` on Windows.

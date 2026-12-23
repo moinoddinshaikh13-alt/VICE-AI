@@ -981,10 +981,17 @@ class ViceMainWindow(QMainWindow):
         # Auto remains available as a separate, explicit response-mode choice.
         self.response_mode = "quick"
         self.chats: List[Dict] = load_chats()
-        if not self.chats:
+        # A populated recent conversation must not silently become the Standard
+        # Mode voice context after application restart. Reuse an empty draft if
+        # one exists; otherwise create a fresh conversation while preserving all
+        # previously saved chats for intentional selection from Recent Chats.
+        from vice.conversation_session import find_empty_startup_conversation
+        startup_chat = find_empty_startup_conversation(self.chats)
+        if startup_chat is None:
             new_id = create_chat()
-            self.chats = [{"id": str(new_id), "title": "New chat", "messages": []}]
-        self.active_chat_id: str = self.chats[0]["id"]
+            startup_chat = {"id": str(new_id), "title": "New chat", "messages": []}
+            self.chats.insert(0, startup_chat)
+        self.active_chat_id: str = str(startup_chat["id"])
 
         self.reminders: List[Dict] = get_reminders()
         self.recurring_reminders: List[Dict] = get_recurring_reminders()
@@ -6166,7 +6173,7 @@ class ViceMainWindow(QMainWindow):
         if chat_obj is None:
             self.statusBar().showMessage("No active conversation is available.", 6000)
             return
-        if not chat_obj["messages"]:
+        if not chat_obj["messages"] and str(chat_obj.get("title") or "New chat") == "New chat":
             chat_obj["title"] = str(text)[:34]
             rename_chat(chat_obj["id"], chat_obj["title"])
             self._render_recent_chats()
@@ -7154,7 +7161,7 @@ class ViceMainWindow(QMainWindow):
         self._request_microphone_handoff("chat")
 
     def _start_chat_dictation_now(self):
-        worker = SpeechCaptureWorker(parent=self)
+        worker = SpeechCaptureWorker(parent=self, romanize_hindi=False)
         self.chat_speech_worker = worker
         icon_col = "#0F172A" if _is_light_hex(self.theme_cfg["bg"]) else "#94A3B8"
         self.chat_mic_btn.setIcon(make_mic_icon(icon_col, False))
@@ -7336,7 +7343,7 @@ class ViceMainWindow(QMainWindow):
             return
 
         self.chat_input.clear()
-        if not chat["messages"]:
+        if not chat["messages"] and str(chat.get("title") or "New chat") == "New chat":
             chat["title"] = text[:34]
             rename_chat(chat["id"], chat["title"])
             self._render_recent_chats()
@@ -7444,7 +7451,7 @@ class ViceMainWindow(QMainWindow):
             return
 
         self.chat_input.clear()
-        if not chat["messages"]:
+        if not chat["messages"] and str(chat.get("title") or "New chat") == "New chat":
             chat["title"] = text[:34]
             rename_chat(chat["id"], chat["title"])
             self._render_recent_chats()
@@ -7522,7 +7529,7 @@ class ViceMainWindow(QMainWindow):
             self._send_byok_chat_message(text, c)
             return
         self.chat_input.clear()
-        if not c["messages"]:
+        if not c["messages"] and str(c.get("title") or "New chat") == "New chat":
             c["title"] = text[:34]
             rename_chat(c["id"], c["title"])
             self._render_recent_chats()

@@ -33,7 +33,7 @@ It includes a Windows desktop chat app for a local Ollama model, SQLite conversa
 - Windows 10/11 (Windows 11 recommended)
 - Python 3.11–3.14 (the supplied PySide6 desktop launcher does not require Tcl/Tk)
 - Ollama installed separately
-- A model pulled in Ollama (the configured default is `qwen3:4b`)
+- Ollama with `qwen3.5:4b` installed as VICE's default conversation model; `qwen3:4b-instruct-2507-q4_K_M` is the configured local fallback. VICE checks the installed-model inventory and never downloads either model without your explicit approval.
 - Android Studio, Android SDK Platform 35 and JDK 17 if you want to build the Android companion app
 
 ## Windows quick start
@@ -312,7 +312,7 @@ To rotate the PC's self-signed TLS certificate, stop the companion service and r
 
 ## Adaptive local models and memory retrieval
 
-Set `fast_model` and `reasoning_model` in `config.json` to models already installed in your local Ollama instance. The example uses `qwen3:4b-instruct-2507-q4_K_M` as the non-thinking Quick model and `qwen3:4b` as the reasoning model. Install or create the configured fast model in Ollama before relying on Quick mode; VICE falls back to the configured default if that optional model is unavailable. VICE checks the local `/api/tags` endpoint and does not download alternate models automatically. Optional local-model memory relevance reranking is disabled by default; set `semantic_memory_enabled` to `true` to enable it. This is LLM-based local reranking, not vector embeddings, and adds inference time.
+The shipped configuration uses `qwen3.5:4b` for the default, Quick, and Think/Auto conversation paths, with `qwen3:4b-instruct-2507-q4_K_M` as the explicit local fallback when the default model is not installed. VICE checks Ollama's local `/api/tags` inventory and selects the fallback only when it is already installed; it never downloads models automatically. You can still configure custom model names in `config.json` if you want to use other locally installed models. Optional local-model memory relevance reranking is disabled by default; set `semantic_memory_enabled` to `true` to enable it. This is LLM-based local reranking, not vector embeddings, and adds inference time.
 
 
 ## Current Phase 1–6 completion boundary

@@ -83,6 +83,41 @@ class ModelRouterTests(unittest.TestCase):
         client = FakeClient({"default:4b", "reason:7b"})
         self.assertEqual(select_model_for_request("Hi", config, client), "default:4b")
 
+    def test_qwen35_default_is_selected_when_installed(self):
+        config = {
+            "model": "qwen3.5:4b",
+            "fast_model": "qwen3.5:4b",
+            "reasoning_model": "qwen3.5:4b",
+            "fallback_model": "qwen3:4b-instruct-2507-q4_K_M",
+        }
+        client = FakeClient({"qwen3.5:4b", "qwen3:4b-instruct-2507-q4_K_M"})
+        self.assertEqual(select_model_for_request("Hi", config, client), "qwen3.5:4b")
+        self.assertEqual(client.list_calls, 1)
+
+    def test_qwen3_instruct_fallback_is_selected_when_qwen35_is_missing(self):
+        config = {
+            "model": "qwen3.5:4b",
+            "fast_model": "qwen3.5:4b",
+            "reasoning_model": "qwen3.5:4b",
+            "fallback_model": "qwen3:4b-instruct-2507-q4_K_M",
+        }
+        client = FakeClient({"qwen3:4b-instruct-2507-q4_K_M"})
+        self.assertEqual(
+            select_model_for_request("Please analyze this design", config, client, mode="think"),
+            "qwen3:4b-instruct-2507-q4_K_M",
+        )
+
+    def test_missing_default_and_fallback_never_triggers_download(self):
+        config = {
+            "model": "qwen3.5:4b",
+            "fast_model": "qwen3.5:4b",
+            "reasoning_model": "qwen3.5:4b",
+            "fallback_model": "qwen3:4b-instruct-2507-q4_K_M",
+        }
+        client = FakeClient({"another:1b"})
+        self.assertEqual(select_model_for_request("Hi", config, client), "qwen3.5:4b")
+        self.assertEqual(client.list_calls, 1)
+
     def test_complex_multi_step_request_routes_to_reasoning(self):
         client = FakeClient({"fast:1b", "reason:7b"})
         request = "Create a plan to investigate, compare and optimize these three services step by step"

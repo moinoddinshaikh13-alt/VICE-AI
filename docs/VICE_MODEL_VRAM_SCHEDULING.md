@@ -1,8 +1,8 @@
 # VICE local-model evaluation and VRAM scheduling
 
-**Status:** Design and evidence record only. No production model default, Ollama settings, ASR device policy or user runtime configuration is changed by this document.
+**Status:** User-approved model selection is implemented in the Phase 2 branch: `qwen3.5:4b` is the default for Quick/Auto/Think and `qwen3:4b-instruct-2507-q4_K_M` is the explicit fallback. The target-device VRAM/ASR coexistence policy remains unvalidated; no Ollama context, keep-alive or ASR device settings have been changed.
 
-## 1. Decision under evaluation
+## 1. Approved model decision
 
 The previous target-PC conversation benchmark already established that `qwen3:4b-instruct-2507-q4_K_M` was fast but did not meet VICE's conversational-quality bar. The existing report is:
 
@@ -10,7 +10,7 @@ The previous target-PC conversation benchmark already established that `qwen3:4b
 
 It covered 41 turns and both Chat/Voice surfaces. The report had zero automatic heuristic flags, but manual review identified poor Hinglish, awkward/garbled language, repeated correction handling, verbosity, stale current-product information and one severe Voice continuation that repeated content and ended incomplete. Human rubric fields were not filled. Do not treat zero heuristic flags as a quality pass.
 
-The user has now downloaded the Ollama candidate `qwen3.5:4b` (reported download size approximately 3.3–3.5 GB). This is an evaluation candidate, **not yet the approved VICE default**. Keep the existing selected model setting unchanged until the new candidate passes quality, latency and coexistence tests. Do not pull or download any model automatically.
+The user has made the final model decision: `qwen3.5:4b` is the default conversation model for Quick, Auto and Think. `qwen3:4b-instruct-2507-q4_K_M` is the configured fallback if Qwen3.5 is not installed. The obsolete standalone `qwen3:4b` model is not a supported selection. Config schema v5 migrates exact former shipped defaults to Qwen3.5, preserves custom model names, and adds the Qwen3 Instruct fallback. The model router checks the installed local Ollama inventory and chooses the fallback without downloading anything. Target-device latency, VRAM and voice coexistence acceptance remain open; these measurements do not reverse the user's model choice automatically.
 
 ## 2. Candidate model facts and memory implications
 
@@ -49,7 +49,7 @@ VICE's current Ollama client config uses `num_ctx=8192` by default unless the us
 
 The initial target should be **one GPU-heavy inference owner at a time**, with the conversational model retaining priority during an interactive session:
 
-1. Keep Qwen3.5 (if accepted) resident for conversational response. Keep its context bounded to the existing configured value until measured.
+1. Keep the user-selected Qwen3.5 default resident for conversational response. Keep its context bounded to the existing configured value until measured.
 2. Prefer CPU execution for Qwen3-ASR while the conversational model occupies the GPU. Permit Qwen ASR CUDA only when a live memory check shows safe headroom after reserving memory for Windows graphics, Ollama and runtime buffers. The current 2.5 GiB threshold must be validated against actual peak ASR allocation, not assumed sufficient.
 3. Make Faster-Whisper's device decision aware of Ollama residency/free VRAM. Do not let its current `auto` CUDA attempt blindly compete with the conversational model. CPU is the safe fallback when the LLM owns the GPU.
 4. Keep Parakeet, wake-word and VAD on their existing CPU paths unless separate measurements justify changing them.
@@ -75,12 +75,12 @@ Use local diagnostics only. Do not upload private transcripts or audio to extern
 
 ## 6. Evaluation sequence
 
-1. Confirm the installed tag/digest and current GPU baseline; do not alter the active VICE model config.
-2. Run one targeted paired conversational acceptance harness with `--model qwen3.5:4b --surface both --think both --scenario casual_emotional_boundary --scenario natural_follow_up --scenario correction_handling --scenario honest_ai_identity`. This compares the same four high-value scenarios in Chat/Voice and Think OFF/ON (36 user turns total), sends Ollama's top-level `think` flag, uses VICE's 512-token OFF / 4096-token ON budgets by default, and does not change VICE's default model. It checks the casual-conversation boundary, context/follow-up, correction handling and honest identity without repeating the entire benchmark.
-3. Compare the candidate report with the already-existing 21 December Qwen3 Instruct report. Human-review the same scenarios; automatic flags alone are insufficient.
-4. Run the voice acceptance harness against the same microphone/sample conditions while recording `ollama ps` and GPU memory. Test Qwen ASR with the LLM resident and then Faster-Whisper fallback.
-5. Only after measurements, decide whether to retain the candidate, adjust its Ollama sampling parameters, implement a GPU resource coordinator, or use CPU ASR while the LLM is resident.
-6. If Qwen3.5 passes quality and coexistence, make a separately reviewed config-default change with rollback and regression tests. Until then, it remains an installed candidate only.
+1. Confirm the installed Qwen3.5 and Qwen3 Instruct fallback tags/digests, then capture the idle GPU baseline.
+2. Keep Qwen3.5 as the configured default and load it through VICE; capture `ollama ps`, VRAM, cold/warm latency and token speed.
+3. Run the voice acceptance harness while Qwen3.5 remains resident. Record Qwen3-ASR's selected CUDA/CPU device and Faster-Whisper fallback behavior.
+4. Test ten consecutive voice turns, recording any CUDA OOM, ASR fallback, transcript regression, model reload or UI stall.
+5. Verify fallback routing by temporarily testing the router with Qwen3.5 absent from the installed inventory (without uninstalling the user's actual model); ensure Qwen3 Instruct is selected and no model is downloaded.
+6. Implement any shared GPU resource coordination only if measurements show a real contention problem. Keep the user-approved model choice; adjust ASR scheduling or safe resource settings based on evidence.
 
 ## 7. Useful PowerShell diagnostics
 
@@ -105,7 +105,7 @@ Voice/coexistence benchmark after the existing voice setup is ready. Each engine
 python scripts/voice_acceptance.py
 ```
 
-The voice acceptance report records GPU/`ollama ps` snapshots globally and immediately before/after each ASR engine run. These are point-in-time snapshots, not peak VRAM telemetry; use a separate continuous `nvidia-smi` sampler if peak usage is required. Capture diagnostics with the conversational model loaded and again after VICE's explicit unload control. Do not share private audio or transcripts unless they have been reviewed and sanitized.
+The voice acceptance report records GPU/`ollama ps` snapshots globally and immediately before/after each ASR engine run. It now also starts a per-engine background `nvidia-smi` sampler (default 0.5-second interval) and records observed peak used memory, minimum free memory, peak utilization, sample counts and sampling failures per GPU. Configure the interval with `--sample-interval 0.5` (accepted range 0.1–5 seconds). These are periodic observations, not hardware peak counters; allocation spikes shorter than the interval may be missed. A missing `nvidia-smi` command is reported as unavailable telemetry and does not block ASR benchmarking. Capture diagnostics with the conversational model loaded and again after VICE's explicit unload control. Do not share private audio or transcripts unless they have been reviewed and sanitized.
 
 ## 8. Acceptance gates
 
@@ -122,3 +122,8 @@ The voice acceptance report records GPU/`ollama ps` snapshots globally and immed
 - Ollama memory placement and `ollama ps` guidance: https://docs.ollama.com/faq
 - Ollama context-length memory guidance: https://docs.ollama.com/context-length
 - Ollama API `keep_alive`: https://docs.ollama.com/api/generate
+
+
+## 9. Sampled GPU telemetry implementation (23 December 2026)
+
+The voice acceptance script now samples all NVIDIA devices during each individual ASR run. Each result includes `gpu_telemetry.available`, sample interval/count, failed sample count and per-device peak used memory (MiB), minimum free memory (MiB) and peak GPU utilization. Missing/unsupported fields remain null; unavailable `nvidia-smi` does not fail the benchmark. The sampler runs as a daemon thread and is stopped/joined after each engine attempt. It does not change model residency, CUDA thresholds, Ollama keep-alive/context or ASR routing. Regression tests cover multiple devices, N/A fields, aggregation of peak/minimum values, missing telemetry and CLI interval validation. Hosted CI can validate the sampler contract; only the HP Victus run can provide actual RTX 4050 measurements.

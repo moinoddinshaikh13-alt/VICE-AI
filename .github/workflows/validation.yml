@@ -6,14 +6,10 @@ on:
     branches:
       - feature/vice-complete-refinement
       - vice-reset
+      - feature/phase2-conversation-quality
+      - feature/phase3-memory-continuity
     paths:
       - 'validation-milestones/**'
-  # Comprehensive matrix is also available for PR/release review.
-  pull_request:
-    branches: [main, feature/vice-reliability-release-candidate, vice-v1-latest-ui-upload]
-    paths-ignore:
-      - 'docs/**'
-      - '*.md'
   workflow_dispatch:
 
 # All jobs only check out source and publish runtime artifacts; keep the

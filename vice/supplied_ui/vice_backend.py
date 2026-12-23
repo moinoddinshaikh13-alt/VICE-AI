@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import json
+import logging
 import re
 import threading
 import time
@@ -210,6 +211,10 @@ def _clear_superseded_pending_question(
     except Exception:
         # If state cannot be read, VICE cannot prove that an older pending
         # question is absent. Fail closed before any fast-path answer or action.
+        logging.getLogger(__name__).exception(
+            "Could not read pending clarification state for conversation %r",
+            conversation_id,
+        )
         return "failed"
     pending = state.get("pending_question") if isinstance(state, dict) else None
     if not isinstance(pending, dict) or pending.get("kind") not in {
@@ -223,6 +228,10 @@ def _clear_superseded_pending_question(
             conversation_id, {"pending_question": None}
         ) else "failed"
     except Exception:
+        logging.getLogger(__name__).exception(
+            "Could not clear superseded pending clarification for conversation %r",
+            conversation_id,
+        )
         return "failed"
 
 
@@ -571,6 +580,15 @@ class OllamaManager:
                 self.config, model=selected
             )
         system_prompt = self._system_prompt(runtime_facts=runtime_facts)
+        # Retrieve only a few explicitly saved memories that overlap the current
+        # user request. Memory remains historical reference data, never authority.
+        try:
+            from vice.memory import format_relevant_memory_context
+            memory_context = format_relevant_memory_context(str(request or ""), limit=3)
+        except Exception:
+            memory_context = ""
+        if memory_context:
+            system_prompt += "\n\n" + memory_context
         think = should_use_think(str(request or ""), mode)
         if on_chunk is not None:
             def _track_response(response):
@@ -696,10 +714,16 @@ class WindowsActionBroker:
 
 
     def _load_action_state_strict(self, conversation_id):
-        """Read conversation state without hiding storage or schema failures."""
+        """Read conversation state without hiding storage or schema failures.
+
+        Database schema initialization belongs to application startup and explicit
+        store operations. Re-running the full schema initializer on every request
+        adds DDL work to the routing hot path and can interfere with concurrent
+        SQLite transactions. A missing/unavailable schema still raises here, so
+        pending-clarification transitions remain fail-closed.
+        """
         if conversation_id is None:
             return {}
-        _ensure_db()
         record = database.get_conversation_action_state(int(conversation_id))
         if record is None:
             return {}
@@ -730,6 +754,10 @@ class WindowsActionBroker:
                 state.update(updates)
                 return database.save_conversation_action_state(int(conversation_id), state)
         except Exception:
+            logging.getLogger(__name__).exception(
+                "Could not persist conversation action state for conversation %r",
+                conversation_id,
+            )
             return False
 
     def _clear_pending_question(self, conversation_id, pending_state=None, expected_pending=None):

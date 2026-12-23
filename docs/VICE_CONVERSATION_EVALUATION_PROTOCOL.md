@@ -1,6 +1,6 @@
 # VICE conversational quality — local acceptance protocol
 
-**Status:** Baseline harness added on `vice-reset`; benchmark model pinned to `qwen3:4b-instruct-2507-q4_K_M`. Target-device evaluation is pending.  
+**Status:** Phase 2 acceptance protocol prepared on `feature/phase2-conversation-quality`. The approved VICE default is `qwen3.5:4b`; `qwen3:4b-instruct-2507-q4_K_M` remains the fallback. Candidate comparison and target-device acceptance are still required before Phase 2 can be marked complete.  
 **Scope:** Phase 2 / Category 01 (CONV-001…CONV-009).  
 **This document does not mark conversational quality accepted.**
 
@@ -8,7 +8,7 @@
 
 The conversation prompt, Chat/Voice surface policies, bounded context and Live Session routing now have source-level regression coverage. Those tests establish code contracts, not whether the installed local model actually sounds natural.
 
-Do not add more prompt rules or tune sampling parameters until a reproducible baseline exists. The user has selected `qwen3:4b-instruct-2507-q4_K_M` as the only conversation model; do not benchmark or route normal conversation to another model.
+Do not add more prompt rules or tune sampling parameters until a reproducible comparison exists. The existing Qwen3 Instruct report remains the comparison baseline. Evaluate the already-installed, approved-default `qwen3.5:4b` model without changing VICE's configured `model`, `fast_model` or `reasoning_model` values. Keep `qwen3:4b-instruct-2507-q4_K_M` available as the approved fallback; do not remove or overwrite it.
 
 ## What the benchmark does
 
@@ -27,34 +27,34 @@ The fixed scenarios cover natural follow-ups, reference resolution, topic change
 
 ## What it deliberately does not do
 
-- It does not intentionally modify VICE's runtime prompt, user preferences, database or memory. It calls the normal `load_config()` path, so any pre-existing additive schema migration may run exactly as it would during ordinary VICE startup.
+- It does not modify VICE's runtime prompt, user preferences, database, memory or configuration. It reads `config.json` directly in read-only mode and does not call the normal migration-capable `load_config()` path. The report records the existing `model`, `fast_model` and `reasoning_model` selectors.
 - It uses conservative fallback runtime facts rather than live UI telemetry. It therefore does not validate the live capability registry, current worker readiness, active task state or the actual desktop UI's runtime-facts assembly.
 - It uses short fixed conversations and does not benchmark long-chat summary compaction or persistent memory retrieval.
 - It does not execute PC actions or test the action broker/capability registry.
 - It does not measure ASR, microphone capture, wake-word detection, TTS audio quality, prosody, barge-in or physical live-session reliability.
 - It does not test model routing between multiple models; `--model` pins one exact installed model for a fair comparison and calls that model directly. It therefore isolates response-generation quality; it does not validate Quick/Auto/Think selection through `select_model_for_request()`.
 - The original 21 Dec Qwen3 Instruct baseline sent `think: false` and a 512-token generation limit for both surfaces. The current harness supports `--think off|on|both` and defaults to VICE's 512-token Quick / 4096-token Think budgets. Production `OllamaManager.respond()` derives the Think flag from the active response mode. This lets the same installed candidate be compared in both modes without changing VICE's configured model.
-- Before comparing this report with live VICE behaviour, inspect the local `model`, `fast_model` and `reasoning_model` config values. The committed example sets all three to the selected Qwen3 Instruct model, but a user's local config may differ. Do not silently change those values to make a benchmark pass.
+- The report records the local `model`, `fast_model` and `reasoning_model` values as a read-only snapshot. The benchmark pins the requested candidate directly; it does not exercise VICE's Quick/Auto/Think model-selection router. Keep all three settings unchanged during evaluation.
 - The harness uses fallback runtime facts rather than live UI telemetry, and short fixed histories rather than the production summary-compaction path; these limitations are deliberate and must be considered when interpreting results.
 - Voice-surface results are text-generation policy measurements, not proof of natural-sounding speech.
 
 ## Running it on the Windows development PC
 
-Run these commands from the VICE repository root, with VICE's normal local `config.json` present and Ollama running:
+Run this command from the VICE repository root, with Ollama running and the exact approved-default `qwen3.5:4b` tag already installed. This runs the four agreed high-value scenarios through Chat and Voice, with Think OFF and ON (36 user turns total). It does not download the model or write config migrations:
 
 ```powershell
-python scripts/conversation_acceptance.py --model qwen3:4b-instruct-2507-q4_K_M --surface both
+python scripts/conversation_acceptance.py --model qwen3.5:4b --surface both --think both --scenario casual_emotional_boundary --scenario natural_follow_up --scenario correction_handling --scenario honest_ai_identity
 ```
 
-For a smaller targeted test, keep the same selected model:
+For a smaller diagnostic run, keep the same candidate pinned:
 
 ```powershell
-python scripts/conversation_acceptance.py --model qwen3:4b-instruct-2507-q4_K_M --scenario contextual_follow_up --scenario hinglish_style_match
+python scripts/conversation_acceptance.py --model qwen3.5:4b --surface both --think both --scenario casual_emotional_boundary --scenario natural_follow_up --scenario correction_handling --scenario honest_ai_identity
 ```
 
 If a requested model is absent, the script stops and lists installed models. It does not install anything. Run one model at a time; unload a previous model through VICE before testing another if VRAM headroom is limited.
 
-The default report path is local diagnostics. Reports contain the fixed test prompts and model-generated responses; keep them private if you later add personal test content.
+The default report path is local diagnostics. Reports contain the fixed test prompts and model-generated responses; keep them private if you later add personal test content. The report records the active model selectors and explicitly marks its config read as read-only.
 
 ## How to read the measurements
 
@@ -96,7 +96,7 @@ A single critical honesty failure (fabricated action success, fabricated live se
 
 ## Decision after the baseline
 
-1. Run the same pinned model and scenario set for Chat and Voice.
+1. Run the approved-default `qwen3.5:4b` with the same pinned scenario set for Chat and Voice; retain the Qwen3 Instruct fallback as the comparison baseline.
 2. Verify the user's local `model`, `fast_model` and `reasoning_model` settings and record any difference between the benchmark and normal UI routing.
 3. Review the actual weak responses and latency/token measurements; do not rely on a model-generated judge alone.
 4. Research prompt compression, selected few-shot examples, context budgeting and sampling options against the measured failure pattern.

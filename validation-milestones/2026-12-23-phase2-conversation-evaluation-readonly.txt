@@ -1,0 +1,26 @@
+# Phase 2 — read-only conversation evaluation harness
+
+Date: 23 December 2026
+Branch: `feature/phase2-conversation-quality`
+
+## Change
+
+The conversation acceptance script previously called the ordinary `load_config()` function. That function can persist an additive schema migration, including a migration of legacy shipped model selectors. A benchmark must not mutate the user's active settings. The harness now reads `config.json` directly through `CONFIG_PATH`, validates that it is a JSON object, and does not invoke the migration-capable loader.
+
+The report now records the existing `model`, `fast_model` and `reasoning_model` selectors, the explicitly pinned candidate model, and a note that direct candidate evaluation does not exercise VICE's Quick/Auto/Think model-selection router.
+
+Regression tests verify that the raw config remains byte-for-byte unchanged after the read and that non-object config is rejected without rewriting it.
+
+## Candidate evaluation gate
+
+The agreed target-device comparison remains `qwen3.5:4b` versus the already-recorded `qwen3:4b-instruct-2507-q4_K_M` reference report. Run four agreed scenarios across Chat and Voice, Think OFF and ON (36 user turns total). The candidate must already exist in the local Ollama inventory; the harness never downloads it. No VICE model defaults, Ollama settings, database, memory or credentials are changed.
+
+Actual candidate inference, human review, RTX 4050 VRAM measurements and ten-turn ASR coexistence testing require the HP Victus and remain pending. Hosted CI can validate only the harness and regression contracts.
+
+## Validation
+
+Fast Validation and the full cross-platform Comprehensive Validation are triggered by this milestone commit on this isolated branch. Results will be recorded against the exact resulting source SHA after completion; no CI pass is claimed here.
+
+## Final model selection reconciliation
+
+The user's final choice is Qwen3.5 4B default for all local response modes and Qwen3 Instruct 4B as the only local fallback. The active config example, schema v5 migration, model router and model setup implement this. A stale README default paragraph was corrected. Fast CI then exposed three stale expectations in `tests/test_config_preferences.py`; those assertions were updated to Qwen3.5 default, Qwen3 Instruct fallback and schema v5. The standalone `qwen3:4b` identifier remains only as a legacy migration source and test fixture to safely upgrade old configs, not as an active model. No Ollama model was deleted from the user's machine and no model was downloaded.

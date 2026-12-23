@@ -10,6 +10,25 @@ from vice.supplied_ui.vice_backend import OllamaManager, WindowsActionBroker
 ROOT = Path(__file__).resolve().parents[1]
 
 
+_action_state_test_patch = patch(
+    "vice.supplied_ui.vice_backend.database.get_conversation_action_state",
+    return_value=None,
+)
+
+
+def setUpModule():
+    _action_state_test_patch.start()
+
+
+def tearDownModule():
+    _action_state_test_patch.stop()
+
+from vice.supplied_ui.vice_backend import OllamaManager, WindowsActionBroker
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
 class FakePolicy:
     def __init__(self):
         self.emergency_stopped = False
@@ -32,6 +51,18 @@ class FakeOllama:
 
 
 class SharedConversationRoutingTests(unittest.TestCase):
+    def setUp(self):
+        # These routing tests use synthetic conversation IDs and exercise the
+        # broker, not the persistent database. Keep them independent of any
+        # developer/runner database (which may intentionally be SQLCipher).
+        # Tests that verify strict storage behaviour patch this reader locally.
+        self._action_state_read = patch(
+            "vice.supplied_ui.vice_backend.database.get_conversation_action_state",
+            return_value=None,
+        )
+        self._action_state_read.start()
+        self.addCleanup(self._action_state_read.stop)
+
     def test_desktop_shutdown_stops_policy_and_cancels_pending_tasks(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._policy = FakePolicy()
@@ -916,6 +947,26 @@ class ApprovedUIRoutingContractTests(unittest.TestCase):
         self.assertIn("cancel_event=task_cancel_event", source)
         self.assertIn("task_cancel.set()", source)
         self.assertIn("completed side effects are not automatically undone", source)
+
+
+    def test_action_state_read_does_not_reinitialize_database_on_each_request(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        record = {"state": {"pending_question": None}, "updated_at": "2026-12-23T00:00:00+00:00"}
+        with patch("vice.supplied_ui.vice_backend._ensure_db") as initialize, \
+             patch("vice.supplied_ui.vice_backend.database.get_conversation_action_state", return_value=record) as read:
+            state = broker._load_action_state_strict("42")
+        initialize.assert_not_called()
+        read.assert_called_once_with(42)
+        self.assertEqual(state, {"pending_question": None})
+
+    def test_action_state_read_still_fails_closed_when_storage_is_unavailable(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        with patch(
+            "vice.supplied_ui.vice_backend.database.get_conversation_action_state",
+            side_effect=RuntimeError("database unavailable"),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "database unavailable"):
+                broker._load_action_state_strict("42")
 
 
 if __name__ == "__main__":
