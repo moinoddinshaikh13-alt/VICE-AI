@@ -127,7 +127,7 @@ class PorcupineAdapterTests(unittest.TestCase):
     def test_factory_requires_access_key_and_custom_model(self):
         with tempfile.TemporaryDirectory() as root:
             model = Path(root) / "missing.ppn"
-            with self.assertRaisesRegex(WakeWordUnavailable, "VICE_PORCUPINE_ACCESS_KEY"):
+            with self.assertRaisesRegex(WakeWordUnavailable, "stored Picovoice AccessKey"):
                 _create_porcupine_keyword_spotter("", model)
             model.write_bytes(b"model")
             with self.assertRaisesRegex(WakeWordUnavailable, "sensitivity"):
