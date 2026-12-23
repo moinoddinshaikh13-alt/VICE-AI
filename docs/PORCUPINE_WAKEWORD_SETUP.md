@@ -11,6 +11,7 @@ Porcupine is an optional dedicated wake-word engine intended for always-listenin
 - Picovoice requires an AccessKey. Create one in the Picovoice Console.
 - The one-time model-generation request sends the phrase text `Hey VICE` to Picovoice to create the Windows `.ppn` file. This setup script does not record or upload microphone audio.
 - Runtime wake-word inference is performed on-device by Porcupine. The AccessKey is read just in time from Windows Credential Manager.
+- Picovoice controls AccessKey authentication and usage terms. Audio inference is local, but do not assume first-run or ongoing AccessKey validation works without connectivity; offline-start behaviour must be tested before treating this backend as fully offline.
 - VICE stores the AccessKey in its isolated `ServiceCredentialVault` namespace in Windows Credential Manager. It is not written to the BYOK provider picker, app config, environment, SQLite, logs, backups or Git.
 - The generated model is stored under `%LOCALAPPDATA%\ViceAI\models\porcupine\` and is not committed to the repository.
 - Porcupine is optional. Without the key, model file or optional package, VICE continues to use the existing Sherpa detector.
