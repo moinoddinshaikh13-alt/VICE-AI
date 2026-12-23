@@ -9,6 +9,11 @@ on:
       - 'wakeword-training/**'
       - 'scripts/evaluate_openwakeword_candidate.py'
   workflow_dispatch:
+    inputs:
+      checkpoint_run_id:
+        description: "Existing generated-clips run ID to resume from; blank generates new clips"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -22,9 +27,11 @@ env:
   PYTHON_VERSION: '3.12'
   OWW_REPO: https://github.com/dscripka/openWakeWord.git
   PIPER_REPO: https://github.com/dscripka/piper-sample-generator.git
+  CHECKPOINT_RUN_ID: ${{ inputs.checkpoint_run_id || (github.event_name == 'push' && '51446231669') || github.run_id }}
 
 jobs:
   generate:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.checkpoint_run_id == '' }}
     name: Generate and checkpoint synthetic clips
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -69,12 +76,12 @@ jobs:
           from generate_samples import generate_samples
           cfg=yaml.safe_load(pathlib.Path("wakeword-training/hey-vice.yml").read_text())
           cfg.update(piper_sample_generator_path=str(p), output_dir=str(pathlib.Path("candidate-output").resolve()), n_samples=1000, n_samples_val=200, tts_batch_size=56, steps=1500, batch_n_per_class={"adversarial_negative":32,"positive":32}, feature_data_files={}, rir_paths=[], background_paths=[], background_paths_duplication_rate=[])
-          pathlib.Path("training-config.yml").write_text(yaml.safe_dump(cfg,sort_keys=False))
+          pathlib.Path("candidate-output/hey_vice/training-config.yml").write_text(yaml.safe_dump(cfg,sort_keys=False))
           print("Generator import and config preflight PASS")
           PY
       - name: Generate positive and hard-negative clips
         run: |
-          python training-upstream/openWakeWord/openwakeword/train.py --training_config training-config.yml --generate_clips
+          python training-upstream/openWakeWord/openwakeword/train.py --training_config candidate-output/hey_vice/training-config.yml --generate_clips
       - name: Verify and checkpoint generated clips
         run: |
           python - <<'PY'
@@ -85,25 +92,19 @@ jobs:
           print(json.dumps(counts,indent=2))
           assert counts["positive_train"]>=950 and counts["negative_train"]>=950
           assert counts["positive_test"]>=190 and counts["negative_test"]>=190
-          Path("clip-manifest.json").write_text(json.dumps(counts,indent=2))
+          Path("candidate-output/hey_vice/clip-manifest.json").write_text(json.dumps(counts,indent=2))
           PY
       - uses: actions/upload-artifact@v7
         with:
           name: hey-vice-generated-clips-${{ github.run_id }}
-          path: |
-            candidate-output/hey_vice/*.wav
-            candidate-output/hey_vice/positive_train/*.wav
-            candidate-output/hey_vice/negative_train/*.wav
-            candidate-output/hey_vice/positive_test/*.wav
-            candidate-output/hey_vice/negative_test/*.wav
-            training-config.yml
-            clip-manifest.json
+          path: candidate-output/hey_vice/
           if-no-files-found: error
           retention-days: 7
 
   features:
     name: Extract features from saved clips
     needs: generate
+    if: ${{ always() && (needs.generate.result == 'success' || needs.generate.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -124,8 +125,9 @@ jobs:
       - name: Restore generated clip checkpoint
         uses: actions/download-artifact@v7
         with:
-          name: hey-vice-generated-clips-${{ github.run_id }}
-          path: candidate-output/hey_vice
+          name: hey-vice-generated-clips-${{ env.CHECKPOINT_RUN_ID }}
+          run-id: ${{ env.CHECKPOINT_RUN_ID }}
+          path: .
       - name: Download official openWakeWord feature models and verify ONNX files
         run: |
           mkdir -p "$(python -c 'import openwakeword,pathlib; print(pathlib.Path(openwakeword.__file__).parent / "resources" / "models")')"
@@ -141,21 +143,21 @@ jobs:
           PY
       - name: Download verified false-positive validation features
         run: |
-          curl --fail --location --retry 5 --retry-all-errors https://huggingface.co/datasets/davidscripka/openwakeword_features/resolve/985bf1b47e7f19c07741af82bfe32d5a9dc56096/validation_set_features.npy --output validation_set_features.npy
-          echo "a56a8a0f8e0efb91900acc6de4c0cdf4c564842e8475a7d49b36c039e17a690f  validation_set_features.npy" | sha256sum --check
+          curl --fail --location --retry 5 --retry-all-errors https://huggingface.co/datasets/davidscripka/openwakeword_features/resolve/985bf1b47e7f19c07741af82bfe32d5a9dc56096/validation_set_features.npy --output candidate-output/hey_vice/validation_set_features.npy
+          echo "a56a8a0f8e0efb91900acc6de4c0cdf4c564842e8475a7d49b36c039e17a690f  candidate-output/hey_vice/validation_set_features.npy" | sha256sum --check
       - name: Prepare feature config
         run: |
           python - <<'PY'
           import yaml
           from pathlib import Path
-          cfg=yaml.safe_load(Path("training-config.yml").read_text())
+          cfg=yaml.safe_load(Path("candidate-output/hey_vice/training-config.yml").read_text())
           cfg["output_dir"]=str(Path("candidate-output").resolve())
-          cfg["false_positive_validation_data_path"]=str(Path("validation_set_features.npy").resolve())
-          Path("training-config.yml").write_text(yaml.safe_dump(cfg,sort_keys=False))
+          cfg["false_positive_validation_data_path"]=str(Path("candidate-output/hey_vice/validation_set_features.npy").resolve())
+          Path("candidate-output/hey_vice/training-config.yml").write_text(yaml.safe_dump(cfg,sort_keys=False))
           PY
       - name: Extract and checkpoint features
         run: |
-          python training-upstream/openWakeWord/openwakeword/train.py --training_config training-config.yml --augment_clips
+          python training-upstream/openWakeWord/openwakeword/train.py --training_config candidate-output/hey_vice/training-config.yml --augment_clips
       - name: Verify feature checkpoint
         run: |
           python - <<'PY'
@@ -172,9 +174,7 @@ jobs:
           name: hey-vice-feature-checkpoint-${{ github.run_id }}
           path: |
             candidate-output/hey_vice/
-            validation_set_features.npy
-            training-config.yml
-            clip-manifest.json
+            candidate-output/hey_vice/
           if-no-files-found: error
           retention-days: 7
 
@@ -200,7 +200,7 @@ jobs:
         uses: actions/download-artifact@v7
         with:
           name: hey-vice-feature-checkpoint-${{ github.run_id }}
-          path: candidate-output/hey_vice
+          path: .
       - name: Download official feature models required by trainer initialization
         run: |
           MODEL_DIR="$(python -c 'import openwakeword,pathlib; print(pathlib.Path(openwakeword.__file__).parent / "resources" / "models")')"
@@ -217,12 +217,12 @@ jobs:
           python - <<'PY'
           import yaml
           from pathlib import Path
-          cfg=yaml.safe_load(Path("training-config.yml").read_text())
+          cfg=yaml.safe_load(Path("candidate-output/hey_vice/training-config.yml").read_text())
           cfg["output_dir"]=str(Path("candidate-output").resolve())
-          cfg["false_positive_validation_data_path"]=str(Path("validation_set_features.npy").resolve())
-          Path("training-config.yml").write_text(yaml.safe_dump(cfg,sort_keys=False))
+          cfg["false_positive_validation_data_path"]=str(Path("candidate-output/hey_vice/validation_set_features.npy").resolve())
+          Path("candidate-output/hey_vice/training-config.yml").write_text(yaml.safe_dump(cfg,sort_keys=False))
           PY
-          python training-upstream/openWakeWord/openwakeword/train.py --training_config training-config.yml --train_model
+          python training-upstream/openWakeWord/openwakeword/train.py --training_config candidate-output/hey_vice/training-config.yml --train_model
           test -s candidate-output/hey_vice.onnx
       - uses: actions/upload-artifact@v7
         with:
@@ -267,7 +267,7 @@ jobs:
           mkdir -p hey-vice-candidate
           cp hey_vice.onnx hey-vice-candidate/
           cp candidate-evaluation.json hey-vice-candidate/
-          cp clip-manifest.json hey-vice-candidate/
+          cp candidate-output/hey_vice/clip-manifest.json hey-vice-candidate/
           cp wakeword-training/hey-vice.yml hey-vice-candidate/training-config-template.yml
           printf 'source_commit=%s\nrun_id=%s\nrunner=GitHub-hosted ubuntu-latest CPU; no self-hosted runner\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > hey-vice-candidate/PROVENANCE.txt
           python - <<'PY'
