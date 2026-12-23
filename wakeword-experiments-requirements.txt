@@ -1,5 +1,7 @@
 # Isolated research-only dependencies; never install into VICE's production environment.
 openwakeword==0.6.0
 onnxruntime==1.32.0
+pymicro-wakeword==2.5.0
+pymicro-features==2.0.2
 numpy==2.3.2
 psutil==7.2.2

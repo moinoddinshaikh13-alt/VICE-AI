@@ -23,9 +23,19 @@ Run the offline throughput benchmark:
 
 The benchmark validates mono PCM16/16 kHz inputs, processes 80 ms frames, and records per-clip scores, recall/false activation counts for explicitly prefixed clips, processing real-time factor, per-frame inference latency, CPU time relative to one logical core, and process RSS. It reads audio into memory and does not save or upload PCM. It is an offline benchmark: microphone capture, endpoint recovery, idle CPU and wake-to-ack latency still need a separate Windows test.
 
-## microWakeWord: feasibility gate
+## microWakeWord: Windows prototype
 
-microWakeWord's upstream project is designed to produce TensorFlow Lite Micro models for low-power embedded targets, and its documented training flow is an early-release/advanced workflow. It is not treated as a Windows desktop Python runtime. Before adding it to VICE, prove a supported Windows host-side inference bridge for its exported model and measure the bridge overhead against ONNX Runtime. Do not add TensorFlow or embedded toolchains to VICE's production dependencies just to test feasibility.
+The upstream microWakeWord project trains models intended for TensorFlow Lite Micro. For desktop evaluation, the Open Home Foundation's separate `pymicro-wakeword` package provides a streaming Python API backed by a precompiled TensorFlow Lite C library. Its wheel bundles the Windows x86-64 runtime, while `pymicro-features` supplies the 10 ms streaming audio frontend. This avoids installing the full TensorFlow training stack in VICE.
+
+Install the same isolated benchmark environment above. Use a microWakeWord JSON model config with its adjacent `.tflite` model and run:
+
+```powershell
+.\.venv-wakebench\Scripts\python.exe scripts\microwakeword_engine_benchmark.py --config C:\path\to\hey_vice.json --audio-dir C:\path\to\wake-corpus --json-out C:\path\to\microwakeword-report.json
+```
+
+The harness follows the candidate's native 10 ms PCM16 streaming interface and records model load time, per-chunk processing, CPU time, RSS, and labelled-corpus recall/false activations. Keep its model threshold in the JSON config for the baseline run; an override is recorded explicitly in the report.
+
+The upstream project still describes custom training as an advanced/early workflow. Its built-in phrases are for checking runtime compatibility only. A custom Hey VICE model and a representative positive/near-word/background corpus are required before accuracy can be judged. Do not install TensorFlow or the model-training toolchain into VICE's production environment.
 
 ## Candidate selection gate
 
