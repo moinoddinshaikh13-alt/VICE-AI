@@ -39,7 +39,10 @@ def _keywords_are_ready(keyword_file: Path) -> bool:
         generated = keyword_file.read_text(encoding="utf-8")
     except OSError:
         return False
-    return "@VICE" in generated and "@HEY_VICE" in generated
+    return (
+        "@VICE" in generated and "@HEY_VICE" in generated
+        and "#0.15" in generated and "#0.12" in generated
+    )
 
 
 def _model_is_ready(model_dir: Path) -> bool:
