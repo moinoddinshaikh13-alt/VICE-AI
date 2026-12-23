@@ -1324,7 +1324,7 @@ class ViceV10Window(ViceWindow):
             self.wake_toggle.setChecked(bool(self.wake_enabled))
             self.wake_toggle.blockSignals(False)
             self.wake_status.setText(
-                "Listening for VICE / Hey VICE" if self.wake_enabled else "Wake word is off"
+                "Listening for Hey VICE" if self.wake_enabled else "Wake word is off"
             )
             self.wake_toggle.setStyleSheet("color:#65D69A;" if self.wake_enabled else "color:#FF9696;")
 
@@ -1353,7 +1353,7 @@ class ViceV10Window(ViceWindow):
             if not legacy.is_absolute():
                 legacy = Path(__file__).resolve().parent.parent / legacy
             listener = WakeWordListener(
-                str(legacy), "vice", input_device=self._voice_device_selector,
+                str(legacy), "hey vice", input_device=self._voice_device_selector,
                 keyword_model_path=str(model),
             )
             self.wake_listener = listener
