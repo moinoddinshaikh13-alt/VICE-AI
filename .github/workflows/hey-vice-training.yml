@@ -39,7 +39,7 @@ jobs:
           sudo apt-get install --yes espeak-ng libsndfile1
           python -m pip install --upgrade pip
           python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.5.1+cpu torchaudio==2.5.1+cpu
-          python -m pip install numpy==1.26.4 scipy==1.15.3 pyyaml requests tqdm espeak-phonemizer pronouncing speechbrain==0.5.16 mutagen acoustics webrtcvad-wheels
+          python -m pip install numpy==1.26.4 scipy==1.15.3 pyyaml requests tqdm torchinfo torchmetrics espeak-phonemizer pronouncing speechbrain==0.5.16 mutagen acoustics webrtcvad-wheels
       - name: Fetch pinned training sources
         run: |
           git clone --depth 1 "$OWW_REPO" training-upstream/openWakeWord
