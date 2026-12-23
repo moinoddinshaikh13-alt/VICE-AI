@@ -921,7 +921,7 @@ class ApprovedUIRoutingContractTests(unittest.TestCase):
     def test_action_state_read_does_not_reinitialize_database_on_each_request(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         record = {"state": {"pending_question": None}, "updated_at": "2026-12-23T00:00:00+00:00"}
-        with patch("vice.supplied_ui.vice_backend._ensure_db") as initialize, \\
+        with patch("vice.supplied_ui.vice_backend._ensure_db") as initialize, \
              patch("vice.supplied_ui.vice_backend.database.get_conversation_action_state", return_value=record) as read:
             state = broker._load_action_state_strict("42")
         initialize.assert_not_called()
