@@ -26,6 +26,18 @@ def get_voice_lifecycle():
     return VOICE_LIFECYCLE
 
 
+def _read_porcupine_access_key():
+    """Read the optional wake-word service key from Windows Credential Manager."""
+    try:
+        from vice.credential_vault import ServiceCredentialVault
+        return ServiceCredentialVault().read("picovoice")
+    except (KeyError, RuntimeError, OSError):
+        return None
+    except Exception:
+        # Missing/invalid service credentials must not break the Sherpa fallback.
+        return None
+
+
 def _lifecycle_transition(target):
     """Best-effort state publication; never let diagnostics break audio cleanup."""
     return VOICE_LIFECYCLE.transition(target)
@@ -221,10 +233,26 @@ class WakeWordWorker(QThread):
             ))
             if not keyword_model.is_absolute():
                 keyword_model = root / keyword_model
+            # Porcupine is an optional production-grade custom wake-word
+            # backend. Auto mode uses it only when its local .ppn model, package
+            # and Credential Manager AccessKey are all present; otherwise Sherpa stays
+            # available as the offline fallback.
+            detector_engine = (
+                os.environ.get("VICE_WAKEWORD_ENGINE")
+                or cfg.get("wake_word_engine", "auto")
+            )
+            porcupine_model_path = (
+                cfg.get("porcupine_keyword_path")
+                or os.environ.get("VICE_PORCUPINE_KEYWORD_PATH")
+            )
             self._listener = WakeWordListener(
                 str(legacy_model), "vice",
                 input_device=cfg.get("voice_input_device", "default"),
                 keyword_model_path=str(keyword_model),
+                detector_engine=detector_engine,
+                porcupine_access_key=_read_porcupine_access_key(),
+                porcupine_keyword_path=porcupine_model_path,
+                porcupine_sensitivity=cfg.get("porcupine_sensitivity", 0.55),
             )
             reconnect_state = {
                 "announced": False,
@@ -236,7 +264,7 @@ class WakeWordWorker(QThread):
                 # A successful stream reopen ends the previous recovery episode.
                 reconnect_state["announced"] = False
                 _lifecycle_transition("LISTENING")
-                self.status_error.emit("Wake-word listener listening · say VICE")
+                self.status_error.emit("Wake-word listener listening · say Hey VICE")
 
             def on_status(snapshot):
                 nonlocal last_diagnostic_emit

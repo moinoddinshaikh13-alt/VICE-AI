@@ -2,22 +2,19 @@ import unittest
 
 import numpy as np
 
-from scripts.wakeword_acceptance import detect_wake_phrase
+from scripts.wakeword_acceptance import audio_quality_metrics, detect_wake_phrase
 
 
 class _FakeStream:
     def __init__(self):
         self.accepted = []
-        self.finished = False
 
     def accept_waveform(self, sample_rate, audio):
         self.accepted.append((sample_rate, audio))
 
-    def input_finished(self):
-        self.finished = True
-
-
 class _FakeSpotter:
+    frame_length = 512
+
     def __init__(self, result):
         self.stream = _FakeStream()
         self.result = result
@@ -35,6 +32,9 @@ class _FakeSpotter:
     def get_result(self, _stream):
         return self.result
 
+    def reset_stream(self, _stream):
+        pass
+
 
 class WakeWordAcceptanceTests(unittest.TestCase):
     def test_detects_normalized_hey_vice_keyword(self):
@@ -44,7 +44,8 @@ class WakeWordAcceptanceTests(unittest.TestCase):
         )
         self.assertEqual(detected, "hey vice")
         self.assertGreaterEqual(elapsed, 0)
-        self.assertTrue(spotter.stream.finished)
+        self.assertGreaterEqual(len(spotter.stream.accepted), 1)
+        self.assertEqual(len(spotter.stream.accepted[0][1]), 512)
         self.assertEqual(spotter.stream.accepted[0][0], 16000)
 
     def test_rejects_near_sounding_non_wake_result(self):
@@ -53,6 +54,13 @@ class WakeWordAcceptanceTests(unittest.TestCase):
             spotter, np.zeros(16000, dtype=np.int16)
         )
         self.assertIsNone(detected)
+
+    def test_audio_quality_metrics_report_silence_and_clipping(self):
+        silence = audio_quality_metrics(np.zeros(1600, dtype=np.int16))
+        self.assertLess(silence["rms_dbfs"], -100)
+        loud = audio_quality_metrics(np.full(1600, 32767, dtype=np.int16))
+        self.assertGreater(loud["clipped_percent"], 99.0)
+        self.assertGreater(loud["peak_dbfs"], -0.1)
 
 
 if __name__ == "__main__":

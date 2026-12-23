@@ -55,7 +55,7 @@ class MicrophoneHandoffContractTests(unittest.TestCase):
         engine = (ROOT / "vice/supplied_ui/voice_engine.py").read_text(encoding="utf-8")
         window = (ROOT / "vice/supplied_ui/main_window.py").read_text(encoding="utf-8")
         self.assertIn("Wake-word listener reconnecting:", engine)
-        self.assertIn('self.status_error.emit("Wake-word listener listening · say VICE")', engine)
+        self.assertIn('self.status_error.emit("Wake-word listener listening · say Hey VICE")', engine)
         self.assertIn('if worker_status.get("listening") or state == "LISTENING":', window)
         self.assertIn('"announced": False', engine)
         self.assertIn('"stream_open_announced": False', engine)

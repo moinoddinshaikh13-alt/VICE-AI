@@ -161,3 +161,61 @@ Source reconciliation is complete, but Category 07 is not closed until the categ
 The Category 07 implementation batch is committed as `e216787e51ec17023f7b655f7cd1ee0e4ae858ac` on `feature/vice-complete-refinement`. GitHub Actions fast validation Run #30 passed on that exact SHA: 1,528 tests passed, 13 skipped, and Python compilation passed. Evidence: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50532793858
 
 This closes Category 07 for source implementation and Tier 1 validation. It does not close VOICE-005/009 measurement acceptance or physical Windows audio acceptance. The comprehensive 13-job validation is being triggered as a separate milestone run; its result will be recorded independently.
+
+
+### Wake-word model reliability escalation — 2026-12-23
+
+The user reported that the listener misses roughly four out of five real `Hey VICE`
+attempts and previously reported that detection can stop after several minutes
+until VICE is restarted. Prior target-device notes recorded audible microphone
+signal levels around 50–80%, so low input level alone is not established as the
+cause. The current Sherpa real-model test can skip its custom `Hey VICE` positive
+case when the synthetic positive control is not recognized. That skip is
+inconclusive and must never be counted as a successful custom-phrase acceptance.
+
+A second, optional detector path has therefore been added:
+
+- Picovoice Porcupine can load a custom Windows `Hey VICE` `.ppn` model and
+  process the same exclusive Core Audio microphone stream on-device.
+- Auto mode selects Porcupine only when its optional runtime, local custom model
+  and AccessKey from the isolated ServiceCredentialVault Windows Credential
+  Manager namespace are all present. If Porcupine cannot initialize in auto
+  mode, Sherpa remains the fallback.
+- Porcupine's native frame length is used for capture batching rather than the
+  Sherpa 80 ms frame. The model's actual latency and recall still require
+  HP Victus measurements.
+- `scripts/setup_porcupine_wakeword.py` generates the custom model. The one-time
+  training request sends only the phrase text `Hey VICE` to Picovoice; this
+  script does not collect or upload microphone audio. Runtime inference is
+  performed locally. The AccessKey must remain outside source/config files.
+- The offline wake acceptance script supports `--engine auto|sherpa|porcupine`
+  and reports per-attempt RMS, peak and clipping metrics.
+- `scripts/wakeword_live_acceptance.py` exercises the production listener on the
+  actual microphone, estimates voice-onset-to-wake latency, measures positive
+  recall and negative false activations, and provides a long-session soak that
+  fails on frame stalls or unexpected wake triggers. It stores no PCM audio.
+- The spoken acknowledgement pool was expanded. The first activation after
+  application startup uses the initial greeting; later activations choose from
+  short varied phrases without immediately repeating the previous one. The
+  existing TTS-before-microphone handoff remains in place to avoid echo.
+
+The Porcupine path is opt-in and not considered active until the AccessKey
+is stored in Windows Credential Manager and the Windows `.ppn` model is
+generated. The one-time training request sends phrase text only; runtime audio
+inference is local. AccessKey authentication may have vendor connectivity or
+usage requirements, so full offline startup is not assumed. No Alexa-equivalent
+accuracy claim is made. Required physical acceptance remains 30 or more positive `Hey VICE`
+attempts, negative/near-word controls, end-of-phrase-to-activation latency,
+signal quality, long-session continuity, and microphone endpoint-change tests
+on the HP Victus. The previous Sherpa synthetic-positive skip remains a visible
+limitation of the Sherpa fallback and is not silently converted to a pass.
+
+
+### Hosted validation result — 2026-12-23
+
+- Fast validation [#1118](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51328088695) passed: **2,110 tests passed, 19 skipped**, compile check passed, and read-only AST/config/process audit passed.
+- Comprehensive validation [#2284](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51328609740) passed **13/13 jobs** on commit `8294985e51e808f5505d24f0abf0f22308f5c0ac`. This includes Linux Python 3.11–3.14, Windows Python 3.11–3.14 SQLCipher/DPAPI/ACL coverage, Windows Python 3.14 compatibility, Android companion assembleDebug, Linux and Windows dependency audit/SBOM, and the disposable Windows clean-install/package smoke. The clean-install job also installed the optional voice requirements, including the pinned Porcupine runtime.
+- The hosted Sherpa acoustic smoke still does not prove the custom `Hey VICE` positive. Its synthetic positive control is skipped when eSpeak NG cannot generate a usable positive sample. This remains a documented limitation of the Sherpa fallback, not a passing accuracy result.
+- The optional Porcupine adapter, credential storage, setup script, live acceptance tooling and acknowledgement changes are covered by source regression tests and the Comprehensive package checks. They are not yet measured acoustically on the user's HP Victus.
+
+Hosted CI is complete for this source milestone. The release gate for wake-word quality remains the target-device run of `scripts/wakeword_live_acceptance.py` with at least 30 positive and 30 negative trials, followed by the ten-minute soak and microphone/headset endpoint-switch tests. No Alexa-equivalent claim is made until those measurements pass.

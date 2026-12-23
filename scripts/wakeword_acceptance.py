@@ -34,25 +34,59 @@ def _model_path() -> Path:
     return path if path.is_absolute() else PROJECT_ROOT / path
 
 
+def _read_porcupine_access_key():
+    """Read the optional service key from Windows Credential Manager only."""
+    try:
+        from vice.credential_vault import ServiceCredentialVault
+        return ServiceCredentialVault().read("picovoice")
+    except Exception:
+        return None
+
+
+def audio_quality_metrics(audio):
+    """Summarize captured signal level without retaining or exporting PCM."""
+    import numpy as np
+
+    samples = np.asarray(audio, dtype=np.int16).astype(np.float32) / 32768.0
+    if samples.size == 0:
+        return {"rms_dbfs": -120.0, "peak_dbfs": -120.0, "clipped_percent": 0.0}
+    rms = float(np.sqrt(np.mean(np.square(samples))))
+    peak = float(np.max(np.abs(samples)))
+    clipped = float(np.mean(np.abs(samples) >= 0.999) * 100.0)
+    return {
+        "rms_dbfs": 20.0 * np.log10(max(rms, 1e-6)),
+        "peak_dbfs": 20.0 * np.log10(max(peak, 1e-6)),
+        "clipped_percent": clipped,
+    }
+
+
 def detect_wake_phrase(spotter, audio):
-    """Run one bounded clip through the production Sherpa keyword spotter."""
+    """Replay a captured clip through the same streaming detector interface."""
     import numpy as np
     from vice.wakeword import _is_vice_keyword, _normalize_keyword_result
 
     stream = spotter.create_stream()
     samples = np.asarray(audio, dtype=np.int16).astype(np.float32) / 32768.0
-    started = time.perf_counter()
-    stream.accept_waveform(SAMPLE_RATE, samples)
-    stream.accept_waveform(
-        SAMPLE_RATE, np.zeros(int(0.4 * SAMPLE_RATE), dtype=np.float32)
+    samples = np.concatenate(
+        (samples, np.zeros(int(0.4 * SAMPLE_RATE), dtype=np.float32))
     )
-    stream.input_finished()
+    chunk_samples = int(getattr(spotter, "frame_length", 1280))
+    started = time.perf_counter()
     detected = None
-    while spotter.is_ready(stream):
-        spotter.decode_stream(stream)
-        result = _normalize_keyword_result(spotter.get_result(stream))
-        if _is_vice_keyword(result):
-            detected = result
+    for offset in range(0, len(samples), chunk_samples):
+        chunk = samples[offset:offset + chunk_samples]
+        if chunk.size < chunk_samples:
+            chunk = np.pad(chunk, (0, chunk_samples - chunk.size))
+        stream.accept_waveform(SAMPLE_RATE, chunk)
+        while spotter.is_ready(stream):
+            spotter.decode_stream(stream)
+            result = _normalize_keyword_result(spotter.get_result(stream))
+            if result:
+                spotter.reset_stream(stream)
+                if _is_vice_keyword(result):
+                    detected = result
+                    break
+        if detected:
             break
     elapsed_ms = (time.perf_counter() - started) * 1000.0
     return detected, elapsed_ms
@@ -65,6 +99,8 @@ def main(argv=None) -> int:
     parser.add_argument("--attempts", type=int, default=10, help="number of positive 'Hey VICE' attempts")
     parser.add_argument("--duration", type=float, default=2.5, help="seconds recorded for each phrase")
     parser.add_argument("--device", default=None, help="microphone index/name; default uses Windows' current microphone")
+    parser.add_argument("--engine", choices=("auto", "sherpa", "porcupine"), default="auto",
+                        help="detector to test; auto selects Porcupine only when configured")
     args = parser.parse_args(argv)
     if not 3 <= args.attempts <= 30:
         parser.error("--attempts must be between 3 and 30")
@@ -72,19 +108,42 @@ def main(argv=None) -> int:
         parser.error("--duration must be between 1 and 5 seconds")
 
     from scripts.voice_acceptance import _record_audio, _resolve_microphone
-    from vice.wakeword import _create_sherpa_keyword_spotter
+    from vice.wakeword import (
+        _create_porcupine_keyword_spotter,
+        _create_sherpa_keyword_spotter,
+        _default_porcupine_keyword_path,
+    )
+    import importlib.util
+
+    engine = args.engine
+    access_key = _read_porcupine_access_key()
+    porcupine_path = Path(
+        os.environ.get("VICE_PORCUPINE_KEYWORD_PATH") or _default_porcupine_keyword_path()
+    )
+    if engine == "auto":
+        engine = (
+            "porcupine"
+            if access_key and porcupine_path.is_file()
+            and importlib.util.find_spec("pvporcupine") is not None
+            else "sherpa"
+        )
 
     model_path = _model_path()
-    if not model_path.is_dir():
+    if engine == "sherpa" and not model_path.is_dir():
         raise RuntimeError(
             f"Wake-word model is missing at {model_path}. Run setup_voice_model.bat first."
         )
     device, info = _resolve_microphone(args.device)
     print("\nSelected microphone:", info)
-    print("Wake model:", model_path)
+    print("Detector:", engine)
     print("Privacy: clips remain in memory; no audio files are saved or uploaded.")
 
-    spotter = _create_sherpa_keyword_spotter(model_path)
+    if engine == "porcupine":
+        spotter = _create_porcupine_keyword_spotter(
+            access_key, porcupine_path, sensitivity=0.55
+        )
+    else:
+        spotter = _create_sherpa_keyword_spotter(model_path)
     positive_hits = 0
     positive_times = []
     for attempt in range(1, args.attempts + 1):
@@ -93,9 +152,11 @@ def main(argv=None) -> int:
         detected, elapsed_ms = detect_wake_phrase(spotter, audio)
         positive_hits += int(detected is not None)
         positive_times.append(elapsed_ms)
+        quality = audio_quality_metrics(audio)
         print(
             f"{'HIT' if detected else 'MISS'} · detected={detected or 'none'} "
-            f"· clip processing={elapsed_ms:.1f} ms"
+            f"· processing={elapsed_ms:.1f} ms · RMS={quality['rms_dbfs']:.1f} dBFS "
+            f"· peak={quality['peak_dbfs']:.1f} dBFS · clipped={quality['clipped_percent']:.2f}%"
         )
 
     negative_hits = 0
@@ -106,9 +167,11 @@ def main(argv=None) -> int:
         detected, elapsed_ms = detect_wake_phrase(spotter, audio)
         negative_hits += int(detected is not None)
         negative_times.append(elapsed_ms)
+        quality = audio_quality_metrics(audio)
         print(
             f"{'FALSE ACTIVATION' if detected else 'REJECTED'} · "
-            f"detected={detected or 'none'} · clip processing={elapsed_ms:.1f} ms"
+            f"detected={detected or 'none'} · processing={elapsed_ms:.1f} ms "
+            f"· RMS={quality['rms_dbfs']:.1f} dBFS · peak={quality['peak_dbfs']:.1f} dBFS"
         )
 
     rate = positive_hits / args.attempts
@@ -119,8 +182,12 @@ def main(argv=None) -> int:
     print(f"Positive recall: {positive_hits}/{args.attempts} ({rate:.0%})")
     print(f"Near-word false activations: {negative_hits}/3")
     print(f"Mean offline clip processing: {mean_processing:.1f} ms")
+    print("Signal RMS/peak helps distinguish a weak microphone signal from a detector/model miss.")
     print("Note: offline clip processing is not end-to-end wake latency.")
-    print("Use the result to tune thresholds; repeat after changing microphones or room conditions.")
+    close_detector = getattr(spotter, "close", None)
+    if callable(close_detector):
+        close_detector()
+    print("Repeat with --attempts 30 and on each microphone/headset used in practice.")
     return 0
 
 

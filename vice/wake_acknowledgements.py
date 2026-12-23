@@ -5,7 +5,7 @@ from __future__ import annotations
 import random
 
 
-INITIAL_GREETING = "Hello sir, I'm VICE. How can I help you today?"
+INITIAL_GREETING = "Hello sir. How can I help you today?"
 
 WAKE_ACKNOWLEDGEMENTS = (
     "Yes boss, I'm here.",
@@ -20,6 +20,17 @@ WAKE_ACKNOWLEDGEMENTS = (
     "Hello boss, how's your day going?",
     "How are you doing today, sir?",
     "Yes boss. I'm listening.",
+    "I'm right here, sir. What do you need?",
+    "Ready, boss. What's the plan?",
+    "At your service, sir. What shall we do?",
+    "Go ahead, boss. I've got you.",
+    "Hello sir. What can I take care of?",
+    "Yes sir. Tell me what we're doing.",
+    "I'm here, boss. What's first?",
+    "Always ready, sir. How can I help?",
+    "Hello boss. What are we working on today?",
+    "Yes sir, I'm all ears.",
+    "Here I am, boss. What's up?",
 )
 
 

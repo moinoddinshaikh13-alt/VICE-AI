@@ -9,6 +9,7 @@ on:
       - feature/phase2-conversation-quality
       - feature/phase3-memory-continuity
       - feature/phase4-voice-reliability
+      - feature/wakeword-alexa-reliability
       - validation/phase4-voice-reliability
     paths:
       - 'validation-milestones/**'

@@ -7,8 +7,10 @@ microphone stream and reports health from the capture worker, not thread state.
 """
 from __future__ import annotations
 
+import importlib.util
 import logging
 import math
+import os
 import threading
 import time
 from pathlib import Path
@@ -147,6 +149,123 @@ def _create_sherpa_keyword_spotter(model_path: Path, sherpa_onnx_module=None):
         ) from exc
 
 
+
+class _PorcupineStream:
+    """Buffer input into the native frames required by Porcupine."""
+
+    def __init__(self, owner):
+        self.owner = owner
+        self.pending = []
+        self.last_result = -1
+
+    def accept_waveform(self, sample_rate, samples):
+        if int(sample_rate) != self.owner.sample_rate:
+            raise ValueError(
+                f"Porcupine expects {self.owner.sample_rate} Hz audio, received {sample_rate} Hz."
+            )
+        import numpy as np
+
+        values = np.asarray(samples, dtype=np.float32).reshape(-1)
+        pcm = np.clip(np.rint(values * 32768.0), -32768, 32767).astype(np.int16)
+        self.pending.extend(int(value) for value in pcm)
+
+
+class _PorcupineSpotterAdapter:
+    """Expose Porcupine through the streaming interface used by WakeWordListener."""
+
+    detector_name = "Picovoice Porcupine"
+    sample_rate = 16000
+
+    def __init__(self, engine):
+        self.engine = engine
+        self.sample_rate = int(engine.sample_rate)
+        self.frame_length = int(engine.frame_length)
+        if self.sample_rate != SAMPLE_RATE or self.frame_length <= 0:
+            try:
+                engine.delete()
+            finally:
+                raise WakeWordUnavailable(
+                    "The configured Porcupine model must accept 16 kHz audio and a valid frame length."
+                )
+
+    def create_stream(self):
+        return _PorcupineStream(self)
+
+    def is_ready(self, stream):
+        return len(stream.pending) >= self.frame_length
+
+    def decode_stream(self, stream):
+        frame = stream.pending[:self.frame_length]
+        del stream.pending[:self.frame_length]
+        stream.last_result = int(self.engine.process(frame))
+
+    @staticmethod
+    def get_result(stream):
+        return "hey vice" if stream.last_result >= 0 else ""
+
+    @staticmethod
+    def reset_stream(stream):
+        stream.pending.clear()
+        stream.last_result = -1
+
+    def close(self):
+        self.engine.delete()
+
+
+def _default_porcupine_keyword_path() -> Path:
+    """Return the per-user, non-repository location for the custom Windows model."""
+    root = Path(os.environ.get("LOCALAPPDATA") or Path.home())
+    return root / "ViceAI" / "models" / "porcupine" / "hey-vice_windows.ppn"
+
+
+def _create_porcupine_keyword_spotter(
+    access_key,
+    keyword_model_path,
+    *,
+    sensitivity=0.55,
+    porcupine_module=None,
+):
+    """Create the optional on-device custom 'Hey VICE' Porcupine detector."""
+    if not str(access_key or "").strip():
+        raise WakeWordUnavailable(
+            "Porcupine requires a stored Picovoice AccessKey. Run scripts/setup_porcupine_wakeword.py to enter it securely."
+        )
+    model_path = Path(keyword_model_path)
+    if not model_path.is_file() or model_path.stat().st_size <= 0:
+        raise WakeWordUnavailable(
+            f"The custom Porcupine wake model is missing at {model_path}. "
+            "Run scripts/setup_porcupine_wakeword.py."
+        )
+    try:
+        sensitivity = float(sensitivity)
+    except (TypeError, ValueError) as exc:
+        raise WakeWordUnavailable("Porcupine sensitivity must be a number from 0 to 1.") from exc
+    if not 0.0 <= sensitivity <= 1.0:
+        raise WakeWordUnavailable("Porcupine sensitivity must be between 0 and 1.")
+    if porcupine_module is None:
+        try:
+            import pvporcupine as porcupine_module
+        except ImportError as exc:
+            raise WakeWordUnavailable(
+                "Porcupine is not installed. Install voice-optional-requirements.txt."
+            ) from exc
+    try:
+        engine = porcupine_module.create(
+            access_key=str(access_key).strip(),
+            keyword_paths=[str(model_path)],
+            sensitivities=[sensitivity],
+        )
+        return _PorcupineSpotterAdapter(engine)
+    except WakeWordUnavailable:
+        raise
+    except Exception as exc:
+        raise WakeWordUnavailable(
+            f"Porcupine could not initialize the custom Hey VICE model ({type(exc).__name__}). "
+            "Check the AccessKey, model file and Picovoice runtime requirements."
+        ) from exc
+
+
+
 def _retry_stream_allowed(retry_count, monitor_available=True):
     """Return whether another bounded ordinary stream-recovery attempt is allowed."""
     try:
@@ -170,17 +289,32 @@ class WakeWordListener:
         sample_rate: int = SAMPLE_RATE,
         input_device=None,
         keyword_model_path=None,
+        *,
+        detector_engine="sherpa",
+        porcupine_access_key=None,
+        porcupine_keyword_path=None,
+        porcupine_sensitivity=0.55,
     ):
         self.model_path = Path(model_path)
         self.wake_word = str(wake_word or "").strip().casefold()
         self.sample_rate = int(sample_rate)
         self.input_device = input_device
         self.keyword_model_path = Path(keyword_model_path) if keyword_model_path else None
+        self.detector_engine = str(detector_engine or "sherpa").strip().casefold()
+        self.porcupine_access_key = str(porcupine_access_key or "").strip()
+        self.porcupine_keyword_path = (
+            Path(porcupine_keyword_path)
+            if porcupine_keyword_path else _default_porcupine_keyword_path()
+        )
+        self.porcupine_sensitivity = porcupine_sensitivity
+        self._active_engine = None
         self.first_frame_timeout_seconds = FIRST_FRAME_TIMEOUT_SECONDS
         if self.wake_word != "vice":
             raise ValueError("VICE's configured wake phrase is 'VICE'.")
         if self.sample_rate != SAMPLE_RATE:
-            raise ValueError("The VICE Sherpa KWS model requires 16 kHz audio.")
+            raise ValueError("VICE wake-word detectors require 16 kHz audio.")
+        if self.detector_engine not in {"sherpa", "porcupine", "auto"}:
+            raise ValueError("wake-word detector_engine must be sherpa, porcupine, or auto.")
 
         self._stop = threading.Event()
         self._device_changed = threading.Event()
@@ -292,12 +426,41 @@ class WakeWordListener:
         model_path = self.keyword_model_path
         if model_path is None:
             model_path = self.model_path
-        if not _model_is_ready(model_path):
+        engine = self.detector_engine
+        if engine == "auto":
+            try:
+                porcupine_installed = importlib.util.find_spec("pvporcupine") is not None
+            except (ImportError, ValueError):
+                porcupine_installed = False
+            engine = (
+                "porcupine"
+                if self.porcupine_access_key
+                and self.porcupine_keyword_path.is_file()
+                and porcupine_installed
+                else "sherpa"
+            )
+        self._active_engine = engine
+        if engine == "sherpa" and not _model_is_ready(model_path):
             message = (
                 f"VICE's Sherpa wake-word model is missing or incomplete at {model_path}. "
                 "Run setup_voice_model.bat."
             )
-            self._set_status("ERROR", error=message)
+            self._set_status("ERROR", error=message, detector="Sherpa-ONNX CPU KWS")
+            with self._lock:
+                self._starting = False
+            if on_error:
+                on_error(message)
+            raise WakeWordUnavailable(message)
+        if engine == "porcupine" and (
+            not self.porcupine_access_key
+            or not self.porcupine_keyword_path.is_file()
+            or self.porcupine_keyword_path.stat().st_size <= 0
+        ):
+            message = (
+                "Porcupine requires a stored Picovoice AccessKey and a valid custom "
+                "Hey VICE .ppn model. Run scripts/setup_porcupine_wakeword.py."
+            )
+            self._set_status("ERROR", error=message, detector="Picovoice Porcupine")
             with self._lock:
                 self._starting = False
             if on_error:
@@ -313,7 +476,32 @@ class WakeWordListener:
                 from .voice import _read_audio_frames, _select_capture_sample_rate, resolve_input_device
                 from .microphone_capture import acquire_microphone_capture, release_microphone_capture
 
-                spotter = _create_sherpa_keyword_spotter(model_path)
+                if self._active_engine == "porcupine":
+                    try:
+                        spotter = _create_porcupine_keyword_spotter(
+                            self.porcupine_access_key,
+                            self.porcupine_keyword_path,
+                            sensitivity=self.porcupine_sensitivity,
+                        )
+                        frame_samples = spotter.frame_length
+                        detector_name = spotter.detector_name
+                    except WakeWordUnavailable as exc:
+                        if self.detector_engine != "auto":
+                            raise
+                        # Auto mode must not strand the user if the optional SDK
+                        # cannot authenticate or initialize at runtime. Keep the
+                        # existing local Sherpa path as a visible fallback.
+                        logger.warning(
+                            "Porcupine could not initialize; falling back to Sherpa (%s).",
+                            type(exc).__name__,
+                        )
+                        spotter = _create_sherpa_keyword_spotter(model_path)
+                        frame_samples = FRAME_SAMPLES
+                        detector_name = "Sherpa-ONNX CPU KWS (Porcupine fallback)"
+                else:
+                    spotter = _create_sherpa_keyword_spotter(model_path)
+                    frame_samples = FRAME_SAMPLES
+                    detector_name = "Sherpa-ONNX CPU KWS"
                 keyword_stream = spotter.create_stream()
 
                 try:
@@ -367,7 +555,7 @@ class WakeWordListener:
                         from .voice import _select_capture_channels, _MonoInputStream
                         capture_channels = _select_capture_channels(sd, selected_input, sample_rate=capture_rate)
                         native_blocksize = max(
-                            1, int(round(FRAME_SAMPLES * capture_rate / SAMPLE_RATE))
+                            1, int(round(frame_samples * capture_rate / SAMPLE_RATE))
                         )
                         native_stream = sd.RawInputStream(
                             samplerate=capture_rate,
@@ -391,11 +579,13 @@ class WakeWordListener:
                                 input_device=str(info.get("name", "Windows default microphone")),
                                 input_host_api=host or None,
                                 sample_rate=capture_rate,
+                                frame_ms=round(frame_samples * 1000 / SAMPLE_RATE, 1),
+                                detector=detector_name,
                                 retry_count=retry_count,
                                 audio_level=0.0,
                             )
                             if on_detector:
-                                on_detector("Sherpa-ONNX CPU KWS")
+                                on_detector(detector_name)
 
                             from .voice import _ResampledInputStream
                             mono_stream = _MonoInputStream(native_stream, capture_channels)
@@ -415,7 +605,7 @@ class WakeWordListener:
                             while not self._stop.is_set() and not self._device_changed.is_set():
                                 data, overflowed = _read_audio_frames(
                                     stream,
-                                    FRAME_SAMPLES,
+                                    frame_samples,
                                     cancel_event=self._stop,
                                     device_changed=self._device_changed,
                                     timeout_seconds=2.5,
@@ -425,7 +615,7 @@ class WakeWordListener:
                                 # Normalize bytes, memoryviews, arrays and adapter
                                 # buffers once. Only a complete int16 frame may reach
                                 # Sherpa or make the listener report healthy capture.
-                                audio = _normalize_pcm16_frame(data, FRAME_SAMPLES)
+                                audio = _normalize_pcm16_frame(data, frame_samples)
                                 if not audio:
                                     if not ready_announced and time.monotonic() >= first_frame_deadline:
                                         raise RuntimeError(
@@ -585,6 +775,13 @@ class WakeWordListener:
                 if capture_acquired:
                     release_microphone_capture("wake-word")
                     capture_acquired = False
+                if "spotter" in locals():
+                    close_detector = getattr(spotter, "close", None)
+                    if callable(close_detector):
+                        try:
+                            close_detector()
+                        except Exception:
+                            logger.debug("Could not close wake-word detector.", exc_info=True)
                 if self._triggered.is_set():
                     final_state = "TRIGGERED"
                 else:
