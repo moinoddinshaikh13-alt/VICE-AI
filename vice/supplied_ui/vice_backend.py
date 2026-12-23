@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import json
+import logging
 import re
 import threading
 import time
@@ -210,6 +211,10 @@ def _clear_superseded_pending_question(
     except Exception:
         # If state cannot be read, VICE cannot prove that an older pending
         # question is absent. Fail closed before any fast-path answer or action.
+        logging.getLogger(__name__).exception(
+            "Could not read pending clarification state for conversation %r",
+            conversation_id,
+        )
         return "failed"
     pending = state.get("pending_question") if isinstance(state, dict) else None
     if not isinstance(pending, dict) or pending.get("kind") not in {
@@ -223,6 +228,10 @@ def _clear_superseded_pending_question(
             conversation_id, {"pending_question": None}
         ) else "failed"
     except Exception:
+        logging.getLogger(__name__).exception(
+            "Could not clear superseded pending clarification for conversation %r",
+            conversation_id,
+        )
         return "failed"
 
 
