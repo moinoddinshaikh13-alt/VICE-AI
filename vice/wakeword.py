@@ -121,7 +121,7 @@ def _create_sherpa_keyword_spotter(model_path: Path, sherpa_onnx_module=None):
         )
 
     files = _sherpa_model_files(model_path)
-    tokens, encoder, decoder, joiner, keywords = files
+    tokens, _bpe_model, encoder, decoder, joiner, keywords = files
     try:
         return sherpa_onnx_module.KeywordSpotter(
             tokens=str(tokens),
