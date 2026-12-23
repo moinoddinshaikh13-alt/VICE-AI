@@ -760,6 +760,13 @@ class WakeWordListener:
                 if capture_acquired:
                     release_microphone_capture("wake-word")
                     capture_acquired = False
+                if "spotter" in locals():
+                    close_detector = getattr(spotter, "close", None)
+                    if callable(close_detector):
+                        try:
+                            close_detector()
+                        except Exception:
+                            logger.debug("Could not close wake-word detector.", exc_info=True)
                 if self._triggered.is_set():
                     final_state = "TRIGGERED"
                 else:
