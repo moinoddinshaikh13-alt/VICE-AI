@@ -34,6 +34,15 @@ def _model_path() -> Path:
     return path if path.is_absolute() else PROJECT_ROOT / path
 
 
+def _read_porcupine_access_key():
+    """Read the optional service key from Windows Credential Manager only."""
+    try:
+        from vice.credential_vault import ServiceCredentialVault
+        return ServiceCredentialVault().read("picovoice")
+    except Exception:
+        return None
+
+
 def audio_quality_metrics(audio):
     """Summarize captured signal level without retaining or exporting PCM."""
     import numpy as np
@@ -107,7 +116,7 @@ def main(argv=None) -> int:
     import importlib.util
 
     engine = args.engine
-    access_key = os.environ.get("VICE_PORCUPINE_ACCESS_KEY", "").strip()
+    access_key = _read_porcupine_access_key()
     porcupine_path = Path(
         os.environ.get("VICE_PORCUPINE_KEYWORD_PATH") or _default_porcupine_keyword_path()
     )
