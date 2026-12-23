@@ -32,6 +32,18 @@ class FakeOllama:
 
 
 class SharedConversationRoutingTests(unittest.TestCase):
+    def setUp(self):
+        # These routing tests use synthetic conversation IDs and exercise the
+        # broker, not the persistent database. Keep them independent of any
+        # developer/runner database (which may intentionally be SQLCipher).
+        # Tests that verify strict storage behaviour patch this reader locally.
+        self._action_state_read = patch(
+            "vice.supplied_ui.vice_backend.database.get_conversation_action_state",
+            return_value=None,
+        )
+        self._action_state_read.start()
+        self.addCleanup(self._action_state_read.stop)
+
     def test_desktop_shutdown_stops_policy_and_cancels_pending_tasks(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._policy = FakePolicy()
