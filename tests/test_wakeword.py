@@ -108,6 +108,22 @@ class PorcupineAdapterTests(unittest.TestCase):
             detector.close()
             self.assertTrue(captured["deleted"])
 
+    def test_factory_sanitizes_provider_exception_text(self):
+        class FakeModule:
+            @staticmethod
+            def create(**_kwargs):
+                raise RuntimeError("authentication failed for secret-access-key")
+
+        with tempfile.TemporaryDirectory() as root:
+            model = Path(root) / "hey-vice_windows.ppn"
+            model.write_bytes(b"model")
+            with self.assertRaises(WakeWordUnavailable) as caught:
+                _create_porcupine_keyword_spotter(
+                    "secret-access-key", model, porcupine_module=FakeModule
+                )
+        self.assertNotIn("secret-access-key", str(caught.exception))
+        self.assertIn("RuntimeError", str(caught.exception))
+
     def test_factory_requires_access_key_and_custom_model(self):
         with tempfile.TemporaryDirectory() as root:
             model = Path(root) / "missing.ppn"
