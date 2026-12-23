@@ -1,4 +1,4 @@
-name: Hey VICE wake-word training (GitHub-hosted CPU)
+name: Hey VICE wake-word training (checkpointed GitHub-hosted CPU)
 
 on:
   push:
@@ -12,108 +12,254 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: hey-vice-training
   cancel-in-progress: false
 
+env:
+  PYTHON_VERSION: '3.12'
+  OWW_REPO: https://github.com/dscripka/openWakeWord.git
+  PIPER_REPO: https://github.com/dscripka/piper-sample-generator.git
+
 jobs:
-  train:
-    name: Train Hey VICE and package candidate
+  generate:
+    name: Generate and checkpoint synthetic clips
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
-      - name: Free runner disk space for training assets
-        run: |
-          df -h
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/powershell
-          df -h
       - uses: actions/setup-python@v7
         with:
-          python-version: '3.12'
-      - name: Install system audio dependencies
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Install TTS dependencies
         run: |
           sudo apt-get update
           sudo apt-get install --yes espeak-ng libsndfile1
-      - name: Fetch pinned upstream training sources
-        run: |
-          git clone --depth 1 https://github.com/dscripka/openWakeWord.git training-upstream/openWakeWord
-          git clone --depth 1 https://github.com/dscripka/piper-sample-generator.git training-upstream/piper-sample-generator
-      - name: Install CPU training dependencies without broken PyPI runtime extras
-        run: |
           python -m pip install --upgrade pip
           python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.5.1+cpu torchaudio==2.5.1+cpu
-          python -m pip install numpy==1.26.4 scipy==1.15.3 torchinfo torchmetrics tqdm pyyaml requests scikit-learn onnx==1.17.0 onnxruntime==1.20.1 audiomentations==0.33.0 torch-audiomentations==0.12.0 webrtcvad-wheels espeak-phonemizer pronouncing speechbrain==0.5.16 mutagen acoustics
-          python -m pip install --no-deps -e training-upstream/openWakeWord
-      - name: Download Piper LibriTTS generator checkpoint
+          python -m pip install numpy==1.26.4 scipy==1.15.3 pyyaml requests tqdm espeak-phonemizer pronouncing speechbrain==0.5.16 mutagen acoustics
+      - name: Fetch pinned training sources
+        run: |
+          git clone --depth 1 "$OWW_REPO" training-upstream/openWakeWord
+          git clone --depth 1 "$PIPER_REPO" training-upstream/piper-sample-generator
+      - name: Download Piper checkpoint
         run: |
           mkdir -p training-upstream/piper-sample-generator/models
-          curl --fail --location --retry 5 --retry-all-errors             https://github.com/rhasspy/piper-sample-generator/releases/download/v1.0.0/en-us-libritts-high.pt             --output training-upstream/piper-sample-generator/models/en-us-libritts-high.pt
+          curl --fail --location --retry 5 --retry-all-errors https://github.com/rhasspy/piper-sample-generator/releases/download/v1.0.0/en-us-libritts-high.pt --output training-upstream/piper-sample-generator/models/en-us-libritts-high.pt
           test "$(stat -c%s training-upstream/piper-sample-generator/models/en-us-libritts-high.pt)" -gt 100000000
-      - name: Download and verify openWakeWord false-positive validation features
-        run: |
-          curl --fail --location --retry 5 --retry-all-errors             https://huggingface.co/datasets/davidscripka/openwakeword_features/resolve/985bf1b47e7f19c07741af82bfe32d5a9dc56096/validation_set_features.npy             --output validation_set_features.npy
-          echo "a56a8a0f8e0efb91900acc6de4c0cdf4c564842e8475a7d49b36c039e17a690f  validation_set_features.npy" | sha256sum --check
-      - name: Validate generator, validation data and CPU runtime
+      - name: Prepare config and preflight generator
         run: |
           python - <<'PY'
-          import numpy as np, torch, pathlib, sys
-          sys.path.insert(0, str(pathlib.Path("training-upstream/piper-sample-generator").resolve()))
+          import yaml, pathlib, sys
+          p=pathlib.Path("training-upstream/piper-sample-generator").resolve()
+          sys.path.insert(0,str(p))
           from generate_samples import generate_samples
-          x=np.load("validation_set_features.npy", mmap_mode="r")
-          assert x.ndim == 2 and x.shape[0] > 10000 and x.shape[1] == 96, x.shape
-          assert not torch.cuda.is_available()
-          print("Piper generator import: PASS")
-          print("Validation features:", x.shape, x.dtype)
-          print("Hosted CPU training runtime: PASS")
+          cfg=yaml.safe_load(pathlib.Path("wakeword-training/hey-vice.yml").read_text())
+          cfg.update(piper_sample_generator_path=str(p), output_dir=str(pathlib.Path("candidate-output").resolve()), n_samples=1000, n_samples_val=200, tts_batch_size=56, steps=1500, batch_n_per_class={"adversarial_negative":32,"positive":32}, feature_data_files={}, rir_paths=[], background_paths=[], background_paths_duplication_rate=[])
+          pathlib.Path("training-config.yml").write_text(yaml.safe_dump(cfg,sort_keys=False))
+          print("Generator import and config preflight PASS")
           PY
-      - name: Prepare Hey VICE training configuration
+      - name: Generate positive and hard-negative clips
+        run: |
+          python training-upstream/openWakeWord/openwakeword/train.py --training_config training-config.yml --generate_clips
+      - name: Verify and checkpoint generated clips
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import json
+          root=Path("candidate-output/hey_vice")
+          counts={k:len(list((root/k).glob("*.wav"))) for k in ("positive_train","negative_train","positive_test","negative_test")}
+          print(json.dumps(counts,indent=2))
+          assert counts["positive_train"]>=950 and counts["negative_train"]>=950
+          assert counts["positive_test"]>=190 and counts["negative_test"]>=190
+          Path("clip-manifest.json").write_text(json.dumps(counts,indent=2))
+          PY
+      - uses: actions/upload-artifact@v7
+        with:
+          name: hey-vice-generated-clips-${{ github.run_id }}
+          path: |
+            candidate-output/hey_vice/*.wav
+            candidate-output/hey_vice/positive_train/*.wav
+            candidate-output/hey_vice/negative_train/*.wav
+            candidate-output/hey_vice/positive_test/*.wav
+            candidate-output/hey_vice/negative_test/*.wav
+            training-config.yml
+            clip-manifest.json
+          if-no-files-found: error
+          retention-days: 7
+
+  features:
+    name: Extract features from saved clips
+    needs: generate
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Install feature extraction dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes espeak-ng libsndfile1
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.5.1+cpu torchaudio==2.5.1+cpu
+          python -m pip install numpy==1.26.4 scipy==1.15.3 pyyaml requests tqdm onnx==1.17.0 onnxruntime==1.20.1 audiomentations==0.33.0 torch-audiomentations==0.12.0
+          git clone --depth 1 "$OWW_REPO" training-upstream/openWakeWord
+          git clone --depth 1 "$PIPER_REPO" training-upstream/piper-sample-generator
+          python -m pip install --no-deps -e training-upstream/openWakeWord
+      - name: Restore generated clip checkpoint
+        uses: actions/download-artifact@v7
+        with:
+          name: hey-vice-generated-clips-${{ github.run_id }}
+          path: .
+      - name: Download official openWakeWord feature models and verify ONNX files
+        run: |
+          mkdir -p "$(python -c 'import openwakeword,pathlib; print(pathlib.Path(openwakeword.__file__).parent / "resources" / "models")')"
+          MODEL_DIR="$(python -c 'import openwakeword,pathlib; print(pathlib.Path(openwakeword.__file__).parent / "resources" / "models")')"
+          curl --fail --location --retry 5 --retry-all-errors https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/melspectrogram.onnx --output "$MODEL_DIR/melspectrogram.onnx"
+          curl --fail --location --retry 5 --retry-all-errors https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/embedding_model.onnx --output "$MODEL_DIR/embedding_model.onnx"
+          test -s "$MODEL_DIR/melspectrogram.onnx"
+          test -s "$MODEL_DIR/embedding_model.onnx"
+          python - <<'PY'
+          from openwakeword.utils import AudioFeatures
+          AudioFeatures(device="cpu", ncpu=1, inference_framework="onnx")
+          print("ONNX feature model preflight PASS")
+          PY
+      - name: Download verified false-positive validation features
+        run: |
+          curl --fail --location --retry 5 --retry-all-errors https://huggingface.co/datasets/davidscripka/openwakeword_features/resolve/985bf1b47e7f19c07741af82bfe32d5a9dc56096/validation_set_features.npy --output validation_set_features.npy
+          echo "a56a8a0f8e0efb91900acc6de4c0cdf4c564842e8475a7d49b36c039e17a690f  validation_set_features.npy" | sha256sum --check
+      - name: Prepare feature config
         run: |
           python - <<'PY'
           import yaml
           from pathlib import Path
-          cfg=yaml.safe_load(Path("wakeword-training/hey-vice.yml").read_text())
-          cfg["piper_sample_generator_path"]=str(Path("training-upstream/piper-sample-generator").resolve())
+          cfg=yaml.safe_load(Path("training-config.yml").read_text())
           cfg["output_dir"]=str(Path("candidate-output").resolve())
           cfg["false_positive_validation_data_path"]=str(Path("validation_set_features.npy").resolve())
-          cfg["feature_data_files"]={}
-          cfg["n_samples"]=1000
-          cfg["n_samples_val"]=200
-          cfg["tts_batch_size"]=56
-          cfg["batch_n_per_class"]={"adversarial_negative":32,"positive":32}
-          cfg["rir_paths"]=[]
-          cfg["background_paths"]=[]
-          cfg["background_paths_duplication_rate"]=[]
-          cfg["steps"]=1500
-          Path("training-config.yml").write_text(yaml.safe_dump(cfg, sort_keys=False))
-          print(yaml.safe_dump(cfg, sort_keys=False))
+          Path("training-config.yml").write_text(yaml.safe_dump(cfg,sort_keys=False))
           PY
-      - name: Generate Hey VICE synthetic positive and hard-negative speech
-        run: |
-          python training-upstream/openWakeWord/openwakeword/train.py --training_config training-config.yml --generate_clips
-      - name: Augment clips and compute openWakeWord features
+      - name: Extract and checkpoint features
         run: |
           python training-upstream/openWakeWord/openwakeword/train.py --training_config training-config.yml --augment_clips
-      - name: Train Hey VICE classifier and export ONNX
+      - name: Verify feature checkpoint
         run: |
+          python - <<'PY'
+          import numpy as np
+          from pathlib import Path
+          p=Path("candidate-output/hey_vice")
+          for name in ("positive_features_train.npy","negative_features_train.npy","positive_features_test.npy","negative_features_test.npy"):
+              a=np.load(p/name,mmap_mode="r")
+              print(name,a.shape,a.dtype)
+              assert a.ndim==3 and a.shape[0]>0
+          PY
+      - uses: actions/upload-artifact@v7
+        with:
+          name: hey-vice-feature-checkpoint-${{ github.run_id }}
+          path: |
+            candidate-output/hey_vice/*features*.npy
+            candidate-output/hey_vice/positive_test/*.wav
+            candidate-output/hey_vice/negative_test/*.wav
+            validation_set_features.npy
+            training-config.yml
+            clip-manifest.json
+          if-no-files-found: error
+          retention-days: 7
+
+  train:
+    name: Train and export ONNX from feature checkpoint
+    needs: features
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Install CPU training dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.5.1+cpu torchaudio==2.5.1+cpu
+          python -m pip install numpy==1.26.4 scipy==1.15.3 pyyaml requests tqdm torchinfo torchmetrics scikit-learn onnx==1.17.0 onnxruntime==1.20.1
+          git clone --depth 1 "$OWW_REPO" training-upstream/openWakeWord
+          git clone --depth 1 "$PIPER_REPO" training-upstream/piper-sample-generator
+          python -m pip install --no-deps -e training-upstream/openWakeWord
+      - name: Restore feature checkpoint
+        uses: actions/download-artifact@v7
+        with:
+          name: hey-vice-feature-checkpoint-${{ github.run_id }}
+          path: .
+      - name: Download official feature models required by trainer initialization
+        run: |
+          MODEL_DIR="$(python -c 'import openwakeword,pathlib; print(pathlib.Path(openwakeword.__file__).parent / "resources" / "models")')"
+          mkdir -p "$MODEL_DIR"
+          curl --fail --location --retry 5 --retry-all-errors https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/melspectrogram.onnx --output "$MODEL_DIR/melspectrogram.onnx"
+          curl --fail --location --retry 5 --retry-all-errors https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/embedding_model.onnx --output "$MODEL_DIR/embedding_model.onnx"
+          python - <<'PY'
+          from openwakeword.utils import AudioFeatures
+          AudioFeatures(device="cpu",ncpu=1,inference_framework="onnx")
+          print("Training feature-model preflight PASS")
+          PY
+      - name: Train classifier and export ONNX
+        run: |
+          python - <<'PY'
+          import yaml
+          from pathlib import Path
+          cfg=yaml.safe_load(Path("training-config.yml").read_text())
+          cfg["output_dir"]=str(Path("candidate-output").resolve())
+          cfg["false_positive_validation_data_path"]=str(Path("validation_set_features.npy").resolve())
+          Path("training-config.yml").write_text(yaml.safe_dump(cfg,sort_keys=False))
+          PY
           python training-upstream/openWakeWord/openwakeword/train.py --training_config training-config.yml --train_model
-      - name: Verify exported ONNX candidate and evaluate generated held-out clips
+          test -s candidate-output/hey_vice.onnx
+      - uses: actions/upload-artifact@v7
+        with:
+          name: hey-vice-model-checkpoint-${{ github.run_id }}
+          path: |
+            candidate-output/hey_vice.onnx
+            candidate-output/hey_vice/positive_test/*.wav
+            candidate-output/hey_vice/negative_test/*.wav
+            clip-manifest.json
+          if-no-files-found: error
+          retention-days: 7
+
+  evaluate:
+    name: Evaluate and publish candidate
+    needs: train
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Install ONNX evaluation dependencies
         run: |
-          python scripts/evaluate_openwakeword_candidate.py \
-            --model candidate-output/hey_vice.onnx \
-            --positive-dir candidate-output/hey_vice/positive_test \
-            --negative-dir candidate-output/hey_vice/negative_test \
-            --report candidate-evaluation.json
-      - name: Package candidate, evidence and checksums
+          python -m pip install numpy==1.26.4 scipy==1.15.3 onnxruntime==1.20.1
+          python -m pip install --no-deps -e https://github.com/dscripka/openWakeWord.git
+      - name: Restore model and held-out clip checkpoint
+        uses: actions/download-artifact@v7
+        with:
+          name: hey-vice-model-checkpoint-${{ github.run_id }}
+          path: .
+      - name: Download official feature models and preflight ONNX runtime
         run: |
+          MODEL_DIR="$(python -c 'import openwakeword,pathlib; print(pathlib.Path(openwakeword.__file__).parent / "resources" / "models")')"
+          mkdir -p "$MODEL_DIR"
+          curl --fail --location --retry 5 --retry-all-errors https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/melspectrogram.onnx --output "$MODEL_DIR/melspectrogram.onnx"
+          curl --fail --location --retry 5 --retry-all-errors https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/embedding_model.onnx --output "$MODEL_DIR/embedding_model.onnx"
+      - name: Evaluate held-out clips and create candidate evidence
+        run: |
+          python scripts/evaluate_openwakeword_candidate.py --model hey_vice.onnx --positive-dir candidate-output/hey_vice/positive_test --negative-dir candidate-output/hey_vice/negative_test --report candidate-evaluation.json
           mkdir -p hey-vice-candidate
-          cp candidate-output/hey_vice.onnx hey-vice-candidate/
+          cp hey_vice.onnx hey-vice-candidate/
           cp candidate-evaluation.json hey-vice-candidate/
+          cp clip-manifest.json hey-vice-candidate/
           cp wakeword-training/hey-vice.yml hey-vice-candidate/training-config-template.yml
-          printf 'source_commit=%s\n' "$GITHUB_SHA" > hey-vice-candidate/PROVENANCE.txt
-          printf 'runner=GitHub-hosted ubuntu-latest CPU; no GPU\n' >> hey-vice-candidate/PROVENANCE.txt
-          printf 'training_steps=5000; positive_synthetic=10000; validation_synthetic=2000\n' >> hey-vice-candidate/PROVENANCE.txt
+          printf 'source_commit=%s\nrun_id=%s\nrunner=GitHub-hosted ubuntu-latest CPU; no self-hosted runner\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > hey-vice-candidate/PROVENANCE.txt
           python - <<'PY'
           import hashlib
           from pathlib import Path
@@ -121,8 +267,7 @@ jobs:
           files=[p for p in root.rglob("*") if p.is_file()]
           (root/"SHA256SUMS").write_text("".join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.relative_to(root).as_posix()}\\n" for p in sorted(files)))
           PY
-      - name: Upload Hey VICE candidate artifact
-        uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v7
         with:
           name: hey-vice-candidate-${{ github.sha }}
           path: hey-vice-candidate/
