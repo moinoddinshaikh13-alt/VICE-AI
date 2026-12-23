@@ -82,10 +82,7 @@ def _model_is_ready(model_path: Path) -> bool:
         keywords = (model_path / "keywords.txt").read_text(encoding="utf-8")
     except OSError:
         return False
-    return (
-        "@VICE" in keywords and "@HEY_VICE" in keywords
-        and "#0.15" in keywords and "#0.12" in keywords
-    )
+    return "@HEY_VICE" in keywords and "#0.12" in keywords and "@VICE" not in keywords
 
 
 def _normalize_keyword_result(result) -> str:
