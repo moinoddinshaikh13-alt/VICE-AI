@@ -97,8 +97,8 @@ def _run_attempt(listener_factory, index, total, timeout, voice_threshold, phras
         if phrase_kind == "positive"
         else f"Negative {index}/{total}: say ordinary speech / 'voice', 'device', 'advice' or standalone 'VICE' — do NOT say Hey VICE"
     )
-    input(prompt + ": ")
     armed.set()
+    input(prompt + ": ")
     detected.wait(timeout)
     listener.stop(wait=True, timeout=5.0)
 
