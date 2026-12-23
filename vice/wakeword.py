@@ -425,12 +425,41 @@ class WakeWordListener:
         model_path = self.keyword_model_path
         if model_path is None:
             model_path = self.model_path
-        if not _model_is_ready(model_path):
+        engine = self.detector_engine
+        if engine == "auto":
+            try:
+                porcupine_installed = importlib.util.find_spec("pvporcupine") is not None
+            except (ImportError, ValueError):
+                porcupine_installed = False
+            engine = (
+                "porcupine"
+                if self.porcupine_access_key
+                and self.porcupine_keyword_path.is_file()
+                and porcupine_installed
+                else "sherpa"
+            )
+        self._active_engine = engine
+        if engine == "sherpa" and not _model_is_ready(model_path):
             message = (
                 f"VICE's Sherpa wake-word model is missing or incomplete at {model_path}. "
                 "Run setup_voice_model.bat."
             )
-            self._set_status("ERROR", error=message)
+            self._set_status("ERROR", error=message, detector="Sherpa-ONNX CPU KWS")
+            with self._lock:
+                self._starting = False
+            if on_error:
+                on_error(message)
+            raise WakeWordUnavailable(message)
+        if engine == "porcupine" and (
+            not self.porcupine_access_key
+            or not self.porcupine_keyword_path.is_file()
+            or self.porcupine_keyword_path.stat().st_size <= 0
+        ):
+            message = (
+                "Porcupine requires VICE_PORCUPINE_ACCESS_KEY and a valid custom "
+                "Hey VICE .ppn model. Run scripts/setup_porcupine_wakeword.py."
+            )
+            self._set_status("ERROR", error=message, detector="Picovoice Porcupine")
             with self._lock:
                 self._starting = False
             if on_error:
