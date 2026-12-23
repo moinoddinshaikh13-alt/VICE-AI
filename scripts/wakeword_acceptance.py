@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 
 SAMPLE_RATE = 16000
+NEGATIVE_CONTROL_PHRASES = ("voice", "device", "advice", "VICE")
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
@@ -102,13 +103,13 @@ def main(argv=None) -> int:
     from vice.wakeword import _create_sherpa_keyword_spotter
 
     model_path = _model_path()
-    if engine == "sherpa" and not model_path.is_dir():
+    if args.engine == "sherpa" and not model_path.is_dir():
         raise RuntimeError(
             f"Wake-word model is missing at {model_path}. Run setup_voice_model.bat first."
         )
     device, info = _resolve_microphone(args.device)
     print("\nSelected microphone:", info)
-    print("Detector:", engine)
+    print("Detector:", args.engine)
     print("Privacy: clips remain in memory; no audio files are saved or uploaded.")
 
     spotter = _create_sherpa_keyword_spotter(model_path)
@@ -129,7 +130,7 @@ def main(argv=None) -> int:
 
     negative_hits = 0
     negative_times = []
-    for phrase in ("voice", "device", "advice", "VICE"):
+    for phrase in NEGATIVE_CONTROL_PHRASES:
         input(f"\nNegative control: press Enter, then say only '{phrase}'...")
         audio = _record_audio(device, args.duration)
         detected, elapsed_ms = detect_wake_phrase(spotter, audio)
@@ -148,7 +149,7 @@ def main(argv=None) -> int:
     )
     print("\n=== VICE wake-word acceptance ===")
     print(f"Positive recall: {positive_hits}/{args.attempts} ({rate:.0%})")
-    print(f"Near-word false activations: {negative_hits}/3")
+    print(f"Near-word false activations: {negative_hits}/{len(NEGATIVE_CONTROL_PHRASES)}")
     print(f"Mean offline clip processing: {mean_processing:.1f} ms")
     print("Signal RMS/peak helps distinguish a weak microphone signal from a detector/model miss.")
     print("Note: offline clip processing is not end-to-end wake latency.")
@@ -156,7 +157,7 @@ def main(argv=None) -> int:
     if callable(close_detector):
         close_detector()
     print("Repeat with --attempts 30 and on each microphone/headset used in practice.")
-    return 0
+    return 0 if positive_hits == args.attempts and negative_hits == 0 else 1
 
 
 if __name__ == "__main__":
