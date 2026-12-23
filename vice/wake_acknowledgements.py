@@ -17,6 +17,8 @@ WAKE_ACKNOWLEDGEMENTS = (
     "I'm here. How can I help?",
     "Ready when you are, boss.",
     "Hello sir. What's on your mind?",
+    "Hello boss, how's your day going?",
+    "How are you doing today, sir?",
     "Yes boss. I'm listening.",
 )
 
