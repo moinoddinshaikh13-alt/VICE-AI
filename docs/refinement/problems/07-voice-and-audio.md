@@ -98,7 +98,48 @@ The IDs below were checked against the active refinement branch, current callers
 | VOICE-009 | Partially implemented | ASR benchmark tooling records platform/Python/device, readiness, environment snapshots, per-engine latency and RTF. Model lookup is local-cache-only; no implicit Faster-Whisper download or automatic large model replacement. | No measured CPU/GPU/VRAM/latency baseline for the HP Victus is recorded; no model/load-strategy change is authorized by this audit. |
 | VOICE-010 | Implemented in source; PCM boundary hardened in this batch | Wake-word input is normalized to bytes at the capture/inference boundary, with complete 16-bit frame validation, bounded retries, atomic readiness only after a valid frame and idempotent reconnect UI messaging. Covered by `tests/test_wakeword.py`, including bytes/bytearray/memoryview/array/custom buffers and malformed frames. | Physical microphone recovery and endpoint-change acceptance on Windows. |
 
-### Category 07 closeout rule
+### Phase 4 reliability follow-up — 2026-12-23
+
+The VICE Reset Phase 4 audit rechecked the wake-word, microphone, Core Audio,
+VAD, ASR language-routing, transliteration and TTS paths before changing code.
+Most of the core lifecycle and endpoint-recovery contracts were already
+implemented and covered by the existing regression suite. Two additional
+source defects were confirmed and corrected:
+
+| Finding | Correction | Regression evidence |
+|---|---|---|
+| Channel negotiation used the device's default sample rate even after capture had selected another rate. A device could accept stereo at 48 kHz but reject stereo at 16 kHz, causing stream-open failure on an otherwise usable microphone. | Select stereo/mono using the exact sample rate that will be passed to PortAudio. Applied to push-to-talk and wake-word capture. | `test_channel_selection_uses_the_actual_capture_sample_rate` |
+| Silero VAD initialization failures fell back to RMS, but a native VAD error during active frame processing escaped and aborted the voice turn. | Convert detector-processing failures into the existing VAD-unavailable path so adaptive RMS can continue. Microphone read/device errors remain visible and are not swallowed. | `test_silero_runtime_processing_failure_falls_back_to_adaptive_rms` |
+| Hinglish code-switch routing needed an explicit regression case. | Verify Qwen Auto keeps a mixed Hindi/English transcript and does not route Hindi to Parakeet; verify the Romanization layer preserves English tokens. | `test_auto_preserves_mixed_hinglish_transcript_from_qwen`, `test_preserves_code_switched_hinglish_sentence` |
+
+### Rechecked components retained without unnecessary rewrites
+
+- Sherpa-ONNX CPU keyword spotting, exact configured phrase filtering, transient
+  result handling and bounded stream recovery.
+- Exclusive microphone ownership and Core Audio endpoint identity mapping,
+  including endpoint-change notifications and WASAPI mapping.
+- Shared capture path for wake word and push-to-talk, native-rate capture,
+  mono conversion and 16 kHz resampling.
+- Silero VAD with adaptive RMS fallback, bounded utterance capture and
+  first-valid-frame listening indicators.
+- Qwen3-ASR-first Auto routing, language capability checks, Qwen worker
+  lifecycle/timeouts and Faster-Whisper fallback; Parakeet remains language
+  gated and disabled in Windows Auto pending its Windows decode acceptance.
+- Single-worker queued TTS, utterance-scoped completion callbacks and Stop
+  Speech queue barriers.
+
+### Acceptance boundaries
+
+The source fixes and regression tests do not prove acoustic accuracy on the
+HP Victus. Standalone `VICE` / `HEY VICE` miss/false-activation rates,
+Bluetooth/headset switching, sleep/resume, real Hinglish and multilingual WER/CER,
+TTS interruption latency, and Ollama/Qwen-ASR GPU coexistence still require
+the target-device acceptance run. Hosted CI's Sherpa sample smoke is not a
+substitute for those measurements. Phase 4 must not be marked fully accepted
+until Fast validation and the final Comprehensive validation pass, with
+hardware-only checks clearly left pending.
+
+## Category 07 closeout rule
 
 Source reconciliation is complete, but Category 07 is not closed until the category-level commit passes the complete fast Python suite on its exact SHA. The comprehensive Windows/Python/Android/dependency/package matrix and HP Victus audio acceptance remain separate milestone gates. No live microphone capture, model download or user configuration change was performed by this source audit.
 
