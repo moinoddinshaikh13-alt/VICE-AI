@@ -887,6 +887,8 @@ class SuppliedWorkspaceVoiceStateTests(unittest.TestCase):
         window._live_capture_pending = True
         window._pending_microphone_target = None
         callbacks = []
+        retried = []
+        window._start_next_live_capture = lambda: retried.append(True)
 
         class _FakeTimer:
             @staticmethod
@@ -898,8 +900,8 @@ class SuppliedWorkspaceVoiceStateTests(unittest.TestCase):
 
         self.assertFalse(window._live_capture_pending)
         self.assertEqual(len(callbacks), 1)
-        self.assertIs(callbacks[0].__self__, window)
-        self.assertEqual(callbacks[0].__name__, "_start_next_live_capture")
+        callbacks[0]()
+        self.assertEqual(retried, [True])
 
     def test_ending_live_session_invalidates_pending_microphone_handoff(self):
         from vice.live_session import BalancedLiveSession
