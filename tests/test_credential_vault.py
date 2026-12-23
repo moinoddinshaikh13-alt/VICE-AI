@@ -136,7 +136,7 @@ class CredentialVaultTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             service_vault.store("arbitrary", "secret")
         with self.assertRaises(ValueError):
-            service_vault.store("picovoice", "bad\\x00secret")
+            service_vault.store("picovoice", "bad\x00secret")
         self.assertEqual(self.backend.writes, [])
 
 
