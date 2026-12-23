@@ -12,6 +12,9 @@ import time
 from pathlib import Path
 
 SAMPLE_RATE = 16000
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 
 
 def _model_path() -> Path:
@@ -23,11 +26,12 @@ def _model_path() -> Path:
         "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01"
     ):
         configured = None
-    return Path(configured or (
+    path = Path(configured or (
         Path(os.environ.get("LOCALAPPDATA", str(Path.home())))
         / "ViceAI" / "models"
         / "sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20"
     ))
+    return path if path.is_absolute() else PROJECT_ROOT / path
 
 
 def detect_wake_phrase(spotter, audio):
