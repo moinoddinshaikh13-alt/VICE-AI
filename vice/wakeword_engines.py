@@ -7,6 +7,7 @@ Candidate runtimes are imported lazily and are never automatic fallbacks.
 from __future__ import annotations
 
 from pathlib import Path
+import math
 from typing import Callable
 
 SAMPLE_RATE = 16000
@@ -104,7 +105,7 @@ class OpenWakeWordDetector:
             raise WakeDetectorUnavailable(
                 "openWakeWord requires a local custom Hey VICE .onnx classifier model."
             )
-        if not 0.0 < float(threshold) < 1.0:
+        if not math.isfinite(float(threshold)) or not 0.0 < float(threshold) < 1.0:
             raise ValueError("openWakeWord threshold must be between 0 and 1.")
         if isinstance(patience, bool) or not 1 <= int(patience) <= 30:
             raise ValueError("openWakeWord patience must be between 1 and 30 frames.")
@@ -143,6 +144,9 @@ class OpenWakeWordDetector:
                 "openWakeWord requires exactly one custom Hey VICE classifier model."
             )
         self._model_key = model_names[0]
+        normalized_key = self._model_key.casefold().replace('-', '_').replace(' ', '_')
+        if normalized_key not in {'hey_vice', 'heyvice'}:
+            raise WakeDetectorUnavailable('The openWakeWord classifier must expose the exact Hey VICE model key.')
         self._threshold = float(threshold)
         self._patience = int(patience)
         self._above_threshold = 0
@@ -190,8 +194,11 @@ class MicroWakeWordDetector:
             raise WakeDetectorUnavailable(
                 "microWakeWord requires a local Hey VICE model configuration .json file."
             )
-        if threshold is not None and not 0.0 < float(threshold) < 1.0:
-            raise ValueError("microWakeWord threshold must be between 0 and 1.")
+        if threshold is not None and (not math.isfinite(float(threshold)) or not 0.0 < float(threshold) < 1.0):
+            raise ValueError("microWakeWord threshold must be finite and between 0 and 1.")
+        normalized_stem = self._config_path.stem.casefold().replace('-', '_').replace(' ', '_')
+        if normalized_stem not in {'hey_vice', 'heyvice'}:
+            raise WakeDetectorUnavailable('The microWakeWord config filename must identify the custom Hey VICE model.')
         self._detector_factory = detector_factory
         self._features_factory = features_factory
         self._threshold_override = float(threshold) if threshold is not None else None
@@ -213,11 +220,13 @@ class MicroWakeWordDetector:
                 f"microWakeWord could not initialize its local TFLite model: {type(exc).__name__}: {exc}"
             ) from exc
         configured_threshold = getattr(self._detector, "probability_cutoff", None)
-        self._threshold = (
-            self._threshold_override
-            if self._threshold_override is not None
-            else float(configured_threshold)
-        )
+        try:
+            resolved_threshold = self._threshold_override if self._threshold_override is not None else float(configured_threshold)
+        except (TypeError, ValueError) as exc:
+            raise WakeDetectorUnavailable('microWakeWord model config is missing a numeric probability_cutoff.') from exc
+        if not math.isfinite(resolved_threshold) or not 0.0 < resolved_threshold < 1.0:
+            raise WakeDetectorUnavailable('microWakeWord probability_cutoff must be finite and between 0 and 1.')
+        self._threshold = resolved_threshold
 
     def reset_stream(self) -> None:
         # pymicro-wakeword has no detector reset API; rebuild state on reopen.
@@ -233,8 +242,12 @@ class MicroWakeWordDetector:
             chunk = audio[offset:offset + 320]
             for feature_frame in self._features.process_streaming(chunk):
                 probability = self._detector.process_streaming_prob(feature_frame)
-                if probability is not None and float(probability) >= self._threshold:
-                    return True
+                if probability is not None:
+                    score = float(probability)
+                    if not math.isfinite(score) or not 0.0 <= score <= 1.0:
+                        raise WakeDetectorUnavailable(f'microWakeWord returned an invalid probability: {score!r}')
+                    if score >= self._threshold:
+                        return True
         return False
 
     def close(self) -> None:

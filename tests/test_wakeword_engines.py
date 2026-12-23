@@ -30,10 +30,10 @@ class WakeDetectorEngineSelectionTests(unittest.TestCase):
     def test_openwakeword_requires_local_custom_classifier_and_feature_models(self):
         with tempfile.TemporaryDirectory() as root:
             base = Path(root)
-            for name in ("classifier.onnx", "mel.onnx", "embedding.onnx"):
+            for name in ("hey_vice.onnx", "mel.onnx", "embedding.onnx"):
                 (base / name).write_bytes(b"test")
             with self.assertRaisesRegex(WakeDetectorUnavailable, "feature models"):
-                OpenWakeWordDetector(base / "classifier.onnx")
+                OpenWakeWordDetector(base / "hey_vice.onnx")
 
     def test_openwakeword_uses_cpu_and_requires_consecutive_scores(self):
         with tempfile.TemporaryDirectory() as root:
@@ -97,6 +97,44 @@ class WakeDetectorEngineSelectionTests(unittest.TestCase):
             self.assertFalse(detector.accept_pcm16_frame(PCM_FRAME))
             detector.reset_stream()
             self.assertFalse(detector.accept_pcm16_frame(PCM_FRAME))
+
+
+    def test_openwakeword_rejects_non_hey_vice_classifier_key(self):
+        with tempfile.TemporaryDirectory() as root:
+            base = Path(root)
+            for name in ("hey_vice.onnx", "mel.onnx", "embedding.onnx"):
+                (base / name).write_bytes(b"test")
+
+            class WrongModel:
+                def __init__(self, **_kwargs):
+                    self.models = {"hey_jarvis": object()}
+
+            with self.assertRaisesRegex(WakeDetectorUnavailable, "exact Hey VICE"):
+                OpenWakeWordDetector(
+                    base / "hey_vice.onnx",
+                    melspec_model_path=base / "mel.onnx",
+                    embedding_model_path=base / "embedding.onnx",
+                    model_factory=WrongModel,
+                )
+
+    def test_microwakeword_rejects_missing_model_threshold(self):
+        with tempfile.TemporaryDirectory() as root:
+            config = Path(root) / "hey_vice.json"
+            config.write_text("{}", encoding="utf-8")
+
+            class FakeFeatures:
+                def process_streaming(self, _chunk):
+                    yield np.zeros((1, 1, 40), dtype=np.float32)
+
+            class MissingThreshold:
+                probability_cutoff = None
+
+            with self.assertRaisesRegex(WakeDetectorUnavailable, "missing a numeric"):
+                MicroWakeWordDetector(
+                    config,
+                    detector_factory=lambda _path: MissingThreshold(),
+                    features_factory=FakeFeatures,
+                )
 
     def test_microwakeword_splits_one_capture_frame_into_eight_10ms_chunks(self):
         with tempfile.TemporaryDirectory() as root:
