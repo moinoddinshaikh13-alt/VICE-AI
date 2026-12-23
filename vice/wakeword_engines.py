@@ -220,8 +220,12 @@ class MicroWakeWordDetector:
         )
 
     def reset_stream(self) -> None:
-        self._detector.reset()
-        self._features.reset()
+        # pymicro-wakeword has no detector reset API; rebuild state on reopen.
+        old_detector = getattr(self, "_detector", None)
+        close = getattr(old_detector, "close", None)
+        if callable(close):
+            close()
+        self._load_runtime()
 
     def accept_pcm16_frame(self, audio: bytes) -> bool:
         _validate_pcm16_frame(audio)
