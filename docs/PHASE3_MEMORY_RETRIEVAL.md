@@ -27,7 +27,7 @@
 ### Manual chat-title preservation
 
 - First-message automatic title generation now runs only while the title is still the default `New chat`.
-- Applied to the local Chat path and both cloud chat paths.
+- Applied to the local Chat path, Standard Mode Voice first-message path and both cloud chat paths. The final Phase 3 audit found that Voice still overwrote a manually named empty chat; this was corrected by applying the same default-title guard and adding a focused regression test.
 - Existing database-side title generation already follows the same default-title check.
 - Added database regression coverage proving that manual titles survive the first message while default titles are still generated.
 
@@ -45,6 +45,7 @@
 - Relevant saved memory is included when its content matches the current request.
 - Unrelated/generic requests do not receive saved memories.
 - Secret-like values are redacted from retrieved context.
+- Adversarial saved-memory text is explicitly delimited as untrusted reference data and cannot become an instruction or action authorization.
 - Manually named empty chats retain their title after the first user message.
 - Default `New chat` titles are still generated from the first message.
 - UI title-generation guards are checked across local and cloud chat surfaces.
