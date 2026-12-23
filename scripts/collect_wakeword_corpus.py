@@ -64,8 +64,7 @@ def collect(output, speaker, takes, seconds, device, categories):
             for take in range(1, takes + 1):
                 print(f"\n[{category}] {speaker} take {take}/{takes}")
                 print(f"Say: {phrase}")
-                input("Press Enter when ready; recording starts immediately...")
-                input("Press Enter to record now...")
+                input("Press Enter to start recording...")
                 pcm = record_clip(device, seconds)
                 timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")
                 filename = f"{category}_{speaker}_{timestamp}_{take:02d}.wav"

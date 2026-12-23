@@ -54,7 +54,7 @@ jobs:
       - name: Audit tracked files for removed wake-vendor references
         run: python scripts/audit_legacy_wake_dependencies.py
       - name: Compile application and test sources
-        run: python -m compileall -q main.py launch_vice.py vice tests
+        run: python -m compileall -q main.py launch_vice.py vice scripts tests
       - name: Generate read-only VICE RESET AST/config/process audit
         run: python scripts/vice_reset_ast_audit.py > vice-reset-ast-audit.json
       - name: Upload VICE RESET AST audit report

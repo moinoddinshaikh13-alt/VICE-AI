@@ -55,7 +55,7 @@ def run_engine(engine, model, audio, threshold, patience, mel, embedding):
         close = getattr(spotter, "close", None)
     elif engine == "openwakeword":
         from vice.wakeword_engines import OpenWakeWordDetector
-        detector = OpenWakeWordDetector(model, melspec_model_path=mel, embedding_model_path=embedding, threshold=threshold, patience=patience)
+        detector = OpenWakeWordDetector(model, melspec_model_path=mel, embedding_model_path=embedding, threshold=0.5 if threshold is None else threshold, patience=patience)
         feed, close = detector.accept_pcm16_frame, detector.close
     else:
         from vice.wakeword_engines import MicroWakeWordDetector
@@ -103,7 +103,7 @@ def compare(engine, model, corpus, threshold, patience, mel, embedding):
         }
     ordered = sorted(times)
     return {
-        "engine": engine, "model": str(model), "threshold": threshold, "patience_80ms_frames": patience,
+        "engine": engine, "model": str(model), "threshold": ("model_config" if engine == "microwakeword" and threshold is None else (0.5 if engine == "openwakeword" and threshold is None else threshold)), "patience_80ms_frames": patience,
         "sample_rate": RATE, "frame_ms": 80, "clip_count": len(rows), "summary": summary,
         "frame_inference_ms": {
             "mean": statistics.mean(times) if times else None,
@@ -120,7 +120,7 @@ def main(argv=None):
     p.add_argument("--engine", choices=("sherpa", "openwakeword", "microwakeword"), required=True)
     p.add_argument("--model", type=Path, required=True)
     p.add_argument("--corpus", type=Path, required=True)
-    p.add_argument("--threshold", type=float, default=0.5)
+    p.add_argument("--threshold", type=float, default=None, help="optional threshold override; microWakeWord uses its manifest cutoff by default, openWakeWord uses 0.5")
     p.add_argument("--patience", type=int, default=2)
     p.add_argument("--melspec", type=Path)
     p.add_argument("--embedding", type=Path)
