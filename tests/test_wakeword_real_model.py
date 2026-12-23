@@ -138,7 +138,9 @@ class RealWakeWordAcousticSmokeTests(unittest.TestCase):
                 ],
                 check=True, timeout=30, capture_output=True,
             )
-            lines = generated.read_text(encoding="utf-8").splitlines()
+            generated_text = generated.read_text(encoding="utf-8")
+            print(f"Generated GigaSpeech wake keywords: {generated_text!r}")
+            lines = generated_text.splitlines()
             hey_line = next(
                 (line for line in lines if line.strip().endswith("@HEY_VICE")),
                 None,
@@ -166,6 +168,12 @@ class RealWakeWordAcousticSmokeTests(unittest.TestCase):
                 ("chunk16-fp32", 1.5, 0.20),
                 ("chunk16-fp32", 2.0, 0.15),
                 ("chunk16-fp32", 2.0, 0.10),
+                ("chunk16-int8", 3.0, 0.10),
+                ("chunk16-int8", 3.0, 0.05),
+                ("chunk16-int8", 4.0, 0.05),
+                ("chunk16-fp32", 3.0, 0.10),
+                ("chunk16-fp32", 3.0, 0.05),
+                ("chunk16-fp32", 4.0, 0.05),
             )
             attempts = []
             selected = None
