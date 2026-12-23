@@ -59,7 +59,7 @@ if errorlevel 1 (
 
 echo.
 echo Offline Sherpa-ONNX wake-word detection is installed.
-echo The wake phrase is VICE or HEY VICE. No general speech recognizer is kept running for wake-word detection.
+echo The only wake phrase is HEY VICE. No general speech recognizer is kept running for wake-word detection.
 echo Restart VICE, open Settings, and choose Voice to preview and select a voice.
 echo Wake-word listening remains opt-in; enable it only when you want VICE to listen.
 pause
