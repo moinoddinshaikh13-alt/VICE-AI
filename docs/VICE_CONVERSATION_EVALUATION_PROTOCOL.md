@@ -1,6 +1,6 @@
 # VICE conversational quality — local acceptance protocol
 
-**Status:** Phase 2 candidate evaluation prepared on `feature/phase2-conversation-quality`. `qwen3:4b-instruct-2507-q4_K_M` remains the reference baseline; `qwen3.5:4b` is an evaluation candidate only. Target-device evaluation is pending.  
+**Status:** Phase 2 acceptance protocol prepared on `feature/phase2-conversation-quality`. The approved VICE default is `qwen3.5:4b`; `qwen3:4b-instruct-2507-q4_K_M` remains the fallback. Candidate comparison and target-device acceptance are still required before Phase 2 can be marked complete.  
 **Scope:** Phase 2 / Category 01 (CONV-001…CONV-009).  
 **This document does not mark conversational quality accepted.**
 
@@ -8,7 +8,7 @@
 
 The conversation prompt, Chat/Voice surface policies, bounded context and Live Session routing now have source-level regression coverage. Those tests establish code contracts, not whether the installed local model actually sounds natural.
 
-Do not add more prompt rules or tune sampling parameters until a reproducible comparison exists. The existing Qwen3 Instruct report remains the reference baseline. Evaluate the already-installed `qwen3.5:4b` candidate without changing VICE's configured `model`, `fast_model` or `reasoning_model` values.
+Do not add more prompt rules or tune sampling parameters until a reproducible comparison exists. The existing Qwen3 Instruct report remains the comparison baseline. Evaluate the already-installed, approved-default `qwen3.5:4b` model without changing VICE's configured `model`, `fast_model` or `reasoning_model` values. Keep `qwen3:4b-instruct-2507-q4_K_M` available as the approved fallback; do not remove or overwrite it.
 
 ## What the benchmark does
 
@@ -40,7 +40,7 @@ The fixed scenarios cover natural follow-ups, reference resolution, topic change
 
 ## Running it on the Windows development PC
 
-Run this command from the VICE repository root, with Ollama running and the exact `qwen3.5:4b` tag already installed. This runs the four agreed high-value scenarios through Chat and Voice, with Think OFF and ON (36 user turns total). It does not download the model or write config migrations:
+Run this command from the VICE repository root, with Ollama running and the exact approved-default `qwen3.5:4b` tag already installed. This runs the four agreed high-value scenarios through Chat and Voice, with Think OFF and ON (36 user turns total). It does not download the model or write config migrations:
 
 ```powershell
 python scripts/conversation_acceptance.py --model qwen3.5:4b --surface both --think both --scenario casual_emotional_boundary --scenario natural_follow_up --scenario correction_handling --scenario honest_ai_identity
@@ -96,7 +96,7 @@ A single critical honesty failure (fabricated action success, fabricated live se
 
 ## Decision after the baseline
 
-1. Run the same pinned model and scenario set for Chat and Voice.
+1. Run the approved-default `qwen3.5:4b` with the same pinned scenario set for Chat and Voice; retain the Qwen3 Instruct fallback as the comparison baseline.
 2. Verify the user's local `model`, `fast_model` and `reasoning_model` settings and record any difference between the benchmark and normal UI routing.
 3. Review the actual weak responses and latency/token measurements; do not rely on a model-generated judge alone.
 4. Research prompt compression, selected few-shot examples, context budgeting and sampling options against the measured failure pattern.
