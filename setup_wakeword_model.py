@@ -40,8 +40,8 @@ def _keywords_are_ready(keyword_file: Path) -> bool:
     except OSError:
         return False
     return (
-        "@VICE" in generated and "@HEY_VICE" in generated
-        and "#0.15" in generated and "#0.12" in generated
+        "@HEY_VICE" in generated and "#0.12" in generated
+        and "@VICE" not in generated
     )
 
 
@@ -86,7 +86,7 @@ def _safe_extract(archive_path: Path, destination: Path) -> None:
 
 
 def _generate_keywords(model_dir: Path) -> None:
-    """Regenerate both wake phrases without risking the last usable keyword file."""
+    """Generate only the explicit Hey VICE wake phrase."""
     raw_keywords = model_dir / "keywords_raw.txt"
     keyword_file = model_dir / "keywords.txt"
     temporary_keyword_file = model_dir / "keywords.txt.tmp"
@@ -113,7 +113,7 @@ def _generate_keywords(model_dir: Path) -> None:
             check=True, timeout=120,
         )
         if not _keywords_are_ready(temporary_keyword_file):
-            raise RuntimeError("The generated keyword list does not contain both VICE phrases.")
+            raise RuntimeError("The generated keyword list does not contain only the Hey VICE phrase.")
         temporary_keyword_file.replace(keyword_file)
     finally:
         temporary_keyword_file.unlink(missing_ok=True)
@@ -135,7 +135,7 @@ def main() -> int:
             _generate_keywords(model_dir)
             if not _model_is_ready(model_dir):
                 raise RuntimeError("The Sherpa wake-word model failed its final integrity check.")
-            print(f"Sherpa wake-word model verified; VICE and HEY VICE keywords regenerated: {model_dir}")
+            print(f"Sherpa wake-word model verified; Hey VICE keyword regenerated: {model_dir}")
             return 0
         except Exception as exc:
             if had_valid_keywords:
