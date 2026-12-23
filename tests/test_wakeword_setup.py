@@ -51,6 +51,32 @@ class WakeWordModelInstallerTests(unittest.TestCase):
                 self.assertEqual(setup.main(), 0)
                 generate.assert_called_once_with(model_dir)
 
+    def test_keyword_generation_uses_bpe_and_phrase_specific_sensitivity(self):
+        with tempfile.TemporaryDirectory() as root:
+            model_dir = Path(root)
+            (model_dir / "tokens.txt").write_text("fixture", encoding="utf-8")
+            (model_dir / "bpe.model").write_bytes(b"fixture")
+            def generate(*args, **kwargs):
+                temporary = model_dir / "keywords.txt.tmp"
+                temporary.write_text(
+                    "V AY1 S :2.0 #0.15 @VICE\\n"
+                    "HH EY1 V AY1 S :2.0 #0.12 @HEY_VICE\\n",
+                    encoding="utf-8",
+                )
+            with patch.object(setup, "shutil") as mocked_shutil, patch.object(
+                setup.subprocess, "run", side_effect=generate
+            ) as run:
+                mocked_shutil.which.return_value = "sherpa-onnx-cli.exe"
+                setup._generate_keywords(model_dir)
+            args = run.call_args.args[0]
+            self.assertIn("--tokens-type", args)
+            self.assertEqual(args[args.index("--tokens-type") + 1], "bpe")
+            self.assertIn("--bpe-model", args)
+            self.assertEqual(args[args.index("--bpe-model") + 1], str(model_dir / "bpe.model"))
+            generated = (model_dir / "keywords.txt").read_text(encoding="utf-8")
+            self.assertIn("#0.15", generated)
+            self.assertIn("#0.12", generated)
+
     def test_failed_keyword_regeneration_preserves_previous_keywords(self):
         with tempfile.TemporaryDirectory() as root:
             model_dir = Path(root)
