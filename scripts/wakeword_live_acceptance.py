@@ -115,8 +115,11 @@ def _run_attempt(listener_factory, index, total, timeout, voice_threshold, phras
         if phrase_kind == "positive"
         else f"Negative {index}/{total}: say ordinary speech / 'voice', 'device', 'advice' or standalone 'VICE' — do NOT say Hey VICE"
     )
-    armed.set()
     input(prompt + ": ")
+    # Arm only after Enter. The listener is already live, but background audio
+    # while the user is reading the prompt must not count as phrase onset or
+    # create a pre-trial activation.
+    armed.set()
     detected.wait(timeout)
     listener.stop(wait=True, timeout=5.0)
 
