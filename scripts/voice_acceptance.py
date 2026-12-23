@@ -296,10 +296,10 @@ def _record_audio(device, seconds: float):
                         "The Windows microphone changed during the benchmark recording. "
                         "Retry after the audio device has settled."
                     )
-                if isinstance(data, (bytes, bytearray, memoryview)):
-                    samples = np.frombuffer(data, dtype=np.int16)
-                else:
-                    samples = np.asarray(data, dtype=np.int16).reshape(-1)
+                # RawInputStream may return bytes or a CFFI buffer; the
+                # resampler may return a NumPy array. bytes() normalizes all
+                # three to the same contiguous int16 PCM representation.
+                samples = np.frombuffer(bytes(data), dtype=np.int16)
                 if samples.size != requested:
                     raise VoiceUnavailable(
                         "The microphone returned an incomplete audio block during "
