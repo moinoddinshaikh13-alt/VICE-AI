@@ -62,6 +62,17 @@ class StartupConversationIsolationTests(unittest.TestCase):
         self.assertIn("self._chat_still_exists(chat_obj)", voice)
         self.assertIn("The original chat no longer exists; the voice response was not saved.", voice)
 
+    def test_first_message_auto_title_does_not_replace_a_manual_empty_chat_title(self):
+        source = (ROOT / "vice" / "supplied_ui" / "main_window.py").read_text(encoding="utf-8")
+        self.assertEqual(
+            source.count('if not chat["messages"] and str(chat.get("title") or "New chat") == "New chat":'),
+            2,
+        )
+        self.assertEqual(
+            source.count('if not c["messages"] and str(c.get("title") or "New chat") == "New chat":'),
+            1,
+        )
+
     def test_restart_keeps_populated_chats_available_for_explicit_selection(self):
         source = (ROOT / "vice" / "supplied_ui" / "main_window.py").read_text(encoding="utf-8")
         init = source.split("        self.chats: List[Dict] = load_chats()", 1)[1].split(
