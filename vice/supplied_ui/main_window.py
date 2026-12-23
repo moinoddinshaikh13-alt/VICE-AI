@@ -8577,10 +8577,7 @@ class ViceMainWindow(QMainWindow):
             # cancellation, the acknowledgement could be transcribed as input.
             self.tts.speak(acknowledgement, 1.0)
             # A failed or stalled TTS engine must not block the handoff forever.
-            QTimer.singleShot(
-                8000, self,
-                lambda token=generation: self._wake_acknowledgement_timeout(token),
-            )
+            QTimer.singleShot(8000, self, lambda token=generation: self._wake_acknowledgement_timeout(token))
         QTimer.singleShot(100, self, after_release)
 
     def _wake_acknowledgement_timeout(self, generation):
