@@ -6,6 +6,7 @@ on:
       - feature/vice-complete-refinement
       - vice-reset
       - feature/phase2-conversation-quality
+      - feature/wakeword-alexa-reliability
     paths-ignore:
       - 'docs/**'
       - '*.md'
