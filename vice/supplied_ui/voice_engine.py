@@ -26,6 +26,18 @@ def get_voice_lifecycle():
     return VOICE_LIFECYCLE
 
 
+def _read_porcupine_access_key():
+    """Read the optional wake-word service key from Windows Credential Manager."""
+    try:
+        from vice.credential_vault import ServiceCredentialVault
+        return ServiceCredentialVault().read("picovoice")
+    except (KeyError, RuntimeError, OSError):
+        return None
+    except Exception:
+        # Missing/invalid service credentials must not break the Sherpa fallback.
+        return None
+
+
 def _lifecycle_transition(target):
     """Best-effort state publication; never let diagnostics break audio cleanup."""
     return VOICE_LIFECYCLE.transition(target)
@@ -238,7 +250,7 @@ class WakeWordWorker(QThread):
                 input_device=cfg.get("voice_input_device", "default"),
                 keyword_model_path=str(keyword_model),
                 detector_engine=detector_engine,
-                porcupine_access_key=os.environ.get("VICE_PORCUPINE_ACCESS_KEY"),
+                porcupine_access_key=_read_porcupine_access_key(),
                 porcupine_keyword_path=porcupine_model_path,
                 porcupine_sensitivity=cfg.get("porcupine_sensitivity", 0.55),
             )
