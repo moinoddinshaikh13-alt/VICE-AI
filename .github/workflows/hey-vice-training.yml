@@ -11,7 +11,11 @@ on:
   workflow_dispatch:
     inputs:
       checkpoint_run_id:
-        description: "Existing generated-clips run ID to resume from; leave blank for fresh generation"
+        description: "Existing generated-clips run ID to resume from; blank generates clips"
+        required: false
+        default: ""
+      feature_checkpoint_run_id:
+        description: "Existing feature-checkpoint run ID to resume training from; blank extracts features"
         required: false
         default: ""
 
@@ -28,6 +32,7 @@ env:
   OWW_REPO: https://github.com/dscripka/openWakeWord.git
   PIPER_REPO: https://github.com/dscripka/piper-sample-generator.git
   CHECKPOINT_RUN_ID: ${{ inputs.checkpoint_run_id || (github.event_name == 'push' && '51446231669') || github.run_id }}
+  FEATURE_CHECKPOINT_RUN_ID: ${{ inputs.feature_checkpoint_run_id || (github.event_name == 'push' && '51457756750') || github.run_id }}
 
 jobs:
   generate:
@@ -106,7 +111,7 @@ jobs:
   features:
     name: Extract features from saved clips
     needs: generate
-    if: ${{ always() && (needs.generate.result == 'success' || needs.generate.result == 'skipped') }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.feature_checkpoint_run_id == '' && (needs.generate.result == 'success' || needs.generate.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -190,6 +195,7 @@ jobs:
   train:
     name: Train and export ONNX from feature checkpoint
     needs: features
+    if: ${{ always() && (needs.features.result == 'success' || needs.features.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -208,7 +214,8 @@ jobs:
       - name: Restore feature checkpoint
         uses: actions/download-artifact@v7
         with:
-          name: hey-vice-feature-checkpoint-${{ github.run_id }}
+          name: hey-vice-feature-checkpoint-${{ env.FEATURE_CHECKPOINT_RUN_ID }}
+          run-id: ${{ env.FEATURE_CHECKPOINT_RUN_ID }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: .
       - name: Download official feature models required by trainer initialization
@@ -248,6 +255,7 @@ jobs:
   evaluate:
     name: Evaluate and publish candidate
     needs: train
+    if: ${{ always() && needs.train.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
