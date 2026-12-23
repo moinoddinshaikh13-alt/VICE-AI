@@ -51,6 +51,16 @@ The recognizer uses `asr_language` plus these capture settings. Audio is buffere
 
 A 300 ms pre-roll preserves the beginning of speech. The current VAD is a lightweight adaptive energy detector, not a neural VAD; microphone sensitivity and room noise still need target-device tuning. The legacy `voice_capture_seconds` key is no longer used.
 
+## Optional wake-candidate runtime setup
+
+Sherpa remains installed by the normal voice setup and remains VICE's default detector. The two candidate adapters are opt-in and their runtimes are **not** installed by `install_and_run.bat` or `setup_voice_model.bat`.
+
+To enable local A/B testing inside the VICE desktop environment, run `setup_wakeword_candidates.bat` once. It installs the separately pinned ONNX Runtime/openWakeWord and microWakeWord packages into VICE's existing `.venv`; it does not change the default detector or select a candidate automatically.
+
+For openWakeWord, also obtain the matching ONNX feature assets `melspectrogram.onnx` and `embedding_model.onnx` from the upstream [openWakeWord v0.5.1 release](https://github.com/dscripka/openWakeWord/releases/tag/v0.5.1). Set their absolute file paths in `wake_word_openwakeword_melspec_path` and `wake_word_openwakeword_embedding_path`. Set `wake_word_candidate_model_path` to a custom single-class Hey VICE ONNX classifier. For microWakeWord, set that same candidate path to the custom Hey VICE JSON config whose referenced TFLite model is beside it.
+
+Only after all local assets exist, set `wake_word_engine` to `openwakeword` or `microwakeword`. Missing dependencies or assets produce a visible error; VICE never silently switches detector. Return the key to `sherpa` to restore the default baseline. Do not point these settings at the benchmark's built-in Hey Jarvis model: it is a runtime smoke fixture, not a Hey VICE detector.
+
 ## Verification and limitations
 
 Run:

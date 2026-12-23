@@ -116,7 +116,7 @@ class WakeDetectorEngineSelectionTests(unittest.TestCase):
                 probability_cutoff = 0.65
 
                 def process_streaming_prob(self, _features):
-                    return 0.7
+                    return 0.4
 
                 def reset(self):
                     pass
@@ -129,7 +129,7 @@ class WakeDetectorEngineSelectionTests(unittest.TestCase):
                 detector_factory=lambda _path: FakeDetector(),
                 features_factory=FakeFeatures,
             )
-            self.assertTrue(detector.accept_pcm16_frame(PCM_FRAME))
+            self.assertFalse(detector.accept_pcm16_frame(PCM_FRAME))
             self.assertEqual(len(chunks), 8)
             self.assertTrue(all(len(chunk) == 320 for chunk in chunks))
 
