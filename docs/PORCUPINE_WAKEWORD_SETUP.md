@@ -31,7 +31,7 @@ Porcupine is an optional dedicated wake-word engine intended for always-listenin
 
    The script prompts for the AccessKey with hidden input, stores it in Windows Credential Manager, then requests the model. It does not echo or save the key to a file.
 
-3. Restart VICE. In auto mode, VICE selects Porcupine only when the package, Credential Manager key and local `.ppn` model are all available. Otherwise it keeps Sherpa.
+3. Restart VICE. In auto mode, VICE selects Porcupine only when the package, Credential Manager key and local `.ppn` model are all available. If Porcupine still cannot initialize, VICE logs a sanitized warning and falls back to Sherpa; explicit `porcupine` mode reports the error instead.
 
 5. To force a specific backend for diagnosis, set `VICE_WAKEWORD_ENGINE=porcupine` or `VICE_WAKEWORD_ENGINE=sherpa`. Remove the variable to use the configured default (`auto`). This variable selects a backend only; it never contains a secret.
 
