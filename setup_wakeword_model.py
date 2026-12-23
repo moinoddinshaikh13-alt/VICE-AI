@@ -91,7 +91,7 @@ def _generate_keywords(model_dir: Path) -> None:
     keyword_file = model_dir / "keywords.txt"
     temporary_keyword_file = model_dir / "keywords.txt.tmp"
     raw_keywords.write_text(
-        "VICE :2.0 #0.15 @VICE\nHEY VICE :2.0 #0.12 @HEY_VICE\n",
+        "HEY VICE :2.0 #0.12 @HEY_VICE\n",
         encoding="utf-8",
     )
     cli = Path(sys.executable).with_name("sherpa-onnx-cli.exe")
