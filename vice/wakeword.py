@@ -288,17 +288,32 @@ class WakeWordListener:
         sample_rate: int = SAMPLE_RATE,
         input_device=None,
         keyword_model_path=None,
+        *,
+        detector_engine="sherpa",
+        porcupine_access_key=None,
+        porcupine_keyword_path=None,
+        porcupine_sensitivity=0.55,
     ):
         self.model_path = Path(model_path)
         self.wake_word = str(wake_word or "").strip().casefold()
         self.sample_rate = int(sample_rate)
         self.input_device = input_device
         self.keyword_model_path = Path(keyword_model_path) if keyword_model_path else None
+        self.detector_engine = str(detector_engine or "sherpa").strip().casefold()
+        self.porcupine_access_key = str(porcupine_access_key or "").strip()
+        self.porcupine_keyword_path = (
+            Path(porcupine_keyword_path)
+            if porcupine_keyword_path else _default_porcupine_keyword_path()
+        )
+        self.porcupine_sensitivity = porcupine_sensitivity
+        self._active_engine = None
         self.first_frame_timeout_seconds = FIRST_FRAME_TIMEOUT_SECONDS
         if self.wake_word != "vice":
             raise ValueError("VICE's configured wake phrase is 'VICE'.")
         if self.sample_rate != SAMPLE_RATE:
-            raise ValueError("The VICE Sherpa KWS model requires 16 kHz audio.")
+            raise ValueError("VICE wake-word detectors require 16 kHz audio.")
+        if self.detector_engine not in {"sherpa", "porcupine", "auto"}:
+            raise ValueError("wake-word detector_engine must be sherpa, porcupine, or auto.")
 
         self._stop = threading.Event()
         self._device_changed = threading.Event()
