@@ -43,7 +43,7 @@ class WakeWordModelInstallerTests(unittest.TestCase):
             for name in setup.REQUIRED_FILES:
                 (model_dir / name).write_bytes(b"model fixture")
             (model_dir / "keywords.txt").write_text(
-                "V AY1 S :2.0 #0.15 @VICE\nHH EY1 V AY1 S :2.0 #0.12 @HEY_VICE\n", encoding="utf-8"
+                "HH EY1 V AY1 S :2.0 #0.12 @HEY_VICE\n", encoding="utf-8"
             )
             with patch.dict(os.environ, {"LOCALAPPDATA": root}), patch.object(
                 setup, "_download", side_effect=AssertionError("unexpected network download")
@@ -59,7 +59,6 @@ class WakeWordModelInstallerTests(unittest.TestCase):
             def generate(*args, **kwargs):
                 temporary = model_dir / "keywords.txt.tmp"
                 temporary.write_text(
-                    "V AY1 S :2.0 #0.15 @VICE\n"
                     "HH EY1 V AY1 S :2.0 #0.12 @HEY_VICE\n",
                     encoding="utf-8",
                 )
@@ -74,7 +73,7 @@ class WakeWordModelInstallerTests(unittest.TestCase):
             self.assertIn("--lexicon", args)
             self.assertEqual(args[args.index("--lexicon") + 1], str(model_dir / "en.phone"))
             generated = (model_dir / "keywords.txt").read_text(encoding="utf-8")
-            self.assertIn("#0.15", generated)
+            self.assertNotIn("@VICE", generated)
             self.assertIn("#0.12", generated)
 
     def test_failed_keyword_regeneration_preserves_previous_keywords(self):
