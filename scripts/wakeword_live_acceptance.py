@@ -86,6 +86,10 @@ def _run_attempt(listener_factory, index, total, timeout, voice_threshold, phras
     reconnects = []
 
     listener = listener_factory()
+    wake_count = {"value": 0}
+
+    def on_wake():
+        wake_count["value"] += 1
 
     def on_status(snapshot):
         latest["snapshot"] = dict(snapshot)
@@ -168,7 +172,7 @@ def _run_soak(listener_factory, duration, voice_threshold):
         latest["snapshot"] = dict(snapshot)
 
     listener.start(
-        lambda: None,
+        on_wake,
         on_error=errors.append,
         on_ready=ready.set,
         on_reconnecting=reconnects.append,
@@ -201,6 +205,7 @@ def _run_soak(listener_factory, duration, voice_threshold):
     print(
         f"Soak complete · frames={snapshot.get('audio_frames', 0)} "
         f"· reconnects={len(reconnects)} · stalls={stalls} "
+        f"· unexpected wake triggers={wake_count['value']} "
         f"· detector={snapshot.get('detector')}"
     )
     if errors:
@@ -232,8 +237,6 @@ def main(argv=None):
     if args.soak_seconds < 0 or args.soak_seconds > 7200:
         parser.error("--soak-seconds must be between 0 and 7200 seconds")
 
-    from scripts.wakeword_acceptance import _read_porcupine_access_key
-    from vice.wakeword import _default_porcupine_keyword_path
     listener_factory = lambda: _build_listener(args)
 
     print("VICE live wake-word acceptance")
@@ -241,7 +244,7 @@ def main(argv=None):
     print("Latency is measured from the first captured frame above the configured energy threshold; it is approximate.")
 
     if args.soak_seconds:
-        _run_soak(listener_factory, args.soak_seconds, args.voice_threshold)
+        _run_soak(listener_factory, args.soak_seconds)
         return 0
 
     positives = []
