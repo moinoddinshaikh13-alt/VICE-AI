@@ -741,9 +741,13 @@ class SileroVADCaptureTests(unittest.TestCase):
             VadModelConfig=FakeConfig,
             VoiceActivityDetector=lambda *_args, **_kwargs: BrokenVAD(),
         )
+        class FakeSamples(list):
+            def __truediv__(self, value):
+                return [sample / value for sample in self]
+
         fake_numpy = SimpleNamespace(
             float32=float,
-            asarray=lambda values, dtype=None: list(values),
+            asarray=lambda values, dtype=None: FakeSamples(values),
         )
         fallback = array("h", [500, 600])
         class AudioStream:
