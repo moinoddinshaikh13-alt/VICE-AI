@@ -57,7 +57,7 @@ class ConfigPreferenceTests(unittest.TestCase):
         self.assertEqual(values["fast_model"], "qwen3.5:4b")
         self.assertEqual(values["reasoning_model"], "qwen3.5:4b")
         self.assertEqual(values["fallback_model"], "qwen3:4b-instruct-2507-q4_K_M")
-        self.assertEqual(values["config_schema_version"], 5)
+        self.assertEqual(values["config_schema_version"], 6)
         self.assertEqual(values["asr_language"], "auto")
         self.assertEqual(values["voice_language"], "auto")
 
@@ -87,7 +87,7 @@ class ConfigPreferenceTests(unittest.TestCase):
         self.assertEqual(second["fallback_model"], fallback)
         self.assertEqual(stored_after_first_load["fallback_model"], fallback)
         self.assertEqual(stored_after_second_load["fallback_model"], fallback)
-        self.assertEqual(stored_after_first_load["config_schema_version"], 5)
+        self.assertEqual(stored_after_first_load["config_schema_version"], 6)
         self.assertEqual(stored_after_first_load["voice_rate"], 175)
 
     def test_model_migration_preserves_custom_model_selections(self):
