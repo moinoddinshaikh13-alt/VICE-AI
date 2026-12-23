@@ -2,7 +2,11 @@ import unittest
 
 import numpy as np
 
-from scripts.wakeword_acceptance import audio_quality_metrics, detect_wake_phrase
+from scripts.wakeword_acceptance import (
+    NEGATIVE_CONTROL_PHRASES,
+    audio_quality_metrics,
+    detect_wake_phrase,
+)
 
 
 class _FakeStream:
@@ -37,6 +41,9 @@ class _FakeSpotter:
 
 
 class WakeWordAcceptanceTests(unittest.TestCase):
+    def test_all_four_negative_controls_are_included(self):
+        self.assertEqual(NEGATIVE_CONTROL_PHRASES, ("voice", "device", "advice", "VICE"))
+
     def test_detects_normalized_hey_vice_keyword(self):
         spotter = _FakeSpotter("HEY_VICE")
         detected, elapsed = detect_wake_phrase(
