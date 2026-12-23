@@ -147,16 +147,9 @@ class RealWakeWordAcousticSmokeTests(unittest.TestCase):
             self.assertTrue(hey_line.rsplit("@", 1)[0].strip(), "HEY_VICE has no phoneme tokens.")
             hey_only = root / "hey-vice-only.txt"
             hey_only.write_text(hey_line.strip() + "\n", encoding="utf-8")
-            control_audio = self._audio(self._speech("Light up", "en-us", root, "positive-control-light-up"))
-            control_results = self._detect(
-                model_dir, model_dir / "test_wavs" / "test_keywords.txt",
-                "chunk16-fp32", control_audio,
-            )
-            if "light up" not in control_results:
-                self.skipTest(
-                    "eSpeak output did not pass the model known-keyword control; "
-                    f"synthetic voice is not a valid acoustic proxy ({control_results!r})."
-                )
+            # The preceding test validates the model with its official, recorded
+            # positive samples. Do not gate the custom phrase test on eSpeak's
+            # unrelated synthetic pronunciation of "Light up".
             positive = [
                 self._audio(self._speech("Hey VICE", voice, root, f"positive-{voice}"))
                 for voice in ("en-us", "en-gb")
