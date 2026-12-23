@@ -40,7 +40,7 @@ class ConfigMigrationTests(unittest.TestCase):
         self.assertEqual(migrated["fast_model"], "qwen3.5:4b")
         self.assertEqual(migrated["reasoning_model"], "qwen3.5:4b")
         self.assertEqual(migrated["fallback_model"], "qwen3:4b-instruct-2507-q4_K_M")
-        self.assertEqual(migrated["config_schema_version"], 5)
+        self.assertEqual(migrated["config_schema_version"], 6)
 
     def test_old_qwen3_default_migrates_to_qwen35_with_instruct_fallback(self):
         migrated, changed = config._migrate_config({
@@ -145,7 +145,7 @@ class ConfigMigrationTests(unittest.TestCase):
         self.assertEqual(migrated["byok_per_request_limit_microusd"], 100000)
         self.assertEqual(migrated["byok_daily_limit_microusd"], 1000000)
         self.assertEqual(migrated["byok_monthly_limit_microusd"], 5000000)
-        self.assertEqual(migrated["config_schema_version"], 5)
+        self.assertEqual(migrated["config_schema_version"], 6)
 
     def test_byok_migration_rejects_invalid_flags_providers_models_and_budgets(self):
         invalid = (
@@ -173,7 +173,7 @@ class ConfigMigrationTests(unittest.TestCase):
         self.assertFalse(migrated["private_mode_enabled"])
         self.assertFalse(migrated["freellmapi_enabled"])
         self.assertEqual(migrated["freellmapi_port"], 31415)
-        self.assertEqual(migrated["config_schema_version"], 5)
+        self.assertEqual(migrated["config_schema_version"], 6)
 
     def test_private_mode_migration_forces_saved_ai_mode_to_local(self):
         migrated, changed = config._migrate_config({
@@ -279,3 +279,40 @@ class ConfigMigrationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_wake_detector_defaults_migrate_without_overwriting_custom_values(self):
+        migrated, changed = config._migrate_config({
+            "config_schema_version": 5,
+            "wake_word_engine": "openwakeword",
+            "wake_word_candidate_model_path": "models/custom-hey-vice.onnx",
+            "voice_rate": 188,
+        })
+        self.assertTrue(changed)
+        self.assertEqual(migrated["wake_word_engine"], "openwakeword")
+        self.assertEqual(migrated["wake_word_candidate_model_path"], "models/custom-hey-vice.onnx")
+        self.assertEqual(migrated["wake_word_candidate_patience"], 2)
+        self.assertEqual(migrated["config_schema_version"], 6)
+        self.assertEqual(migrated["voice_rate"], 188)
+
+    def test_wake_detector_configuration_rejects_invalid_values(self):
+        base = {
+            "wake_word_engine": "sherpa",
+            "wake_word_candidate_model_path": "",
+            "wake_word_openwakeword_melspec_path": "",
+            "wake_word_openwakeword_embedding_path": "",
+            "wake_word_candidate_threshold": None,
+            "wake_word_candidate_patience": 2,
+        }
+        for override in (
+            {"wake_word_engine": "auto"},
+            {"wake_word_candidate_model_path": 42},
+            {"wake_word_candidate_threshold": True},
+            {"wake_word_candidate_threshold": 1.0},
+            {"wake_word_candidate_patience": True},
+            {"wake_word_candidate_patience": 31},
+        ):
+            with self.subTest(override=override):
+                values = dict(base)
+                values.update(override)
+                with self.assertRaises(ValueError):
+                    config._migrate_config(values)
