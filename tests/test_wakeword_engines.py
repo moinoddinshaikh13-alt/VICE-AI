@@ -182,10 +182,31 @@ class WakeDetectorEngineSelectionTests(unittest.TestCase):
             self.assertEqual(len(chunks), 8)
             self.assertTrue(all(len(chunk) == 320 for chunk in chunks))
 
+    def test_microwakeword_reset_recreates_detector_and_feature_state(self):
+        with tempfile.TemporaryDirectory() as root:
+            config = write_micro_manifest(Path(root))
+            created = []
+            class FakeFeatures:
+                def process_streaming(self, _chunk):
+                    yield np.zeros((1, 1, 40), dtype=np.float32)
+            class FakeDetector:
+                probability_cutoff = 0.65
+                def __init__(self):
+                    self.closed = False
+                    created.append(self)
+                def process_streaming_prob(self, _features):
+                    return 0.1
+                def close(self):
+                    self.closed = True
+            detector = MicroWakeWordDetector(config, detector_factory=lambda _path: FakeDetector(), features_factory=FakeFeatures)
+            first = created[0]
+            detector.reset_stream()
+            self.assertTrue(first.closed)
+            self.assertEqual(len(created), 2)
+            self.assertIsNot(first, created[1])
     def test_microwakeword_uses_config_threshold_and_can_override_it(self):
         with tempfile.TemporaryDirectory() as root:
-            config = Path(root) / "hey_vice.json"
-            config.write_text(json.dumps({"model": "hey_vice.tflite"}), encoding="utf-8")
+            config = write_micro_manifest(Path(root), cutoff=0.8)
 
             class FakeFeatures:
                 def process_streaming(self, _chunk):
