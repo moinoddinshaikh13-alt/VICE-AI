@@ -169,12 +169,30 @@ class WakeWordListener:
         sample_rate: int = SAMPLE_RATE,
         input_device=None,
         keyword_model_path=None,
+        detector_engine="sherpa",
+        candidate_model_path=None,
+        openwakeword_melspec_model_path=None,
+        openwakeword_embedding_model_path=None,
+        candidate_threshold=None,
+        candidate_patience=2,
     ):
+        from .wakeword_engines import normalize_engine_name
+
         self.model_path = Path(model_path)
         self.wake_word = str(wake_word or "").strip().casefold()
         self.sample_rate = int(sample_rate)
         self.input_device = input_device
         self.keyword_model_path = Path(keyword_model_path) if keyword_model_path else None
+        self.detector_engine = normalize_engine_name(detector_engine)
+        self.candidate_model_path = Path(candidate_model_path) if candidate_model_path else None
+        self.openwakeword_melspec_model_path = (
+            Path(openwakeword_melspec_model_path) if openwakeword_melspec_model_path else None
+        )
+        self.openwakeword_embedding_model_path = (
+            Path(openwakeword_embedding_model_path) if openwakeword_embedding_model_path else None
+        )
+        self.candidate_threshold = candidate_threshold
+        self.candidate_patience = candidate_patience
         self.first_frame_timeout_seconds = FIRST_FRAME_TIMEOUT_SECONDS
         if self.wake_word != "hey vice":
             raise ValueError("VICE's only configured wake phrase is 'Hey VICE'.")
@@ -188,7 +206,7 @@ class WakeWordListener:
         self._starting = False
         self._status = {
             "state": "STOPPED",
-            "detector": "Sherpa-ONNX CPU KWS",
+            "detector": self._detector_label(),
             "listening": False,
             "worker_alive": False,
             "sample_rate": SAMPLE_RATE,
@@ -206,6 +224,13 @@ class WakeWordListener:
         }
         self._triggered = threading.Event()
         self.listening = False
+
+    def _detector_label(self):
+        return {
+            "sherpa": "Sherpa-ONNX CPU KWS",
+            "openwakeword": "openWakeWord ONNX CPU",
+            "microwakeword": "microWakeWord TFLite CPU",
+        }[self.detector_engine]
 
     def _snapshot(self):
         with self._lock:
@@ -288,20 +313,30 @@ class WakeWordListener:
             retry_count=0,
         )
 
-        model_path = self.keyword_model_path
-        if model_path is None:
-            model_path = self.model_path
-        if not _model_is_ready(model_path):
-            message = (
+        model_path = self.keyword_model_path or self.model_path
+        if self.detector_engine == "sherpa":
+            model_ready = _model_is_ready(model_path)
+            missing_detail = (
                 f"VICE's Sherpa wake-word model is missing or incomplete at {model_path}. "
                 "Run setup_voice_model.bat."
             )
-            self._set_status("ERROR", error=message, detector="Sherpa-ONNX CPU KWS")
+        else:
+            model_ready = bool(self.candidate_model_path and self.candidate_model_path.is_file())
+            expected_suffix = ".onnx" if self.detector_engine == "openwakeword" else ".json"
+            if model_ready and self.candidate_model_path.suffix.casefold() != expected_suffix:
+                model_ready = False
+            missing_detail = (
+                f"The explicitly selected {self.detector_engine} detector needs a local "
+                f"Hey VICE {expected_suffix} model at wake_word_candidate_model_path. "
+                "VICE will not silently fall back to another detector."
+            )
+        if not model_ready:
+            self._set_status("ERROR", error=missing_detail, detector=self._detector_label())
             with self._lock:
                 self._starting = False
             if on_error:
-                on_error(message)
-            raise WakeWordUnavailable(message)
+                on_error(missing_detail)
+            raise WakeWordUnavailable(missing_detail)
         def worker():
             monitor = None
             capture_acquired = False
@@ -311,10 +346,19 @@ class WakeWordListener:
                 from .voice import _read_audio_frames, _select_capture_sample_rate, resolve_input_device
                 from .microphone_capture import acquire_microphone_capture, release_microphone_capture
 
-                spotter = _create_sherpa_keyword_spotter(model_path)
+                from .wakeword_engines import create_wakeword_detector
+                detector = create_wakeword_detector(
+                    self.detector_engine,
+                    sherpa_model_path=model_path,
+                    candidate_model_path=self.candidate_model_path,
+                    openwakeword_melspec_model_path=self.openwakeword_melspec_model_path,
+                    openwakeword_embedding_model_path=self.openwakeword_embedding_model_path,
+                    candidate_threshold=self.candidate_threshold,
+                    candidate_patience=self.candidate_patience,
+                )
                 frame_samples = FRAME_SAMPLES
-                detector_name = "Sherpa-ONNX CPU KWS"
-                keyword_stream = spotter.create_stream()
+                detector_name = detector.name
+                streams_opened = 0
 
                 try:
                     from .core_audio import register_capture_device_notifications
@@ -383,7 +427,9 @@ class WakeWordListener:
                             stream_started_at = time.monotonic()
                             first_frame_deadline = stream_started_at + self.first_frame_timeout_seconds
                             ready_announced = False
-                            keyword_stream = spotter.create_stream()
+                            if streams_opened:
+                                detector.reset_stream()
+                            streams_opened += 1
                             # Opening a PortAudio stream is not proof that Windows is
                             # delivering microphone frames. Keep STARTING/RECOVERING
                             # until a valid frame has reached the KWS pipeline.
@@ -435,26 +481,9 @@ class WakeWordListener:
                                         )
                                     time.sleep(0.01)
                                     continue
-                                samples = (
-                                    np.frombuffer(audio, dtype=np.int16)
-                                    .astype(np.float32)
-                                    / 32768.0
+                                detected_keyword = (
+                                    "hey vice" if detector.accept_pcm16_frame(audio) else ""
                                 )
-                                if samples.size == 0:
-                                    continue
-                                keyword_stream.accept_waveform(SAMPLE_RATE, samples)
-                                detected_keyword = ""
-                                while spotter.is_ready(keyword_stream):
-                                    spotter.decode_stream(keyword_stream)
-                                    # Sherpa's result is transient: inspect it after
-                                    # every decode and reset immediately, or a later
-                                    # chunk can overwrite a valid wake event.
-                                    candidate = spotter.get_result(keyword_stream)
-                                    if candidate:
-                                        spotter.reset_stream(keyword_stream)
-                                        if _is_vice_keyword(candidate):
-                                            detected_keyword = candidate
-                                            break
 
                                 now = time.monotonic()
                                 pcm_samples = array("h")
@@ -587,13 +616,11 @@ class WakeWordListener:
                 if capture_acquired:
                     release_microphone_capture("wake-word")
                     capture_acquired = False
-                if "spotter" in locals():
-                    close_detector = getattr(spotter, "close", None)
-                    if callable(close_detector):
-                        try:
-                            close_detector()
-                        except Exception:
-                            logger.debug("Could not close wake-word detector.", exc_info=True)
+                if "detector" in locals():
+                    try:
+                        detector.close()
+                    except Exception:
+                        logger.debug("Could not close wake-word detector.", exc_info=True)
                 if self._triggered.is_set():
                     final_state = "TRIGGERED"
                 else:

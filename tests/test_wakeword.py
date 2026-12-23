@@ -163,6 +163,25 @@ class LifecycleTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             WakeWordListener("unused", sample_rate=48000)
 
+    def test_candidate_engines_require_explicit_model_and_never_fallback(self):
+        from vice.wakeword import WakeWordListener
+
+        listener = WakeWordListener(
+            "unused",
+            detector_engine="openwakeword",
+            candidate_model_path="",
+        )
+        errors = []
+        with self.assertRaisesRegex(WakeWordUnavailable, "will not silently fall back"):
+            listener.start(lambda: None, on_error=errors.append)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("openwakeword", errors[0])
+
+    def test_unknown_wake_engine_is_rejected_during_configuration(self):
+        with self.assertRaisesRegex(ValueError, "Unsupported wake_word_engine"):
+            WakeWordListener("unused", detector_engine="auto")
+
+
     def test_retry_policy_is_bounded_and_rejects_invalid_values(self):
         self.assertTrue(_retry_stream_allowed(1, True))
         self.assertTrue(_retry_stream_allowed(3, False))

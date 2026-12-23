@@ -37,11 +37,32 @@ def _build_listener(args):
     ))
     if not keyword_model.is_absolute():
         keyword_model = root / keyword_model
+    candidate_model = cfg.get("wake_word_candidate_model_path") or None
+    if candidate_model:
+        candidate_model = Path(str(candidate_model))
+        if not candidate_model.is_absolute():
+            candidate_model = root / candidate_model
+    mel_model = cfg.get("wake_word_openwakeword_melspec_path") or None
+    if mel_model:
+        mel_model = Path(str(mel_model))
+        if not mel_model.is_absolute():
+            mel_model = root / mel_model
+    embedding_model = cfg.get("wake_word_openwakeword_embedding_path") or None
+    if embedding_model:
+        embedding_model = Path(str(embedding_model))
+        if not embedding_model.is_absolute():
+            embedding_model = root / embedding_model
     listener = WakeWordListener(
         "",
         "hey vice",
         input_device=args.device if args.device is not None else cfg.get("voice_input_device", "default"),
         keyword_model_path=str(keyword_model),
+        detector_engine=args.engine or cfg.get("wake_word_engine", "sherpa"),
+        candidate_model_path=str(candidate_model) if candidate_model else None,
+        openwakeword_melspec_model_path=str(mel_model) if mel_model else None,
+        openwakeword_embedding_model_path=str(embedding_model) if embedding_model else None,
+        candidate_threshold=cfg.get("wake_word_candidate_threshold"),
+        candidate_patience=cfg.get("wake_word_candidate_patience", 2),
     )
     return listener
 
@@ -208,7 +229,8 @@ def main(argv=None):
     parser.add_argument("--voice-threshold", type=float, default=0.025,
                         help="scaled VICE mic-level threshold used to estimate phrase onset")
     parser.add_argument("--device", default=None, help="microphone index/name; default uses VICE configuration")
-    parser.add_argument("--engine", choices=("sherpa",), default="sherpa")
+    parser.add_argument("--engine", choices=("sherpa", "openwakeword", "microwakeword"), default=None,
+                        help="explicit detector override; defaults to wake_word_engine in config.json")
     parser.add_argument("--soak-seconds", type=float, default=0.0,
                         help="optional continuous-listener soak duration; e.g. 600 for 10 minutes")
     args = parser.parse_args(argv)
@@ -227,6 +249,7 @@ def main(argv=None):
     print("VICE live wake-word acceptance")
     print("Privacy: no PCM is saved or uploaded; only timing, device and signal metadata is printed.")
     print("Latency is measured from the first captured frame above the configured energy threshold; it is approximate.")
+    print("Selected engine:", args.engine or "config.json")
 
     if args.soak_seconds:
         result = _run_soak(listener_factory, args.soak_seconds)
