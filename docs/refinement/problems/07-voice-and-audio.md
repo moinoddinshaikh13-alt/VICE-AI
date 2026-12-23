@@ -117,12 +117,12 @@ source defects were confirmed and corrected:
 
 The repeated low wake-word hit rate prompted a focused model and handoff correction:
 
-- The former default used the small Chinese-and-English Zipformer KWS model for an English wake phrase. The default is now the dedicated English GigaSpeech Zipformer KWS model (3.3M parameters), pinned by archive SHA-256 and installed side-by-side so the previous model directory is not deleted.
-- Wake phrases are regenerated with the model's BPE tokenizer. Phrase-specific boosting and thresholds are applied: `VICE` uses score 2.0 / threshold 0.15; `HEY VICE` uses score 2.0 / threshold 0.12. Lower thresholds improve recall but require false-activation checks; target-device measurements remain mandatory.
-- The real-model acoustic smoke now uses the English model's official known-keyword samples as a positive control before evaluating generated `HEY VICE` audio against near-sounding negative words.
+- The dedicated English GigaSpeech Zipformer KWS candidate was tested against generated `HEY VICE` samples but failed to detect the phrase across the tested score/threshold settings. It was rejected as the default; the existing Chinese-English Zipformer model remains selected because its English phone lexicon gives explicit phoneme coverage for `VICE`.
+- Wake phrases are regenerated with the model's `phone+ppinyin` lexicon. Phrase-specific boosting and thresholds are applied: `VICE` uses score 2.0 / threshold 0.15; `HEY VICE` uses score 2.0 / threshold 0.12. The lower-latency chunk-8 int8 encoder/joiner assets are selected; Sherpa documents approximately 160 ms chunk-8 model latency versus 320 ms for chunk-16, with a potential accuracy trade-off. Lower thresholds improve recall but require false-activation checks; target-device measurements remain mandatory.
+- The real-model acoustic smoke uses the multilingual model's official English samples as a positive control before evaluating generated `HEY VICE` audio against near-sounding negative words.
 - A first-use greeting and a non-repeating pool of short acknowledgements are played after wake detection. VICE waits for TTS completion before opening the follow-up microphone, preventing its own acknowledgement from being transcribed as the user's command. A bounded timeout prevents a failed TTS engine from blocking the microphone handoff.
 
-The GigaSpeech model is an English-only candidate, not a multilingual wake model. It is selected because the configured wake phrases are English; the conversation ASR model selection is unchanged. Acoustic performance with the user's Indian-English pronunciation, microphone gain, room noise and headset must still be measured on the HP Victus before claiming Alexa-equivalent reliability or latency.
+The conversational ASR model selection is unchanged. The previous GigaSpeech candidate is retained only as a tested alternative and is not the active wake model. Acoustic performance with the user's Indian-English pronunciation, microphone gain, room noise and headset must still be measured on the HP Victus before claiming Alexa-equivalent reliability or latency.
 
 ### Rechecked components retained without unnecessary rewrites
 
