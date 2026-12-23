@@ -34,15 +34,6 @@ def _model_path() -> Path:
     return path if path.is_absolute() else PROJECT_ROOT / path
 
 
-def _read_porcupine_access_key():
-    """Read the optional service key from Windows Credential Manager only."""
-    try:
-        from vice.credential_vault import ServiceCredentialVault
-        return ServiceCredentialVault().read("picovoice")
-    except Exception:
-        return None
-
-
 def audio_quality_metrics(audio):
     """Summarize captured signal level without retaining or exporting PCM."""
     import numpy as np
@@ -99,8 +90,8 @@ def main(argv=None) -> int:
     parser.add_argument("--attempts", type=int, default=10, help="number of positive 'Hey VICE' attempts")
     parser.add_argument("--duration", type=float, default=2.5, help="seconds recorded for each phrase")
     parser.add_argument("--device", default=None, help="microphone index/name; default uses Windows' current microphone")
-    parser.add_argument("--engine", choices=("auto", "sherpa", "porcupine"), default="auto",
-                        help="detector to test; auto selects Porcupine only when configured")
+    parser.add_argument("--engine", choices=("sherpa",), default="sherpa",
+                        help="offline Sherpa-ONNX wake-word detector")
     args = parser.parse_args(argv)
     if not 3 <= args.attempts <= 30:
         parser.error("--attempts must be between 3 and 30")
@@ -108,25 +99,7 @@ def main(argv=None) -> int:
         parser.error("--duration must be between 1 and 5 seconds")
 
     from scripts.voice_acceptance import _record_audio, _resolve_microphone
-    from vice.wakeword import (
-        _create_porcupine_keyword_spotter,
-        _create_sherpa_keyword_spotter,
-        _default_porcupine_keyword_path,
-    )
-    import importlib.util
-
-    engine = args.engine
-    access_key = _read_porcupine_access_key()
-    porcupine_path = Path(
-        os.environ.get("VICE_PORCUPINE_KEYWORD_PATH") or _default_porcupine_keyword_path()
-    )
-    if engine == "auto":
-        engine = (
-            "porcupine"
-            if access_key and porcupine_path.is_file()
-            and importlib.util.find_spec("pvporcupine") is not None
-            else "sherpa"
-        )
+    from vice.wakeword import _create_sherpa_keyword_spotter
 
     model_path = _model_path()
     if engine == "sherpa" and not model_path.is_dir():
@@ -138,12 +111,7 @@ def main(argv=None) -> int:
     print("Detector:", engine)
     print("Privacy: clips remain in memory; no audio files are saved or uploaded.")
 
-    if engine == "porcupine":
-        spotter = _create_porcupine_keyword_spotter(
-            access_key, porcupine_path, sensitivity=0.55
-        )
-    else:
-        spotter = _create_sherpa_keyword_spotter(model_path)
+    spotter = _create_sherpa_keyword_spotter(model_path)
     positive_hits = 0
     positive_times = []
     for attempt in range(1, args.attempts + 1):
@@ -161,7 +129,7 @@ def main(argv=None) -> int:
 
     negative_hits = 0
     negative_times = []
-    for phrase in ("voice", "device", "advice"):
+    for phrase in ("voice", "device", "advice", "VICE"):
         input(f"\nNegative control: press Enter, then say only '{phrase}'...")
         audio = _record_audio(device, args.duration)
         detected, elapsed_ms = detect_wake_phrase(spotter, audio)
