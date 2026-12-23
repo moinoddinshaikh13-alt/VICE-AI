@@ -228,7 +228,7 @@ def _create_porcupine_keyword_spotter(
     """Create the optional on-device custom 'Hey VICE' Porcupine detector."""
     if not str(access_key or "").strip():
         raise WakeWordUnavailable(
-            "Porcupine requires VICE_PORCUPINE_ACCESS_KEY. Set it in your Windows user environment."
+            "Porcupine requires a stored Picovoice AccessKey. Run scripts/setup_porcupine_wakeword.py to enter it securely."
         )
     model_path = Path(keyword_model_path)
     if not model_path.is_file() or model_path.stat().st_size <= 0:
