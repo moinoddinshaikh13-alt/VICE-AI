@@ -34,25 +34,50 @@ def _model_path() -> Path:
     return path if path.is_absolute() else PROJECT_ROOT / path
 
 
+def audio_quality_metrics(audio):
+    """Summarize captured signal level without retaining or exporting PCM."""
+    import numpy as np
+
+    samples = np.asarray(audio, dtype=np.int16).astype(np.float32) / 32768.0
+    if samples.size == 0:
+        return {"rms_dbfs": -120.0, "peak_dbfs": -120.0, "clipped_percent": 0.0}
+    rms = float(np.sqrt(np.mean(np.square(samples))))
+    peak = float(np.max(np.abs(samples)))
+    clipped = float(np.mean(np.abs(samples) >= 0.999) * 100.0)
+    return {
+        "rms_dbfs": 20.0 * np.log10(max(rms, 1e-6)),
+        "peak_dbfs": 20.0 * np.log10(max(peak, 1e-6)),
+        "clipped_percent": clipped,
+    }
+
+
 def detect_wake_phrase(spotter, audio):
-    """Run one bounded clip through the production Sherpa keyword spotter."""
+    """Replay a captured clip through the same streaming detector interface."""
     import numpy as np
     from vice.wakeword import _is_vice_keyword, _normalize_keyword_result
 
     stream = spotter.create_stream()
     samples = np.asarray(audio, dtype=np.int16).astype(np.float32) / 32768.0
-    started = time.perf_counter()
-    stream.accept_waveform(SAMPLE_RATE, samples)
-    stream.accept_waveform(
-        SAMPLE_RATE, np.zeros(int(0.4 * SAMPLE_RATE), dtype=np.float32)
+    samples = np.concatenate(
+        (samples, np.zeros(int(0.4 * SAMPLE_RATE), dtype=np.float32))
     )
-    stream.input_finished()
+    chunk_samples = int(getattr(spotter, "frame_length", 1280))
+    started = time.perf_counter()
     detected = None
-    while spotter.is_ready(stream):
-        spotter.decode_stream(stream)
-        result = _normalize_keyword_result(spotter.get_result(stream))
-        if _is_vice_keyword(result):
-            detected = result
+    for offset in range(0, len(samples), chunk_samples):
+        chunk = samples[offset:offset + chunk_samples]
+        if chunk.size < chunk_samples:
+            chunk = np.pad(chunk, (0, chunk_samples - chunk.size))
+        stream.accept_waveform(SAMPLE_RATE, chunk)
+        while spotter.is_ready(stream):
+            spotter.decode_stream(stream)
+            result = _normalize_keyword_result(spotter.get_result(stream))
+            if result:
+                spotter.reset_stream(stream)
+                if _is_vice_keyword(result):
+                    detected = result
+                    break
+        if detected:
             break
     elapsed_ms = (time.perf_counter() - started) * 1000.0
     return detected, elapsed_ms
