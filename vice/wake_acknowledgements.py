@@ -5,7 +5,7 @@ from __future__ import annotations
 import random
 
 
-INITIAL_GREETING = "Hello sir, I'm VICE. How can I help you today?"
+INITIAL_GREETING = "Hello sir. How can I help you today?"
 
 WAKE_ACKNOWLEDGEMENTS = (
     "Yes boss, I'm here.",
