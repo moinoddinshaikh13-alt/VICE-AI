@@ -7,5 +7,3 @@ pypinyin==0.55.0
 soundcard==0.4.6
 numpy==2.3.2
 click==8.5.1
-# Optional custom on-device wake-word backend (requires a Picovoice AccessKey and .ppn model).
-pvporcupine==4.0.3
