@@ -73,6 +73,14 @@ class StartupConversationIsolationTests(unittest.TestCase):
             1,
         )
 
+    def test_voice_first_message_preserves_a_manually_named_empty_chat(self):
+        source = (ROOT / "vice" / "supplied_ui" / "main_window.py").read_text(encoding="utf-8")
+        voice = source.split("    def _execute_voice_command(", 1)[1].split("\n    def ", 1)[0]
+        self.assertIn(
+            'if not chat_obj["messages"] and str(chat_obj.get("title") or "New chat") == "New chat":',
+            voice,
+        )
+
     def test_restart_keeps_populated_chats_available_for_explicit_selection(self):
         source = (ROOT / "vice" / "supplied_ui" / "main_window.py").read_text(encoding="utf-8")
         init = source.split("        self.chats: List[Dict] = load_chats()", 1)[1].split(
