@@ -209,8 +209,8 @@ class WakeWordWorker(QThread):
             if not legacy_model.is_absolute():
                 legacy_model = root / legacy_model
             configured_keyword_model = cfg.get("wake_word_model_path")
-            # Migrate the former shipped zh-en model path to the dedicated
-            # English wake-word model. Preserve genuinely custom model paths.
+            # Migrate the rejected GigaSpeech candidate path back to the retained
+            # phonetic zh-en wake model. Preserve genuinely custom model paths.
             if configured_keyword_model and Path(str(configured_keyword_model)).name == (
                 "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01"
             ):
