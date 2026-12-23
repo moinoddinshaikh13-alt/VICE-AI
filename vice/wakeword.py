@@ -456,7 +456,7 @@ class WakeWordListener:
             or self.porcupine_keyword_path.stat().st_size <= 0
         ):
             message = (
-                "Porcupine requires VICE_PORCUPINE_ACCESS_KEY and a valid custom "
+                "Porcupine requires a stored Picovoice AccessKey and a valid custom "
                 "Hey VICE .ppn model. Run scripts/setup_porcupine_wakeword.py."
             )
             self._set_status("ERROR", error=message, detector="Picovoice Porcupine")
