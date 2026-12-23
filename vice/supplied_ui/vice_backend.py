@@ -571,6 +571,15 @@ class OllamaManager:
                 self.config, model=selected
             )
         system_prompt = self._system_prompt(runtime_facts=runtime_facts)
+        # Retrieve only a few explicitly saved memories that overlap the current
+        # user request. Memory remains historical reference data, never authority.
+        try:
+            from vice.memory import format_relevant_memory_context
+            memory_context = format_relevant_memory_context(str(request or ""), limit=3)
+        except Exception:
+            memory_context = ""
+        if memory_context:
+            system_prompt += "\n\n" + memory_context
         think = should_use_think(str(request or ""), mode)
         if on_chunk is not None:
             def _track_response(response):
