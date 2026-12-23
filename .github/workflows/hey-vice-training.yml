@@ -45,6 +45,16 @@ jobs:
           git clone --depth 1 "$OWW_REPO" training-upstream/openWakeWord
           git clone --depth 1 "$PIPER_REPO" training-upstream/piper-sample-generator
           python -m pip install --no-deps -e training-upstream/openWakeWord
+      - name: Preflight all trainer imports before generation
+        run: |
+          python - <<'PY'
+          import torch, torchinfo, torchmetrics, onnxruntime, sklearn
+          import audiomentations, torch_audiomentations, pronouncing
+          import speechbrain, mutagen, acoustics, webrtcvad
+          import openwakeword
+          from openwakeword.data import generate_adversarial_texts, augment_clips
+          print("All openWakeWord trainer and audio-generation imports: PASS")
+          PY
       - name: Download Piper checkpoint
         run: |
           mkdir -p training-upstream/piper-sample-generator/models
