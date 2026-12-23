@@ -44,7 +44,8 @@ class WakeWordAcceptanceTests(unittest.TestCase):
         )
         self.assertEqual(detected, "hey vice")
         self.assertGreaterEqual(elapsed, 0)
-        self.assertGreater(len(spotter.stream.accepted), 1)
+        self.assertGreaterEqual(len(spotter.stream.accepted), 1)
+        self.assertEqual(len(spotter.stream.accepted[0][1]), 512)
         self.assertEqual(spotter.stream.accepted[0][0], 16000)
 
     def test_rejects_near_sounding_non_wake_result(self):
