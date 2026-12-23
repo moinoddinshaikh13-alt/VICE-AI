@@ -7343,7 +7343,7 @@ class ViceMainWindow(QMainWindow):
             return
 
         self.chat_input.clear()
-        if not chat["messages"]:
+        if not chat["messages"] and str(chat.get("title") or "New chat") == "New chat":
             chat["title"] = text[:34]
             rename_chat(chat["id"], chat["title"])
             self._render_recent_chats()
@@ -7451,7 +7451,7 @@ class ViceMainWindow(QMainWindow):
             return
 
         self.chat_input.clear()
-        if not chat["messages"]:
+        if not chat["messages"] and str(chat.get("title") or "New chat") == "New chat":
             chat["title"] = text[:34]
             rename_chat(chat["id"], chat["title"])
             self._render_recent_chats()
@@ -7529,7 +7529,7 @@ class ViceMainWindow(QMainWindow):
             self._send_byok_chat_message(text, c)
             return
         self.chat_input.clear()
-        if not c["messages"]:
+        if not c["messages"] and str(c.get("title") or "New chat") == "New chat":
             c["title"] = text[:34]
             rename_chat(c["id"], c["title"])
             self._render_recent_chats()
