@@ -1,0 +1,131 @@
+name: Hey VICE wake-word training (hosted CPU)
+
+on:
+  workflow_dispatch:
+    inputs:
+      asset_bundle_url:
+        description: HTTPS URL to a tar.gz containing licensed openWakeWord feature, RIR, background and long false-positive validation assets
+        required: true
+        type: string
+      asset_bundle_sha256:
+        description: SHA-256 of the exact asset bundle
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hey-vice-training
+  cancel-in-progress: false
+
+jobs:
+  train:
+    name: Train and package Hey VICE on GitHub-hosted CPU
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Install training dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install openwakeword==0.6.0 torchinfo torchmetrics scipy tqdm pyyaml requests scikit-learn
+          python -m pip install onnx onnxruntime
+      - name: Fetch upstream trainer and Piper sample generator
+        run: |
+          git clone --depth 1 https://github.com/dscripka/openWakeWord.git training-upstream/openWakeWord
+          git clone --depth 1 https://github.com/rhasspy/piper-sample-generator.git training-upstream/piper-sample-generator
+      - name: Download and verify licensed training assets
+        env:
+          ASSET_URL: ${{ inputs.asset_bundle_url }}
+          EXPECTED_SHA256: ${{ inputs.asset_bundle_sha256 }}
+        run: |
+          python - <<'PY'
+          import hashlib, os, pathlib, urllib.request
+          url = os.environ["ASSET_URL"]
+          if not url.startswith("https://"):
+              raise SystemExit("Asset bundle URL must use HTTPS.")
+          expected = os.environ["EXPECTED_SHA256"].strip().lower()
+          if len(expected) != 64 or any(c not in "0123456789abcdef" for c in expected):
+              raise SystemExit("A valid 64-character SHA-256 is required.")
+          target = pathlib.Path("training-assets.tar.gz")
+          urllib.request.urlretrieve(url, target)
+          actual = hashlib.sha256(target.read_bytes()).hexdigest()
+          if actual != expected:
+              raise SystemExit(f"Asset SHA-256 mismatch: expected {expected}, got {actual}")
+          print(f"Verified training asset bundle SHA-256: {actual}")
+          PY
+          mkdir -p training-assets
+          tar -xzf training-assets.tar.gz -C training-assets
+          rm training-assets.tar.gz
+      - name: Validate required upstream assets before spending CPU time
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          required = [
+              Path("training-assets/openwakeword_features_ACAV100M_2000_hrs_16bit.npy"),
+              Path("training-assets/validation_set_features.npy"),
+              Path("training-assets/rir"),
+              Path("training-assets/background"),
+          ]
+          missing = [str(p) for p in required if not p.exists()]
+          if missing:
+              raise SystemExit("Training bundle is incomplete; missing: " + ", ".join(missing))
+          print("Required feature, RIR, background and false-positive validation assets are present.")
+          PY
+      - name: Prepare isolated training config
+        run: |
+          python - <<'PY'
+          import yaml
+          from pathlib import Path
+          cfg = yaml.safe_load(Path("wakeword-training/hey-vice.yml").read_text(encoding="utf-8"))
+          root = Path("training-assets").resolve()
+          cfg["piper_sample_generator_path"] = str(Path("training-upstream/piper-sample-generator").resolve())
+          cfg["output_dir"] = str(Path("candidate-output/hey_vice").resolve())
+          cfg["rir_paths"] = [str((root / "rir").resolve())]
+          cfg["background_paths"] = [str((root / "background").resolve())]
+          cfg["false_positive_validation_data_path"] = str((root / "validation_set_features.npy").resolve())
+          cfg["feature_data_files"] = {
+              "ACAV100M_sample": str((root / "openwakeword_features_ACAV100M_2000_hrs_16bit.npy").resolve())
+          }
+          Path("training-config.yml").write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
+          PY
+      - name: Generate synthetic positives and adversarial negatives
+        run: |
+          python training-upstream/openWakeWord/openwakeword/train.py --training_config training-config.yml --generate_clips --overwrite
+      - name: Augment generated clips and compute features
+        run: |
+          python training-upstream/openWakeWord/openwakeword/train.py --training_config training-config.yml --augment_clips --overwrite
+      - name: Train model and export ONNX
+        run: |
+          python training-upstream/openWakeWord/openwakeword/train.py --training_config training-config.yml --train_model --overwrite
+      - name: Convert model to TFLite
+        run: |
+          python training-upstream/openWakeWord/openwakeword/train.py --training_config training-config.yml --convert_to_tflite --overwrite
+      - name: Package candidate and provenance
+        run: |
+          mkdir -p hey-vice-candidate
+          cp -R candidate-output/hey_vice/. hey-vice-candidate/
+          cp wakeword-training/hey-vice.yml hey-vice-candidate/training-config-template.yml
+          printf 'source_commit=%s\n' "$GITHUB_SHA" > hey-vice-candidate/PROVENANCE.txt
+          printf 'runner=GitHub-hosted ubuntu-latest CPU\n' >> hey-vice-candidate/PROVENANCE.txt
+          python - <<'PY'
+          import hashlib
+          from pathlib import Path
+          root = Path("hey-vice-candidate")
+          lines = []
+          for path in sorted(p for p in root.rglob("*") if p.is_file()):
+              lines.append(f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.relative_to(root).as_posix()}")
+          (root / "SHA256SUMS").write_text("\n".join(lines) + "\n", encoding="utf-8")
+          PY
+      - name: Upload Hey VICE candidate artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: hey-vice-candidate-${{ github.sha }}
+          path: hey-vice-candidate/
+          if-no-files-found: error
+          retention-days: 30
