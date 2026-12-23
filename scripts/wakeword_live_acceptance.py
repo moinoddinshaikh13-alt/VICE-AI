@@ -19,17 +19,9 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 
-def _read_porcupine_access_key():
-    try:
-        from vice.credential_vault import ServiceCredentialVault
-        return ServiceCredentialVault().read("picovoice")
-    except Exception:
-        return None
-
-
 def _build_listener(args):
     from vice.config import load_config
-    from vice.wakeword import WakeWordListener, _default_porcupine_keyword_path
+    from vice.wakeword import WakeWordListener
 
     cfg = load_config()
     root = PROJECT_ROOT
@@ -48,23 +40,11 @@ def _build_listener(args):
     ))
     if not keyword_model.is_absolute():
         keyword_model = root / keyword_model
-    porcupine_path = (
-        cfg.get("porcupine_keyword_path")
-        or os.environ.get("VICE_PORCUPINE_KEYWORD_PATH")
-        or _default_porcupine_keyword_path()
-    )
-    engine = args.engine or os.environ.get("VICE_WAKEWORD_ENGINE") or cfg.get(
-        "wake_word_engine", "auto"
-    )
     listener = WakeWordListener(
         str(legacy_model),
-        "vice",
+        "hey vice",
         input_device=args.device if args.device is not None else cfg.get("voice_input_device", "default"),
         keyword_model_path=str(keyword_model),
-        detector_engine=engine,
-        porcupine_access_key=_read_porcupine_access_key(),
-        porcupine_keyword_path=porcupine_path,
-        porcupine_sensitivity=cfg.get("porcupine_sensitivity", 0.55),
     )
     return listener
 
@@ -115,7 +95,7 @@ def _run_attempt(listener_factory, index, total, timeout, voice_threshold, phras
     prompt = (
         f"Attempt {index}/{total}: say 'Hey VICE' after pressing Enter"
         if phrase_kind == "positive"
-        else f"Negative {index}/{total}: say ordinary speech / 'voice', 'device' or 'advice' — do NOT say Hey VICE"
+        else f"Negative {index}/{total}: say ordinary speech / 'voice', 'device', 'advice' or standalone 'VICE' — do NOT say Hey VICE"
     )
     input(prompt + ": ")
     armed.set()
@@ -231,7 +211,7 @@ def main(argv=None):
     parser.add_argument("--voice-threshold", type=float, default=0.025,
                         help="scaled VICE mic-level threshold used to estimate phrase onset")
     parser.add_argument("--device", default=None, help="microphone index/name; default uses VICE configuration")
-    parser.add_argument("--engine", choices=("auto", "sherpa", "porcupine"), default=None)
+    parser.add_argument("--engine", choices=("sherpa",), default="sherpa")
     parser.add_argument("--soak-seconds", type=float, default=0.0,
                         help="optional continuous-listener soak duration; e.g. 600 for 10 minutes")
     args = parser.parse_args(argv)
@@ -281,6 +261,7 @@ def main(argv=None):
         print(f"Fastest / slowest measured: {min(latencies):.0f} / {max(latencies):.0f} ms")
     else:
         print("No usable voice-onset-to-detection latency measurements were captured.")
+    print("Negative controls include standalone VICE; only Hey VICE is an activation phrase.")
     print("Run with --attempts 30 --negative-attempts 30 for release acceptance.")
     print("Run separately with --soak-seconds 600 to check long-session capture continuity.")
     return 0 if hits == len(positives) and false_activations == 0 else 1
