@@ -145,6 +145,75 @@ class VoiceAcceptanceMetricsTests(unittest.TestCase):
                 voice_acceptance.run_benchmark(args)
 
 
+    def test_recording_uses_production_rate_channel_and_resampling_negotiation(self):
+        from array import array
+        import sys
+
+        class NativeStream:
+            read_available = 4096
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def read(self, count):
+                return array("h", [100] * count * 2).tobytes(), False
+
+        stream_args = {}
+        fake_sounddevice = SimpleNamespace(
+            RawInputStream=lambda **kwargs: (
+                stream_args.update(kwargs) or NativeStream()
+            )
+        )
+
+        class FakeResampledStream:
+            def __init__(self, source, *, input_rate, output_rate):
+                self.source = source
+                self.input_rate = input_rate
+                self.output_rate = output_rate
+                self.read_available = 4096
+
+            def read(self, count):
+                return array("h", [123] * count).tobytes(), False
+
+        class FakeMonitor:
+            def __init__(self):
+                self.closed = False
+
+            def close(self):
+                self.closed = True
+
+        monitor = FakeMonitor()
+        with patch.dict("sys.modules", {"sounddevice": fake_sounddevice}), patch(
+            "vice.microphone_capture.acquire_microphone_capture", return_value=True
+        ) as acquire, patch(
+            "vice.microphone_capture.release_microphone_capture"
+        ) as release, patch(
+            "vice.voice._select_capture_sample_rate", return_value=48000
+        ), patch(
+            "vice.voice._select_capture_channels", return_value=2
+        ), patch(
+            "vice.voice._ResampledInputStream", FakeResampledStream
+        ) as resampler, patch(
+            "vice.core_audio.register_capture_device_notifications",
+            return_value=monitor,
+        ):
+            audio = voice_acceptance._record_audio(4, 0.03)
+
+        self.assertEqual(len(audio), 480)
+        self.assertTrue((audio == 123).all())
+        self.assertEqual(stream_args["samplerate"], 48000)
+        self.assertEqual(stream_args["channels"], 2)
+        self.assertEqual(stream_args["blocksize"], 1440)
+        resampler.assert_called_once()
+        self.assertEqual(resampler.call_args.kwargs["input_rate"], 48000)
+        self.assertEqual(resampler.call_args.kwargs["output_rate"], 16000)
+        acquire.assert_called_once_with("voice-acceptance", timeout_seconds=10.0)
+        release.assert_called_once_with("voice-acceptance")
+        self.assertTrue(monitor.closed)
+
     def test_benchmark_runs_transcription_with_supported_asr_arguments(self):
         import tempfile
 
