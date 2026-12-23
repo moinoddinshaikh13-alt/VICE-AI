@@ -6,18 +6,16 @@ on-device inference and is stored under the current user's LocalAppData.
 """
 from __future__ import annotations
 
+import getpass
 import os
 import sys
 from pathlib import Path
 
 
 def main() -> int:
-    access_key = os.environ.get("VICE_PORCUPINE_ACCESS_KEY", "").strip()
+    access_key = getpass.getpass("Picovoice AccessKey (input hidden): ").strip()
     if not access_key:
-        print(
-            "Set VICE_PORCUPINE_ACCESS_KEY in the environment before running setup.",
-            file=sys.stderr,
-        )
+        print("An AccessKey is required to create the custom model.", file=sys.stderr)
         return 2
 
     try:
@@ -29,6 +27,27 @@ def main() -> int:
             file=sys.stderr,
         )
         return 2
+
+    try:
+        from vice.credential_vault import ServiceCredentialVault
+        ServiceCredentialVault().store("picovoice", access_key)
+    except Exception as exc:
+        print(
+            f"Could not store the AccessKey in Windows Credential Manager: {type(exc).__name__}: {exc}",
+            file=sys.stderr,
+        )
+        return 1
+    finally:
+        access_key = ""
+
+    try:
+        access_key = ServiceCredentialVault().read("picovoice")
+    except Exception as exc:
+        print(
+            f"Could not read the AccessKey from Windows Credential Manager: {type(exc).__name__}: {exc}",
+            file=sys.stderr,
+        )
+        return 1
 
     root = Path(os.environ.get("LOCALAPPDATA") or Path.home())
     model_dir = root / "ViceAI" / "models" / "porcupine"
@@ -50,7 +69,7 @@ def main() -> int:
             raise RuntimeError("Picovoice did not return a non-empty .ppn model.")
         temporary.replace(destination)
         print(f"Custom Hey VICE model installed: {destination}")
-        print("Set VICE_WAKEWORD_ENGINE=auto to select Porcupine when VICE starts.")
+        print("Restart VICE. Auto mode will select Porcupine using the stored Windows credential.")
         return 0
     except Exception as exc:
         temporary.unlink(missing_ok=True)
