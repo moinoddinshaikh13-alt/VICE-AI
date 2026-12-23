@@ -24,9 +24,9 @@ MODEL_SHA256 = "68447f4fbc67e70eee3a93961f36e81e98f47aef73ce7e7ca00885c6cd3616a6
 REQUIRED_FILES = (
     "tokens.txt",
     "en.phone",
-    "encoder-epoch-13-avg-2-chunk-16-left-64.int8.onnx",
-    "decoder-epoch-13-avg-2-chunk-16-left-64.onnx",
-    "joiner-epoch-13-avg-2-chunk-16-left-64.int8.onnx",
+    "encoder-epoch-13-avg-2-chunk-8-left-64.int8.onnx",
+    "decoder-epoch-13-avg-2-chunk-8-left-64.onnx",
+    "joiner-epoch-13-avg-2-chunk-8-left-64.int8.onnx",
 )
 
 
@@ -39,7 +39,10 @@ def _keywords_are_ready(keyword_file: Path) -> bool:
         generated = keyword_file.read_text(encoding="utf-8")
     except OSError:
         return False
-    return "@VICE" in generated and "@HEY_VICE" in generated
+    return (
+        "@VICE" in generated and "@HEY_VICE" in generated
+        and "#0.15" in generated and "#0.12" in generated
+    )
 
 
 def _model_is_ready(model_dir: Path) -> bool:
@@ -88,7 +91,7 @@ def _generate_keywords(model_dir: Path) -> None:
     keyword_file = model_dir / "keywords.txt"
     temporary_keyword_file = model_dir / "keywords.txt.tmp"
     raw_keywords.write_text(
-        "VICE @VICE\nHEY VICE @HEY_VICE\n",
+        "VICE :2.0 #0.15 @VICE\nHEY VICE :2.0 #0.12 @HEY_VICE\n",
         encoding="utf-8",
     )
     cli = Path(sys.executable).with_name("sherpa-onnx-cli.exe")

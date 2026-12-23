@@ -332,7 +332,7 @@ class VoiceReadinessTests(unittest.TestCase):
             for path in _sherpa_model_files(kws):
                 path.write_bytes(b"fixture")
             (kws / "keywords.txt").write_text(
-                "v i s @VICE\\nh e y v i s @HEY_VICE\\n", encoding="utf-8"
+                "v i s :2.0 #0.15 @VICE\nh e y v i s :2.0 #0.12 @HEY_VICE\n", encoding="utf-8"
             )
             with patch("importlib.util.find_spec", return_value=object()), patch(
                 "vice.asr.get_asr_status", return_value={
@@ -379,7 +379,7 @@ class VoiceReadinessTests(unittest.TestCase):
             for path in _sherpa_model_files(kws):
                 path.write_bytes(b"fixture")
             (kws / "keywords.txt").write_text(
-                "v i s @VICE\\nh e y v i s @HEY_VICE\\n", encoding="utf-8"
+                "v i s :2.0 #0.15 @VICE\nh e y v i s :2.0 #0.12 @HEY_VICE\n", encoding="utf-8"
             )
             with patch(
                 "importlib.util.find_spec",
@@ -702,6 +702,65 @@ class SileroVADCaptureTests(unittest.TestCase):
         ) as rms:
             result = voice_module._capture_speech_frames(
                 object(), vad_model_path=Path("silero_vad.onnx")
+            )
+        self.assertEqual(result, fallback)
+        rms.assert_called_once()
+
+    def test_silero_runtime_processing_failure_falls_back_to_adaptive_rms(self):
+        class FakeConfig:
+            def __init__(self):
+                self.silero_vad = SimpleNamespace()
+
+        class FakeStream:
+            def accept_waveform(self, _sample_rate, _samples):
+                pass
+
+        class BrokenVAD:
+            def create_stream(self):
+                return FakeStream()
+
+            def is_ready(self, _stream):
+                return True
+
+            def process(self, _stream):
+                raise RuntimeError("simulated native VAD failure")
+
+            def is_speech_detected(self, _stream):
+                return False
+
+            def empty(self, _stream):
+                return True
+
+            def pop(self, _stream):
+                return None
+
+            def flush(self, _stream):
+                return None
+
+        fake_sherpa = SimpleNamespace(
+            VadModelConfig=FakeConfig,
+            VoiceActivityDetector=lambda *_args, **_kwargs: BrokenVAD(),
+        )
+        class FakeSamples(list):
+            def __truediv__(self, value):
+                return [sample / value for sample in self]
+
+        fake_numpy = SimpleNamespace(
+            float32=float,
+            asarray=lambda values, dtype=None: FakeSamples(values),
+        )
+        fallback = array("h", [500, 600])
+        class AudioStream:
+            def read(self, samples):
+                return array("h", [1000] * samples), False
+
+        with patch.object(Path, "is_file", return_value=True), patch.dict(
+            "sys.modules", {"sherpa_onnx": fake_sherpa, "numpy": fake_numpy}
+        ), patch.object(
+            voice_module, "_capture_speech_frames_rms", return_value=fallback
+        ) as rms:
+            result = voice_module._capture_speech_frames(
+                AudioStream(), vad_model_path=Path("silero_vad.onnx")
             )
         self.assertEqual(result, fallback)
         rms.assert_called_once()
@@ -1152,6 +1211,33 @@ class MultiChannelCaptureTests(unittest.TestCase):
             def check_input_settings(self, **kwargs):
                 raise ValueError("stereo unsupported")
         self.assertEqual(_select_capture_channels(Audio(), 4), 1)
+
+    def test_channel_selection_uses_the_actual_capture_sample_rate(self):
+        from vice.voice import _select_capture_channels
+
+        class Audio:
+            def __init__(self):
+                self.checked_rates = []
+
+            def query_devices(self, device=None, kind=None):
+                return {"max_input_channels": 2, "default_samplerate": 48000}
+
+            def check_input_settings(self, **kwargs):
+                self.checked_rates.append((kwargs["channels"], kwargs["samplerate"]))
+                if kwargs["channels"] == 2 and kwargs["samplerate"] == 16000:
+                    raise ValueError("stereo is only supported at 48 kHz")
+
+        audio = Audio()
+        self.assertEqual(
+            _select_capture_channels(audio, 4, sample_rate=16000), 1
+        )
+        self.assertEqual(
+            _select_capture_channels(audio, 4, sample_rate=48000), 2
+        )
+        self.assertEqual(
+            audio.checked_rates,
+            [(2, 16000), (2, 48000)],
+        )
 
 
 if __name__ == "__main__":

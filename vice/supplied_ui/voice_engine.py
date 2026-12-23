@@ -208,7 +208,14 @@ class WakeWordWorker(QThread):
             legacy_model = Path(cfg.get("vosk_model_path", "models/vosk-model-small-en-us-0.15"))
             if not legacy_model.is_absolute():
                 legacy_model = root / legacy_model
-            keyword_model = Path(cfg.get("wake_word_model_path") or (
+            configured_keyword_model = cfg.get("wake_word_model_path")
+            # Migrate the rejected GigaSpeech candidate path back to the retained
+            # phonetic zh-en wake model. Preserve genuinely custom model paths.
+            if configured_keyword_model and Path(str(configured_keyword_model)).name == (
+                "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01"
+            ):
+                configured_keyword_model = None
+            keyword_model = Path(configured_keyword_model or (
                 Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "ViceAI" / "models" /
                 "sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20"
             ))

@@ -24,7 +24,7 @@ class ModelValidationTests(unittest.TestCase):
         for path in _sherpa_model_files(model):
             path.write_bytes(b"fixture")
         (model / "keywords.txt").write_text(
-            "v i s @VICE\nh e y v i s @HEY_VICE\n", encoding="utf-8"
+            "v i s :2.0 #0.15 @VICE\nh e y v i s :2.0 #0.12 @HEY_VICE\n", encoding="utf-8"
         )
         return model
 
@@ -53,9 +53,9 @@ class ModelValidationTests(unittest.TestCase):
         self.assertEqual(captured["num_threads"], 1)
         self.assertEqual(captured["provider"], "cpu")
         self.assertEqual(captured["sample_rate"], SAMPLE_RATE)
-        self.assertIn("chunk-16-left-64.int8.onnx", captured["encoder"])
-        self.assertIn("chunk-16-left-64.onnx", captured["decoder"])
-        self.assertIn("chunk-16-left-64.int8.onnx", captured["joiner"])
+        self.assertIn("epoch-13-avg-2-chunk-8-left-64.int8.onnx", captured["encoder"])
+        self.assertIn("epoch-13-avg-2-chunk-8-left-64.onnx", captured["decoder"])
+        self.assertIn("epoch-13-avg-2-chunk-8-left-64.int8.onnx", captured["joiner"])
         self.assertEqual(captured["keywords_file"], str(model / "keywords.txt"))
 
     def test_incomplete_model_fails_with_setup_guidance(self):

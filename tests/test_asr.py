@@ -169,6 +169,21 @@ class ASRRoutingTests(unittest.TestCase):
         parakeet.assert_not_called()
         faster.assert_not_called()
 
+    def test_auto_preserves_mixed_hinglish_transcript_from_qwen(self):
+        mixed_transcript = "कल meeting at 5 बजे है"
+        with patch(
+            "vice.asr._QWEN_WORKER.transcribe",
+            return_value=ASRResult(mixed_transcript, "qwen3-asr", "Hindi"),
+        ) as qwen, patch("vice.asr._parakeet_transcribe") as parakeet, patch(
+            "vice.asr._run_faster_whisper"
+        ) as faster:
+            result = transcribe_audio(self.audio, engine="auto", language=None)
+        self.assertEqual(result.text, mixed_transcript)
+        self.assertEqual(result.engine, "qwen3-asr")
+        qwen.assert_called_once()
+        parakeet.assert_not_called()
+        faster.assert_not_called()
+
     def test_auto_uses_parakeet_after_qwen_failure_for_explicit_supported_language(self):
         with patch(
             "vice.asr._QWEN_WORKER.transcribe",

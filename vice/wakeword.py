@@ -62,9 +62,10 @@ def _sherpa_model_files(model_path: Path) -> tuple[Path, ...]:
     """Required assets for the pinned streaming Zipformer KWS model."""
     return (
         model_path / "tokens.txt",
-        model_path / "encoder-epoch-13-avg-2-chunk-16-left-64.int8.onnx",
-        model_path / "decoder-epoch-13-avg-2-chunk-16-left-64.onnx",
-        model_path / "joiner-epoch-13-avg-2-chunk-16-left-64.int8.onnx",
+        model_path / "en.phone",
+        model_path / "encoder-epoch-13-avg-2-chunk-8-left-64.int8.onnx",
+        model_path / "decoder-epoch-13-avg-2-chunk-8-left-64.onnx",
+        model_path / "joiner-epoch-13-avg-2-chunk-8-left-64.int8.onnx",
         model_path / "keywords.txt",
     )
 
@@ -80,7 +81,10 @@ def _model_is_ready(model_path: Path) -> bool:
         keywords = (model_path / "keywords.txt").read_text(encoding="utf-8")
     except OSError:
         return False
-    return "@VICE" in keywords and "@HEY_VICE" in keywords
+    return (
+        "@VICE" in keywords and "@HEY_VICE" in keywords
+        and "#0.15" in keywords and "#0.12" in keywords
+    )
 
 
 def _normalize_keyword_result(result) -> str:
@@ -120,7 +124,7 @@ def _create_sherpa_keyword_spotter(model_path: Path, sherpa_onnx_module=None):
         )
 
     files = _sherpa_model_files(model_path)
-    tokens, encoder, decoder, joiner, keywords = files
+    tokens, _lexicon, encoder, decoder, joiner, keywords = files
     try:
         return sherpa_onnx_module.KeywordSpotter(
             tokens=str(tokens),
@@ -361,7 +365,7 @@ class WakeWordListener:
                             sd, selected_input, target_rate=SAMPLE_RATE
                         )
                         from .voice import _select_capture_channels, _MonoInputStream
-                        capture_channels = _select_capture_channels(sd, selected_input)
+                        capture_channels = _select_capture_channels(sd, selected_input, sample_rate=capture_rate)
                         native_blocksize = max(
                             1, int(round(FRAME_SAMPLES * capture_rate / SAMPLE_RATE))
                         )

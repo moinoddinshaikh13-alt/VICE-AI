@@ -226,17 +226,96 @@ def _record_audio(device, seconds: float):
             "Voice dependencies are missing. Run setup_voice_model.bat first."
         ) from exc
 
-    frames = int(SAMPLE_RATE * seconds)
-    print(f"\nRecording for {seconds:g} seconds. Speak naturally after the prompt...")
-    audio = sd.rec(
-        frames,
-        samplerate=SAMPLE_RATE,
-        channels=1,
-        dtype="int16",
-        device=device,
+    from vice.microphone_capture import (
+        acquire_microphone_capture,
+        release_microphone_capture,
     )
-    sd.wait()
-    return np.asarray(audio, dtype=np.int16).reshape(-1)
+    from vice.voice import (
+        VoiceUnavailable,
+        _MonoInputStream,
+        _ResampledInputStream,
+        _read_audio_frames,
+        _select_capture_channels,
+        _select_capture_sample_rate,
+    )
+
+    if not acquire_microphone_capture("voice-acceptance", timeout_seconds=10.0):
+        raise RuntimeError(
+            "The microphone is already owned by another VICE capture session. "
+            "Stop wake word or dictation before running the ASR benchmark."
+        )
+
+    monitor = None
+    device_changed = threading.Event()
+    try:
+        try:
+            from vice.core_audio import register_capture_device_notifications
+            monitor = register_capture_device_notifications(device_changed.set)
+        except Exception:
+            monitor = None
+
+        capture_rate = _select_capture_sample_rate(
+            sd, device, target_rate=SAMPLE_RATE
+        )
+        capture_channels = _select_capture_channels(
+            sd, device, sample_rate=capture_rate
+        )
+        native_blocksize = max(1, int(round(capture_rate * 0.03)))
+        frames = int(round(SAMPLE_RATE * float(seconds)))
+        captured = []
+        captured_frames = 0
+
+        print(
+            f"\nRecording for {seconds:g} seconds. Speak naturally after the prompt..."
+        )
+        with sd.RawInputStream(
+            samplerate=capture_rate,
+            channels=capture_channels,
+            dtype="int16",
+            blocksize=native_blocksize,
+            device=device,
+        ) as native_stream:
+            mono_stream = _MonoInputStream(native_stream, capture_channels)
+            stream = (
+                _ResampledInputStream(
+                    mono_stream, input_rate=capture_rate, output_rate=SAMPLE_RATE
+                )
+                if capture_rate != SAMPLE_RATE
+                else mono_stream
+            )
+            while captured_frames < frames:
+                requested = min(480, frames - captured_frames)
+                data, _overflowed = _read_audio_frames(
+                    stream,
+                    requested,
+                    device_changed=device_changed,
+                    timeout_seconds=2.5,
+                )
+                if device_changed.is_set() or data is None or len(data) == 0:
+                    raise VoiceUnavailable(
+                        "The Windows microphone changed during the benchmark recording. "
+                        "Retry after the audio device has settled."
+                    )
+                # RawInputStream may return bytes or a CFFI buffer; the
+                # resampler may return a NumPy array. bytes() normalizes all
+                # three to the same contiguous int16 PCM representation.
+                samples = np.frombuffer(bytes(data), dtype=np.int16)
+                if samples.size != requested:
+                    raise VoiceUnavailable(
+                        "The microphone returned an incomplete audio block during "
+                        "the benchmark recording."
+                    )
+                captured.append(samples.copy())
+                captured_frames += int(samples.size)
+
+        return np.concatenate(captured).astype(np.int16, copy=False)
+    finally:
+        if monitor is not None:
+            try:
+                monitor.close()
+            except Exception:
+                pass
+        release_microphone_capture("voice-acceptance")
 
 
 def _resolve_microphone(selector: str | None):

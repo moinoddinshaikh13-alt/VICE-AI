@@ -572,10 +572,18 @@ def _capture_speech_frames_silero(
                 frame.extend([0] * (frame_samples - len(frame)))
 
             vad_samples = np.asarray(frame, dtype=np.float32) / 32768.0
-            vad_stream.accept_waveform(int(sample_rate), vad_samples)
-            while vad.is_ready(vad_stream):
-                vad.process(vad_stream)
-            vad_detected = bool(vad.is_speech_detected(vad_stream))
+            try:
+                vad_stream.accept_waveform(int(sample_rate), vad_samples)
+                while vad.is_ready(vad_stream):
+                    vad.process(vad_stream)
+                vad_detected = bool(vad.is_speech_detected(vad_stream))
+            except Exception as exc:
+                # A native VAD runtime can fail after successful initialization
+                # (for example, a driver/runtime mismatch). Fall back to the
+                # adaptive RMS detector rather than losing the whole voice turn.
+                raise _SileroVADUnavailable(
+                    f"Silero VAD failed during audio processing: {type(exc).__name__}: {exc}"
+                ) from exc
 
             rms = math.sqrt(sum(sample * sample for sample in frame) / len(frame))
             if on_audio_level is not None:
@@ -804,8 +812,13 @@ def normalize_asr_language(language):
 
 
 
-def _select_capture_channels(sd, device):
-    """Prefer stereo capture when supported so microphone-array channels are not discarded."""
+def _select_capture_channels(sd, device, *, sample_rate=None):
+    """Prefer stereo only when it is supported at the rate selected for capture.
+
+    Device drivers can expose stereo at their native rate but only mono at
+    16 kHz. Testing stereo against the default rate and then opening a 16 kHz
+    stream with two channels produces an invalid PortAudio configuration.
+    """
     query = getattr(sd, "query_devices", None)
     check = getattr(sd, "check_input_settings", None)
     if not callable(query) or not callable(check):
@@ -813,8 +826,11 @@ def _select_capture_channels(sd, device):
     try:
         info = query(device, "input") if device is not None else query(kind="input")
         maximum = max(1, min(2, int(info.get("max_input_channels", 1))))
-        rate = int(round(float(info.get("default_samplerate") or 16000)))
-    except Exception:
+        rate = (
+            int(sample_rate) if sample_rate is not None
+            else int(round(float(info.get("default_samplerate") or 16000)))
+        )
+    except (TypeError, ValueError, OSError):
         return 1
     if maximum >= 2:
         try:
@@ -1034,7 +1050,7 @@ def listen_once(model_path: str, seconds: int = 30, *, engine: str = "auto",
                     raise
                 try:
                     capture_rate = _select_capture_sample_rate(sd, selected_input)
-                    capture_channels = _select_capture_channels(sd, selected_input)
+                    capture_channels = _select_capture_channels(sd, selected_input, sample_rate=capture_rate)
                     capture_frame_samples = int(capture_rate * 30 / 1000)
                     with sd.InputStream(
                         samplerate=capture_rate, channels=capture_channels, dtype="int16",
