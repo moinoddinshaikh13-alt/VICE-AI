@@ -149,6 +149,122 @@ def _create_sherpa_keyword_spotter(model_path: Path, sherpa_onnx_module=None):
         ) from exc
 
 
+
+class _PorcupineStream:
+    """Buffer input into the native frames required by Porcupine."""
+
+    def __init__(self, owner):
+        self.owner = owner
+        self.pending = []
+        self.last_result = -1
+
+    def accept_waveform(self, sample_rate, samples):
+        if int(sample_rate) != self.owner.sample_rate:
+            raise ValueError(
+                f"Porcupine expects {self.owner.sample_rate} Hz audio, received {sample_rate} Hz."
+            )
+        import numpy as np
+
+        values = np.asarray(samples, dtype=np.float32).reshape(-1)
+        pcm = np.clip(np.rint(values * 32768.0), -32768, 32767).astype(np.int16)
+        self.pending.extend(int(value) for value in pcm)
+
+
+class _PorcupineSpotterAdapter:
+    """Expose Porcupine through the streaming interface used by WakeWordListener."""
+
+    detector_name = "Picovoice Porcupine"
+    sample_rate = 16000
+
+    def __init__(self, engine):
+        self.engine = engine
+        self.sample_rate = int(engine.sample_rate)
+        self.frame_length = int(engine.frame_length)
+        if self.sample_rate != SAMPLE_RATE or self.frame_length <= 0:
+            try:
+                engine.delete()
+            finally:
+                raise WakeWordUnavailable(
+                    "The configured Porcupine model must accept 16 kHz audio and a valid frame length."
+                )
+
+    def create_stream(self):
+        return _PorcupineStream(self)
+
+    def is_ready(self, stream):
+        return len(stream.pending) >= self.frame_length
+
+    def decode_stream(self, stream):
+        frame = stream.pending[:self.frame_length]
+        del stream.pending[:self.frame_length]
+        stream.last_result = int(self.engine.process(frame))
+
+    @staticmethod
+    def get_result(stream):
+        return "hey vice" if stream.last_result >= 0 else ""
+
+    @staticmethod
+    def reset_stream(stream):
+        stream.pending.clear()
+        stream.last_result = -1
+
+    def close(self):
+        self.engine.delete()
+
+
+def _default_porcupine_keyword_path() -> Path:
+    """Return the per-user, non-repository location for the custom Windows model."""
+    root = Path(os.environ.get("LOCALAPPDATA") or Path.home())
+    return root / "ViceAI" / "models" / "porcupine" / "hey-vice_windows.ppn"
+
+
+def _create_porcupine_keyword_spotter(
+    access_key,
+    keyword_model_path,
+    *,
+    sensitivity=0.55,
+    porcupine_module=None,
+):
+    """Create the optional on-device custom 'Hey VICE' Porcupine detector."""
+    if not str(access_key or "").strip():
+        raise WakeWordUnavailable(
+            "Porcupine requires VICE_PORCUPINE_ACCESS_KEY. Set it in your Windows user environment."
+        )
+    model_path = Path(keyword_model_path)
+    if not model_path.is_file() or model_path.stat().st_size <= 0:
+        raise WakeWordUnavailable(
+            f"The custom Porcupine wake model is missing at {model_path}. "
+            "Run scripts/setup_porcupine_wakeword.py."
+        )
+    try:
+        sensitivity = float(sensitivity)
+    except (TypeError, ValueError) as exc:
+        raise WakeWordUnavailable("Porcupine sensitivity must be a number from 0 to 1.") from exc
+    if not 0.0 <= sensitivity <= 1.0:
+        raise WakeWordUnavailable("Porcupine sensitivity must be between 0 and 1.")
+    if porcupine_module is None:
+        try:
+            import pvporcupine as porcupine_module
+        except ImportError as exc:
+            raise WakeWordUnavailable(
+                "Porcupine is not installed. Install voice-optional-requirements.txt."
+            ) from exc
+    try:
+        engine = porcupine_module.create(
+            access_key=str(access_key).strip(),
+            keyword_paths=[str(model_path)],
+            sensitivities=[sensitivity],
+        )
+        return _PorcupineSpotterAdapter(engine)
+    except WakeWordUnavailable:
+        raise
+    except Exception as exc:
+        raise WakeWordUnavailable(
+            f"Porcupine could not initialize the custom Hey VICE model: {type(exc).__name__}: {exc}"
+        ) from exc
+
+
+
 def _retry_stream_allowed(retry_count, monitor_available=True):
     """Return whether another bounded ordinary stream-recovery attempt is allowed."""
     try:
