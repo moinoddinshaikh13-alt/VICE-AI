@@ -10,6 +10,25 @@ from vice.supplied_ui.vice_backend import OllamaManager, WindowsActionBroker
 ROOT = Path(__file__).resolve().parents[1]
 
 
+_action_state_test_patch = patch(
+    "vice.supplied_ui.vice_backend.database.get_conversation_action_state",
+    return_value=None,
+)
+
+
+def setUpModule():
+    _action_state_test_patch.start()
+
+
+def tearDownModule():
+    _action_state_test_patch.stop()
+
+from vice.supplied_ui.vice_backend import OllamaManager, WindowsActionBroker
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
 class FakePolicy:
     def __init__(self):
         self.emergency_stopped = False
