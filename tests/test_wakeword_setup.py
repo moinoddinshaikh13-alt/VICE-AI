@@ -43,7 +43,7 @@ class WakeWordModelInstallerTests(unittest.TestCase):
             for name in setup.REQUIRED_FILES:
                 (model_dir / name).write_bytes(b"model fixture")
             (model_dir / "keywords.txt").write_text(
-                "V AY1 S @VICE\nHH EY1 V AY1 S @HEY_VICE\n", encoding="utf-8"
+                "V AY1 S :2.0 #0.15 @VICE\nHH EY1 V AY1 S :2.0 #0.12 @HEY_VICE\n", encoding="utf-8"
             )
             with patch.dict(os.environ, {"LOCALAPPDATA": root}), patch.object(
                 setup, "_download", side_effect=AssertionError("unexpected network download")
