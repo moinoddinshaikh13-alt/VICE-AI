@@ -209,3 +209,13 @@ attempts, negative/near-word controls, end-of-phrase-to-activation latency,
 signal quality, long-session continuity, and microphone endpoint-change tests
 on the HP Victus. The previous Sherpa synthetic-positive skip remains a visible
 limitation of the Sherpa fallback and is not silently converted to a pass.
+
+
+### Hosted validation result — 2026-12-23
+
+- Fast validation [#1118](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51328088695) passed: **2,110 tests passed, 19 skipped**, compile check passed, and read-only AST/config/process audit passed.
+- Comprehensive validation [#2284](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51328609740) passed **13/13 jobs** on commit `8294985e51e808f5505d24f0abf0f22308f5c0ac`. This includes Linux Python 3.11–3.14, Windows Python 3.11–3.14 SQLCipher/DPAPI/ACL coverage, Windows Python 3.14 compatibility, Android companion assembleDebug, Linux and Windows dependency audit/SBOM, and the disposable Windows clean-install/package smoke. The clean-install job also installed the optional voice requirements, including the pinned Porcupine runtime.
+- The hosted Sherpa acoustic smoke still does not prove the custom `Hey VICE` positive. Its synthetic positive control is skipped when eSpeak NG cannot generate a usable positive sample. This remains a documented limitation of the Sherpa fallback, not a passing accuracy result.
+- The optional Porcupine adapter, credential storage, setup script, live acceptance tooling and acknowledgement changes are covered by source regression tests and the Comprehensive package checks. They are not yet measured acoustically on the user's HP Victus.
+
+Hosted CI is complete for this source milestone. The release gate for wake-word quality remains the target-device run of `scripts/wakeword_live_acceptance.py` with at least 30 positive and 30 negative trials, followed by the ten-minute soak and microphone/headset endpoint-switch tests. No Alexa-equivalent claim is made until those measurements pass.
