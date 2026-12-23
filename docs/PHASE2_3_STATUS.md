@@ -1,6 +1,6 @@
 # Phase 2 and Phase 3 status
 
-Last reviewed: 2026-12-10
+Last reviewed: 2026-12-23
 Development snapshot: 0.85.0-dev
 Canonical roadmap: [docs/VICE_MASTER_ROADMAP.md](VICE_MASTER_ROADMAP.md)
 Voice setup and catalogue: [docs/VOICE_SETTINGS.md](VOICE_SETTINGS.md)
@@ -8,7 +8,25 @@ Target-device procedure: [docs/PHASE2_3_ACCEPTANCE.md](PHASE2_3_ACCEPTANCE.md)
 
 ## Phase 2 — Conversational intelligence
 
-**Status: PARTIAL — CI PASSED; DEVICE ACCEPTANCE PENDING**
+**Status: IMPLEMENTATION COMPLETE — TESTING / ACCEPTANCE PENDING**
+
+The repository implementation and automated validation scope for Phase 2 are complete for this development milestone. This is an implementation milestone, not a claim of fully tested or production-accepted behavior.
+
+Completed on `feature/phase2-conversation-quality`:
+- Conversation continuity and active-chat routing foundations, including conversation-ID-scoped context and summary isolation.
+- Production prompt and Chat/Voice response-surface policies, bounded context handling and response-quality diagnostics.
+- Hinglish transliteration foundations and focused regression coverage.
+- Read-only local conversation evaluation harness for controlled model comparison; it does not download models or mutate runtime configuration.
+- Approved model selection preserved: `qwen3.5:4b` default and `qwen3:4b-instruct-2507-q4_K_M` fallback.
+- Final-head hosted CI passed: fast validation #973 (2/2 jobs) and full validation #2261 (13/13 jobs) on commit `8057cce3da1e6ad6a1bd709c1ecf7eac2e6e6c5a`.
+
+Testing / acceptance still pending:
+- Run and manually review the default and fallback model evaluations on the user's local Ollama installation.
+- Verify conversation isolation, restart persistence, model behavior and response quality on the target Windows PC.
+- Complete actual microphone, Hinglish ASR, TTS, headset reconnect and model/ASR coexistence checks.
+- Record results and close any reproducible defects with regression tests.
+
+**Phase 2 implementation is marked complete. Its testing and final acceptance remain pending; do not report those tests as passed.**
 
 Implemented in source with automated coverage:
 - Local Ollama streamed chat.
@@ -24,9 +42,15 @@ Still required:
 - Validate GPU/VRAM behavior, model fallback, malformed/partial outputs and difficult follow-ups.
 - Validate summary quality/latency with the user's local model and complete adversarial prompt-injection testing across chat, documents, web pages and task plans. Durable/user-editable summary storage remains open.
 
-## Phase 3 — Voice-first experience
+## Phase 3 — Quick / Think / Auto
 
-**Status: PARTIAL — SOURCE FOUNDATIONS; DEVICE ACCEPTANCE PENDING**
+**Next phase — not started in this Phase 2 workstream.**
+
+The canonical ten-phase roadmap defines Phase 3 as Quick / Think / Auto. The older voice-first material below is retained as a legacy Phase 2/3 execution note and must not be treated as the canonical Phase 3 scope. Use `docs/VICE_MASTER_ROADMAP.md` for the canonical phase order.
+
+### Legacy voice-first execution note (separate acceptance workstream)
+
+**Status: SOURCE FOUNDATIONS; DEVICE ACCEPTANCE PENDING**
 
 Implemented in source with automated coverage:
 - Push-to-talk and DICTATE use the shared local ASR router: Auto prefers Qwen3-ASR when its isolated Python 3.12 environment/model are installed; Faster-Whisper remains the multilingual fallback with cached model loading and CUDA-to-CPU fallback. Parakeet TDT v3 is integrated for its supported European languages, but Windows Auto skips it pending target-device decode acceptance.
