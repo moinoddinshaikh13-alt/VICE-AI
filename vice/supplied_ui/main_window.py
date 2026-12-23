@@ -5871,6 +5871,9 @@ class ViceMainWindow(QMainWindow):
     def _on_tts_finished(self):
         self.orb.set_orb_state("idle")
         self.mute_btn.setVisible(False)
+        if getattr(self, "_wake_followup_pending", False):
+            self._complete_wake_followup(self._wake_followup_generation)
+            return
         if not self.broker.stopped:
             self.voice_status_lbl.setText("Ready · Click orb or speak a command")
         if self._live_mode_active:
