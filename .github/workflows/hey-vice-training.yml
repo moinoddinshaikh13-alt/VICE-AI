@@ -217,7 +217,7 @@ jobs:
           name: hey-vice-feature-checkpoint-${{ env.FEATURE_CHECKPOINT_RUN_ID }}
           run-id: ${{ env.FEATURE_CHECKPOINT_RUN_ID }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          path: .
+          path: candidate-output/hey_vice
       - name: Download official feature models required by trainer initialization
         run: |
           MODEL_DIR="$(python -c 'import openwakeword,pathlib; print(pathlib.Path(openwakeword.__file__).parent / "resources" / "models")')"
