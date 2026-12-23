@@ -8567,15 +8567,42 @@ class ViceMainWindow(QMainWindow):
                     self._set_wake_button_state(False, state="paused")
                 else:
                     self._set_wake_button_state(False)
-            if self._live_mode_enabled:
-                self._live_restore_wake = True
-                self._wake_word_resume_requested = False
-                self._begin_live_session(command or "")
-            elif command:
-                self._execute_voice_command(command)
-            else:
-                self._toggle_voice_mic()
+            self._wake_followup_generation += 1
+            generation = self._wake_followup_generation
+            self._wake_followup_command = str(command or "")
+            self._wake_followup_pending = True
+            acknowledgement = self._wake_ack_picker.next()
+            self.voice_status_lbl.setText("VICE activated · " + acknowledgement)
+            # Do not open the microphone while VICE is speaking. Without echo
+            # cancellation, the acknowledgement could be transcribed as input.
+            self.tts.speak(acknowledgement, 1.0)
+            # A failed or stalled TTS engine must not block the handoff forever.
+            QTimer.singleShot(
+                5000, self,
+                lambda token=generation: self._complete_wake_followup(token),
+            )
         QTimer.singleShot(100, self, after_release)
+
+    def _complete_wake_followup(self, generation=None):
+        if not getattr(self, "_wake_followup_pending", False):
+            return False
+        if generation is not None and generation != self._wake_followup_generation:
+            return False
+        self._wake_followup_pending = False
+        command = str(getattr(self, "_wake_followup_command", "") or "")
+        self._wake_followup_command = ""
+        if self.broker.stopped:
+            self._wake_word_resume_requested = False
+            return False
+        if self._live_mode_enabled:
+            self._live_restore_wake = True
+            self._wake_word_resume_requested = False
+            return bool(self._begin_live_session(command))
+        if command:
+            self._execute_voice_command(command)
+        else:
+            self._toggle_voice_mic()
+        return True
 
     def _begin_live_session(self, wake_transcript=""):
         if not self._live_mode_enabled or self._live_session is None or self.broker.stopped:
