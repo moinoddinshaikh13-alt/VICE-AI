@@ -46,6 +46,33 @@ class StartupConversationIsolationTests(unittest.TestCase):
         self.assertIn("self.active_chat_id", voice)
         self.assertIn('conversation_id=chat_obj["id"]', voice)
 
+    def test_new_chat_is_empty_and_becomes_the_active_conversation(self):
+        source = (ROOT / "vice" / "supplied_ui" / "main_window.py").read_text(encoding="utf-8")
+        method = source.split("    def _create_new_chat(", 1)[1].split("\n    def ", 1)[0]
+        self.assertIn('new_c = {"id": str(new_id), "title": "New chat", "messages": []}', method)
+        self.assertIn('self.active_chat_id = new_c["id"]', method)
+        self.assertIn("self._load_active_chat()", method)
+
+    def test_voice_response_is_saved_to_the_original_chat_not_the_current_selection(self):
+        source = (ROOT / "vice" / "supplied_ui" / "main_window.py").read_text(encoding="utf-8")
+        voice = source.split("    def _on_voice_done(", 1)[1].split("\n    def ", 1)[0]
+        dispatch = source.split("    def _execute_voice_command(", 1)[1].split("\n    def ", 1)[0]
+        self.assertIn("self._finish_voice_request(text, reply, note, chat_obj", dispatch)
+        self.assertIn('append_chat_message(chat_obj["id"], "assistant", reply)', voice)
+        self.assertIn("self._chat_still_exists(chat_obj)", voice)
+        self.assertIn("The original chat no longer exists; the voice response was not saved.", voice)
+
+    def test_restart_keeps_populated_chats_available_for_explicit_selection(self):
+        source = (ROOT / "vice" / "supplied_ui" / "main_window.py").read_text(encoding="utf-8")
+        init = source.split("        self.chats: List[Dict] = load_chats()", 1)[1].split(
+            "\n\n        self.reminders:", 1
+        )[0]
+        recent = source.split("    def _render_recent_chats(", 1)[1].split("\n    def ", 1)[0]
+        self.assertIn("load_chats()", source)
+        self.assertIn("for c in self.chats:", recent)
+        self.assertIn("self.chats.insert(0, startup_chat)", init)
+        self.assertIn("find_empty_startup_conversation(self.chats)", init)
+
 
 if __name__ == "__main__":
     unittest.main()
