@@ -2734,7 +2734,7 @@ class ViceWindow(QMainWindow):
                 if not legacy_model.is_absolute():
                     legacy_model = Path(__file__).resolve().parent.parent / legacy_model
                 listener = WakeWordListener(
-                    str(legacy_model), "vice",
+                    str(legacy_model), "hey vice",
                     input_device=devices.currentData(),
                     keyword_model_path=str(cfg_model),
                 )
@@ -2767,7 +2767,7 @@ class ViceWindow(QMainWindow):
                 return
             event = payload.get("event")
             if event == "ready":
-                set_status("Wake-word detector active. Say “VICE” or “Hey VICE”.")
+                set_status("Wake-word detector active. Say “Hey VICE”.")
             elif event == "reconnecting":
                 set_status(f"Wake-word microphone reconnecting: {payload.get('message')}")
             elif event == "status":
