@@ -55,7 +55,7 @@ class WakeWordModelInstallerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             model_dir = Path(root)
             (model_dir / "tokens.txt").write_text("fixture", encoding="utf-8")
-            (model_dir / "bpe.model").write_bytes(b"fixture")
+            (model_dir / "en.phone").write_bytes(b"fixture")
             def generate(*args, **kwargs):
                 temporary = model_dir / "keywords.txt.tmp"
                 temporary.write_text(
@@ -70,9 +70,9 @@ class WakeWordModelInstallerTests(unittest.TestCase):
                 setup._generate_keywords(model_dir)
             args = run.call_args.args[0]
             self.assertIn("--tokens-type", args)
-            self.assertEqual(args[args.index("--tokens-type") + 1], "bpe")
-            self.assertIn("--bpe-model", args)
-            self.assertEqual(args[args.index("--bpe-model") + 1], str(model_dir / "bpe.model"))
+            self.assertEqual(args[args.index("--tokens-type") + 1], "phone+ppinyin")
+            self.assertIn("--lexicon", args)
+            self.assertEqual(args[args.index("--lexicon") + 1], str(model_dir / "en.phone"))
             generated = (model_dir / "keywords.txt").read_text(encoding="utf-8")
             self.assertIn("#0.15", generated)
             self.assertIn("#0.12", generated)
