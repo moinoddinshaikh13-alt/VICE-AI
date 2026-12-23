@@ -403,7 +403,7 @@ class RuntimeDetectionTests(unittest.TestCase):
                     return bool(opened_devices and opened_devices[-1] == 7 and not self.decoded)
                 def decode_stream(self, _stream):
                     self.decoded = True
-                    self.result = "VICE"
+                    self.result = "HEY VICE"
                 def get_result(self, _stream):
                     return self.result
                 def reset_stream(self, _stream):
