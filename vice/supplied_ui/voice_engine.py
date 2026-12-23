@@ -221,10 +221,26 @@ class WakeWordWorker(QThread):
             ))
             if not keyword_model.is_absolute():
                 keyword_model = root / keyword_model
+            # Porcupine is an optional production-grade custom wake-word
+            # backend. Auto mode uses it only when its local .ppn model, package
+            # and user-supplied AccessKey are all present; otherwise Sherpa stays
+            # available as the offline fallback.
+            detector_engine = (
+                os.environ.get("VICE_WAKEWORD_ENGINE")
+                or cfg.get("wake_word_engine", "auto")
+            )
+            porcupine_model_path = (
+                cfg.get("porcupine_keyword_path")
+                or os.environ.get("VICE_PORCUPINE_KEYWORD_PATH")
+            )
             self._listener = WakeWordListener(
                 str(legacy_model), "vice",
                 input_device=cfg.get("voice_input_device", "default"),
                 keyword_model_path=str(keyword_model),
+                detector_engine=detector_engine,
+                porcupine_access_key=os.environ.get("VICE_PORCUPINE_ACCESS_KEY"),
+                porcupine_keyword_path=porcupine_model_path,
+                porcupine_sensitivity=cfg.get("porcupine_sensitivity", 0.55),
             )
             reconnect_state = {
                 "announced": False,
@@ -236,7 +252,7 @@ class WakeWordWorker(QThread):
                 # A successful stream reopen ends the previous recovery episode.
                 reconnect_state["announced"] = False
                 _lifecycle_transition("LISTENING")
-                self.status_error.emit("Wake-word listener listening · say VICE")
+                self.status_error.emit("Wake-word listener listening · say Hey VICE")
 
             def on_status(snapshot):
                 nonlocal last_diagnostic_emit
