@@ -291,7 +291,7 @@ def _record_audio(device, seconds: float):
                     device_changed=device_changed,
                     timeout_seconds=2.5,
                 )
-                if device_changed.is_set() or not data:
+                if device_changed.is_set() or data is None or len(data) == 0:
                     raise VoiceUnavailable(
                         "The Windows microphone changed during the benchmark recording. "
                         "Retry after the audio device has settled."
