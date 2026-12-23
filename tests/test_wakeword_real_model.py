@@ -132,7 +132,7 @@ class RealWakeWordAcousticSmokeTests(unittest.TestCase):
             root = Path(temp)
             raw = root / "keywords_raw.txt"
             generated = root / "keywords.txt"
-            raw.write_text("VICE @VICE\nHEY VICE @HEY_VICE\n", encoding="utf-8")
+            raw.write_text("HEY VICE @HEY_VICE\n", encoding="utf-8")
             subprocess.run(
                 [
                     "sherpa-onnx-cli", "text2token",
@@ -159,7 +159,7 @@ class RealWakeWordAcousticSmokeTests(unittest.TestCase):
             ]
             negatives = {
                 word: self._audio(self._speech(word, "en-us", root, f"negative-{word}"))
-                for word in ("voice", "device", "advice")
+                for word in ("voice", "device", "advice", "VICE")
             }
             settings = (
                 ("chunk8-int8", 1.0, 0.25),
