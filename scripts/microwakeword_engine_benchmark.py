@@ -174,6 +174,7 @@ def benchmark(config_path: Path, audio_dir: Path, threshold: float | None) -> di
             total_cpu_seconds / total_wall_seconds * 100.0, 2
         ) if total_wall_seconds else 0.0,
         "mean_chunk_processing_ms": round(statistics.mean(chunk_times_ms), 4),
+        "p50_chunk_processing_ms": round(statistics.median(chunk_times_ms), 4),
         "p95_chunk_processing_ms": round(
             sorted(chunk_times_ms)[min(
                 len(chunk_times_ms) - 1,

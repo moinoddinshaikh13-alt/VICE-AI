@@ -93,3 +93,22 @@ jobs:
         env:
           VICE_WAKEWORD_MODEL_DIR: ${{ runner.temp }}/vice-wakeword-smoke/ViceAI/models/sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20
         run: python tests/test_wakeword_real_model.py
+
+
+  windows-wake-candidate-runtime-smoke:
+    name: Windows wake-candidate native runtime smoke
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: wakeword-experiments-requirements.txt
+      - name: Install isolated candidate runtimes
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r wakeword-experiments-requirements.txt
+      - name: Verify Windows CPU inference runtimes
+        run: python scripts/wakeword_candidate_runtime_smoke.py

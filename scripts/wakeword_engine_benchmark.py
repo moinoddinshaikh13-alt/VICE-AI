@@ -83,6 +83,7 @@ def _load_model(model_path: Path):
             "wakeword-experiments-requirements.txt into the isolated benchmark environment."
         ) from exc
 
+    load_started = time.perf_counter()
     model = Model(
         wakeword_models=[str(model_path)],
         inference_framework="onnx",
@@ -92,7 +93,7 @@ def _load_model(model_path: Path):
     model_names = list(model.models.keys())
     if len(model_names) != 1:
         raise RuntimeError(f"Expected one ONNX classifier, loaded {model_names!r}.")
-    return np, model, model_names[0]
+    return np, model, model_names[0], (time.perf_counter() - load_started) * 1000.0
 
 
 def benchmark(model_path: Path, audio_dir: Path, threshold: float, patience: int) -> dict:
@@ -104,7 +105,7 @@ def benchmark(model_path: Path, audio_dir: Path, threshold: float, patience: int
     if not clips:
         raise FileNotFoundError(f"No WAV files found under {audio_dir}")
 
-    np, model, model_key = _load_model(model_path)
+    np, model, model_key, model_load_ms = _load_model(model_path)
     try:
         import psutil
         process = psutil.Process(os.getpid())
@@ -163,6 +164,7 @@ def benchmark(model_path: Path, audio_dir: Path, threshold: float, patience: int
             "cpu_seconds": round(cpu_seconds, 4),
             "real_time_factor": round(wall_seconds / audio_seconds, 4),
             "mean_frame_inference_ms": round(statistics.mean(frame_times_ms), 4),
+            "p50_frame_inference_ms": round(statistics.median(frame_times_ms), 4),
             "p95_frame_inference_ms": round(
                 sorted(frame_times_ms)[min(len(frame_times_ms) - 1, math.ceil(len(frame_times_ms) * 0.95) - 1)],
                 4,
@@ -181,6 +183,7 @@ def benchmark(model_path: Path, audio_dir: Path, threshold: float, patience: int
         "frame_ms": 80,
         "threshold": threshold,
         "consecutive_frames": patience,
+        "model_load_ms": round(model_load_ms, 3),
         "clip_count": len(results),
         "total_audio_seconds": round(total_audio_seconds, 3),
         "total_wall_seconds": round(total_wall_seconds, 4),
@@ -189,6 +192,7 @@ def benchmark(model_path: Path, audio_dir: Path, threshold: float, patience: int
             total_cpu_seconds / total_wall_seconds * 100.0, 2
         ) if total_wall_seconds else 0.0,
         "mean_frame_inference_ms": round(statistics.mean(all_frame_times_ms), 4),
+        "p50_frame_inference_ms": round(statistics.median(all_frame_times_ms), 4),
         "p95_frame_inference_ms": round(
             sorted(all_frame_times_ms)[min(
                 len(all_frame_times_ms) - 1,
