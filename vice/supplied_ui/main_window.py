@@ -8698,10 +8698,31 @@ class ViceMainWindow(QMainWindow):
         QTimer.singleShot(250, self, self._clear_live_capture_pending_if_started)
 
     def _clear_live_capture_pending_if_started(self):
-        if self.speech_worker is not None and self.speech_worker.isRunning():
+        """Keep the live turn reserved until handoff starts its worker.
+
+        Microphone handoff can wait for wake-word/Core Audio shutdown longer
+        than the old 250 ms guess. Releasing the reservation during that wait
+        allowed a second timer to enqueue a competing capture request.
+        """
+        worker = self.speech_worker
+        if worker is not None and worker.isRunning():
             self._live_capture_pending = False
-        elif self._live_mode_active:
+            return
+        if not self._live_mode_active or self._live_session is None:
             self._live_capture_pending = False
+            return
+        if self._pending_microphone_target == "voice":
+            QTimer.singleShot(250, self, self._clear_live_capture_pending_if_started)
+            return
+        self._live_capture_pending = False
+        if (
+            self._pending_microphone_target is None
+            and self._live_session.state == "LISTENING"
+            and not self.broker.stopped
+        ):
+            # The handoff ended without creating a worker. Retry through the
+            # normal serialized path instead of leaving Live Mode silently idle.
+            QTimer.singleShot(0, self, self._start_next_live_capture)
 
     def _continue_live_session_after_response(self):
         if not self._live_mode_active or self._live_session is None or self.broker.stopped:
