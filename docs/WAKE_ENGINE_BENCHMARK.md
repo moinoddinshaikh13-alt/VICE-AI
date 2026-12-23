@@ -8,18 +8,18 @@ The upstream project documents Windows ONNX Runtime inference. Its streaming API
 
 Create a separate Python 3.12 environment so experiments cannot change VICE's shared interpreter:
 
-\`\`\`powershell
+```powershell
 py -3.12 -m venv .venv-wakebench
 .\.venv-wakebench\Scripts\python.exe -m pip install -r wakeword-experiments-requirements.txt
-\`\`\`
+```
 
-Prepare a local corpus folder containing 16 kHz mono PCM16 WAV clips. Prefix known positive clips with \`positive_\` and negative/near-word clips with \`negative_\`. Keep unlabelled background clips unprefixed. Do not upload private recordings.
+Prepare a local corpus folder containing 16 kHz mono PCM16 WAV clips. Prefix known positive clips with `positive_` and negative/near-word clips with `negative_`. Keep unlabelled background clips unprefixed. Do not upload private recordings.
 
 Run the offline throughput benchmark:
 
-\`\`\`powershell
+```powershell
 .\.venv-wakebench\Scripts\python.exe scripts\wakeword_engine_benchmark.py --model C:\path\to\hey_vice.onnx --audio-dir C:\path\to\wake-corpus --threshold 0.5 --patience 2 --json-out C:\path\to\openwakeword-report.json
-\`\`\`
+```
 
 The benchmark validates mono PCM16/16 kHz inputs, processes 80 ms frames, and records per-clip scores, recall/false activation counts for explicitly prefixed clips, processing real-time factor, per-frame inference latency, CPU time relative to one logical core, and process RSS. It reads audio into memory and does not save or upload PCM. It is an offline benchmark: microphone capture, endpoint recovery, idle CPU and wake-to-ack latency still need a separate Windows test.
 
