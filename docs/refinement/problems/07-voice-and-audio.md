@@ -178,8 +178,9 @@ A second, optional detector path has therefore been added:
 - Picovoice Porcupine can load a custom Windows `Hey VICE` `.ppn` model and
   process the same exclusive Core Audio microphone stream on-device.
 - Auto mode selects Porcupine only when its optional runtime, local custom model
-  and AccessKey are all present. Otherwise the existing Sherpa-ONNX detector
-  remains available and unchanged.
+  and AccessKey from the isolated ServiceCredentialVault Windows Credential
+  Manager namespace are all present. If Porcupine cannot initialize in auto
+  mode, Sherpa remains the fallback.
 - Porcupine's native frame length is used for capture batching rather than the
   Sherpa 80 ms frame. The model's actual latency and recall still require
   HP Victus measurements.
@@ -187,17 +188,23 @@ A second, optional detector path has therefore been added:
   training request sends only the phrase text `Hey VICE` to Picovoice; this
   script does not collect or upload microphone audio. Runtime inference is
   performed locally. The AccessKey must remain outside source/config files.
-- The wake acceptance script now supports `--engine auto|sherpa|porcupine` and
-  reports per-attempt RMS, peak and clipping metrics. Offline clip processing
-  time is explicitly not described as end-to-end wake latency.
+- The offline wake acceptance script supports `--engine auto|sherpa|porcupine`
+  and reports per-attempt RMS, peak and clipping metrics.
+- `scripts/wakeword_live_acceptance.py` exercises the production listener on the
+  actual microphone, estimates voice-onset-to-wake latency, measures positive
+  recall and negative false activations, and provides a long-session soak that
+  fails on frame stalls or unexpected wake triggers. It stores no PCM audio.
 - The spoken acknowledgement pool was expanded. The first activation after
   application startup uses the initial greeting; later activations choose from
   short varied phrases without immediately repeating the previous one. The
   existing TTS-before-microphone handoff remains in place to avoid echo.
 
-The Porcupine path is opt-in and not considered active until the user's AccessKey
-and Windows `.ppn` model are configured. No Alexa-equivalent accuracy claim is
-made. Required physical acceptance remains 30 or more positive `Hey VICE`
+The Porcupine path is opt-in and not considered active until the AccessKey
+is stored in Windows Credential Manager and the Windows `.ppn` model is
+generated. The one-time training request sends phrase text only; runtime audio
+inference is local. AccessKey authentication may have vendor connectivity or
+usage requirements, so full offline startup is not assumed. No Alexa-equivalent
+accuracy claim is made. Required physical acceptance remains 30 or more positive `Hey VICE`
 attempts, negative/near-word controls, end-of-phrase-to-activation latency,
 signal quality, long-session continuity, and microphone endpoint-change tests
 on the HP Victus. The previous Sherpa synthetic-positive skip remains a visible
