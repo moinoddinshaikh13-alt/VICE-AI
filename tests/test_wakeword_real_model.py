@@ -1,8 +1,8 @@
 """Real acoustic acceptance tests for the pinned Sherpa KWS model.
 
 CI uses local eSpeak NG speech and SoX resampling. No voice data is uploaded.
-The tests validate official English samples, then calibrate the custom HEY VICE
-phrase against ordinary near-sounding words.
+The upstream English samples validate the model/runtime before custom wake
+phrase calibration is attempted.
 """
 from __future__ import annotations
 
@@ -56,14 +56,19 @@ class RealWakeWordAcousticSmokeTests(unittest.TestCase):
 
         variants = {
             "chunk16-fp32": (
-                "encoder-epoch-12-avg-2-chunk-16-left-64.onnx",
-                "decoder-epoch-12-avg-2-chunk-16-left-64.onnx",
-                "joiner-epoch-12-avg-2-chunk-16-left-64.onnx",
+                "encoder-epoch-13-avg-2-chunk-16-left-64.onnx",
+                "decoder-epoch-13-avg-2-chunk-16-left-64.onnx",
+                "joiner-epoch-13-avg-2-chunk-16-left-64.onnx",
             ),
             "chunk16-int8": (
-                "encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx",
-                "decoder-epoch-12-avg-2-chunk-16-left-64.onnx",
-                "joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx",
+                "encoder-epoch-13-avg-2-chunk-16-left-64.int8.onnx",
+                "decoder-epoch-13-avg-2-chunk-16-left-64.onnx",
+                "joiner-epoch-13-avg-2-chunk-16-left-64.int8.onnx",
+            ),
+            "chunk8-int8": (
+                "encoder-epoch-13-avg-2-chunk-8-left-64.int8.onnx",
+                "decoder-epoch-13-avg-2-chunk-8-left-64.onnx",
+                "joiner-epoch-13-avg-2-chunk-8-left-64.int8.onnx",
             ),
         }
         encoder, decoder, joiner = variants[variant]
@@ -98,13 +103,13 @@ class RealWakeWordAcousticSmokeTests(unittest.TestCase):
     def test_upstream_english_samples_validate_real_model_and_stream_api(self):
         model_dir = Path(MODEL_DIR)
         sample_dir = model_dir / "test_wavs"
-        keywords = sample_dir / "test_keywords.txt"
+        keywords = sample_dir / "keywords.txt"
         if not keywords.is_file():
             self.skipTest("Upstream sample keywords are not present.")
         with tempfile.TemporaryDirectory(prefix="vice-kws-upstream-") as temp:
             root = Path(temp)
-            for variant in ("chunk16-fp32", "chunk16-int8"):
-                for filename, expected in (("0.wav", "light up"), ("1.wav", "lovely child")):
+            for variant in ("chunk16-fp32", "chunk16-int8", "chunk8-int8"):
+                for filename, expected in (("en_0.wav", "light up"), ("en_1.wav", "lovely child")):
                     source = sample_dir / filename
                     if not source.is_file():
                         self.skipTest(f"Upstream sample {filename} is not present.")
@@ -132,15 +137,13 @@ class RealWakeWordAcousticSmokeTests(unittest.TestCase):
                 [
                     "sherpa-onnx-cli", "text2token",
                     "--tokens", str(model_dir / "tokens.txt"),
-                    "--tokens-type", "bpe",
-                    "--bpe-model", str(model_dir / "bpe.model"),
+                    "--tokens-type", "phone+ppinyin",
+                    "--lexicon", str(model_dir / "en.phone"),
                     str(raw), str(generated),
                 ],
                 check=True, timeout=30, capture_output=True,
             )
-            generated_text = generated.read_text(encoding="utf-8")
-            print(f"Generated GigaSpeech wake keywords: {generated_text!r}")
-            lines = generated_text.splitlines()
+            lines = generated.read_text(encoding="utf-8").splitlines()
             hey_line = next(
                 (line for line in lines if line.strip().endswith("@HEY_VICE")),
                 None,
@@ -149,9 +152,6 @@ class RealWakeWordAcousticSmokeTests(unittest.TestCase):
             self.assertTrue(hey_line.rsplit("@", 1)[0].strip(), "HEY_VICE has no phoneme tokens.")
             hey_only = root / "hey-vice-only.txt"
             hey_only.write_text(hey_line.strip() + "\n", encoding="utf-8")
-            # The preceding test validates the model with its official, recorded
-            # positive samples. Do not gate the custom phrase test on eSpeak's
-            # unrelated synthetic pronunciation of "Light up".
             positive = [
                 self._audio(self._speech("Hey VICE", voice, root, f"positive-{voice}"))
                 for voice in ("en-us", "en-gb")
@@ -161,19 +161,19 @@ class RealWakeWordAcousticSmokeTests(unittest.TestCase):
                 for word in ("voice", "device", "advice")
             }
             settings = (
+                ("chunk8-int8", 1.0, 0.25),
+                ("chunk8-int8", 1.5, 0.20),
+                ("chunk8-int8", 2.0, 0.15),
+                ("chunk8-int8", 2.0, 0.12),
+                ("chunk8-int8", 2.0, 0.10),
+                ("chunk8-int8", 3.0, 0.10),
+                ("chunk8-int8", 3.0, 0.05),
                 ("chunk16-int8", 1.0, 0.25),
                 ("chunk16-int8", 1.5, 0.20),
                 ("chunk16-int8", 2.0, 0.15),
                 ("chunk16-fp32", 1.0, 0.25),
                 ("chunk16-fp32", 1.5, 0.20),
                 ("chunk16-fp32", 2.0, 0.15),
-                ("chunk16-fp32", 2.0, 0.10),
-                ("chunk16-int8", 3.0, 0.10),
-                ("chunk16-int8", 3.0, 0.05),
-                ("chunk16-int8", 4.0, 0.05),
-                ("chunk16-fp32", 3.0, 0.10),
-                ("chunk16-fp32", 3.0, 0.05),
-                ("chunk16-fp32", 4.0, 0.05),
             )
             attempts = []
             selected = None
