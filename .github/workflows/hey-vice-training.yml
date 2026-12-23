@@ -43,7 +43,7 @@ jobs:
       - name: Install CPU training dependencies without broken PyPI runtime extras
         run: |
           python -m pip install --upgrade pip
-          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.6.0+cpu torchaudio==2.6.0+cpu
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.5.1+cpu torchaudio==2.5.1+cpu
           python -m pip install numpy==1.26.4 scipy==1.15.3 torchinfo torchmetrics tqdm pyyaml requests scikit-learn onnx==1.17.0 onnxruntime==1.20.1 audiomentations==0.33.0 torch-audiomentations==0.12.0 webrtcvad-wheels espeak-phonemizer pronouncing speechbrain==0.5.16 mutagen acoustics
           python -m pip install --no-deps -e training-upstream/openWakeWord
       - name: Download Piper LibriTTS generator checkpoint
