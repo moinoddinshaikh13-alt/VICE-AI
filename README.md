@@ -138,7 +138,7 @@ Keep the PC and phone on a trusted private network. Do not allow the Python serv
 
 **Android notifications:** Open the app's Notification access settings button and explicitly enable VICE. The optional listener keeps a capped recent history locally on the phone; use the View and Clear controls. Notification contents are not sent to the PC.
 
-**Wake word:** Run `setup_voice_model.bat`, then enable **Enable 'Vice' wake word** in the Windows app. Sherpa-ONNX keyword spotting is the primary local detector, with Vosk as a compatibility fallback. Silero VAD provides neural speech boundaries for push-to-talk and dictation, with adaptive RMS fallback. It uses the configured phrases “VICE” and “HEY VICE”; the actual detection threshold and false-trigger rate still require target-device acceptance. Wake-word mode is OFF by default.
+**Wake word:** Run `setup_voice_model.bat`, then enable **Enable 'Vice' wake word** in the Windows app. Sherpa-ONNX keyword spotting is the primary local detector, with Vosk as a compatibility fallback. Silero VAD provides neural speech boundaries for push-to-talk and dictation, with adaptive RMS fallback. It activates only on the configured phrase “HEY VICE”; the actual detection threshold and false-trigger rate still require target-device acceptance. Wake-word mode is OFF by default.
 
 **Explicit memory:** `/remember preference | I prefer concise answers`, `/memories`, `/forget 3`, or `/forget all` (confirmation required). Nothing is automatically saved.
 
