@@ -17,6 +17,19 @@ from vice.wakeword_engines import (
 PCM_FRAME = np.zeros(CAPTURE_FRAME_SAMPLES, dtype=np.int16).tobytes()
 
 
+def write_micro_manifest(root, cutoff=0.65):
+    model = root / 'hey_vice.tflite'
+    model.write_bytes(b'test-model')
+    config = root / 'hey_vice.json'
+    config.write_text(json.dumps({
+        'type': 'micro', 'wake_word': 'hey vice', 'author': 'test',
+        'model': model.name, 'version': 2, 'trained_languages': ['en'],
+        'micro': {'probability_cutoff': cutoff, 'sliding_window_size': 5,
+                  'feature_step_size': 10, 'tensor_arena_size': 45672,
+                  'minimum_esphome_version': '2024.7'}
+    }), encoding='utf-8')
+    return config
+
 class WakeDetectorEngineSelectionTests(unittest.TestCase):
     def test_normalizes_only_explicit_supported_engines(self):
         self.assertEqual(normalize_engine_name("sherpa"), "sherpa")
@@ -119,8 +132,7 @@ class WakeDetectorEngineSelectionTests(unittest.TestCase):
 
     def test_microwakeword_rejects_missing_model_threshold(self):
         with tempfile.TemporaryDirectory() as root:
-            config = Path(root) / "hey_vice.json"
-            config.write_text("{}", encoding="utf-8")
+            config = write_micro_manifest(Path(root))
 
             class FakeFeatures:
                 def process_streaming(self, _chunk):
@@ -138,8 +150,7 @@ class WakeDetectorEngineSelectionTests(unittest.TestCase):
 
     def test_microwakeword_splits_one_capture_frame_into_eight_10ms_chunks(self):
         with tempfile.TemporaryDirectory() as root:
-            config = Path(root) / "hey_vice.json"
-            config.write_text(json.dumps({"model": "hey_vice.tflite"}), encoding="utf-8")
+            config = write_micro_manifest(Path(root))
             chunks = []
 
             class FakeFeatures:

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import math
+import json
 from typing import Callable
 
 SAMPLE_RATE = 16000
@@ -199,6 +200,28 @@ class MicroWakeWordDetector:
         normalized_stem = self._config_path.stem.casefold().replace('-', '_').replace(' ', '_')
         if normalized_stem not in {'hey_vice', 'heyvice'}:
             raise WakeDetectorUnavailable('The microWakeWord config filename must identify the custom Hey VICE model.')
+        try:
+            manifest = json.loads(self._config_path.read_text(encoding='utf-8'))
+            if manifest.get('type') != 'micro' or ' '.join(str(manifest.get('wake_word', '')).casefold().split()) != 'hey vice':
+                raise ValueError('manifest must identify the exact Hey VICE phrase')
+            model_name = manifest.get('model')
+            if not isinstance(model_name, str) or not model_name.strip():
+                raise ValueError('model must be a local TFLite filename')
+            model_file = (self._config_path.parent / model_name).resolve(strict=True)
+            model_root = self._config_path.parent.resolve(strict=True)
+            if model_file.suffix.casefold() != '.tflite' or model_root not in model_file.parents or not model_file.is_file():
+                raise ValueError('model must resolve to an adjacent local TFLite file')
+            micro = manifest.get('micro')
+            if not isinstance(micro, dict):
+                raise ValueError('micro settings are missing')
+            cutoff = float(micro['probability_cutoff'])
+            if not math.isfinite(cutoff) or not 0.0 < cutoff < 1.0:
+                raise ValueError('probability_cutoff must be finite and between 0 and 1')
+            window = micro['sliding_window_size']
+            if isinstance(window, bool) or int(window) < 1:
+                raise ValueError('sliding_window_size must be a positive integer')
+        except (OSError, json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
+            raise WakeDetectorUnavailable(f'Invalid local Hey VICE microWakeWord manifest: {exc}') from exc
         self._detector_factory = detector_factory
         self._features_factory = features_factory
         self._threshold_override = float(threshold) if threshold is not None else None
