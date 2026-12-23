@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/vice-complete-refinement
+      - feature/vice-wake-engine-rebuild
       - vice-reset
       - feature/phase2-conversation-quality
     paths-ignore:
@@ -11,7 +12,7 @@ on:
       - '*.md'
       - '**/*.md'
   pull_request:
-    branches: [main, feature/vice-reliability-release-candidate, vice-v1-latest-ui-upload, vice-reset]
+    branches: [main, feature/vice-reliability-release-candidate, vice-v1-latest-ui-upload, vice-reset, feature/vice-wake-engine-rebuild]
     paths-ignore:
       - 'docs/**'
       - '*.md'
