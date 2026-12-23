@@ -7,8 +7,10 @@ microphone stream and reports health from the capture worker, not thread state.
 """
 from __future__ import annotations
 
+import importlib.util
 import logging
 import math
+import os
 import threading
 import time
 from pathlib import Path
