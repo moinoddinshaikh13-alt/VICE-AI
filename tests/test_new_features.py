@@ -44,10 +44,10 @@ class NewFeatureTests(unittest.TestCase):
         past=(datetime.now(timezone.utc)-timedelta(days=1)).isoformat()
         with self.assertRaises(ValueError): add_reminder("x",past)
 
-    def test_wake_word_is_fixed_to_vice_and_requires_model(self):
+    def test_wake_word_is_fixed_to_hey_vice_and_requires_model(self):
         with self.assertRaises(ValueError):
             WakeWordListener("missing-model", "computer")
-        listener = WakeWordListener(Path(self.temp.name) / "missing-model", "vice")
+        listener = WakeWordListener(Path(self.temp.name) / "missing-model", "hey vice")
         with self.assertRaises(WakeWordUnavailable):
             listener.start(lambda: None)
 
