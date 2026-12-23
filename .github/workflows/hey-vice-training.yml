@@ -77,12 +77,12 @@ jobs:
           cfg["piper_sample_generator_path"]=str(Path("training-upstream/piper-sample-generator").resolve())
           cfg["output_dir"]=str(Path("candidate-output").resolve())
           cfg["false_positive_validation_data_path"]=str(Path("validation_set_features.npy").resolve())
-          cfg["feature_data_files"]={}
-          cfg["batch_n_per_class"]={"adversarial_negative":64,"positive":64}
+          cfg["feature_data_files"]={}\n          cfg["n_samples"]=1000\n          cfg["n_samples_val"]=200\n          cfg["tts_batch_size"]=56
+          cfg["batch_n_per_class"]={"adversarial_negative":32,"positive":32}
           cfg["rir_paths"]=[]
           cfg["background_paths"]=[]
           cfg["background_paths_duplication_rate"]=[]
-          cfg["steps"]=5000
+          cfg["steps"]=1500
           Path("training-config.yml").write_text(yaml.safe_dump(cfg, sort_keys=False))
           print(yaml.safe_dump(cfg, sort_keys=False))
           PY

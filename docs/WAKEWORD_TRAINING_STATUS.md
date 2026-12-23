@@ -1,28 +1,22 @@
 # Hey VICE wake-word training status
 
-## Repository pipeline
+The hosted CPU workflow is on `feature/vice-wakeword-training-pipeline`; no self-hosted runner is configured.
 
-The hosted CPU training workflow is in `.github/workflows/hey-vice-training.yml`. It runs on pushes to `feature/vice-wakeword-training-pipeline` that touch training files, and can also be manually dispatched. It does not use self-hosted runners.
+The workflow uses the upstream `dscripka/openWakeWord` trainer and the matching `dscripka/piper-sample-generator` fork. It pins CPU PyTorch 2.5.1 to preserve the checkpoint loading behavior expected by the upstream Piper generator, pins SciPy 1.15.3 for the upstream acoustics dependency, and installs the trainer's runtime imports explicitly.
 
-The pipeline uses the correct upstream components:
-- `dscripka/openWakeWord` trainer.
-- `dscripka/piper-sample-generator` fork, which supplies the `generate_samples.py` API expected by the trainer.
-- Piper LibriTTS high generator checkpoint.
-- Pinned openWakeWord false-positive validation features (11-hour general-purpose feature set).
+## Current training profile
 
-## First-pass training scope
+- Target phrase: Hey VICE.
+- 1,000 synthetic positive training clips.
+- 1,000 synthetic hard-negative training clips.
+- 200 held-out positive and 200 held-out negative clips.
+- 1,500 CPU training steps.
+- Pinned 11-hour general-purpose false-positive feature set, SHA-256 verified.
+- No ACAV100M 2000-hour feature corpus or separate RIR/background audio in this hosted-runner prototype.
+- ONNX export, synthetic held-out evaluation, provenance and checksums are required before artifact upload.
 
-To fit a standard hosted runner, this is a 5,000-step CPU prototype with 10,000 synthetic positive/adversarial-negative samples and 2,000 synthetic held-out samples. It omits the 17+ GB ACAV100M feature file and external background/RIR audio. It therefore must not be represented as production-grade or as RTX 4050 GPU training.
-
-The workflow exports ONNX, evaluates generated held-out clips, records provenance and checksums, and uploads a 30-day artifact.
+This reduced dataset is an initial feasibility candidate only. It is not production-grade, does not establish real-world false activations/hour, and must not replace the current Sherpa production engine without Windows device and ambient-soak acceptance.
 
 ## Target-device baseline
 
-Previously measured on the local Windows device:
-- Live Sherpa positive detection: 7/10 (70%).
-- Live negative trials: 0/4 false activations.
-- Median live activation latency: 875 ms; observed range 719–3128 ms.
-- Offline Sherpa corpus: 10/20 positives (50%); 0/120 negative phrase clips activated.
-- After leading-silence trim on 18 usable positives: 12/18 (66.7%); 0/120 negatives activated.
-
-These small samples are diagnostics only. The 140 local recordings remain private and are not committed. Once a candidate artifact exists, it must be tested on the Windows target microphone and long ambient audio before any production switch.
+Previously measured: 7/10 live positive trials, 0/4 negative trials, median activation latency 875 ms (719–3128 ms range). Offline corpus: 10/20 positive; 12/18 after leading-silence trim; 0/120 negative phrase clips. These small diagnostic sets are not production acceptance evidence. Personal recordings remain private.

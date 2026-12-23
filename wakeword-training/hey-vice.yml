@@ -5,9 +5,9 @@ custom_negative_phrases:
   - "vice versa"
   - "hey device"
   - "hey voice"
-n_samples: 10000
-n_samples_val: 2000
-tts_batch_size: 16
+n_samples: 1000
+n_samples_val: 200
+tts_batch_size: 56
 augmentation_batch_size: 8
 piper_sample_generator_path: ./training-upstream/piper-sample-generator
 output_dir: ./candidate-output
@@ -18,10 +18,10 @@ false_positive_validation_data_path: ./validation_set_features.npy
 augmentation_rounds: 1
 feature_data_files: {}
 batch_n_per_class:
-  adversarial_negative: 64
-  positive: 64
+  adversarial_negative: 32
+  positive: 32
 model_type: dnn
 layer_size: 32
-steps: 5000
+steps: 1500
 max_negative_weight: 1500
 target_false_positives_per_hour: 0.2
