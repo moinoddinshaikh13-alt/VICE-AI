@@ -210,7 +210,7 @@ class WakeWordWorker(QThread):
                 legacy_model = root / legacy_model
             keyword_model = Path(cfg.get("wake_word_model_path") or (
                 Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "ViceAI" / "models" /
-                "sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20"
+                "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01"
             ))
             if not keyword_model.is_absolute():
                 keyword_model = root / keyword_model
