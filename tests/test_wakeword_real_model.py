@@ -65,11 +65,6 @@ class RealWakeWordAcousticSmokeTests(unittest.TestCase):
                 "decoder-epoch-12-avg-2-chunk-16-left-64.onnx",
                 "joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx",
             ),
-            "chunk8-int8": (
-                "encoder-epoch-12-avg-2-chunk-8-left-64.int8.onnx",
-                "decoder-epoch-12-avg-2-chunk-8-left-64.onnx",
-                "joiner-epoch-12-avg-2-chunk-8-left-64.int8.onnx",
-            ),
         }
         encoder, decoder, joiner = variants[variant]
         spotter = sherpa_onnx.KeywordSpotter(
@@ -109,7 +104,7 @@ class RealWakeWordAcousticSmokeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="vice-kws-upstream-") as temp:
             root = Path(temp)
             for variant in ("chunk16-fp32", "chunk16-int8"):
-                for filename, expected in (("0.wav", "light up"), ("1.wav", "lovely child")):
+                for filename, expected in (("0.wav", "light_up"), ("1.wav", "lovely_child")):
                     source = sample_dir / filename
                     if not source.is_file():
                         self.skipTest(f"Upstream sample {filename} is not present.")
@@ -138,7 +133,7 @@ class RealWakeWordAcousticSmokeTests(unittest.TestCase):
                     "sherpa-onnx-cli", "text2token",
                     "--tokens", str(model_dir / "tokens.txt"),
                     "--tokens-type", "bpe",
-                    "--lexicon", str(model_dir / "bpe.model"),
+                    "--bpe-model", str(model_dir / "bpe.model"),
                     str(raw), str(generated),
                 ],
                 check=True, timeout=30, capture_output=True,
@@ -154,7 +149,7 @@ class RealWakeWordAcousticSmokeTests(unittest.TestCase):
             hey_only.write_text(hey_line.strip() + "\n", encoding="utf-8")
             control_audio = self._audio(self._speech("Light up", "en-us", root, "positive-control-light-up"))
             control_results = self._detect(
-                model_dir, model_dir / "test_wavs" / "keywords.txt",
+                model_dir, model_dir / "test_wavs" / "test_keywords.txt",
                 "chunk16-fp32", control_audio,
             )
             if "light_up" not in control_results:
