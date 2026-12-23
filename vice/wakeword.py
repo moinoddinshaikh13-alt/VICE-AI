@@ -260,7 +260,8 @@ def _create_porcupine_keyword_spotter(
         raise
     except Exception as exc:
         raise WakeWordUnavailable(
-            f"Porcupine could not initialize the custom Hey VICE model: {type(exc).__name__}: {exc}"
+            f"Porcupine could not initialize the custom Hey VICE model ({type(exc).__name__}). "
+            "Check the AccessKey, model file and Picovoice runtime requirements."
         ) from exc
 
 
