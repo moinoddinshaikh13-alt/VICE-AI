@@ -18,7 +18,7 @@
 
 ## Optional model installation
 
-Run `setup_voice_model.bat` first to install the shared sherpa-onnx runtime, English GigaSpeech KWS model and optional Silero VAD model; then run `setup_asr_models.bat` to install Qwen3-ASR and Parakeet. The VAD model is cached at `%LOCALAPPDATA%\ViceAI\models\silero-vad\silero_vad.onnx` and verified at 643,854 bytes with SHA-256 `9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6`. All model artifacts are cached under `%LOCALAPPDATA%\ViceAI`, so a VICE source update does not require downloading complete models again. If VAD setup fails, VICE continues with adaptive RMS capture.
+Run `setup_voice_model.bat` first to install the shared sherpa-onnx runtime, phonetic Chinese-English KWS model and optional Silero VAD model; then run `setup_asr_models.bat` to install Qwen3-ASR and Parakeet. The VAD model is cached at `%LOCALAPPDATA%\ViceAI\models\silero-vad\silero_vad.onnx` and verified at 643,854 bytes with SHA-256 `9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6`. All model artifacts are cached under `%LOCALAPPDATA%\ViceAI`, so a VICE source update does not require downloading complete models again. If VAD setup fails, VICE continues with adaptive RMS capture.
 
 Qwen uses native Transformers support (Transformers 5.27.0, Hugging Face Hub 2.6.0) in an isolated Python 3.12 environment. The installer prefers the official CUDA 13.0 PyTorch 2.13.0 wheel and force-reinstalls the official CPU wheel if CUDA installation fails. The Qwen model is pinned to immutable Hugging Face revision `7f1569a48a89f3e3f4dc3a5c9d28bddd903bc76c`. The separate environment avoids upgrading/downgrading dependencies in VICE's primary application environment.
 
