@@ -14,11 +14,6 @@ on:
         description: "Existing generated-clips run ID to resume from; leave blank for fresh generation"
         required: false
         default: ""
-    inputs:
-      checkpoint_run_id:
-        description: "Existing generated-clips run ID to resume from; blank generates new clips"
-        required: false
-        default: ""
 
 permissions:
   contents: read
@@ -32,7 +27,6 @@ env:
   PYTHON_VERSION: '3.12'
   OWW_REPO: https://github.com/dscripka/openWakeWord.git
   PIPER_REPO: https://github.com/dscripka/piper-sample-generator.git
-  CHECKPOINT_RUN_ID: ${{ inputs.checkpoint_run_id || (github.event_name == 'push' && '51446231669') || github.run_id }}
   CHECKPOINT_RUN_ID: ${{ inputs.checkpoint_run_id || (github.event_name == 'push' && '51446231669') || github.run_id }}
 
 jobs:
@@ -105,14 +99,13 @@ jobs:
           name: hey-vice-generated-clips-${{ env.CHECKPOINT_RUN_ID }}
           run-id: ${{ env.CHECKPOINT_RUN_ID }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          path: ./
+          path: candidate-output/hey_vice/
           if-no-files-found: error
           retention-days: 7
 
   features:
     name: Extract features from saved clips
     needs: generate
-    if: ${{ always() && (needs.generate.result == 'success' || needs.generate.result == 'skipped') }}
     if: ${{ always() && (needs.generate.result == 'success' || needs.generate.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -182,9 +175,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: hey-vice-feature-checkpoint-${{ github.run_id }}
-          path: |
-            candidate-output/hey_vice/
-            candidate-output/hey_vice/
+          path: candidate-output/hey_vice/
           if-no-files-found: error
           retention-days: 7
 
