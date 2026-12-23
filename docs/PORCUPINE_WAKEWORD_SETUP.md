@@ -10,8 +10,8 @@ Porcupine is an optional dedicated wake-word engine intended for always-listenin
 
 - Picovoice requires an AccessKey. Create one in the Picovoice Console.
 - The one-time model-generation request sends the phrase text `Hey VICE` to Picovoice to create the Windows `.ppn` file. This setup script does not record or upload microphone audio.
-- Runtime wake-word inference is performed on-device by Porcupine. The AccessKey is supplied to the SDK at runtime.
-- Keep the AccessKey out of source code, VICE config files, logs, screenshots and Git. Store it as a Windows user environment variable.
+- Runtime wake-word inference is performed on-device by Porcupine. The AccessKey is read just in time from Windows Credential Manager.
+- VICE stores the AccessKey in its isolated `ServiceCredentialVault` namespace in Windows Credential Manager. It is not written to the BYOK provider picker, app config, environment, SQLite, logs, backups or Git.
 - The generated model is stored under `%LOCALAPPDATA%\ViceAI\models\porcupine\` and is not committed to the repository.
 - Porcupine is optional. Without the key, model file or optional package, VICE continues to use the existing Sherpa detector.
 
@@ -23,23 +23,17 @@ Porcupine is an optional dedicated wake-word engine intended for always-listenin
    python -m pip install -r voice-optional-requirements.txt
    ```
 
-2. Set your Picovoice AccessKey in the Windows user environment. For a temporary PowerShell session:
-
-   ```powershell
-   $env:VICE_PORCUPINE_ACCESS_KEY = "YOUR_ACCESS_KEY"
-   ```
-
-   For a persistent user variable, use Windows **Environment Variables** settings. Do not paste the key into a repository file.
-
-3. Generate the custom Windows model:
+2. Generate the custom Windows model:
 
    ```powershell
    python scripts/setup_porcupine_wakeword.py
    ```
 
-4. Restart VICE so the new environment variable is inherited by the application. In auto mode, VICE selects Porcupine only when the package, AccessKey and local `.ppn` model are all available. Otherwise it keeps Sherpa.
+   The script prompts for the AccessKey with hidden input, stores it in Windows Credential Manager, then requests the model. It does not echo or save the key to a file.
 
-5. To force a specific backend for diagnosis, set `VICE_WAKEWORD_ENGINE=porcupine` or `VICE_WAKEWORD_ENGINE=sherpa`. Remove the variable to use the configured default (`auto`).
+3. Restart VICE. In auto mode, VICE selects Porcupine only when the package, Credential Manager key and local `.ppn` model are all available. Otherwise it keeps Sherpa.
+
+5. To force a specific backend for diagnosis, set `VICE_WAKEWORD_ENGINE=porcupine` or `VICE_WAKEWORD_ENGINE=sherpa`. Remove the variable to use the configured default (`auto`). This variable selects a backend only; it never contains a secret.
 
 ## Sensitivity and performance
 
