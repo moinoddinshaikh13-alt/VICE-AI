@@ -8578,10 +8578,24 @@ class ViceMainWindow(QMainWindow):
             self.tts.speak(acknowledgement, 1.0)
             # A failed or stalled TTS engine must not block the handoff forever.
             QTimer.singleShot(
-                5000, self,
-                lambda token=generation: self._complete_wake_followup(token),
+                8000, self,
+                lambda token=generation: self._wake_acknowledgement_timeout(token),
             )
         QTimer.singleShot(100, self, after_release)
+
+    def _wake_acknowledgement_timeout(self, generation):
+        if (
+            not getattr(self, "_wake_followup_pending", False)
+            or generation != self._wake_followup_generation
+        ):
+            return False
+        # If cold-start TTS has not finished within the bound, stop playback
+        # before opening capture so VICE never transcribes its own voice.
+        if bool(getattr(self.tts, "is_speaking", False)):
+            self.tts.stop()
+        if getattr(self, "_wake_followup_pending", False):
+            return self._complete_wake_followup(generation)
+        return True
 
     def _complete_wake_followup(self, generation=None):
         if not getattr(self, "_wake_followup_pending", False):
