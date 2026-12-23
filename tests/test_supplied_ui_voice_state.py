@@ -861,6 +861,9 @@ class SuppliedWorkspaceVoiceStateTests(unittest.TestCase):
         window._live_capture_pending = True
         window._pending_microphone_target = "voice"
         callbacks = []
+        window._clear_live_capture_pending_if_started = (
+            lambda: ViceMainWindow._clear_live_capture_pending_if_started(window)
+        )
 
         class _FakeTimer:
             @staticmethod
