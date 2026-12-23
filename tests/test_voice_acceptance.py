@@ -170,11 +170,12 @@ class VoiceAcceptanceMetricsTests(unittest.TestCase):
 
         import numpy as np
 
+        resampler_calls = []
+
         class FakeResampledStream:
             def __init__(self, source, *, input_rate, output_rate):
                 self.source = source
-                self.input_rate = input_rate
-                self.output_rate = output_rate
+                resampler_calls.append((input_rate, output_rate))
                 self.read_available = 4096
 
             def read(self, count):
@@ -200,7 +201,7 @@ class VoiceAcceptanceMetricsTests(unittest.TestCase):
             "vice.voice._select_capture_channels", return_value=2
         ), patch(
             "vice.voice._ResampledInputStream", FakeResampledStream
-        ) as resampler, patch(
+        ), patch(
             "vice.core_audio.register_capture_device_notifications",
             return_value=monitor,
         ):
@@ -211,9 +212,7 @@ class VoiceAcceptanceMetricsTests(unittest.TestCase):
         self.assertEqual(stream_args["samplerate"], 48000)
         self.assertEqual(stream_args["channels"], 2)
         self.assertEqual(stream_args["blocksize"], 1440)
-        resampler.assert_called_once()
-        self.assertEqual(resampler.call_args.kwargs["input_rate"], 48000)
-        self.assertEqual(resampler.call_args.kwargs["output_rate"], 16000)
+        self.assertEqual(resampler_calls, [(48000, 16000)])
         acquire.assert_called_once_with("voice-acceptance", timeout_seconds=10.0)
         release.assert_called_once_with("voice-acceptance")
         self.assertTrue(monitor.closed)
