@@ -476,13 +476,27 @@ class WakeWordListener:
                 from .microphone_capture import acquire_microphone_capture, release_microphone_capture
 
                 if self._active_engine == "porcupine":
-                    spotter = _create_porcupine_keyword_spotter(
-                        self.porcupine_access_key,
-                        self.porcupine_keyword_path,
-                        sensitivity=self.porcupine_sensitivity,
-                    )
-                    frame_samples = spotter.frame_length
-                    detector_name = spotter.detector_name
+                    try:
+                        spotter = _create_porcupine_keyword_spotter(
+                            self.porcupine_access_key,
+                            self.porcupine_keyword_path,
+                            sensitivity=self.porcupine_sensitivity,
+                        )
+                        frame_samples = spotter.frame_length
+                        detector_name = spotter.detector_name
+                    except WakeWordUnavailable as exc:
+                        if self.detector_engine != "auto":
+                            raise
+                        # Auto mode must not strand the user if the optional SDK
+                        # cannot authenticate or initialize at runtime. Keep the
+                        # existing local Sherpa path as a visible fallback.
+                        logger.warning(
+                            "Porcupine could not initialize; falling back to Sherpa (%s).",
+                            type(exc).__name__,
+                        )
+                        spotter = _create_sherpa_keyword_spotter(model_path)
+                        frame_samples = FRAME_SAMPLES
+                        detector_name = "Sherpa-ONNX CPU KWS (Porcupine fallback)"
                 else:
                     spotter = _create_sherpa_keyword_spotter(model_path)
                     frame_samples = FRAME_SAMPLES
