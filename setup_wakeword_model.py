@@ -14,19 +14,19 @@ import tempfile
 import urllib.request
 from pathlib import Path
 
-MODEL_NAME = "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01"
+MODEL_NAME = "sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20"
 MODEL_URL = (
     "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/"
     + MODEL_NAME
     + ".tar.bz2"
 )
-MODEL_SHA256 = "f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a"
+MODEL_SHA256 = "68447f4fbc67e70eee3a93961f36e81e98f47aef73ce7e7ca00885c6cd3616a6"
 REQUIRED_FILES = (
     "tokens.txt",
-    "bpe.model",
-    "encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx",
-    "decoder-epoch-12-avg-2-chunk-16-left-64.onnx",
-    "joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx",
+    "en.phone",
+    "encoder-epoch-13-avg-2-chunk-8-left-64.int8.onnx",
+    "decoder-epoch-13-avg-2-chunk-8-left-64.onnx",
+    "joiner-epoch-13-avg-2-chunk-8-left-64.int8.onnx",
 )
 
 
@@ -107,7 +107,7 @@ def _generate_keywords(model_dir: Path) -> None:
         subprocess.run(
             [
                 str(cli), "text2token", "--tokens", str(model_dir / "tokens.txt"),
-                "--tokens-type", "bpe", "--bpe-model", str(model_dir / "bpe.model"),
+                "--tokens-type", "phone+ppinyin", "--lexicon", str(model_dir / "en.phone"),
                 str(raw_keywords), str(temporary_keyword_file),
             ],
             check=True, timeout=120,
