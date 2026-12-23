@@ -168,12 +168,7 @@ class VoiceAcceptanceMetricsTests(unittest.TestCase):
             )
         )
 
-        class CffiBuffer:
-            def __init__(self, payload):
-                self.payload = payload
-
-            def __bytes__(self):
-                return self.payload
+        import numpy as np
 
         class FakeResampledStream:
             def __init__(self, source, *, input_rate, output_rate):
@@ -183,7 +178,9 @@ class VoiceAcceptanceMetricsTests(unittest.TestCase):
                 self.read_available = 4096
 
             def read(self, count):
-                return CffiBuffer(array("h", [123] * count).tobytes()), False
+                # The production resampler returns an ndarray; its truth value
+                # is ambiguous, so the acceptance loop must check its length.
+                return np.full((count, 1), 123, dtype=np.int16), False
 
         class FakeMonitor:
             def __init__(self):
