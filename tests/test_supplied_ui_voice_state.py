@@ -854,6 +854,53 @@ class SuppliedWorkspaceVoiceStateTests(unittest.TestCase):
         self.assertEqual(capture_starts, [])
 
 
+    def test_live_capture_reservation_waits_for_slow_microphone_handoff(self):
+        window = _FakeWindow()
+        window._live_mode_active = True
+        window._live_session = type("_Session", (), {"state": "LISTENING"})()
+        window._live_capture_pending = True
+        window._pending_microphone_target = "voice"
+        callbacks = []
+
+        class _FakeTimer:
+            @staticmethod
+            def singleShot(_delay, _parent, callback):
+                callbacks.append(callback)
+
+        with patch("vice.supplied_ui.main_window.QTimer", _FakeTimer):
+            ViceMainWindow._clear_live_capture_pending_if_started(window)
+
+        self.assertTrue(window._live_capture_pending)
+        self.assertEqual(len(callbacks), 1)
+
+        # Once the serialized handoff starts the worker, its reservation clears.
+        worker = _FakeSpeechWorker()
+        worker.running = True
+        window.speech_worker = worker
+        callbacks.pop(0)()
+        self.assertFalse(window._live_capture_pending)
+
+    def test_live_capture_retries_if_handoff_finishes_without_worker(self):
+        window = _FakeWindow()
+        window._live_mode_active = True
+        window._live_session = type("_Session", (), {"state": "LISTENING"})()
+        window._live_capture_pending = True
+        window._pending_microphone_target = None
+        callbacks = []
+
+        class _FakeTimer:
+            @staticmethod
+            def singleShot(_delay, _parent, callback):
+                callbacks.append(callback)
+
+        with patch("vice.supplied_ui.main_window.QTimer", _FakeTimer):
+            ViceMainWindow._clear_live_capture_pending_if_started(window)
+
+        self.assertFalse(window._live_capture_pending)
+        self.assertEqual(len(callbacks), 1)
+        self.assertIs(callbacks[0].__self__, window)
+        self.assertEqual(callbacks[0].__name__, "_start_next_live_capture")
+
     def test_ending_live_session_invalidates_pending_microphone_handoff(self):
         from vice.live_session import BalancedLiveSession
 
