@@ -51,7 +51,7 @@ class WakeWordModelInstallerTests(unittest.TestCase):
                 self.assertEqual(setup.main(), 0)
                 generate.assert_called_once_with(model_dir)
 
-    def test_keyword_generation_uses_bpe_and_phrase_specific_sensitivity(self):
+    def test_keyword_generation_uses_phonetic_lexicon_and_phrase_sensitivity(self):
         with tempfile.TemporaryDirectory() as root:
             model_dir = Path(root)
             (model_dir / "tokens.txt").write_text("fixture", encoding="utf-8")
