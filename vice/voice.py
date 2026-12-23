@@ -1560,7 +1560,7 @@ def inspect_voice_setup(model_path: str, input_device="default", keyword_model_p
             keyword_model_ok = False
     sherpa_wake_ready = modules["sherpa_onnx"] and modules["numpy"] and keyword_model_ok
     if sherpa_wake_ready:
-        wake_detail = f"Sherpa-ONNX CPU keyword model and both VICE phrases are ready at {keyword_model}."
+        wake_detail = f"Sherpa-ONNX CPU keyword model with the Hey VICE phrase is ready at {keyword_model}."
     elif not modules["sherpa_onnx"]:
         wake_detail = "Sherpa-ONNX is missing. Run setup_voice_model.bat to install the offline detector."
     elif not keyword_model_ok:
