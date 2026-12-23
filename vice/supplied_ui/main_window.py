@@ -12,6 +12,7 @@ from typing import Dict, List, Optional
 from PySide6.QtCore import QByteArray, QFileInfo, QEvent, QEventLoop, QPoint, QPointF, QRect, QRectF, QSize, Qt, QThread, QTimer, Signal, Slot, QDateTime, QUrl, QPropertyAnimation, QEasingCurve
 from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap, QRadialGradient, QDesktopServices
 from vice.action_feedback import safe_user_error
+from vice.wake_acknowledgements import WakeAcknowledgementPicker
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
     QApplication,
@@ -1002,6 +1003,10 @@ class ViceMainWindow(QMainWindow):
         # Wake listening is temporarily paused while its exclusive microphone
         # is handed to speech capture; resume only after VICE has finished speaking.
         self._wake_word_resume_requested = False
+        self._wake_ack_picker = WakeAcknowledgementPicker()
+        self._wake_followup_pending = False
+        self._wake_followup_generation = 0
+        self._wake_followup_command = ""
         live_config = load_config()
         self._live_mode_enabled = bool(live_config.get("live_mode_enabled", False))
         self._live_session_idle_seconds = int(live_config.get("live_session_idle_seconds", 25))
