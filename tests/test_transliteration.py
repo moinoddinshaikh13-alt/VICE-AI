@@ -18,6 +18,12 @@ class HindiRomanizationTests(unittest.TestCase):
         source = "Hello VICE, open Notepad."
         self.assertEqual(romanize_hindi_text(source), source)
 
+    def test_preserves_code_switched_hinglish_sentence(self):
+        self.assertEqual(
+            romanize_hindi_text("कल meeting at 5 बजे है"),
+            "kal meeting at 5 baje hai",
+        )
+
     def test_unknown_hindi_words_are_phonetically_transliterated_not_translated(self):
         self.assertEqual(romanize_hindi_text("परिश्रम"), "parishram")
         self.assertEqual(romanize_hindi_text("दुनिया"), "duniya")
