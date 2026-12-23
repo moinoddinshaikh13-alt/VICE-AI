@@ -212,7 +212,13 @@ def _run_soak(listener_factory, duration):
     )
     if errors:
         print("Last listener error:", errors[-1])
-    return {"frames": snapshot.get("audio_frames", 0), "reconnects": len(reconnects), "stalls": stalls}
+    return {
+        "frames": snapshot.get("audio_frames", 0),
+        "reconnects": len(reconnects),
+        "stalls": stalls,
+        "wake_triggers": wake_count["value"],
+        "errors": bool(errors),
+    }
 
 
 def main(argv=None):
@@ -246,8 +252,12 @@ def main(argv=None):
     print("Latency is measured from the first captured frame above the configured energy threshold; it is approximate.")
 
     if args.soak_seconds:
-        _run_soak(listener_factory, args.soak_seconds)
-        return 0
+        result = _run_soak(listener_factory, args.soak_seconds)
+        return 0 if (
+            result["stalls"] == 0
+            and result["wake_triggers"] == 0
+            and not result["errors"]
+        ) else 1
 
     positives = []
     negatives = []
