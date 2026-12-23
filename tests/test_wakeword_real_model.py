@@ -143,7 +143,9 @@ class RealWakeWordAcousticSmokeTests(unittest.TestCase):
                 ],
                 check=True, timeout=30, capture_output=True,
             )
-            lines = generated.read_text(encoding="utf-8").splitlines()
+            generated_text = generated.read_text(encoding="utf-8")
+            print(f"Generated phonetic wake keywords: {generated_text!r}")
+            lines = generated_text.splitlines()
             hey_line = next(
                 (line for line in lines if line.strip().endswith("@HEY_VICE")),
                 None,
@@ -153,7 +155,7 @@ class RealWakeWordAcousticSmokeTests(unittest.TestCase):
             hey_only = root / "hey-vice-only.txt"
             hey_only.write_text(hey_line.strip() + "\n", encoding="utf-8")
             positive = [
-                self._audio(self._speech("Hey VICE", voice, root, f"positive-{voice}"))
+                self._audio(self._speech("Hey vice", voice, root, f"positive-{voice}"))
                 for voice in ("en-us", "en-gb")
             ]
             negatives = {
