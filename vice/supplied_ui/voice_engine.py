@@ -235,7 +235,7 @@ class WakeWordWorker(QThread):
                 keyword_model = root / keyword_model
             # Porcupine is an optional production-grade custom wake-word
             # backend. Auto mode uses it only when its local .ppn model, package
-            # and user-supplied AccessKey are all present; otherwise Sherpa stays
+            # and Credential Manager AccessKey are all present; otherwise Sherpa stays
             # available as the offline fallback.
             detector_engine = (
                 os.environ.get("VICE_WAKEWORD_ENGINE")
