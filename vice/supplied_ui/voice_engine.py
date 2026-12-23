@@ -114,9 +114,6 @@ class SpeechCaptureWorker(QThread):
         _lifecycle_transition("STARTING")
         try:
             cfg = load_config()
-            model_path = Path(cfg.get("vosk_model_path", "models/vosk-model-small-en-us-0.15"))
-            if not model_path.is_absolute():
-                model_path = Path(__file__).resolve().parents[2] / model_path
             capture_seconds = (
                 self.max_capture_seconds
                 if self.max_capture_seconds is not None
@@ -128,7 +125,7 @@ class SpeechCaptureWorker(QThread):
                 else cfg.get("voice_start_timeout_seconds", 8)
             )
             text = listen_once(
-                str(model_path),
+                "",
                 seconds=max(3, min(int(capture_seconds), 60)),
                 engine=cfg.get("voice_recognition_engine", "auto"),
                 model_size=cfg.get("voice_model_size", "small"),
@@ -205,9 +202,6 @@ class WakeWordWorker(QThread):
         try:
             cfg = load_config()
             root = Path(__file__).resolve().parents[2]
-            legacy_model = Path(cfg.get("vosk_model_path", "models/vosk-model-small-en-us-0.15"))
-            if not legacy_model.is_absolute():
-                legacy_model = root / legacy_model
             configured_keyword_model = cfg.get("wake_word_model_path")
             # Migrate the rejected GigaSpeech candidate path back to the retained
             # phonetic zh-en wake model. Preserve genuinely custom model paths.
@@ -222,7 +216,7 @@ class WakeWordWorker(QThread):
             if not keyword_model.is_absolute():
                 keyword_model = root / keyword_model
             self._listener = WakeWordListener(
-                str(legacy_model), "hey vice",
+                "", "hey vice",
                 input_device=cfg.get("voice_input_device", "default"),
                 keyword_model_path=str(keyword_model),
             )
