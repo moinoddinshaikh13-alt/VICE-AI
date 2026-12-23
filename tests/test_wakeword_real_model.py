@@ -56,19 +56,19 @@ class RealWakeWordAcousticSmokeTests(unittest.TestCase):
 
         variants = {
             "chunk16-fp32": (
-                "encoder-epoch-13-avg-2-chunk-16-left-64.onnx",
-                "decoder-epoch-13-avg-2-chunk-16-left-64.onnx",
-                "joiner-epoch-13-avg-2-chunk-16-left-64.onnx",
+                "encoder-epoch-12-avg-2-chunk-16-left-64.onnx",
+                "decoder-epoch-12-avg-2-chunk-16-left-64.onnx",
+                "joiner-epoch-12-avg-2-chunk-16-left-64.onnx",
             ),
             "chunk16-int8": (
-                "encoder-epoch-13-avg-2-chunk-16-left-64.int8.onnx",
-                "decoder-epoch-13-avg-2-chunk-16-left-64.onnx",
-                "joiner-epoch-13-avg-2-chunk-16-left-64.int8.onnx",
+                "encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx",
+                "decoder-epoch-12-avg-2-chunk-16-left-64.onnx",
+                "joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx",
             ),
             "chunk8-int8": (
-                "encoder-epoch-13-avg-2-chunk-8-left-64.int8.onnx",
-                "decoder-epoch-13-avg-2-chunk-8-left-64.onnx",
-                "joiner-epoch-13-avg-2-chunk-8-left-64.int8.onnx",
+                "encoder-epoch-12-avg-2-chunk-8-left-64.int8.onnx",
+                "decoder-epoch-12-avg-2-chunk-8-left-64.onnx",
+                "joiner-epoch-12-avg-2-chunk-8-left-64.int8.onnx",
             ),
         }
         encoder, decoder, joiner = variants[variant]
@@ -103,13 +103,13 @@ class RealWakeWordAcousticSmokeTests(unittest.TestCase):
     def test_upstream_english_samples_validate_real_model_and_stream_api(self):
         model_dir = Path(MODEL_DIR)
         sample_dir = model_dir / "test_wavs"
-        keywords = sample_dir / "keywords.txt"
+        keywords = sample_dir / "test_keywords.txt"
         if not keywords.is_file():
             self.skipTest("Upstream sample keywords are not present.")
         with tempfile.TemporaryDirectory(prefix="vice-kws-upstream-") as temp:
             root = Path(temp)
             for variant in ("chunk16-fp32", "chunk16-int8"):
-                for filename, expected in (("en_0.wav", "light_up"), ("en_1.wav", "lovely_child")):
+                for filename, expected in (("0.wav", "light up"), ("1.wav", "lovely child")):
                     source = sample_dir / filename
                     if not source.is_file():
                         self.skipTest(f"Upstream sample {filename} is not present.")
@@ -132,13 +132,13 @@ class RealWakeWordAcousticSmokeTests(unittest.TestCase):
             root = Path(temp)
             raw = root / "keywords_raw.txt"
             generated = root / "keywords.txt"
-            raw.write_text("VICE @VICE\nHEY VICE @HEY_VICE\n", encoding="utf-8")
+            raw.write_text("VICE :2.0 #0.15 @VICE\nHEY VICE :2.0 #0.12 @HEY_VICE\n", encoding="utf-8")
             subprocess.run(
                 [
                     "sherpa-onnx-cli", "text2token",
                     "--tokens", str(model_dir / "tokens.txt"),
-                    "--tokens-type", "phone+ppinyin",
-                    "--lexicon", str(model_dir / "en.phone"),
+                    "--tokens-type", "bpe",
+                    "--lexicon", str(model_dir / "bpe.model"),
                     str(raw), str(generated),
                 ],
                 check=True, timeout=30, capture_output=True,
@@ -178,10 +178,6 @@ class RealWakeWordAcousticSmokeTests(unittest.TestCase):
                 ("chunk16-fp32", 1.5, 0.20),
                 ("chunk16-fp32", 2.0, 0.15),
                 ("chunk16-fp32", 2.0, 0.10),
-                ("chunk8-int8", 1.0, 0.25),
-                ("chunk8-int8", 1.5, 0.20),
-                ("chunk8-int8", 2.0, 0.15),
-                ("chunk8-int8", 2.0, 0.10),
             )
             attempts = []
             selected = None
