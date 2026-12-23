@@ -39,7 +39,7 @@ jobs:
           sudo apt-get install --yes espeak-ng libsndfile1
           python -m pip install --upgrade pip
           python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.5.1+cpu torchaudio==2.5.1+cpu
-          python -m pip install numpy==1.26.4 scipy==1.15.3 pyyaml requests tqdm espeak-phonemizer pronouncing speechbrain==0.5.16 mutagen acoustics
+          python -m pip install numpy==1.26.4 scipy==1.15.3 pyyaml requests tqdm espeak-phonemizer pronouncing speechbrain==0.5.16 mutagen acoustics webrtcvad-wheels
       - name: Fetch pinned training sources
         run: |
           git clone --depth 1 "$OWW_REPO" training-upstream/openWakeWord
@@ -114,7 +114,7 @@ jobs:
         uses: actions/download-artifact@v7
         with:
           name: hey-vice-generated-clips-${{ github.run_id }}
-          path: .
+          path: candidate-output/hey_vice
       - name: Download official openWakeWord feature models and verify ONNX files
         run: |
           mkdir -p "$(python -c 'import openwakeword,pathlib; print(pathlib.Path(openwakeword.__file__).parent / "resources" / "models")')"
@@ -189,7 +189,7 @@ jobs:
         uses: actions/download-artifact@v7
         with:
           name: hey-vice-feature-checkpoint-${{ github.run_id }}
-          path: .
+          path: candidate-output/hey_vice
       - name: Download official feature models required by trainer initialization
         run: |
           MODEL_DIR="$(python -c 'import openwakeword,pathlib; print(pathlib.Path(openwakeword.__file__).parent / "resources" / "models")')"
@@ -237,7 +237,8 @@ jobs:
       - name: Install ONNX evaluation dependencies
         run: |
           python -m pip install numpy==1.26.4 scipy==1.15.3 onnxruntime==1.20.1
-          python -m pip install --no-deps -e https://github.com/dscripka/openWakeWord.git
+          git clone --depth 1 "$OWW_REPO" training-upstream/openWakeWord
+          python -m pip install --no-deps -e training-upstream/openWakeWord
       - name: Restore model and held-out clip checkpoint
         uses: actions/download-artifact@v7
         with:
