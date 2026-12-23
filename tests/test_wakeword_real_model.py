@@ -91,7 +91,7 @@ class RealWakeWordAcousticSmokeTests(unittest.TestCase):
             spotter.decode_stream(stream)
             result = spotter.get_result(stream).strip()
             if result:
-                results.append(result.casefold())
+                results.append(result.casefold().replace("_", " "))
                 spotter.reset_stream(stream)
         return results
 
@@ -104,7 +104,7 @@ class RealWakeWordAcousticSmokeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="vice-kws-upstream-") as temp:
             root = Path(temp)
             for variant in ("chunk16-fp32", "chunk16-int8"):
-                for filename, expected in (("0.wav", "light_up"), ("1.wav", "lovely_child")):
+                for filename, expected in (("0.wav", "light up"), ("1.wav", "lovely child")):
                     source = sample_dir / filename
                     if not source.is_file():
                         self.skipTest(f"Upstream sample {filename} is not present.")
@@ -152,7 +152,7 @@ class RealWakeWordAcousticSmokeTests(unittest.TestCase):
                 model_dir, model_dir / "test_wavs" / "test_keywords.txt",
                 "chunk16-fp32", control_audio,
             )
-            if "light_up" not in control_results:
+            if "light up" not in control_results:
                 self.skipTest(
                     "eSpeak output did not pass the model known-keyword control; "
                     f"synthetic voice is not a valid acoustic proxy ({control_results!r})."
