@@ -6173,7 +6173,7 @@ class ViceMainWindow(QMainWindow):
         if chat_obj is None:
             self.statusBar().showMessage("No active conversation is available.", 6000)
             return
-        if not chat_obj["messages"]:
+        if not chat_obj["messages"] and str(chat_obj.get("title") or "New chat") == "New chat":
             chat_obj["title"] = str(text)[:34]
             rename_chat(chat_obj["id"], chat_obj["title"])
             self._render_recent_chats()
