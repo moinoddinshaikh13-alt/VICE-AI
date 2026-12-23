@@ -1,37 +1,26 @@
 # Hey VICE wake-word training
 
-This directory contains the reproducible training configuration and hosted-runner workflow for the single wake phrase **"hey vice"**.
+The target phrase is **"hey vice"** only. This workflow runs on GitHub-hosted Ubuntu CPU runners; it does not require or configure a self-hosted runner.
 
-## Privacy and execution model
+## Training execution
 
-- Personal microphone recordings and the local wake corpus are never committed or uploaded automatically.
-- Virtual environments, caches, downloaded TTS checkpoints, and generated WAVs are machine-local and are not repository assets.
-- Training is dispatched on a GitHub-hosted runner only. No self-hosted runner is required.
-- Standard GitHub-hosted runners do not expose an NVIDIA GPU. The workflow therefore uses CPU execution and conservative resource limits. It must not claim RTX 4050/CUDA acceleration.
-- The 140-clip personal corpus is an evaluation seed, not a production training corpus. Keep it local and use it as a held-out set.
+A push changing this directory or its workflow triggers training. The workflow:
+1. Installs CPU-only PyTorch and audio dependencies.
+2. Clones the upstream openWakeWord trainer and the correct dscripka Piper Sample Generator fork (the trainer imports `generate_samples.py`; the rhasspy package CLI is not API-compatible).
+3. Downloads the LibriTTS Piper generator checkpoint.
+4. Downloads the pinned openWakeWord ~11-hour false-positive validation feature array and verifies its SHA-256.
+5. Generates 10,000 synthetic positive and adversarial-negative samples, plus 2,000 held-out synthetic samples.
+6. Applies signal augmentation, trains a 5,000-step first-pass classifier and exports ONNX.
+7. Evaluates the generated held-out positive and negative clips and uploads the candidate plus provenance and checksums.
 
-## Important model-quality gate
+## Important limitations
 
-A model is not considered test-ready merely because training completes. Before promoting a candidate, evaluation must include:
-1. A held-out positive set with varied speakers, distances, speaking rates and microphone conditions.
-2. Diverse negative speech, including near-confusions such as "vice versa".
-3. Real background audio of sufficient duration to calculate false activations per hour.
-4. Live microphone acceptance on the target Windows device.
+- GitHub-hosted runners are CPU-only here. This is not RTX 4050 training.
+- The first-pass workflow intentionally omits the 17+ GB ACAV100M feature array and external RIR/background audio to stay within hosted-runner disk/time constraints. Signal augmentation and synthetic adversarial negatives are used, but the candidate is a prototype.
+- The upstream false-positive feature set represents approximately 11 hours, used for the openWakeWord trainer's false-positive model selection. It is general-purpose, not device-specific.
+- Synthetic held-out metrics are not proof of real-world reliability. The local 140-clip corpus remains private and should be evaluated on the Windows device after downloading the artifact. Live microphone acceptance and a long ambient soak remain mandatory before changing VICE's default engine.
+- Do not commit personal recordings, microphone captures, model checkpoints, access tokens, or virtual environments.
 
-Do not report false-accepts/hour from short phrase clips. The upstream openWakeWord trainer assumes a long false-positive validation set; a short corpus cannot satisfy that requirement.
+## Local evidence baseline
 
-## Upstream trainer
-
-The trainer source is cloned by the workflow from [openWakeWord](https://github.com/dscripka/openWakeWord). Its synthetic positive generation uses [Piper Sample Generator](https://github.com/rhasspy/piper-sample-generator). Upstream source is fetched at workflow time; it is not vendored into VICE.
-
-The complete upstream trainer also requires negative feature data, room impulse responses, background audio and a long false-positive validation recording. Supply appropriately licensed assets before running a full training job. Do not substitute empty or fabricated feature/validation files.
-
-## Local assets
-
-Expected private/local corpus location:
-`%LOCALAPPDATA%\ViceAI\wake-corpus`
-
-Expected training output is kept outside the source tree until reviewed:
-`%LOCALAPPDATA%\ViceAI\wakeword-candidates\hey-vice`
-
-Never commit personal recordings, API keys, access tokens, or virtual-environment folders.
+Current Sherpa baseline on the target Windows microphone: 7/10 live positives, 0/4 negative trials, median activation latency 875 ms. Offline corpus: 10/20 positives; after onset trimming 12/18. These small samples are diagnostic only; background false activations per hour are not yet measured.
