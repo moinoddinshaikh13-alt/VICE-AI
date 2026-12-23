@@ -24,7 +24,7 @@ class ModelValidationTests(unittest.TestCase):
         for path in _sherpa_model_files(model):
             path.write_bytes(b"fixture")
         (model / "keywords.txt").write_text(
-            "v i s @VICE\nh e y v i s @HEY_VICE\n", encoding="utf-8"
+            "v i s :2.0 #0.15 @VICE\nh e y v i s :2.0 #0.12 @HEY_VICE\n", encoding="utf-8"
         )
         return model
 
