@@ -138,6 +138,29 @@ class SystemControlCommandParsingTests(unittest.TestCase):
             )
         self.assertIsNone(result)
 
+    def test_existing_packaged_app_window_is_recognized_by_full_title(self):
+        from unittest.mock import patch
+        from vice.system_controls import wait_for_new_application_window
+        existing = {"hwnd": 22, "pid": 220, "title": "WhatsApp"}
+        with patch("vice.system_controls.list_visible_windows", return_value=[existing]):
+            result = wait_for_new_application_window(
+                {(22, 220, "WhatsApp")}, "WhatsApp", timeout_seconds=0,
+                executable_path=r"C:\\Windows\\explorer.exe",
+            )
+        self.assertTrue(result["already_open"])
+        self.assertEqual(result["hwnd"], 22)
+
+    def test_existing_packaged_app_title_does_not_match_on_one_shared_token(self):
+        from unittest.mock import patch
+        from vice.system_controls import wait_for_new_application_window
+        existing = {"hwnd": 23, "pid": 230, "title": "WhatsApp Settings"}
+        with patch("vice.system_controls.list_visible_windows", return_value=[existing]):
+            result = wait_for_new_application_window(
+                {(23, 230, "WhatsApp Settings")}, "WhatsApp Desktop", timeout_seconds=0,
+                executable_path=r"C:\\Windows\\explorer.exe",
+            )
+        self.assertIsNone(result)
+
     def test_window_close_is_supported_but_only_as_a_normal_close_request(self):
         import inspect
         from vice.system_controls import window_action
