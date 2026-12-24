@@ -203,7 +203,7 @@ jobs:
   train:
     name: Train and export ONNX from feature checkpoint
     needs: features
-    if: ${{ always() && (needs.features.result == 'success' || needs.features.result == 'skipped') && (inputs.model_checkpoint_run_id == '') }}
+    if: ${{ always() && (needs.features.result == 'success' || (needs.features.result == 'skipped' && inputs.feature_checkpoint_run_id != '')) && (inputs.model_checkpoint_run_id == '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -315,7 +315,7 @@ jobs:
   evaluate:
     name: Evaluate and publish candidate
     needs: [train, features]
-    if: ${{ always() && (needs.train.result == 'success' || needs.train.result == 'skipped') }}
+    if: ${{ always() && (needs.train.result == 'success' || inputs.model_checkpoint_run_id != '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
