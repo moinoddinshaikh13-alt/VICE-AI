@@ -892,6 +892,10 @@ class WindowsActionBroker:
                         activated["hwnd"] = int(parameters[2])
                     if len(parameters) > 3:
                         activated["pid"] = int(parameters[3])
+                    if len(parameters) > 4 and parameters[4]:
+                        activated["process_path"] = str(parameters[4])[:1000]
+                    if len(parameters) > 5 and parameters[5]:
+                        activated["app_user_model_id"] = str(parameters[5])[:1024]
                 except (TypeError, ValueError):
                     pass
                 activated["verified"] = True

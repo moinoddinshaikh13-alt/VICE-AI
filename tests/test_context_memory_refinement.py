@@ -168,6 +168,44 @@ class ContextMemoryReferenceTests(unittest.TestCase):
         self.assertEqual(saved["last_app"]["pid"], 888)
         self.assertEqual(saved["previous_app"]["name"], "Google Chrome")
 
+    def test_previous_app_activation_refreshes_executable_and_package_identity(self):
+        from vice.supplied_ui.vice_backend import WindowsActionBroker
+
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        previous = {
+            "name": "WhatsApp", "title": "WhatsApp",
+            "pid": 100, "hwnd": 200,
+            "process_path": r"C:\\Old\\WhatsApp.exe",
+            "app_user_model_id": "Vendor.WhatsApp!App",
+            "verified": True,
+        }
+        current = {
+            "name": "Notepad", "title": "Untitled - Notepad",
+            "pid": 300, "hwnd": 400, "verified": True,
+        }
+        broker._load_action_state = lambda _conversation_id: {
+            "last_app": current, "previous_app": previous,
+        }
+        saved = {}
+        broker._save_action_state = lambda _conversation_id, updates: saved.update(updates) or True
+        proposal = SimpleNamespace(
+            target="WhatsApp",
+            parameters=(
+                "activate", "WhatsApp", "201", "101",
+                r"C:\\Program Files\\WhatsApp\\WhatsApp.exe",
+                "Vendor.WhatsApp!App",
+            ),
+        )
+        broker._persist_verified_action_result("7", "window_action", proposal, "Window activated.")
+        self.assertEqual(saved["last_app"]["hwnd"], 201)
+        self.assertEqual(saved["last_app"]["pid"], 101)
+        self.assertEqual(
+            saved["last_app"]["process_path"],
+            r"C:\\Program Files\\WhatsApp\\WhatsApp.exe",
+        )
+        self.assertEqual(saved["last_app"]["app_user_model_id"], "Vendor.WhatsApp!App")
+        self.assertEqual(saved["previous_app"], current)
+
     def test_summary_prompt_requires_names_corrections_negation_and_open_questions(self):
         summary = (
             "The user corrected the target to Microsoft Edge, explicitly said not to close Chrome, "
