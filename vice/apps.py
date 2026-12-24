@@ -17,19 +17,37 @@ _APP_CACHE = None
 _APP_CACHE_AT = 0.0
 _APP_DISCOVERED_GAME_NAMES = set()
 _APP_METADATA_CACHE = {}
+_APP_METADATA_CONFLICTS = set()
 _APP_CANDIDATE_RECORDS = []
 _APP_CANDIDATE_BY_IDENTITY = {}
 _APP_CACHE_LOCK = threading.Lock()
 
 
 def _record_application_metadata(name, **values):
+    """Record display-name metadata without mixing conflicting same-name apps.
+
+    Windows can register unrelated products under the same display label. Keep
+    metadata only while every source agrees; once a field conflicts, omit that
+    field for the label rather than attaching one product's publisher/version
+    or executable to another product.
+    """
     key = str(name or "").strip().casefold()
     if not key:
         return
     record = _APP_METADATA_CACHE.setdefault(key, {})
     for field, value in values.items():
-        if value not in (None, ""):
-            record[field] = str(value) if isinstance(value, Path) else value
+        if value in (None, ""):
+            continue
+        normalized = str(value) if isinstance(value, Path) else value
+        conflict_key = (key, str(field))
+        if conflict_key in _APP_METADATA_CONFLICTS:
+            continue
+        existing = record.get(field)
+        if existing not in (None, "") and existing != normalized:
+            record.pop(field, None)
+            _APP_METADATA_CONFLICTS.add(conflict_key)
+        else:
+            record[field] = normalized
 
 
 
@@ -898,10 +916,11 @@ def _merge_discovered_applications(found, discovered, prefer_executable=False):
 
 def _discover_applications_uncached(progress_callback=None):
     """Discover apps in bounded, observable stages; callback receives stage text."""
-    global _APP_DISCOVERED_GAME_NAMES, _APP_METADATA_CACHE
+    global _APP_DISCOVERED_GAME_NAMES, _APP_METADATA_CACHE, _APP_METADATA_CONFLICTS
     global _APP_CANDIDATE_RECORDS, _APP_CANDIDATE_BY_IDENTITY
     _APP_DISCOVERED_GAME_NAMES = set()
     _APP_METADATA_CACHE = {}
+    _APP_METADATA_CONFLICTS = set()
     _APP_CANDIDATE_RECORDS = []
     _APP_CANDIDATE_BY_IDENTITY = {}
     found = {}
