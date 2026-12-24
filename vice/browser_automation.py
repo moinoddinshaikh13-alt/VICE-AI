@@ -448,9 +448,12 @@ class BrowserAutomation:
         self._check_cancelled()
         final_url = validate_public_url(self._page.url)
         final_host = (urlparse(final_url).hostname or "").lower().rstrip(".")
-        if not self.is_domain_allowed(final_host):
+        if (
+            not self.is_domain_allowed(final_host)
+            or self._host_alias_group(final_host) != self._host_alias_group(host)
+        ):
             raise BrowserAutomationError(
-                "The browser redirected to a hostname outside the approved domain group."
+                "The browser redirected away from the requested website's approved hostname group."
             )
         if response is not None and int(response.status) >= 400:
             raise BrowserAutomationError(
@@ -757,23 +760,36 @@ class BrowserAutomation:
             raise BrowserAutomationError("The page changed after approval was prepared. Request the navigation action again.")
         if self._navigation_count >= MAX_NAVIGATIONS:
             raise BrowserAutomationError("Browser session navigation limit reached. Close and start a new session.")
+        previous_url = self._page.url
         self._approved_navigation = True
         try:
             if operation == "back":
-                self._page.go_back(wait_until="domcontentloaded", timeout=NAVIGATION_TIMEOUT_MS)
+                response = self._page.go_back(wait_until="domcontentloaded", timeout=NAVIGATION_TIMEOUT_MS)
             elif operation == "forward":
-                self._page.go_forward(wait_until="domcontentloaded", timeout=NAVIGATION_TIMEOUT_MS)
+                response = self._page.go_forward(wait_until="domcontentloaded", timeout=NAVIGATION_TIMEOUT_MS)
             elif operation == "reload":
-                self._page.reload(wait_until="domcontentloaded", timeout=NAVIGATION_TIMEOUT_MS)
+                response = self._page.reload(wait_until="domcontentloaded", timeout=NAVIGATION_TIMEOUT_MS)
             else:
                 raise BrowserAutomationError("Unsupported browser navigation operation.")
         finally:
             self._approved_navigation = False
         self._check_cancelled()
+        if response is not None and int(response.status) >= 400:
+            raise BrowserAutomationError(
+                f"The browser history destination returned HTTP {int(response.status)}."
+            )
+        final_url = validate_public_url(self._page.url)
+        final_host = (urlparse(final_url).hostname or "").lower().rstrip(".")
+        if not self.is_domain_allowed(final_host):
+            raise BrowserAutomationError("Browser history moved to a domain outside the approved allowlist.")
         self._navigation_count += 1
         self._inventory.clear()
-        self._current_url = self._page.url
-        return {"url": self._page.url, "title": self._page.title()[:300]}
+        self._current_url = final_url
+        return {
+            "url": final_url,
+            "title": self._page.title()[:300],
+            "destination_verified": operation == "reload" or final_url != previous_url,
+        }
 
     def set_persistence(self, enabled):
         self._assert_owner()

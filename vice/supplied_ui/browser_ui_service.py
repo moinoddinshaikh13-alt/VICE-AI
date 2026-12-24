@@ -165,9 +165,15 @@ class BrowserWorkspaceService:
             if action.operation in {"done", "unsupported"}:
                 if action.operation == "done" and page is not None:
                     last_result = completed[-1].get("result", {}) if completed else {}
+                    import re
+                    read_only_request = bool(re.match(
+                        r"^\\s*(?:read|summarize|describe|inspect|what(?:'s|\\s+is)\\s+on\\s+this\\s+page)\\b",
+                        str(request), re.I,
+                    ))
                     verified = bool(
                         last_result.get("destination_verified")
                         or last_result.get("query_verified")
+                        or (read_only_request and not completed)
                     )
                     return {
                         "state": "verified" if verified else "unverified",
@@ -190,6 +196,8 @@ class BrowserWorkspaceService:
             try:
                 if action.operation == "navigate":
                     result = self.propose_navigate(action.target)
+                elif action.operation == "history":
+                    result = self.propose_history(action.target)
                 elif action.operation == "click":
                     result = self.propose_click(action.element_id)
                 elif action.operation == "search":
