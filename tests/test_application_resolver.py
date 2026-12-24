@@ -211,5 +211,19 @@ class ApplicationResolverTests(unittest.TestCase):
         self.assertEqual(alias.application["name"], "照片查看器")
 
 
+    def test_supporting_updater_and_crash_reporter_executables_are_not_resolvable(self):
+        for executable in (
+            "GoogleUpdate.exe", "ExampleUpdater.exe",
+            "crashpad_handler.exe", "CrashReporter.exe",
+        ):
+            with self.subTest(executable=executable):
+                result = resolve_application(
+                    "Example App",
+                    [{"name": "Example App", "cmd": [f"C:/Apps/{executable}"]}],
+                    aliases={},
+                )
+                self.assertEqual(result.status, "not_found")
+
+
 if __name__ == "__main__":
     unittest.main()
