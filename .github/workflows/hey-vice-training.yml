@@ -158,6 +158,7 @@ jobs:
           PY
       - name: Download verified false-positive validation features
         run: |
+          mkdir -p candidate-output/hey_vice
           curl --fail --location --retry 5 --retry-all-errors https://huggingface.co/datasets/davidscripka/openwakeword_features/resolve/985bf1b47e7f19c07741af82bfe32d5a9dc56096/validation_set_features.npy --output candidate-output/hey_vice/validation_set_features.npy
           echo "a56a8a0f8e0efb91900acc6de4c0cdf4c564842e8475a7d49b36c039e17a690f  candidate-output/hey_vice/validation_set_features.npy" | sha256sum --check
       - name: Rebuild training config and verify restored clip checkpoint
