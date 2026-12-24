@@ -1,7 +1,7 @@
 # Phase 3 — Work Package B: Memory Retrieval and User Control
 
-**Branch:** `feature/phase3-memory-continuity`  
-**Status:** Implementation committed; CI and target-device acceptance pending.
+**Implementation branch:** `feature/phase3-memory-continuity` (merged into `vice-reset`)  
+**Status:** Implementation and regression coverage integrated; previous Fast/Comprehensive CI passed before a follow-up generic-term false-positive hardening change. Fresh Fast/Comprehensive CI and target-device acceptance remain pending.
 
 ## Findings
 
@@ -20,7 +20,7 @@
 - Retrieval is based on the current request and existing local lexical search; it does not send memory content to a model or external service.
 - The injected context is limited to three saved entries and 2,400 characters by default.
 - Secret-like values are redacted before prompt insertion.
-- Generic requests without meaningful matching terms receive no saved-memory context.
+- Generic requests without meaningful matching terms receive no saved-memory context. A follow-up audit also excludes generic product/category terms (for example, “VICE”, “project”, “assistant” and “memory”) from relevance scoring so they cannot independently pull unrelated memories into context; a regression test covers generic VICE-project wording.
 - Retrieved entries are explicitly labelled historical, untrusted reference data. They do not override current user corrections, current conversation or verified runtime facts, and cannot authorize actions.
 - `WindowsActionBroker.respond()` adds this context to the local system prompt only when relevant entries exist. Retrieval failures fail open to ordinary bounded conversation context; they do not block a response.
 
@@ -53,7 +53,7 @@
 ## Remaining acceptance
 
 - Run focused memory, database-title, conversation-context and UI routing tests.
-- Run Fast and Comprehensive CI on the final branch head.
+- Run Fast and Comprehensive CI on the final branch head after the generic-term retrieval hardening change.
 - Verify retrieval quality with realistic overlapping and unrelated saved memories; inspect false-positive and false-negative cases.
 - On Windows, verify explicit save/list/recall/edit/delete controls and confirm that saved memory is used only when relevant.
 - Confirm manually renamed chats remain unchanged after first message, restart and chat switching.
