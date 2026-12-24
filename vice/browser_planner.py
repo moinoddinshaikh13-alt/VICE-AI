@@ -31,13 +31,19 @@ def resolve_browser_search_url(request):
     site = "google"
     if match is None:
         match = re.fullmatch(
-            r"^\s*(?:please\s+)?search\s+(?:for\s+)?(?P<query>.+?)\s+"
-            r"(?:on|using|in)\s+(?P<site>google(?:\.com)?|youtube(?:\.com)?|"
-            r"bing(?:\.com)?|duckduckgo(?:\.com)?)\s*[.!?]*\s*$",
+            r"^\s*(?:please\s+)?search\s+(?P<site>google(?:\.com)?|youtube(?:\.com)?|"
+            r"bing(?:\.com)?|duckduckgo(?:\.com)?)\s+for\s+(?P<query>.+?)\s*[.!?]*\s*$",
             text, re.I,
         )
         if match is None:
-            return None
+            match = re.fullmatch(
+                r"^\s*(?:please\s+)?search\s+(?:for\s+)?(?P<query>.+?)\s+"
+                r"(?:on|using|in)\s+(?P<site>google(?:\.com)?|youtube(?:\.com)?|"
+                r"bing(?:\.com)?|duckduckgo(?:\.com)?)\s*[.!?]*\s*$",
+                text, re.I,
+            )
+            if match is None:
+                return None
         site = match.group("site").casefold()
     query = match.group("query").strip().strip('"')
     if not query or len(query) > 300 or any(ord(char) < 32 for char in query):
