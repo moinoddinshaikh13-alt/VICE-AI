@@ -77,7 +77,9 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
             "Open Google Chrome and search for cats on UnknownSite",
             [{"name": "Google Chrome", "cmd": [r"C:\\Apps\\chrome.exe"]}],
         )
-        self.assertFalse(recognized)
+        # It is a compound-search request, but the unsupported provider must
+        # fail closed rather than being silently replaced with Google.
+        self.assertTrue(recognized)
         self.assertIsNone(plan)
 
     def test_quoted_prompt_injection_cannot_expand_task_permissions(self):
