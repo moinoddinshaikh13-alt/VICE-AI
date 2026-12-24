@@ -1,9 +1,9 @@
 # Phase 3 — Work Package A: Conversation Isolation
 
-**Branch:** `feature/phase3-memory-continuity`  
+**Implementation branch:** `feature/phase3-memory-continuity` (merged into `vice-reset`)  
 **Base:** `vice-reset` (branched from the Phase 2 implementation head)  
 **Scope:** Phase 3 items 1–7  
-**Status:** Source changes and regression tests committed; hosted CI and target-device acceptance pending.
+**Status:** Source changes and regression tests integrated. Fast Run #1000 and Comprehensive Run #2281 passed on integration SHA `5acbbaed84beca1ffbde10e3464ef0324b46fb49`; the follow-up memory retrieval change is undergoing fresh validation. Target-device acceptance remains pending.
 
 ## Problem reproduced from source
 
