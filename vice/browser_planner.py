@@ -20,31 +20,40 @@ _SEARCH_DESTINATIONS = {
 
 
 def resolve_browser_search_url(request):
-    """Build a search URL only for an explicitly named, supported search provider."""
+    """Build a search URL only for an explicitly named or default web search."""
     text = str(request or "").strip()
     if not text or len(text) > 500:
         return None
+    site = "google"
     match = re.fullmatch(
         r"^\s*(?:please\s+)?search\s+google\s+for\s+(?P<query>.+?)\s*[.!?]*\s*$",
         text, re.I,
     )
-    site = "google"
     if match is None:
         match = re.fullmatch(
             r"^\s*(?:please\s+)?search\s+(?P<site>google(?:\.com)?|youtube(?:\.com)?|"
             r"bing(?:\.com)?|duckduckgo(?:\.com)?)\s+for\s+(?P<query>.+?)\s*[.!?]*\s*$",
             text, re.I,
         )
-        if match is None:
-            match = re.fullmatch(
-                r"^\s*(?:please\s+)?search\s+(?:for\s+)?(?P<query>.+?)\s+"
-                r"(?:on|using|in)\s+(?P<site>google(?:\.com)?|youtube(?:\.com)?|"
-                r"bing(?:\.com)?|duckduckgo(?:\.com)?)\s*[.!?]*\s*$",
-                text, re.I,
-            )
-            if match is None:
-                return None
-        site = match.group("site").casefold()
+        if match is not None:
+            site = match.group("site").casefold()
+    if match is None:
+        match = re.fullmatch(
+            r"^\s*(?:please\s+)?search\s+(?:for\s+)?(?P<query>.+?)\s+"
+            r"(?:on|using|in)\s+(?P<site>google(?:\.com)?|youtube(?:\.com)?|"
+            r"bing(?:\.com)?|duckduckgo(?:\.com)?)\s*[.!?]*\s*$",
+            text, re.I,
+        )
+        if match is not None:
+            site = match.group("site").casefold()
+    if match is None:
+        match = re.fullmatch(
+            r"^\s*(?:please\s+)?(?:search\s+(?:the\s+web\s+)?for|look\s+up)\s+"
+            r"(?P<query>.+?)\s*[.!?]*\s*$",
+            text, re.I,
+        )
+    if match is None:
+        return None
     query = match.group("query").strip().strip('"')
     if not query or len(query) > 300 or any(ord(char) < 32 for char in query):
         return None
@@ -105,10 +114,30 @@ class BrowserWorkflowPlanner:
                 )
             search_url = resolve_browser_search_url(request)
             if search_url:
-                return BrowserNextAction(
-                    "navigate", search_url,
-                    explanation="Open results for the exact query on the explicitly requested search provider."
+                search_host = (urlparse(search_url).hostname or "").lower()
+                page_host = (urlparse(str((page_snapshot or {}).get("url", ""))).hostname or "").lower()
+                aliases = {
+                    "www.google.com": "google.com",
+                    "www.bing.com": "bing.com",
+                    "www.duckduckgo.com": "duckduckgo.com",
+                    "www.youtube.com": "youtube.com",
+                }
+                search_group = aliases.get(search_host, search_host)
+                page_group = aliases.get(page_host, page_host)
+                has_safe_search_field = any(
+                    isinstance(item, dict) and item.get("search_allowed")
+                    for item in (page_snapshot or {}).get("elements", [])
                 )
+                reuse_current_search = (
+                    page_group == search_group
+                    and has_safe_search_field
+                    and search_group != "youtube.com"
+                )
+                if not reuse_current_search:
+                    return BrowserNextAction(
+                        "navigate", search_url,
+                        explanation="Open results for the exact query on the explicitly requested search provider."
+                    )
             direct_url = re.fullmatch(
                 r"^\s*(?:please\s+)?(?:open|visit|go\s+to|navigate\s+to)\s+"
                 r"(?P<url>https?://[^\s]+)\s*[.!?]*\s*$",

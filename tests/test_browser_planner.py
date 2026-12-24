@@ -118,6 +118,33 @@ class BrowserIntentRoutingTests(unittest.TestCase):
         self.assertEqual(urlsplit(url).hostname, "www.youtube.com")
         self.assertEqual(parse_qs(urlsplit(url).query)["search_query"], ["Manchester United"])
 
+    def test_generic_web_search_defaults_to_google(self):
+        from urllib.parse import parse_qs, urlsplit
+        from vice.browser_planner import is_browser_workflow_request, resolve_browser_search_url
+        url = resolve_browser_search_url("Search for Manchester United")
+        self.assertTrue(is_browser_workflow_request("Search for Manchester United"))
+        self.assertEqual(urlsplit(url).hostname, "www.google.com")
+        self.assertEqual(parse_qs(urlsplit(url).query)["q"], ["Manchester United"])
+
+    def test_existing_safe_google_search_field_is_reused(self):
+        response = {
+            "operation": "search", "target": "", "element_id": "v3",
+            "text": "Python tutorials", "explanation": "Submit the public search query"
+        }
+        planner = BrowserWorkflowPlanner(FakeClient(response))
+        page = {
+            "url": "https://www.google.com/search?q=old",
+            "title": "Google", "text": "",
+            "elements": [{
+                "id": "v3", "label": "Search", "tag": "input",
+                "click_allowed": False, "type_allowed": True,
+                "search_allowed": True, "href": "",
+            }],
+        }
+        action = planner.next_action("Search Google for Python tutorials", page, [])
+        self.assertEqual(action.operation, "search")
+        self.assertEqual(action.element_id, "v3")
+
     def test_explicit_url_is_resolved_without_model_guessing(self):
         planner = BrowserWorkflowPlanner(FakeClient({}))
         action = planner.next_action("open https://example.com/docs", None, [])
