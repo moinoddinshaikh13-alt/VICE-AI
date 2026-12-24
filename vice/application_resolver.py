@@ -570,7 +570,13 @@ def resolve_application(query, inventory, *, aliases=None, min_score=0.84, ambig
     highest_priority = scored[0][0]
     top = [candidate for priority, candidate in scored if priority == highest_priority]
     matches = tuple(top[:5])
-    if len(top) > 1 and top[0].score - top[1].score < float(ambiguity_margin):
+    # Fuzzy evidence is not strong enough to choose between distinct installed identities.
+    # Even when one typo score is numerically higher, a second fuzzy candidate
+    # must be shown to the user rather than silently launched.
+    if len(top) > 1 and (
+        highest_priority == 0
+        or top[0].score - top[1].score < float(ambiguity_margin)
+    ):
         return ApplicationResolution("ambiguous", matches=matches)
     return ApplicationResolution("matched", dict(top[0].application), matches)
 

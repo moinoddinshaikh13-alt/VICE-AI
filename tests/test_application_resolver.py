@@ -43,6 +43,20 @@ class ApplicationResolverTests(unittest.TestCase):
         self.assertEqual(result.status, "matched")
         self.assertEqual(result.application["name"], "WhatsApp")
 
+    def test_competing_fuzzy_application_matches_require_clarification(self):
+        inventory = [
+            {"name": "WhatsApp", "cmd": ["C:/Apps/WhatsApp.exe"]},
+            {"name": "WhatApp", "cmd": ["C:/Apps/WhatApp.exe"]},
+        ]
+        result = resolve_application("whatsap", inventory, aliases={})
+        self.assertEqual(result.status, "ambiguous")
+        self.assertEqual(set(result.candidate_names), {"WhatsApp", "WhatApp"})
+
+        # An exact installed name remains authoritative over a fuzzy lookalike.
+        exact = resolve_application("WhatsApp", inventory, aliases={})
+        self.assertEqual(exact.status, "matched")
+        self.assertEqual(exact.application["name"], "WhatsApp")
+
     def test_longer_product_name_is_not_treated_as_a_truncated_app_prefix(self):
         result = resolve_application("chromebook", [
             {"name": "Chrome", "cmd": ["C:/Apps/chrome.exe"]}
