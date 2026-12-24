@@ -107,13 +107,42 @@ def merge_application_entries(entries):
         )
     )
     result = []
-    seen_targets = set()
+    by_target = {}
     for item in candidates:
         target_key = application_launch_identity(item)
-        if target_key in seen_targets:
+        existing = by_target.get(target_key)
+        if existing is None:
+            item["aliases"] = list(dict.fromkeys(
+                str(value).strip() for value in item.get("aliases", ())
+                if str(value).strip()
+            ))
+            by_target[target_key] = item
+            result.append(item)
             continue
-        result.append(item)
-        seen_targets.add(target_key)
+
+        # Multiple Windows inventories often expose one launch target under
+        # different friendly labels. Preserve those labels as searchable
+        # aliases instead of silently discarding the later records.
+        aliases = list(existing.get("aliases") or ())
+        labels = [item.get("name"), *(item.get("aliases") or ())]
+        known = {str(value).casefold() for value in aliases}
+        primary_name = str(existing.get("name") or "").strip()
+        for value in labels:
+            alias = str(value or "").strip()
+            if alias and alias.casefold() != primary_name.casefold() and alias.casefold() not in known:
+                aliases.append(alias)
+                known.add(alias.casefold())
+        if aliases:
+            existing["aliases"] = aliases
+
+        # Merge only missing metadata. Conflicting values are deliberately
+        # left unresolved rather than attributing one source's metadata to
+        # another launch identity.
+        for field, value in item.items():
+            if field in {"id", "name", "cmd", "command", "aliases"} or value in (None, ""):
+                continue
+            if existing.get(field) in (None, ""):
+                existing[field] = value
     return result
 
 
