@@ -102,6 +102,7 @@ def merge_application_entries(entries):
     candidates.sort(
         key=lambda item: (
             not item["visible_by_default"],
+            -len(item["name"]),
             item["name"].casefold(),
             application_launch_identity(item),
         )
