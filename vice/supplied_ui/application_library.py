@@ -21,7 +21,8 @@ _SUPPORT_LABEL = re.compile(
 )
 _SUPPORT_EXECUTABLE = re.compile(
     r"^(?:unins\d*|uninstall(?:er)?|setup|install(?:er)?|repair|update(?:r)?|"
-    r"maintenance|vcredist[^\\]*|dxsetup)\.exe$",
+    r"maintenance|vcredist[^\\]*|dxsetup|crashpad_handler|crashreporter|"
+    r"werfault|wermgr|.*(?:updater|crashreporter))\.exe$",
     re.I,
 )
 
