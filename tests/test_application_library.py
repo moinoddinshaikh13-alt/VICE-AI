@@ -267,5 +267,19 @@ class ApplicationLibraryTests(unittest.TestCase):
         )
 
 
+
+    def test_library_driver_and_installer_files_are_never_launcher_entries(self):
+        base = {"id": "Example App", "name": "Example App", "cmd": ["C:/Apps/Example.exe"]}
+        for suffix in (".dll", ".sys", ".ocx", ".mui", ".cpl", ".msi", ".msp", ".manifest"):
+            with self.subTest(suffix=suffix):
+                entries = merge_application_entries([
+                    base,
+                    {"id": "Support File", "name": "Support File", "cmd": ["C:/Apps/Support" + suffix]},
+                ])
+                self.assertEqual(
+                    [item["name"] for item in filter_application_entries(entries, include_support=True)],
+                    ["Example App"],
+                )
+
 if __name__ == "__main__":
     unittest.main()
