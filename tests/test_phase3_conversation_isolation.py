@@ -70,7 +70,7 @@ class StartupConversationIsolationTests(unittest.TestCase):
         )
         self.assertEqual(
             source.count('if not c["messages"] and str(c.get("title") or "New chat") == "New chat":'),
-            1,
+            2,
         )
 
     def test_voice_first_message_preserves_a_manually_named_empty_chat(self):

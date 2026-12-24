@@ -230,13 +230,18 @@ class BrowserWorkspaceService:
                     "completed_actions": completed,
                 }
 
+            raw_result = (
+                result.get("result")
+                if isinstance(result, dict) and isinstance(result.get("result"), dict)
+                else result
+            )
             evidence = {
-                key: result[key]
+                key: raw_result[key]
                 for key in (
                     "url", "title", "status", "query_verified",
                     "result_count", "destination_verified",
                 )
-                if isinstance(result, dict) and key in result
+                if isinstance(raw_result, dict) and key in raw_result
             }
             completed.append({
                 "operation": action.operation,

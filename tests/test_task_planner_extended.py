@@ -98,6 +98,13 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
             ["Manchester United"],
         )
 
+    def test_spoken_website_aliases_resolve_without_fuzzy_domain_guessing(self):
+        from vice.task_planner import resolve_known_website_request
+        self.assertEqual(resolve_known_website_request("open you tube"), (True, "https://www.youtube.com/"))
+        self.assertEqual(resolve_known_website_request("open yt"), (True, "https://www.youtube.com/"))
+        self.assertEqual(resolve_known_website_request("open git hub"), (True, "https://github.com/"))
+        self.assertEqual(resolve_known_website_request("open g mail"), (True, "https://mail.google.com/"))
+
     def test_compound_browser_search_accepts_explicit_common_domain_aliases(self):
         from urllib.parse import urlsplit
         from vice.task_planner import resolve_compound_app_search
