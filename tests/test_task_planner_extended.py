@@ -105,6 +105,30 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
         self.assertEqual(resolve_known_website_request("open git hub"), (True, "https://github.com/"))
         self.assertEqual(resolve_known_website_request("open g mail"), (True, "https://mail.google.com/"))
 
+    def test_compound_browser_request_accepts_polite_ordinary_english(self):
+        from urllib.parse import urlsplit
+        from vice.task_planner import resolve_compound_app_search
+        inventory = [{"name": "Google Chrome", "cmd": [r"C:\Program Files\Google\Chrome\Application\chrome.exe"]}]
+        recognized, plan = resolve_compound_app_search(
+            "Could you open Chrome, visit YouTube and search for Manchester United?",
+            inventory,
+        )
+        self.assertTrue(recognized)
+        self.assertIsNotNone(plan)
+        self.assertEqual(plan[0]["name"], "Google Chrome")
+        self.assertEqual(urlsplit(plan[1]).hostname, "www.youtube.com")
+
+    def test_website_navigation_accepts_polite_and_navigate_phrasing(self):
+        from vice.task_planner import resolve_known_website_request
+        self.assertEqual(
+            resolve_known_website_request("Could you navigate to GitHub.com?"),
+            (True, "https://github.com/"),
+        )
+        self.assertEqual(
+            resolve_known_website_request("Please take me to YouTube for me."),
+            (True, "https://www.youtube.com/"),
+        )
+
     def test_compound_browser_search_accepts_explicit_common_domain_aliases(self):
         from urllib.parse import urlsplit
         from vice.task_planner import resolve_compound_app_search

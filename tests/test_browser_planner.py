@@ -119,6 +119,32 @@ class BrowserIntentRoutingTests(unittest.TestCase):
         self.assertEqual(urlsplit(url).hostname, "www.youtube.com")
         self.assertEqual(parse_qs(urlsplit(url).query)["search_query"], ["Manchester United"])
 
+    def test_explicit_chrome_and_edge_requests_are_distinguished_from_websites(self):
+        from vice.browser_planner import is_explicit_browser_app_request
+        self.assertTrue(is_explicit_browser_app_request("Open Chrome"))
+        self.assertTrue(is_explicit_browser_app_request("Could you open Microsoft Edge?"))
+        self.assertTrue(is_explicit_browser_app_request(
+            "Open Chrome, visit YouTube and search for Manchester United."
+        ))
+        self.assertFalse(is_explicit_browser_app_request("Open YouTube"))
+
+    def test_open_website_then_search_is_a_single_verified_search_target(self):
+        from urllib.parse import parse_qs, urlsplit
+        from vice.browser_planner import resolve_browser_search_url
+        url = resolve_browser_search_url("Open YouTube and search for Manchester United")
+        self.assertEqual(urlsplit(url).hostname, "www.youtube.com")
+        self.assertEqual(
+            parse_qs(urlsplit(url).query)["search_query"],
+            ["Manchester United"],
+        )
+
+    def test_search_for_this_page_does_not_fall_back_to_google(self):
+        from vice.browser_planner import is_browser_workflow_request, resolve_browser_search_url
+        self.assertIsNone(resolve_browser_search_url("Search for the API reference on this page"))
+        self.assertTrue(is_browser_workflow_request(
+            "Search for the API reference on this page", browser_open=True
+        ))
+
     def test_generic_web_search_defaults_to_google(self):
         from urllib.parse import parse_qs, urlsplit
         from vice.browser_planner import is_browser_workflow_request, resolve_browser_search_url

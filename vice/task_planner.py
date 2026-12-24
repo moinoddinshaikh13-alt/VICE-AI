@@ -348,7 +348,7 @@ def resolve_compound_app_search(request: str, available_applications):
 
     text = str(request or "").strip()
     match = re.fullmatch(
-        r"\s*(?:please\s+)?(?:open|launch|start)\s+(?P<app>[^,;.!?]+?)"
+        r"\s*(?:please\s+)?(?:(?:can|could|would)\s+you\s+(?:please\s+)?)?(?:open|launch|start)\s+(?P<app>[^,;.!?]+?)"
         r"\s+and\s+(?:then\s+)?search(?:\s+for)?\s+(?P<query>.+?)"
         r"[.!?]*\s*",
         text, re.I,
@@ -356,7 +356,7 @@ def resolve_compound_app_search(request: str, available_applications):
     site = ""
     if match is None:
         match = re.fullmatch(
-            r"\s*(?:please\s+)?(?:open|launch|start)\s+(?P<app>[^,;.!?]+?)"
+            r"\s*(?:please\s+)?(?:(?:can|could|would)\s+you\s+(?:please\s+)?)?(?:open|launch|start)\s+(?P<app>[^,;.!?]+?)"
             r"\s*,?\s*(?:and\s+)?(?:visit|go\s+to|navigate\s+to)\s+"
             r"(?P<site>[a-z0-9.-]{1,60})\s+and\s+search(?:\s+for)?\s+"
             r"(?P<query>.+?)[.!?]*\s*",
