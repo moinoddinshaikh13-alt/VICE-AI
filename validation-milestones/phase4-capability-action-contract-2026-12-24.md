@@ -21,7 +21,7 @@
 
 - Fast Validation #1177 initially failed one new contract assertion because the deferred integrations descriptor had no dependency. That metadata defect was fixed.
 - Fast Validation #1178 passed on exact source SHA `671e88d9a08037358c1b1da61f5b17f7ada5f481`: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51619337129
-- Full Python regression suite: 2,107 tests expected after the added Phase 4 tests; confirm exact runner count from the completed job log.
+- Full Python regression suite: 2,106 tests passed, 19 expected skips (Fast #1178 job log; 46.582 seconds).
 - Sherpa real-model acoustic smoke: passed.
 - Comprehensive validation: pending this milestone commit.
 
