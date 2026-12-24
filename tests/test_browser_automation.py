@@ -171,6 +171,12 @@ class BrowserSessionSafetyTests(unittest.TestCase):
 
 
 class BrowserVerificationRegressionTests(unittest.TestCase):
+    def test_domain_allowlist_treats_only_curated_www_aliases_as_equivalent(self):
+        browser = BrowserAutomation()
+        browser._allowed_domains.add("youtube.com")
+        self.assertTrue(browser.is_domain_allowed("www.youtube.com"))
+        self.assertFalse(browser.is_domain_allowed("www.youtube.attacker.example"))
+
     def test_common_canonical_redirect_hosts_remain_in_the_explicit_domain_group(self):
         browser = BrowserAutomation()
         browser._allowed_domains.add("youtube.com")

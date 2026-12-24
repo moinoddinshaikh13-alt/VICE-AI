@@ -473,6 +473,7 @@ class BrowserAutomation:
             "title": title,
             "status": response.status if response else None,
             "message": "Page loaded in VICE's isolated browser context.",
+            "destination_verified": True,
         }
         if search_verification is not None:
             result.update({
@@ -633,7 +634,7 @@ class BrowserAutomation:
         if expected_href:
             safe = validate_public_url(expected_href)
             host = (urlparse(safe).hostname or "").lower().rstrip(".")
-            if host not in self._allowed_domains:
+            if not self.is_domain_allowed(host):
                 raise BrowserAutomationError(f"{host} is not allowed. Approve /browser allow {host} first.")
         locator = self._page.locator(f'[data-vice-element-id="{str(element_id)}"]')
         if locator.count() != 1 or not locator.is_visible() or locator.is_disabled():
@@ -655,9 +656,24 @@ class BrowserAutomation:
                 pass
         finally:
             self._approved_navigation = False
+        final_url = validate_public_url(self._page.url)
+        destination_verified = False
+        if expected_href:
+            expected = urlparse(validate_public_url(expected_href))
+            actual = urlparse(final_url)
+            destination_verified = (
+                self._host_alias_group(expected.hostname or "")
+                == self._host_alias_group(actual.hostname or "")
+                and expected.path.rstrip("/") == actual.path.rstrip("/")
+                and expected.query == actual.query
+            )
         self._inventory.clear()
-        self._current_url = self._page.url
-        return {"url": self._page.url, "title": self._page.title()[:300]}
+        self._current_url = final_url
+        return {
+            "url": final_url,
+            "title": self._page.title()[:300],
+            "destination_verified": destination_verified,
+        }
 
     def type_text(self, element_id, expected_label, text):
         self._assert_owner()
@@ -727,6 +743,7 @@ class BrowserAutomation:
             "title": self._page.title()[:300],
             "result_count": verification["result_count"],
             "query_verified": True,
+            "destination_verified": True,
         }
 
     def history(self, operation):

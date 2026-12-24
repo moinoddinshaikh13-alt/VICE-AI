@@ -22,7 +22,10 @@ class FakeBrowser:
         from urllib.parse import urlparse
         self.allowed.add(urlparse(url).hostname or "")
         self.navigations.append(url)
-        return {"url": url, "title": "Example", "status": 200}
+        return {
+            "url": url, "title": "Example", "status": 200,
+            "destination_verified": True,
+        }
 
     def inspect_optional(self):
         return self.inspect() if self.current_url and not self.closed else None
@@ -114,6 +117,21 @@ class BrowserWorkflowIntegrationTests(unittest.TestCase):
             self.assertFalse(result["verified"])
             self.assertEqual(service.browser.status()["navigations"], 0)
             self.assertEqual(client.calls, [])
+        finally:
+            service.shutdown()
+
+    def test_planner_done_without_execution_evidence_is_not_marked_verified(self):
+        client = FakePlannerClient({
+            "operation": "done", "target": "", "element_id": "",
+            "text": "", "explanation": "The page looks complete.",
+        })
+        service = BrowserWorkspaceService(planner_client=client)
+        service.browser = FakeBrowser()
+        service.browser.navigate("https://www.youtube.com/")
+        try:
+            result = service.run_workflow("click the first result")
+            self.assertEqual(result["state"], "unverified")
+            self.assertFalse(result["verified"])
         finally:
             service.shutdown()
 
