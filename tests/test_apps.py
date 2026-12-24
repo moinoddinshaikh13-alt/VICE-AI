@@ -9,6 +9,43 @@ from vice.apps import (launch_application, launch_result_is_process_verified,
                        launch_result_is_shell_handoff, verify_process_launch)
 
 
+class ShortcutMetadataResolutionTests(unittest.TestCase):
+    def test_resolves_shortcut_target_arguments_and_working_directory(self):
+        shortcut = r"C:\\Users\\Test\\Start Menu\\Example.lnk"
+        payload = [{
+            "path": shortcut,
+            "target": r"C:\\Program Files\\Example\\Example.exe",
+            "arguments": "--profile work",
+            "working_directory": r"C:\\Program Files\\Example",
+        }]
+        result = type("Result", (), {
+            "returncode": 0, "stdout": json.dumps(payload),
+        })()
+        with patch("vice.apps.sys.platform", "win32"), patch(
+            "vice.apps.shutil.which", return_value="powershell.exe"
+        ), patch("vice.apps.subprocess.run", return_value=result) as run:
+            resolved = apps._resolve_shortcut_metadata([shortcut])
+        run.assert_called_once()
+        metadata = resolved[apps.ntpath.normcase(apps.ntpath.normpath(shortcut))]
+        self.assertEqual(metadata["shortcut_target"], payload[0]["target"])
+        self.assertEqual(metadata["shortcut_arguments"], "--profile work")
+        self.assertEqual(metadata["shortcut_working_directory"], payload[0]["working_directory"])
+
+    def test_rejects_shortcuts_pointing_to_support_files(self):
+        shortcut = r"C:\\Users\\Test\\Start Menu\\Bad.lnk"
+        payload = [{
+            "path": shortcut, "target": r"C:\\Apps\\support.dll",
+            "arguments": "", "working_directory": "",
+        }]
+        result = type("Result", (), {
+            "returncode": 0, "stdout": json.dumps(payload),
+        })()
+        with patch("vice.apps.sys.platform", "win32"), patch(
+            "vice.apps.shutil.which", return_value="powershell.exe"
+        ), patch("vice.apps.subprocess.run", return_value=result):
+            self.assertEqual(apps._resolve_shortcut_metadata([shortcut]), {})
+
+
 class ApplicationMetadataDiscoveryTests(unittest.TestCase):
     def test_registry_discovery_exposes_publisher_version_and_executable(self):
         class FakeKey:
