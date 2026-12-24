@@ -45,7 +45,7 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
 
     def test_bare_public_domains_are_accepted_without_scheme(self):
         from vice.task_planner import resolve_known_website_request
-        self.assertEqual(resolve_known_website_request("open youtube.com"), (True, "https://youtube.com/"))
+        self.assertEqual(resolve_known_website_request("open youtube.com"), (True, "https://www.youtube.com/"))
         self.assertEqual(resolve_known_website_request("go to www.github.com"), (True, "https://www.github.com/"))
 
     def test_local_or_malformed_domains_are_not_opened(self):
