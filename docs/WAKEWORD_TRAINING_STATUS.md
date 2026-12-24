@@ -20,3 +20,14 @@ This reduced dataset is an initial feasibility candidate only. It is not product
 ## Target-device baseline
 
 Previously measured: 7/10 live positive trials, 0/4 negative trials, median activation latency 875 ms (719–3128 ms range). Offline corpus: 10/20 positive; 12/18 after leading-silence trim; 0/120 negative phrase clips. These small diagnostic sets are not production acceptance evidence. Personal recordings remain private.
+
+
+## ACAV100M negative-feature hardening (2026-12-24)
+
+The first 1,000-positive / 1,000-adversarial-negative experiment reached 93% held-out synthetic recall but had an unacceptable 11–13% false-activation rate on 200 synthetic negatives. The upstream trainer's broad ACAV100M negative feature stream had been disabled in the earlier workflow override.
+
+The hosted CPU workflow now downloads a bounded 1 GiB prefix of the official ACAV100M precomputed feature array, validates its NPY header, dtype and dimensions, rewrites a correctly shaped memory-mappable subset, and supplies it as a third negative training class (512 ACAV windows per batch alongside 32 adversarial negatives and 32 positives). This is approximately 120 hours of broad speech/noise/music features. It does not upload the 1 GiB data subset as an artifact.
+
+Dataset attribution and license: David Scripka, openWakeWord precomputed features, ACAV100M subset, https://huggingface.co/datasets/davidscripka/openwakeword_features, CC BY-NC-SA 4.0. ACAV100M source: https://acav100m.github.io/. The candidate must retain this non-commercial/share-alike attribution. The dataset is not redistributed in the candidate artifact.
+
+This is an experiment, not an acceptance result. Candidate readiness still requires held-out synthetic evaluation, long ambient false-activation testing, and Windows microphone acceptance.
