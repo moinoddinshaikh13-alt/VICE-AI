@@ -246,11 +246,26 @@ class BrowserWorkspaceService:
                 if isinstance(result, dict) and isinstance(result.get("result"), dict)
                 else result
             )
+            navigation_needs_verification = (
+                action.operation in {"navigate", "history"}
+                or (
+                    action.operation == "click"
+                    and bool(raw_result.get("navigation_attempted"))
+                )
+            )
+            if navigation_needs_verification and not raw_result.get("destination_verified"):
+                return {
+                    "state": "stopped",
+                    "verified": False,
+                    "message": "VICE could not verify the requested destination and stopped before taking another browser action.",
+                    "url": str(raw_result.get("url") or ""),
+                    "completed_actions": completed,
+                }
             evidence = {
                 key: raw_result[key]
                 for key in (
                     "url", "title", "status", "query_verified",
-                    "result_count", "destination_verified",
+                    "result_count", "destination_verified", "navigation_attempted",
                 )
                 if isinstance(raw_result, dict) and key in raw_result
             }

@@ -10,6 +10,7 @@ class FakeBrowser:
         self.cancellation_event = cancellation_event
         self.current_url = ""
         self.allowed = set()
+        self.destination_verified = True
         self.closed = False
         self.navigations = []
 
@@ -31,7 +32,7 @@ class FakeBrowser:
         return {
             "url": self.current_url,
             "title": "Example",
-            "destination_verified": True,
+            "destination_verified": self.destination_verified,
         }
 
     def inspect_optional(self):
@@ -133,6 +134,22 @@ class BrowserWorkflowIntegrationTests(unittest.TestCase):
             self.assertEqual(result["state"], "stopped")
             self.assertFalse(result["verified"])
             self.assertEqual(service.browser.status()["navigations"], 0)
+            self.assertEqual(client.calls, [])
+        finally:
+            service.shutdown()
+
+    def test_unverified_navigation_stops_before_planner_continues(self):
+        client = FakePlannerClient({
+            "operation": "done", "target": "", "element_id": "",
+            "text": "", "explanation": "The page appears complete.",
+        })
+        service = BrowserWorkspaceService(planner_client=client)
+        service.browser = FakeBrowser()
+        service.browser.destination_verified = False
+        try:
+            result = service.run_workflow("open youtube")
+            self.assertEqual(result["state"], "stopped")
+            self.assertFalse(result["verified"])
             self.assertEqual(client.calls, [])
         finally:
             service.shutdown()

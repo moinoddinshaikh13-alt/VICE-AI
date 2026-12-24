@@ -480,12 +480,24 @@ class BrowserAutomation:
         self._typed_data_entered = False
         self._current_url = final_url
         title = self._page.title()[:300]
+        requested_parsed = urlparse(safe)
+        requested_query = parse_qs(requested_parsed.query, keep_blank_values=True)
+        final_query = parse_qs(final_parsed.query, keep_blank_values=True)
+        query_preserved = all(
+            all(value in final_query.get(key, []) for value in values)
+            for key, values in requested_query.items()
+        )
+        destination_verified = (
+            final_group == self._host_alias_group(host)
+            and requested_parsed.path.rstrip("/") == final_parsed.path.rstrip("/")
+            and query_preserved
+        )
         result = {
             "url": final_url,
             "title": title,
             "status": response.status if response else None,
             "message": "Page loaded in VICE's isolated browser context.",
-            "destination_verified": True,
+            "destination_verified": destination_verified,
         }
         if search_verification is not None:
             result.update({
@@ -538,7 +550,7 @@ class BrowserAutomation:
               const typeAllowed = !risky && !sensitive && !el.readOnly &&
                 ((tag === 'input' && ['text','search'].includes(type)) || tag === 'textarea');
               const host = location.hostname.toLowerCase();
-              const searchHost = ['google.com','www.google.com','bing.com','www.bing.com','duckduckgo.com','www.duckduckgo.com'].includes(host);
+              const searchHost = ['google.com','www.google.com','google.co.in','www.google.co.in','google.co.uk','www.google.co.uk','google.ca','www.google.ca','google.com.au','www.google.com.au','google.de','www.google.de','google.fr','www.google.fr','google.co.jp','www.google.co.jp','bing.com','www.bing.com','duckduckgo.com','www.duckduckgo.com'].includes(host);
               const form = el.closest('form');
               let formAction = null;
               try { formAction = form ? new URL(form.getAttribute('action') || location.href, location.href) : null; } catch (_) {}
@@ -584,7 +596,7 @@ class BrowserAutomation:
           const safeButton = /^(menu|search|show more|show less|expand|collapse|next|previous|prev|filter|sort|refresh|open menu|close menu|view details|tab|tabs)$/i.test(label.trim());
           const sensitive = /password|pass|secret|token|auth|otp|code|email|e-mail|phone|mobile|card|cvv|cvc|ssn|bank|account|address|payment|user.?name/i.test(label + ' ' + name);
           const host = location.hostname.toLowerCase();
-          const searchHost = ['google.com','www.google.com','bing.com','www.bing.com','duckduckgo.com','www.duckduckgo.com'].includes(host);
+          const searchHost = ['google.com','www.google.com','google.co.in','www.google.co.in','google.co.uk','www.google.co.uk','google.ca','www.google.ca','google.com.au','www.google.com.au','google.de','www.google.de','google.fr','www.google.fr','google.co.jp','www.google.co.jp','bing.com','www.bing.com','duckduckgo.com','www.duckduckgo.com'].includes(host);
           const form = el.closest('form');
           let formAction = null;
           try { formAction = form ? new URL(form.getAttribute('action') || location.href, location.href) : null; } catch (_) {}
@@ -685,6 +697,7 @@ class BrowserAutomation:
             "url": final_url,
             "title": self._page.title()[:300],
             "destination_verified": destination_verified,
+            "navigation_attempted": bool(expected_href),
         }
 
     def type_text(self, element_id, expected_label, text):
@@ -732,6 +745,7 @@ class BrowserAutomation:
         live = self._live_descriptor(locator)
         if not live.get("search_allowed") or live.get("label") != expected_label:
             raise BrowserAutomationError("The live search field no longer meets VICE's search-only rules.")
+        source_group = self._host_alias_group(urlparse(self._current_url).hostname or "")
         form = locator.locator("xpath=ancestor::form[1]")
         if form.count() != 1:
             raise BrowserAutomationError("Search form is no longer available.")
@@ -746,6 +760,9 @@ class BrowserAutomation:
             self._approved_navigation = False
         self._check_cancelled()
         verification = self._verify_search_results(value)
+        final_group = self._host_alias_group(urlparse(verification["url"]).hostname or "")
+        if final_group != source_group:
+            raise BrowserAutomationError("The search form redirected to a different search provider.")
         self._navigation_count += 1
         self._inventory.clear()
         self._typed_data_entered = False
