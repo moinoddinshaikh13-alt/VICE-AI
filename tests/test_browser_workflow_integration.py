@@ -13,6 +13,7 @@ class FakeBrowser:
         self.destination_verified = True
         self.closed = False
         self.navigations = []
+        self.elements = []
 
     def is_domain_allowed(self, domain):
         return domain in self.allowed
@@ -26,6 +27,22 @@ class FakeBrowser:
         return {
             "url": url, "title": "Example", "status": 200,
             "destination_verified": self.destination_verified,
+        }
+
+    def describe_element(self, element_id):
+        return next((item for item in self.elements if item.get("id") == element_id), None)
+
+    def click(self, element_id, expected_label, expected_href):
+        item = self.describe_element(element_id)
+        if not item or item.get("label") != expected_label or item.get("href") != expected_href:
+            raise RuntimeError("stale fake element")
+        self.current_url = expected_href
+        self.navigations.append(expected_href)
+        return {
+            "url": expected_href,
+            "title": "Example result",
+            "destination_verified": True,
+            "navigation_attempted": True,
         }
 
     def history(self, operation):
@@ -43,7 +60,7 @@ class FakeBrowser:
             "url": self.current_url,
             "title": "Example",
             "text": "Visible page content",
-            "elements": [],
+            "elements": list(self.elements),
         }
 
     def status(self):
@@ -71,12 +88,12 @@ class FakeBrowser:
 
 class FakePlannerClient:
     def __init__(self, response):
-        self.response = response
+        self.responses = list(response) if isinstance(response, list) else [response]
         self.calls = []
 
     def chat_json(self, messages, system):
         self.calls.append((messages, system))
-        return self.response
+        return self.responses.pop(0) if len(self.responses) > 1 else self.responses[0]
 
 
 class StoppingPlannerClient:
@@ -166,6 +183,42 @@ class BrowserWorkflowIntegrationTests(unittest.TestCase):
             result = service.run_workflow("click the first result")
             self.assertEqual(result["state"], "unverified")
             self.assertFalse(result["verified"])
+        finally:
+            service.shutdown()
+
+    def test_compound_workflow_preserves_navigation_then_click_order(self):
+        client = FakePlannerClient([
+            {
+                "operation": "click", "target": "", "element_id": "v1",
+                "text": "", "explanation": "Open the first verified video result.",
+            },
+            {
+                "operation": "done", "target": "", "element_id": "",
+                "text": "", "explanation": "The requested result is open.",
+            },
+        ])
+        service = BrowserWorkspaceService(planner_client=client)
+        service.browser = FakeBrowser()
+        service.browser.elements = [{
+            "id": "v1", "tag": "a", "label": "Manchester United",
+            "href": "https://www.youtube.com/watch?v=example",
+            "click_allowed": True, "type_allowed": False, "search_allowed": False,
+        }]
+        try:
+            result = service.run_workflow("open youtube")
+            self.assertEqual(result["state"], "verified")
+            self.assertEqual(
+                service.browser.navigations,
+                [
+                    "https://www.youtube.com/",
+                    "https://www.youtube.com/watch?v=example",
+                ],
+            )
+            self.assertEqual(
+                [item["operation"] for item in result["completed_actions"]],
+                ["navigate", "click"],
+            )
+            self.assertEqual(len(client.calls), 2)
         finally:
             service.shutdown()
 
