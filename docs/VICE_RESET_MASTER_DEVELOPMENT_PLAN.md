@@ -244,7 +244,7 @@ Tasks:
 **Acceptance:** capability answers reflect live reality; no action is called complete without supporting tool evidence.
 
 ### Phase 5 — Voice pipeline and live interaction
-**Goal:** fix capture and turn-taking before voice personality polishing.
+**Goal:** make the complete voice pipeline reliable, from Windows microphone capture through speech recognition, conversational turn-taking and spoken response. Wake-word reliability is part of this phase, not a separate project.
 
 Tasks:
 - Research and inspect Windows Core Audio endpoint selection, WASAPI capture and device-change recovery.
@@ -254,11 +254,21 @@ Tasks:
 - Measure and coordinate Ollama, Qwen3-ASR and Faster-Whisper GPU memory ownership; avoid concurrent GPU-heavy model allocations without verified headroom. Use `docs/VICE_MODEL_VRAM_SCHEDULING.md` as the current design/evidence record.
 - Make Faster-Whisper model installation explicit; never silently download large models.
 - Improve VAD, endpoint detection, pause continuation and utterance segmentation.
-- Support a continuous session after one wake word, with configurable timeout and explicit stop.
+- Support a continuous session after one wake word, with configurable session timeout and explicit stop.
 - Make TTS interruptible and measure time to first audio and stop latency.
 - Benchmark recognition accuracy, false activation rate and latency on the user's hardware.
 
-**Acceptance:** reliable controlled wake detection; silence does not trigger LLM calls; speech is captured as intended; interruption works; spoken responses sound natural. Physical Windows testing is required.
+**Wake-word reliability workstream — included in Phase 5, deliberately scheduled LAST:**
+- Preserve and reuse all prior Sherpa, openWakeWord ONNX, microWakeWord and Porcupine investigation evidence where applicable; the consolidated record is `docs/WAKEWORD_RESEARCH_HANDOFF.md`.
+- Retain the production Sherpa wake path unchanged until a candidate is proven better and accepted. Do not retrain or change engines while this workstream is deferred.
+- After the other Phase 5 voice-pipeline workstreams are complete, resume the preserved wake-word diagnostics: verify artifacts and provenance, inspect per-clip scores, correlate misses/false accepts with audio characteristics, and test only evidence-supported hypotheses.
+- Compare candidate engines on the same held-out corpus; evaluate recall, false activations, wake-to-ack latency, CPU/VRAM/resource use and long-session stability.
+- Revalidate Windows Core Audio endpoint changes, wake/PTT handoff, listener re-arming, TTS self-trigger prevention and immediate acknowledgement.
+- Complete balanced target-device positive/negative trials and a long-session soak before considering any production engine change.
+
+**Execution order:** complete and validate the non-wake-word Phase 5 workstreams first. Leave the wake-word reliability workstream explicitly DEFERRED until the final Phase 5 workstream; then resume it using the preserved handoff. This is a sequencing decision, not removal from scope or abandonment.
+
+**Acceptance:** reliable Windows audio capture and device recovery; accurate ASR with silence/noise rejection; complete utterance and pause handling; continuous sessions; interruptible spoken responses; stable GPU resource coordination; and finally reliable wake-word detection/acknowledgement validated on the target device. Physical Windows testing is required.
 
 ### Phase 6 — PC application control and task execution
 **Goal:** make existing application operations reliable and connect actual UI automation.
