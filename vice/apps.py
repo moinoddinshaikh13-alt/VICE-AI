@@ -114,17 +114,54 @@ def discover_application_records(refresh=False, progress_callback=None):
     primary = build_application_records(candidates, metadata={}, game_names=game_names)
     legacy = build_application_records(inventory, metadata=metadata, game_names=game_names)
     merged = []
-    seen = set()
+    by_identity = {}
+    metadata_conflicts = {}
+    structural_fields = {
+        "id", "candidate_id", "name", "cmd", "command", "aliases",
+        "installed", "is_game", "category",
+    }
     for record in primary + legacy:
         identity = _stable_identity(record)
-        if identity in seen:
+        existing = by_identity.get(identity)
+        if existing is not None:
+            aliases = list(existing.get("aliases") or ())
+            known_aliases = {str(value).casefold() for value in aliases}
+            for label in [record.get("name"), *(record.get("aliases") or ())]:
+                alias = str(label or "").strip()
+                if alias and alias.casefold() != str(existing.get("name") or "").casefold() and alias.casefold() not in known_aliases:
+                    aliases.append(alias)
+                    known_aliases.add(alias.casefold())
+            if aliases:
+                existing["aliases"] = aliases
+
+            # Reconcile duplicate source records conservatively. A disagreement
+            # removes the field for this launch identity; later sources cannot
+            # silently repopulate it with another product's metadata.
+            conflicted = metadata_conflicts.setdefault(identity, set())
+            for field, value in record.items():
+                if field in structural_fields or value in (None, "") or field in conflicted:
+                    continue
+                current = existing.get(field)
+                if current in (None, ""):
+                    existing[field] = value
+                elif current != value:
+                    existing.pop(field, None)
+                    conflicted.add(field)
             continue
-        seen.add(identity)
+
+        item = dict(record)
+        item["aliases"] = list(dict.fromkeys(
+            str(value).strip() for value in item.get("aliases", ())
+            if str(value).strip()
+        ))
+        by_identity[identity] = item
+        merged.append(item)
+
+    for record in merged:
         record["installed"] = True
         is_game = bool(record.get("is_game") or str(record.get("name") or "").casefold() in game_names)
         record["is_game"] = is_game
         record["category"] = "Installed game" if is_game else "Installed application"
-        merged.append(record)
     return sorted(
         merged,
         key=lambda item: (
