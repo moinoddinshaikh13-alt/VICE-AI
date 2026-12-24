@@ -163,7 +163,7 @@ class BrowserIntentRoutingTests(unittest.TestCase):
         })
         page = {"url": "https://www.youtube.com/", "title": "YouTube", "text": "Home", "elements": []}
         BrowserWorkflowPlanner(client).next_action(
-            "search for that team", page, [],
+            "open that website again", page, [],
             conversation_context=[
                 {"role": "user", "content": "Open YouTube and search for Manchester United."}
             ],
