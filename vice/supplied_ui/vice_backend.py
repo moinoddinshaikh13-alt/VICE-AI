@@ -1333,9 +1333,37 @@ class WindowsActionBroker:
                             if target.casefold() in recent_names:
                                 recent_identity = recent
                                 break
-                    proposal = self._policy.propose_window_action(
-                        destination, target, window_identity=recent_identity,
-                    )
+                    try:
+                        proposal = self._policy.propose_window_action(
+                            destination, target, window_identity=recent_identity,
+                        )
+                    except RuntimeError:
+                        # A saved HWND/PID can outlive a crashed or restarted app.
+                        # Remove only that stale identity; never silently retarget
+                        # the action to a new process with a similar title.
+                        if recent_identity and conversation_id is not None:
+                            stale_hwnd = int(recent_identity.get("hwnd", -1))
+                            stale_pid = int(recent_identity.get("pid", -1))
+                            stale_state = self._load_action_state(conversation_id)
+                            stale_updates = {}
+                            for key in ("last_app", "previous_app"):
+                                candidate = stale_state.get(key)
+                                if isinstance(candidate, dict) and (
+                                    int(candidate.get("hwnd", -2)) == stale_hwnd
+                                    and int(candidate.get("pid", -2)) == stale_pid
+                                ):
+                                    stale_updates[key] = None
+                            stale_updates["recent_windows"] = [
+                                item for item in stale_state.get("recent_windows", [])
+                                if not (
+                                    isinstance(item, dict)
+                                    and int(item.get("hwnd", -2)) == stale_hwnd
+                                    and int(item.get("pid", -2)) == stale_pid
+                                )
+                            ]
+                            if stale_updates:
+                                self._save_action_state(conversation_id, stale_updates)
+                        raise
                     preview = f"{destination.title()} the exact visible window: {proposal.target}"
                 elif operation == "open_url":
                     proposal = self._policy.propose_browser_open(target)

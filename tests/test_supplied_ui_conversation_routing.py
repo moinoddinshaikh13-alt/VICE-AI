@@ -87,6 +87,33 @@ class SharedConversationRoutingTests(unittest.TestCase):
         self.assertEqual(saved["last_app"]["app_user_model_id"], window["app_user_model_id"])
         self.assertTrue(saved["last_app"]["verified"])
 
+    def test_stale_recent_window_is_cleared_without_retargeting_restarted_process(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        recent = {
+            "name": "Notepad", "title": "Untitled - Notepad",
+            "hwnd": 11, "pid": 101, "verified": True,
+            "process_path": r"C:\\Windows\\System32\\notepad.exe",
+        }
+        broker._load_action_state = lambda _conversation_id: {
+            "last_app": recent, "previous_app": None, "recent_windows": [recent],
+        }
+        saved = {}
+        broker._save_action_state = lambda _conversation_id, updates: saved.update(updates) or True
+        broker._policy = Mock(emergency_stopped=False)
+        broker._policy.propose_window_action.side_effect = RuntimeError(
+            "The saved recent window is no longer available."
+        )
+        from vice.task_planner import TaskStep
+        with patch("vice.supplied_ui.vice_backend.load_config", return_value={"search_roots": []}):
+            with self.assertRaisesRegex(RuntimeError, "no longer available"):
+                broker.prepare_task_plan(
+                    (TaskStep("window_action", "Untitled - Notepad", destination="close"),),
+                    conversation_id="42",
+                )
+        self.assertIsNone(saved["last_app"])
+        self.assertEqual(saved["recent_windows"], [])
+        self.assertNotIn("recent process", str(saved).casefold())
+
     def test_task_plan_uses_exact_recent_window_when_titles_are_duplicated(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._load_action_state = lambda _conversation_id: {
