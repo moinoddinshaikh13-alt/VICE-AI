@@ -217,6 +217,60 @@ def _is_safe_app_label(value):
     return bool(label and len(label) <= 100 and not _UNSAFE_APP_LABEL_PATTERN.search(label))
 
 
+def _resolve_shortcut_metadata(shortcut_paths):
+    """Resolve bounded Start Menu .lnk targets in one static PowerShell COM batch."""
+    paths = [str(item) for item in (shortcut_paths or ()) if str(item).strip()]
+    if sys.platform != "win32" or not paths:
+        return {}
+    script = (
+        "$paths = ConvertFrom-Json -InputObject ([Console]::In.ReadToEnd()); "
+        "$shell = New-Object -ComObject WScript.Shell; "
+        "$out = foreach ($path in $paths) { try { "
+        "$item = $shell.CreateShortcut([string]$path); "
+        "[pscustomobject]@{ path=[string]$path; target=[string]$item.TargetPath; "
+        "arguments=[string]$item.Arguments; working_directory=[string]$item.WorkingDirectory } "
+        "} catch { } }; $out | ConvertTo-Json -Compress"
+    )
+    options = {
+        "capture_output": True, "text": True, "input": json.dumps(paths),
+        "timeout": 12, "check": False, "encoding": "utf-8", "errors": "replace",
+    }
+    if hasattr(subprocess, "CREATE_NO_WINDOW"):
+        options["creationflags"] = subprocess.CREATE_NO_WINDOW
+    try:
+        result = subprocess.run(
+            [shutil.which("powershell.exe") or "powershell.exe",
+             "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script],
+            **options,
+        )
+        if result.returncode != 0:
+            return {}
+        payload = json.loads(str(result.stdout or "").strip() or "[]")
+        if isinstance(payload, dict):
+            payload = [payload]
+        resolved = {}
+        for item in payload if isinstance(payload, list) else ():
+            if not isinstance(item, dict):
+                continue
+            shortcut = str(item.get("path") or "").strip()
+            target = os.path.expandvars(str(item.get("target") or "").strip())
+            if not shortcut or not target or len(target) > 2000:
+                continue
+            suffix = ntpath.splitext(target)[1].casefold()
+            if suffix not in {".exe", ".com"} and not target.casefold().startswith(
+                ("shell:", "ms-settings:", "steam://", "http://", "https://")
+            ):
+                continue
+            resolved[ntpath.normcase(ntpath.normpath(shortcut))] = {
+                "shortcut_target": target[:1000],
+                "shortcut_arguments": str(item.get("arguments") or "")[:1000],
+                "shortcut_working_directory": str(item.get("working_directory") or "")[:500],
+            }
+        return resolved
+    except (OSError, subprocess.SubprocessError, TypeError, ValueError):
+        return {}
+
+
 def _parse_start_apps(output):
     """Parse Get-StartApps JSON and retain only launchable packaged-app IDs."""
     try:
@@ -996,6 +1050,7 @@ def _discover_applications_uncached(progress_callback=None):
     report("Scanning Start Menu shortcuts…")
     # Avoid an unbounded recursive Path.rglob() over damaged junctions or
     # unexpectedly large trees. Never follow directory symlinks.
+    shortcut_candidates = []
     for base in start_roots:
         try:
             if not base.is_dir():
@@ -1019,16 +1074,27 @@ def _discover_applications_uncached(progress_callback=None):
                     item = Path(current) / filename
                     label = item.stem.strip()
                     if _is_safe_app_label(label):
-                        command = [str(item)]
-                        found.setdefault(label.casefold(), command)
-                        _record_application_metadata(label, source="start_menu", shortcut_path=str(item))
-                        _record_application_candidate(
-                            label, command, source="start_menu", shortcut_path=str(item),
-                        )
+                        shortcut_candidates.append((label, str(item)))
                 if visited > 12000:
                     break
         except OSError:
             continue
+
+    shortcut_metadata = _resolve_shortcut_metadata(
+        [shortcut for _, shortcut in shortcut_candidates]
+    )
+    for label, shortcut in shortcut_candidates:
+        command = [shortcut]
+        metadata = shortcut_metadata.get(
+            ntpath.normcase(ntpath.normpath(shortcut)), {}
+        )
+        found.setdefault(label.casefold(), command)
+        _record_application_metadata(
+            label, source="start_menu", shortcut_path=shortcut, **metadata,
+        )
+        _record_application_candidate(
+            label, command, source="start_menu", shortcut_path=shortcut, **metadata,
+        )
 
     report(f"Start Menu scan complete · {len(found)} shortcut(s). Checking Microsoft Store apps…")
     # Registered Store/packaged apps (for example WhatsApp) are not guaranteed
