@@ -77,6 +77,40 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
         self.assertEqual(urlsplit(url).hostname, "www.youtube.com")
         self.assertEqual(parse_qs(urlsplit(url).query)["search_query"], ["cats & dogs"])
 
+    def test_compound_browser_visit_and_search_preserves_requested_browser(self):
+        from urllib.parse import parse_qs, urlsplit
+        from vice.task_planner import resolve_compound_app_search
+        inventory = [{
+            "name": "Google Chrome",
+            "cmd": [r"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"],
+        }]
+        recognized, plan = resolve_compound_app_search(
+            "Open Google Chrome, visit YouTube and search for Manchester United.",
+            inventory,
+        )
+        self.assertTrue(recognized)
+        self.assertIsNotNone(plan)
+        app, url = plan
+        self.assertEqual(app["name"], "Google Chrome")
+        self.assertEqual(urlsplit(url).hostname, "www.youtube.com")
+        self.assertEqual(
+            parse_qs(urlsplit(url).query)["search_query"],
+            ["Manchester United"],
+        )
+
+    def test_compound_browser_search_accepts_explicit_common_domain_aliases(self):
+        from urllib.parse import urlsplit
+        from vice.task_planner import resolve_compound_app_search
+        inventory = [{"name": "Microsoft Edge", "cmd": [r"C:\\Apps\\msedge.exe"]}]
+        recognized, plan = resolve_compound_app_search(
+            "Open Microsoft Edge and search for VICE AI on www.google.com",
+            inventory,
+        )
+        self.assertTrue(recognized)
+        self.assertIsNotNone(plan)
+        self.assertEqual(plan[0]["name"], "Microsoft Edge")
+        self.assertEqual(urlsplit(plan[1]).hostname, "www.google.com")
+
     def test_compound_app_search_without_provider_defaults_to_google(self):
         from urllib.parse import urlsplit, parse_qs
         from vice.task_planner import resolve_compound_app_search
