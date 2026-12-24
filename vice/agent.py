@@ -151,7 +151,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
             "process_id": launched_pid,
         }
         if packaged_app_launch:
-            app_user_model_id = str(proposal.parameters[1]).split("\\\\", 1)[-1].strip()
+            app_user_model_id = str(proposal.parameters[1]).split("\\", 1)[-1].strip()
             if app_user_model_id:
                 window_match_options["application_user_model_id"] = app_user_model_id
         window = wait_for_new_application_window(
