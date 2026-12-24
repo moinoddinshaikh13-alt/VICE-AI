@@ -23,5 +23,5 @@ batch_n_per_class:
 model_type: dnn
 layer_size: 32
 steps: 1500
-max_negative_weight: 1500
+max_negative_weight: 5
 target_false_positives_per_hour: 0.2
