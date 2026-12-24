@@ -89,7 +89,6 @@ class SharedConversationRoutingTests(unittest.TestCase):
 
     def test_task_plan_uses_exact_recent_window_when_titles_are_duplicated(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
-        broker.stopped = False
         broker._ensure_task_step_state = lambda: None
         broker._load_action_state = lambda _conversation_id: {
             "last_app": {
@@ -99,7 +98,7 @@ class SharedConversationRoutingTests(unittest.TestCase):
             }
         }
         broker.discover_apps = lambda refresh=False: []
-        broker._policy = Mock()
+        broker._policy = Mock(emergency_stopped=False)
         broker._policy.propose_window_action.return_value = Mock(
             action_id="window-1", target="Untitled - Notepad",
             expires_at=__import__("time").monotonic() + 60,
