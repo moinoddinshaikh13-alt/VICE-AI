@@ -37,3 +37,16 @@ Fast Validation for this correction: run 51666133932 — both jobs passed:
 - Sherpa real-model keyword and acoustic smoke.
 
 This milestone requests a fresh comprehensive validation of the exact source commit 3dfc79133308ced8c1369ba419ac8291e4d8d29e. Hosted CI does not replace physical HP Victus acceptance.
+
+
+## Item 3 — Window continuity fast-validation checkpoint
+
+Source commit: 2894af81b2078d4fc52bf4a6b725741e353bc4b1
+
+Fast Validation run 51671502196 completed successfully:
+- Fast Python safety and action contracts — passed (full Python regression suite).
+- Sherpa real-model keyword and acoustic smoke — passed.
+
+Window continuity now binds approved operations to HWND/PID plus executable path and packaged-app AUMID, rejects stale or mismatched live identity, persists verified process/package identity on launch, and updates the recent-window reference after switching back to a previous app. Regression coverage includes stale/reused handles, path/AUMID mismatches, identity persistence, close-state clearing, and activation swapping.
+
+A comprehensive CI run for this checkpoint is requested next. Physical Windows acceptance remains deferred until the user's requested full Phase 6 acceptance window.
