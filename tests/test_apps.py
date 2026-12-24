@@ -334,10 +334,12 @@ class LaunchResultEvidenceTests(unittest.TestCase):
 
 class ApplicationRecordReconciliationTests(unittest.TestCase):
     def _discover(self, candidate_records, legacy_inventory, metadata=None):
-        with patch("vice.apps.discover_applications", return_value=legacy_inventory), \\
-             patch.object(apps, "_APP_CANDIDATE_RECORDS", candidate_records), \\
-             patch.object(apps, "_APP_METADATA_CACHE", metadata or {}), \\
-             patch.object(apps, "_APP_DISCOVERED_GAME_NAMES", set()):
+        with (
+            patch("vice.apps.discover_applications", return_value=legacy_inventory),
+            patch.object(apps, "_APP_CANDIDATE_RECORDS", candidate_records),
+            patch.object(apps, "_APP_METADATA_CACHE", metadata or {}),
+            patch.object(apps, "_APP_DISCOVERED_GAME_NAMES", set()),
+        ):
             return apps.discover_application_records(refresh=False)
 
     def test_duplicate_candidate_and_legacy_record_preserve_both_labels(self):
