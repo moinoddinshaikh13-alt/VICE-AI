@@ -153,6 +153,25 @@ class BrowserIntentRoutingTests(unittest.TestCase):
         self.assertEqual(urlsplit(url).hostname, "www.google.com")
         self.assertEqual(parse_qs(urlsplit(url).query)["q"], ["Manchester United"])
 
+    def test_regional_google_redirect_reuses_the_same_search_provider(self):
+        response = {
+            "operation": "search", "target": "", "element_id": "v3",
+            "text": "Pune weather", "explanation": "Submit the public search query"
+        }
+        planner = BrowserWorkflowPlanner(FakeClient(response))
+        page = {
+            "url": "https://www.google.co.in/search?q=old",
+            "title": "Google India", "text": "",
+            "elements": [{
+                "id": "v3", "label": "Search", "tag": "input",
+                "click_allowed": False, "type_allowed": True,
+                "search_allowed": True, "href": "",
+            }],
+        }
+        action = planner.next_action("Search for Pune weather", page, [])
+        self.assertEqual(action.operation, "search")
+        self.assertEqual(action.element_id, "v3")
+
     def test_existing_safe_google_search_field_is_reused(self):
         response = {
             "operation": "search", "target": "", "element_id": "v3",
