@@ -1,9 +1,8 @@
 # Phase 3 — Work Package A: Conversation Isolation
 
-**Implementation branch:** `feature/phase3-memory-continuity` (merged into `vice-reset`)  
-**Base:** `vice-reset` (branched from the Phase 2 implementation head)  
+**Implementation branch:** `vice-reset`  
 **Scope:** Phase 3 items 1–7  
-**Status:** Source changes and regression tests integrated. Fast Run #1000 and Comprehensive Run #2281 passed on integration SHA `5acbbaed84beca1ffbde10e3464ef0324b46fb49`; the follow-up memory retrieval change is undergoing fresh validation. Target-device acceptance remains pending.
+**Status:** IMPLEMENTATION COMPLETE — Fast #1165 and Comprehensive #2286 passed; HP Victus target-device acceptance remains pending.
 
 ## Problem reproduced from source
 
@@ -41,9 +40,14 @@ This work does not introduce a second voice-only conversation database or duplic
 
 ## Validation still required
 
-- Run the new focused test module and the existing conversation/UI routing regression suites.
-- Run fast and comprehensive hosted CI against the final branch head.
+- Fast Validation #1165 passed on source SHA `9048655ed96ec387c5d13eb14b645cf94153df6d`.
+- Comprehensive Validation #2286 passed all 13 jobs on branch head `f5906d1ea7e645b0c906788e39a27451ce4809d6`.
 - On the Windows target device, verify startup with multiple populated chats, explicit selection, New Chat, voice requests, switching chats during inference, restart persistence and deletion of the original chat during an in-flight response.
 - Confirm that the saved transcript and visible chat selection remain aligned.
 
-**Do not mark items 1–7 fully accepted until CI and target-device checks are recorded.** Hosted CI cannot prove the behavior of the user's running Windows desktop session.
+**Items 1–7 are implementation- and CI-complete; device acceptance is still pending.** Hosted CI cannot prove the behavior of the user's running Windows desktop session.
+
+
+## Final hosted validation — 24 December 2026
+
+Fast Validation #1165 and Comprehensive Validation #2286 (13/13 jobs) passed after the final Phase 3 source change. The only remaining acceptance is the interactive HP Victus checklist above.
