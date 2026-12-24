@@ -170,7 +170,9 @@ class BrowserWorkspaceService:
                     last_result = completed[-1].get("result", {}) if completed else {}
                     import re
                     read_only_request = bool(re.match(
-                        r"^\s*(?:read|summarize|describe|inspect|what(?:'s|\s+is)\s+on\s+this\s+page)\b",
+                        r"^\s*(?:please\s+)?(?:read|summarize|describe|inspect)\s+"
+                        r"(?:this|the|current)\s+page\b|"
+                        r"^\s*(?:please\s+)?what(?:'s|\s+is)\s+on\s+this\s+page\b",
                         str(request), re.I,
                     ))
                     verified = bool(

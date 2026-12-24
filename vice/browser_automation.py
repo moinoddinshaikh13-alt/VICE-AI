@@ -550,12 +550,12 @@ class BrowserAutomation:
               const typeAllowed = !risky && !sensitive && !el.readOnly &&
                 ((tag === 'input' && ['text','search'].includes(type)) || tag === 'textarea');
               const host = location.hostname.toLowerCase();
-              const searchHost = ['google.com','www.google.com','google.co.in','www.google.co.in','google.co.uk','www.google.co.uk','google.ca','www.google.ca','google.com.au','www.google.com.au','google.de','www.google.de','google.fr','www.google.fr','google.co.jp','www.google.co.jp','bing.com','www.bing.com','duckduckgo.com','www.duckduckgo.com'].includes(host);
+              const searchHost = ['google.com','www.google.com','google.co.in','www.google.co.in','google.co.uk','www.google.co.uk','google.ca','www.google.ca','google.com.au','www.google.com.au','google.de','www.google.de','google.fr','www.google.fr','google.co.jp','www.google.co.jp','youtube.com','www.youtube.com','bing.com','www.bing.com','duckduckgo.com','www.duckduckgo.com'].includes(host);
               const form = el.closest('form');
               let formAction = null;
               try { formAction = form ? new URL(form.getAttribute('action') || location.href, location.href) : null; } catch (_) {}
               const searchAllowed = typeAllowed && tag === 'input' && searchHost &&
-                ['q','query'].includes(name.toLowerCase()) && form &&
+                ['q','query','search_query'].includes(name.toLowerCase()) && form &&
                 (form.method || 'get').toLowerCase() === 'get' &&
                 formAction && formAction.origin === location.origin;
               return {
@@ -596,13 +596,13 @@ class BrowserAutomation:
           const safeButton = /^(menu|search|show more|show less|expand|collapse|next|previous|prev|filter|sort|refresh|open menu|close menu|view details|tab|tabs)$/i.test(label.trim());
           const sensitive = /password|pass|secret|token|auth|otp|code|email|e-mail|phone|mobile|card|cvv|cvc|ssn|bank|account|address|payment|user.?name/i.test(label + ' ' + name);
           const host = location.hostname.toLowerCase();
-          const searchHost = ['google.com','www.google.com','google.co.in','www.google.co.in','google.co.uk','www.google.co.uk','google.ca','www.google.ca','google.com.au','www.google.com.au','google.de','www.google.de','google.fr','www.google.fr','google.co.jp','www.google.co.jp','bing.com','www.bing.com','duckduckgo.com','www.duckduckgo.com'].includes(host);
+          const searchHost = ['google.com','www.google.com','google.co.in','www.google.co.in','google.co.uk','www.google.co.uk','google.ca','www.google.ca','google.com.au','www.google.com.au','google.de','www.google.de','google.fr','www.google.fr','google.co.jp','www.google.co.jp','youtube.com','www.youtube.com','bing.com','www.bing.com','duckduckgo.com','www.duckduckgo.com'].includes(host);
           const form = el.closest('form');
           let formAction = null;
           try { formAction = form ? new URL(form.getAttribute('action') || location.href, location.href) : null; } catch (_) {}
           const searchAllowed = tag === 'input' && ['text','search'].includes(type) &&
             !risky && !sensitive && !el.readOnly && searchHost &&
-            ['q','query'].includes(name.toLowerCase()) && form &&
+            ['q','query','search_query'].includes(name.toLowerCase()) && form &&
             (form.method || 'get').toLowerCase() === 'get' &&
             formAction && formAction.origin === location.origin;
           const visible = (() => {

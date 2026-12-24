@@ -103,12 +103,19 @@ def is_browser_workflow_request(request, *, browser_open=False):
     ):
         return True
     return bool(browser_open and re.match(
-        r"^\s*(?:search\b|click\b|type\b|inspect\b|read\b|summarize\b|describe\b|"
+        r"^\s*(?:please\s+)?(?:search\b|click\b|type\b|"
+        r"inspect\s+(?:this|the|current)\s+page\b|"
+        r"read\s+(?:this|the|current)\s+page\b|"
+        r"summarize\s+(?:this|the|current)\s+page\b|"
+        r"describe\s+(?:this|the|current)\s+page\b|"
         r"what(?:'s|\s+is)\s+on\s+this\s+page\b|go\s+back\b|"
-        r"go\s+forward\b|reload\b|refresh\b|open\s+(?:it|that|this|the\s+same\s+site)\b|"
+        r"go\s+forward\b|reload\b|refresh\b|"
+        r"open\s+(?:it|that|this|the\s+same\s+site)\b|"
         r"visit\s+(?:it|that|this)\b|go\s+to\s+(?:it|that|this)\b)",
         text, re.I,
     ))
+
+
 
 
 @dataclass(frozen=True)
@@ -172,7 +179,6 @@ class BrowserWorkflowPlanner:
                 reuse_current_search = (
                     page_group == search_group
                     and has_safe_search_field
-                    and search_group != "youtube.com"
                 )
                 if not reuse_current_search:
                     return BrowserNextAction(
