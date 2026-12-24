@@ -1052,7 +1052,12 @@ class ViceMainWindow(QMainWindow):
         self._browser_request_counter = 0
         self._browser_requests = {}
         self._browser_proposal = None
-        self.browser_worker = BrowserTaskWorker(self, coordinator=self._emergency_stop_coordinator)
+        self._browser_workflow_requests = {}
+        self.browser_worker = BrowserTaskWorker(
+            self,
+            coordinator=self._emergency_stop_coordinator,
+            planner_client=self.ollama,
+        )
         self.browser_worker.completed.connect(self._on_browser_completed)
         self.browser_worker.failed.connect(self._on_browser_failed)
         self.browser_worker.start()
@@ -2583,6 +2588,46 @@ class ViceMainWindow(QMainWindow):
         lay.addWidget(analysis_card, 1)
         return page
 
+    def _start_browser_workflow(self, text, surface, chat_obj):
+        """Route explicit web commands from Chat and Voice through one browser worker."""
+        from vice.browser_planner import is_browser_workflow_request
+
+        browser_open = bool(
+            isinstance(getattr(self, "_browser_status", None), dict)
+            and self._browser_status.get("open")
+        )
+        if not is_browser_workflow_request(text, browser_open=browser_open):
+            return False
+        self._browser_request_counter += 1
+        request_id = f"browser-{self._browser_request_counter}"
+        self._browser_requests[request_id] = "run_workflow"
+        self._browser_workflow_requests[request_id] = {
+            "surface": str(surface),
+            "chat_obj": chat_obj,
+        }
+        try:
+            self.browser_worker.submit(
+                request_id, "run_workflow", request=str(text)
+            )
+            self.statusBar().showMessage(
+                "VICE is working through the browser request and will verify each safe step.",
+                7000,
+            )
+            if surface == "voice":
+                self.voice_status_lbl.setText("Working in the isolated VICE browser…")
+            return True
+        except Exception as exc:
+            self._browser_requests.pop(request_id, None)
+            self._browser_workflow_requests.pop(request_id, None)
+            self._record_request_action_result(
+                chat_obj,
+                str(surface),
+                f"VICE could not start the browser workflow: {safe_user_error(exc)}",
+            )
+            if surface == "voice":
+                self.orb.set_orb_state("idle")
+            return True
+
     def _submit_browser(self, operation, **kwargs):
         if operation.startswith("propose_") and self._browser_proposal:
             previous = self._browser_proposal
@@ -2694,6 +2739,33 @@ class ViceMainWindow(QMainWindow):
         if operation == "status":
             self._sync_browser_controls(result or {})
             return
+        if operation == "run_workflow":
+            context = self._browser_workflow_requests.pop(request_id, None)
+            self._submit_browser("status")
+            state = str((result or {}).get("state") or "stopped")
+            message = str((result or {}).get("message") or "VICE stopped the browser workflow without confirming completion.")
+            proposal = (result or {}).get("proposal")
+            if state == "approval_required" and isinstance(proposal, dict):
+                self._browser_proposal = proposal
+                details = " · ".join(str(x) for x in proposal.get("parameters", []))
+                self.browser_proposal_lbl.setText(
+                    f"Pending: {proposal.get('operation')}\nTarget: {proposal.get('target')}\n"
+                    f"Details: {details}\nThis approval is one-use and expires automatically."
+                )
+                self.browser_approve_btn.setEnabled(True)
+                self.browser_reject_btn.setEnabled(True)
+                message += " Open the Browser Automation workspace to review the pending approval. After approving, repeat the request to continue."
+            if context:
+                self._record_request_action_result(
+                    context["chat_obj"], context["surface"], message
+                )
+                if context["surface"] == "voice":
+                    self.orb.set_orb_state("idle")
+                    self.voice_status_lbl.setText(
+                        "Browser workflow finished." if state == "verified"
+                        else "Browser workflow paused safely."
+                    )
+            return
         if operation.startswith("propose_"):
             self._browser_proposal = result
             details = " · ".join(str(x) for x in result.get("parameters", []))
@@ -2755,7 +2827,18 @@ class ViceMainWindow(QMainWindow):
 
     def _on_browser_failed(self, request_id, message):
         operation = self._browser_requests.pop(request_id, "")
+        context = self._browser_workflow_requests.pop(request_id, None)
         self._notify_event("Browser operation failed", str(message), "error", "browser")
+        if context:
+            self._record_request_action_result(
+                context["chat_obj"],
+                context["surface"],
+                f"VICE stopped the browser workflow safely: {message}",
+            )
+            if context["surface"] == "voice":
+                self.orb.set_orb_state("idle")
+                self.voice_status_lbl.setText("Browser workflow stopped safely.")
+            return
         self.browser_status_lbl.setText(f"{operation or 'Browser'} failed safely: {message}")
         if operation.startswith("propose_") or operation in {"approve", "reject"}:
             self._sync_browser_controls(self._browser_status)
@@ -6187,6 +6270,8 @@ class ViceMainWindow(QMainWindow):
         self.voice_scroll.setVisible(True)
         self.return_idle_btn.setVisible(True)
         self._add_bubble(self.voice_stream_lay, "user", text, "You")
+        if self._start_browser_workflow(text, "voice", chat_obj):
+            return
         self._active_stream_label = self._add_bubble(self.voice_stream_lay, "assistant", "", "VICE")
         self._active_generation_cancel = threading.Event()
         cancel_event = self._active_generation_cancel
@@ -7537,6 +7622,8 @@ class ViceMainWindow(QMainWindow):
         c["messages"].append({"role": "user", "content": text})
         request_generation = self._request_generation
         self._load_active_chat()
+        if self._start_browser_workflow(text, "chat", c):
+            return
         self._active_stream_label = self._add_bubble(self.chat_stream_lay, "assistant", "", "VICE")
         self._active_generation_cancel = threading.Event()
         cancel_event = self._active_generation_cancel
