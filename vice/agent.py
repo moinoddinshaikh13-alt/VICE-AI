@@ -123,6 +123,18 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         except (AttributeError, TypeError, ValueError):
             launched_pid = None
         executable_path = str(proposal.parameters[0]) if proposal.parameters else None
+        if executable_path and ntpath.splitext(executable_path)[1].casefold() == ".lnk":
+            # Keep ShellExecute on the original shortcut (its arguments and
+            # working directory remain authoritative), but verify against its
+            # resolved executable target rather than the .lnk file path.
+            try:
+                from .apps import _resolve_shortcut_metadata
+                shortcut = _resolve_shortcut_metadata([executable_path]).get(
+                    ntpath.normcase(ntpath.normpath(executable_path)), {}
+                )
+                executable_path = str(shortcut.get("shortcut_target") or executable_path)
+            except Exception:
+                pass
         window = wait_for_new_application_window(
             before_windows, proposal.target, timeout_seconds=6.0,
             executable_path=executable_path, process_id=launched_pid,
