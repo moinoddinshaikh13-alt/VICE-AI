@@ -103,7 +103,8 @@ def is_browser_workflow_request(request, *, browser_open=False):
     ):
         return True
     return bool(browser_open and re.match(
-        r"^\s*(?:please\s+)?(?:search\b|click\b|type\b|"
+        r"^\s*(?:please\s+)?(?:search\b|click\b|type\b|fill\b|enter\b|"
+        r"open\s+(?:the\s+)?(?:(?:first|second|third|fourth|fifth|\d+(?:st|nd|rd|th)?)\s+result|result\s+\d+)\b|"
         r"inspect\s+(?:this|the|current)\s+page\b|"
         r"read\s+(?:this|the|current)\s+page\b|"
         r"summarize\s+(?:this|the|current)\s+page\b|"

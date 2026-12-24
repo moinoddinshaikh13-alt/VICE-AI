@@ -191,6 +191,13 @@ class BrowserIntentRoutingTests(unittest.TestCase):
         self.assertEqual(action.operation, "search")
         self.assertEqual(action.element_id, "v4")
 
+    def test_open_result_and_enter_text_followups_route_to_browser(self):
+        from vice.browser_planner import is_browser_workflow_request
+        self.assertTrue(is_browser_workflow_request("open the first result", browser_open=True))
+        self.assertTrue(is_browser_workflow_request("open result 2", browser_open=True))
+        self.assertTrue(is_browser_workflow_request("enter Manchester United", browser_open=True))
+        self.assertTrue(is_browser_workflow_request("fill the search box", browser_open=True))
+
     def test_browser_followups_allow_polite_page_commands_without_false_routing(self):
         from vice.browser_planner import is_browser_workflow_request
         self.assertTrue(is_browser_workflow_request("Please summarize this page", browser_open=True))
