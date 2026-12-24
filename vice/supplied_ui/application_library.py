@@ -22,12 +22,12 @@ _SUPPORT_LABEL = re.compile(
 _SUPPORT_EXECUTABLE = re.compile(
     r"^(?:unins\d*|uninstall(?:er)?|setup|install(?:er)?|repair|update(?:r)?|"
     r"maintenance|vcredist[^\\]*|dxsetup|crashpad_handler|crashreporter|"
-    r"werfault|wermgr|.*(?:updater|crashreporter))\.exe$",
+    r"werfault|wermgr|.*(?:update(?:r)?|crashreporter))\.exe$",
     re.I,
 )
 
 _NON_LAUNCHABLE_EXECUTABLE = re.compile(
-    r"^(?:crashpad_handler|crashreporter|werfault|wermgr|.*(?:updater|crashreporter))\.exe$",
+    r"^(?:crashpad_handler|crashreporter|werfault|wermgr|.*(?:update(?:r)?|crashreporter))\.exe$",
     re.I,
 )
 
