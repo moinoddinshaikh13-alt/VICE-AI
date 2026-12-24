@@ -242,7 +242,9 @@ def _window_matches_query(item, query):
     )
 
 
-def _application_executable_match(\n    item, executable_path=None, process_id=None, application_user_model_id=None\n):
+def _application_executable_match(
+    item, executable_path=None, process_id=None, application_user_model_id=None
+):
     if process_id is not None:
         try:
             if int(item.get("pid", -1)) == int(process_id):
@@ -268,7 +270,8 @@ def _application_executable_match(\n    item, executable_path=None, process_id=N
 
 
 def wait_for_new_application_window(
-    before, app_name, timeout_seconds=6.0, *, executable_path=None, process_id=None,\n    application_user_model_id=None
+    before, app_name, timeout_seconds=6.0, *, executable_path=None, process_id=None,
+    application_user_model_id=None
 ):
     """Detect a new app window, or a verified existing-window handoff by executable identity."""
     if before is None:
