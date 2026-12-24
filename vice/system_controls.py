@@ -297,7 +297,15 @@ def wait_for_new_application_window(
             # Require every meaningful app-name token in the title. A single
             # shared word (for example "Control" in an unrelated dialog) is
             # not enough evidence to associate a window with this launch.
-            title_match = bool(expected and expected.issubset(title_tokens))
+            expected_aumid = str(application_user_model_id or "").strip()
+            actual_aumid = str(item.get("app_user_model_id") or "").strip()
+            aumid_conflict = bool(
+                expected_aumid and actual_aumid
+                and expected_aumid.casefold() != actual_aumid.casefold()
+            )
+            title_match = bool(
+                expected and expected.issubset(title_tokens) and not aumid_conflict
+            )
             if identity in before:
                 # Reusing an already-running app is common for packaged apps
                 # and shell handoffs. A complete app-name token match is
