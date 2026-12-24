@@ -200,7 +200,7 @@ _UNSAFE_REGISTERED_APP_BASENAMES = {
 }
 _UNSAFE_REGISTERED_APP_PATTERN = re.compile(
     r"(?:unins\d*|uninstall(?:er)?|uninst|setup|install(?:er)?|repair|"
-    r"update(?:r)?|maintenance(?:tool)?)\.exe",
+    r".*update(?:r)?|maintenance(?:tool)?)\.exe",
     re.I,
 )
 
