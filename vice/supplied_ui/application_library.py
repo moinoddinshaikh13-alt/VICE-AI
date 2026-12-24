@@ -82,6 +82,13 @@ def application_launch_identity(application):
     if ntpath.basename(first).casefold() in {"explorer.exe", "explorer"} and len(parts) > 1:
         return "explorer-target:" + " ".join(parts[1:]).casefold()
 
+    if application.get("shortcut_target"):
+        target = str(application.get("shortcut_target") or "").strip()
+        arguments = str(application.get("shortcut_arguments") or "").strip()
+        if ntpath.splitext(target)[1].casefold() in {".exe", ".com"}:
+            return "path:" + ntpath.normcase(ntpath.normpath(target)) + (" args:" + arguments.casefold() if arguments else "")
+        return "shortcut-target:" + target.casefold() + (" args:" + arguments.casefold() if arguments else "")
+
     suffix = ntpath.splitext(first)[1].casefold()
     if suffix in {".exe", ".lnk"}:
         return "path:" + ntpath.normcase(ntpath.normpath(first))
