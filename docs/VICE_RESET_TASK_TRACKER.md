@@ -51,7 +51,7 @@
 3. CONV-02 — enforce current-message language matching: English input → English, Hinglish input → natural Hinglish, Hindi input → Hindi. The user's 99% English preference establishes the usual default for English or ambiguous messages; it does not override clearly Hinglish input. Track speech-recognition/code-switch defects separately in Phase 5.
 4. Audit follow-up/reference resolution, topic changes, clarification lifecycle and context compaction with realistic multi-turn cases.
 5. Make one evidence-backed change at a time, add regression tests, rerun the exact baseline, and preserve the best known report.
-6. Close Phase 2 only after human review and target-device Chat/Voice acceptance; then proceed to Phase 3 Memory and Continuity.
+6. Close Phase 2 only after human review and target-device Chat/Voice acceptance. The user has explicitly authorized Phase 3 to proceed first; return to this deferred checklist after Phase 3 closure.
 
 ## Phase 1 task register
 
