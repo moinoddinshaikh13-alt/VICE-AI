@@ -6,7 +6,7 @@ Persistent cookies/storage are used only after an explicit opt-in and only in
 VICE's own profile directory.
 """
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 import os
 import json
 import threading
@@ -23,6 +23,26 @@ MAX_ELEMENTS = 80
 MAX_TYPED_CHARS = 500
 NAVIGATION_TIMEOUT_MS = 15000
 ACTION_TIMEOUT_MS = 8000
+SEARCH_RESULTS_TIMEOUT_MS = 8000
+_SEARCH_ENGINE_QUERY_KEYS = {
+    "google.com": "q",
+    "bing.com": "q",
+    "duckduckgo.com": "q",
+    "youtube.com": "search_query",
+}
+_SEARCH_ENGINE_RESULT_SELECTORS = {
+    "google.com": "#search .MjjYud, #search a h3",
+    "bing.com": "#b_results .b_algo",
+    "duckduckgo.com": "[data-testid='result'], .result",
+    "youtube.com": "ytd-video-renderer, ytd-rich-item-renderer",
+}
+_HOST_REDIRECT_ALIASES = {
+    "youtube.com": frozenset({"youtube.com", "www.youtube.com"}),
+    "google.com": frozenset({"google.com", "www.google.com"}),
+    "github.com": frozenset({"github.com", "www.github.com"}),
+    "bing.com": frozenset({"bing.com", "www.bing.com"}),
+    "duckduckgo.com": frozenset({"duckduckgo.com", "www.duckduckgo.com"}),
+}
 
 class BrowserAutomationError(RuntimeError):
     pass
@@ -179,7 +199,7 @@ class BrowserAutomation:
                 route.abort()
                 return
             if is_main_frame:
-                if host not in self._allowed_domains:
+                if not self.is_domain_allowed(host):
                     route.abort()
                     return
                 current = self._page.url if self._page else ""
@@ -343,8 +363,54 @@ class BrowserAutomation:
     def current_url(self):
         return self._current_url
 
+    @staticmethod
+    def _host_alias_group(host):
+        normalized = str(host or "").strip().lower().rstrip(".")
+        for canonical, aliases in _HOST_REDIRECT_ALIASES.items():
+            if normalized in aliases:
+                return canonical
+        return normalized
+
     def is_domain_allowed(self, domain):
-        return str(domain).strip().lower().rstrip(".") in self._allowed_domains
+        host = str(domain).strip().lower().rstrip(".")
+        if not host:
+            return False
+        group = self._host_alias_group(host)
+        return any(self._host_alias_group(allowed) == group for allowed in self._allowed_domains)
+
+    def _verify_search_results(self, query):
+        """Verify both the exact submitted query and visible results on the final page."""
+        self._check_cancelled()
+        final_url = validate_public_url(self._page.url)
+        parsed = urlparse(final_url)
+        host = (parsed.hostname or "").lower().rstrip(".")
+        group = self._host_alias_group(host)
+        query_key = _SEARCH_ENGINE_QUERY_KEYS.get(group)
+        selectors = _SEARCH_ENGINE_RESULT_SELECTORS.get(group)
+        if not query_key or not selectors:
+            raise BrowserAutomationError(
+                "VICE cannot verify results on this unsupported search destination."
+            )
+        actual_queries = parse_qs(parsed.query, keep_blank_values=True).get(query_key, [])
+        if not actual_queries or actual_queries[0] != query:
+            raise BrowserAutomationError(
+                "The browser did not reach a results URL containing the exact requested search query."
+            )
+        try:
+            self._page.wait_for_selector(
+                selectors, state="visible", timeout=SEARCH_RESULTS_TIMEOUT_MS
+            )
+            visible_results = self._page.locator(selectors).count()
+        except Exception as exc:
+            raise BrowserAutomationError(
+                "The search page loaded, but VICE could not verify that visible results appeared."
+            ) from exc
+        if visible_results < 1:
+            raise BrowserAutomationError(
+                "The search page loaded, but no visible results were found."
+            )
+        self._check_cancelled()
+        return {"url": final_url, "result_count": visible_results}
 
     def status(self):
         self._assert_owner()
@@ -361,7 +427,7 @@ class BrowserAutomation:
         self._check_cancelled()
         safe = validate_public_url(url)
         host = (urlparse(safe).hostname or "").lower().rstrip(".")
-        if self._allowed_domains and host not in self._allowed_domains:
+        if self._allowed_domains and not self.is_domain_allowed(host):
             raise BrowserAutomationError(
                 f"{host} is not on this browser session's domain allowlist. "
                 f"Approve /browser allow {host} first."
@@ -380,9 +446,19 @@ class BrowserAutomation:
         finally:
             self._approved_navigation = False
         self._check_cancelled()
+        final_url = validate_public_url(self._page.url)
+        final_host = (urlparse(final_url).hostname or "").lower().rstrip(".")
+        if not self.is_domain_allowed(final_host):
+            raise BrowserAutomationError(
+                "The browser redirected to a hostname outside the approved domain group."
+            )
+        if response is not None and int(response.status) >= 400:
+            raise BrowserAutomationError(
+                f"The requested page returned HTTP {int(response.status)}; navigation was not verified."
+            )
         self._inventory.clear()
         self._typed_data_entered = False
-        self._current_url = self._page.url
+        self._current_url = final_url
         title = self._page.title()[:300]
         return {
             "url": self._page.url,
@@ -627,11 +703,17 @@ class BrowserAutomation:
         finally:
             self._approved_navigation = False
         self._check_cancelled()
+        verification = self._verify_search_results(value)
         self._navigation_count += 1
         self._inventory.clear()
         self._typed_data_entered = False
-        self._current_url = self._page.url
-        return {"url": self._page.url, "title": self._page.title()[:300]}
+        self._current_url = verification["url"]
+        return {
+            "url": verification["url"],
+            "title": self._page.title()[:300],
+            "result_count": verification["result_count"],
+            "query_verified": True,
+        }
 
     def history(self, operation):
         self._assert_owner()
