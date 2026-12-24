@@ -18,6 +18,10 @@ on:
         description: "Existing feature-checkpoint run ID to resume training from; blank extracts features"
         required: false
         default: ""
+      model_checkpoint_run_id:
+        description: "Existing model-checkpoint run ID to evaluate without retraining; blank trains a new model"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -33,6 +37,7 @@ env:
   PIPER_REPO: https://github.com/dscripka/piper-sample-generator.git
   CHECKPOINT_RUN_ID: ${{ inputs.checkpoint_run_id || (github.event_name == 'push' && '51446231669') || github.run_id }}
   FEATURE_CHECKPOINT_RUN_ID: ${{ inputs.feature_checkpoint_run_id || (github.event_name == 'push' && '51457756750') || github.run_id }}
+  MODEL_CHECKPOINT_RUN_ID: ${{ inputs.model_checkpoint_run_id || (github.event_name == 'push' && '51534815606') || github.run_id }}
 
 jobs:
   generate:
@@ -195,7 +200,7 @@ jobs:
   train:
     name: Train and export ONNX from feature checkpoint
     needs: features
-    if: ${{ always() && (needs.features.result == 'success' || needs.features.result == 'skipped') }}
+    if: ${{ always() && (needs.features.result == 'success' || needs.features.result == 'skipped') && (github.event_name != 'push' && inputs.model_checkpoint_run_id == '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -278,8 +283,8 @@ jobs:
 
   evaluate:
     name: Evaluate and publish candidate
-    needs: train
-    if: ${{ always() && needs.train.result == 'success' }}
+    needs: [train, features]
+    if: ${{ always() && (needs.train.result == 'success' || needs.train.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -295,7 +300,8 @@ jobs:
       - name: Restore model and held-out clip checkpoint
         uses: actions/download-artifact@v7
         with:
-          name: hey-vice-model-checkpoint-${{ github.run_id }}
+          name: hey-vice-model-checkpoint-${{ env.MODEL_CHECKPOINT_RUN_ID }}
+          run-id: ${{ env.MODEL_CHECKPOINT_RUN_ID }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: candidate-output
       - name: Download official feature models and preflight ONNX runtime

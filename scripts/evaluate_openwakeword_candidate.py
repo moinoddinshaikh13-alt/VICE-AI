@@ -61,6 +61,8 @@ def main() -> int:
       "negative_false_activation_rate":sum(x>=a.threshold for x in neg)/len(neg),
       "positive_score_min":min(pos),"positive_score_median":float(np.median(pos)),
       "positive_score_max":max(pos),"negative_score_max":max(neg),
+      "positive_scores":pos,"negative_scores":neg,
+      "threshold_sweep":{str(t):{"positive_recall":sum(x>=t for x in pos)/len(pos),"negative_false_activation_rate":sum(x>=t for x in neg)/len(neg)} for t in (0.5,0.7,0.8,0.85,0.9,0.92,0.93,0.94,0.95,0.97,0.99)},
       "note":"Synthetic held-out clips only; not a live microphone or false-activations-per-hour acceptance result."
     }
     a.report.write_text(json.dumps(report,indent=2)+"\n",encoding="utf-8")
