@@ -376,5 +376,29 @@ class ApplicationRecordReconciliationTests(unittest.TestCase):
         self.assertEqual(records[0]["version"], "2.0")
 
 
+class CandidateMetadataCollisionTests(unittest.TestCase):
+    def test_same_target_candidate_metadata_conflicts_are_not_guessed(self):
+        names = (
+            "_APP_CANDIDATE_RECORDS", "_APP_CANDIDATE_BY_IDENTITY",
+            "_APP_CANDIDATE_METADATA_CONFLICTS",
+        )
+        originals = {name: getattr(apps, name) for name in names}
+        try:
+            apps._APP_CANDIDATE_RECORDS = []
+            apps._APP_CANDIDATE_BY_IDENTITY = {}
+            apps._APP_CANDIDATE_METADATA_CONFLICTS = set()
+            executable = r"C:\\Apps\\Shared\\shared.exe"
+            apps._record_application_candidate("Shared App", [executable], publisher="Vendor A")
+            apps._record_application_candidate("Shared Alias", [executable], publisher="Vendor B")
+            apps._record_application_candidate("Shared Third Alias", [executable], publisher="Vendor C")
+            record = apps._APP_CANDIDATE_RECORDS[0]
+            self.assertNotIn("publisher", record)
+            self.assertIn("Shared Alias", record["aliases"])
+            self.assertIn("Shared Third Alias", record["aliases"])
+        finally:
+            for name, value in originals.items():
+                setattr(apps, name, value)
+
+
 if __name__ == "__main__":
     unittest.main()
