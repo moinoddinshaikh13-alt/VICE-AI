@@ -89,7 +89,6 @@ class SharedConversationRoutingTests(unittest.TestCase):
 
     def test_task_plan_uses_exact_recent_window_when_titles_are_duplicated(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
-        broker._ensure_task_step_state = lambda: None
         broker._load_action_state = lambda _conversation_id: {
             "last_app": {
                 "name": "Notepad", "title": "Untitled - Notepad",
