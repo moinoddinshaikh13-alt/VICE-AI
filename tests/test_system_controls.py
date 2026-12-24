@@ -126,6 +126,26 @@ class SystemControlCommandParsingTests(unittest.TestCase):
             expected_app_user_model_id="Vendor.WhatsApp!App",
         ))
 
+    def test_exact_approved_hwnd_selects_one_of_two_identically_titled_windows(self):
+        from vice.system_controls import _select_exact_window_handle
+        self.assertEqual(_select_exact_window_handle([10, 11], 11), 11)
+        with self.assertRaisesRegex(RuntimeError, "not uniquely available"):
+            _select_exact_window_handle([10, 11], None)
+        with self.assertRaisesRegex(RuntimeError, "not uniquely available"):
+            _select_exact_window_handle([10], 11)
+
+    def test_confirmation_dialog_is_not_reported_as_a_clean_close(self):
+        from vice.system_controls import _is_close_confirmation_window
+        self.assertTrue(_is_close_confirmation_window({
+            "class_name": "#32770", "title": "Save changes?",
+        }))
+        self.assertTrue(_is_close_confirmation_window({
+            "class_name": "Chrome_WidgetWin_1", "title": "Confirm Exit",
+        }))
+        self.assertFalse(_is_close_confirmation_window({
+            "class_name": "Chrome_WidgetWin_1", "title": "WhatsApp",
+        }))
+
     def test_policy_approval_binds_resolved_title_and_window_identity(self):
         from unittest.mock import patch
         from vice.policy import PolicyBroker

@@ -185,11 +185,18 @@ def _native_window_identity(hwnd, user32):
     if not buffer.value or not int(process_id.value):
         return None
     image_path = _process_image_path(int(process_id.value))
+    class_buffer = ctypes.create_unicode_buffer(256)
+    try:
+        user32.GetClassNameW(hwnd, class_buffer, len(class_buffer))
+        class_name = str(class_buffer.value or "")
+    except Exception:
+        class_name = ""
     return {
         "title": str(buffer.value), "hwnd": int(hwnd), "pid": int(process_id.value),
         "process_path": image_path,
         "process_name": ntpath.basename(image_path) if image_path else None,
         "app_user_model_id": _process_application_user_model_id(int(process_id.value)),
+        "class_name": class_name,
     }
 
 
@@ -378,6 +385,29 @@ def _matches_approved_window_identity(
     return True
 
 
+def _select_exact_window_handle(matches, expected_hwnd=None):
+    candidates = list(matches or ())
+    if expected_hwnd is not None:
+        try:
+            candidates = [item for item in candidates if int(item) == int(expected_hwnd)]
+        except (TypeError, ValueError):
+            candidates = []
+    if len(candidates) != 1:
+        raise RuntimeError("The exact approved visible window is not uniquely available.")
+    return candidates[0]
+
+
+def _is_close_confirmation_window(item):
+    if not isinstance(item, dict):
+        return False
+    if str(item.get("class_name") or "") == "#32770":
+        return True
+    return bool(re.search(
+        r"\\b(save|confirm|discard|unsaved|changes|overwrite)\\b",
+        str(item.get("title") or ""), re.I,
+    ))
+
+
 def _native_window_action(
     action, title, verification_timeout=2.0, expected_hwnd=None, expected_pid=None,
     expected_process_path=None, expected_app_user_model_id=None,
@@ -407,9 +437,10 @@ def _native_window_action(
 
     if not user32.EnumWindows(collect, 0):
         raise RuntimeError("Windows could not enumerate top-level windows.")
-    if len(matches) != 1:
-        raise RuntimeError("The exact approved visible window is not uniquely available.")
-    hwnd = matches[0]
+    # Identical titles are common (for example, two untitled Notepad windows).
+    # When an approval includes HWND, select that exact handle rather than
+    # rejecting or guessing among otherwise identical titles.
+    hwnd = _select_exact_window_handle(matches, expected_hwnd)
     live_identity = _native_window_identity(hwnd, user32)
     if expected_hwnd is not None or expected_pid is not None:
         try:
@@ -440,6 +471,25 @@ def _native_window_action(
     while True:
         if action == "close":
             verified = not bool(user32.IsWindow(hwnd))
+            if verified:
+                # Some applications replace the document window with a modal
+                # save/confirmation dialog. Do not report a clean close while
+                # a newly visible confirmation owned by the same process waits.
+                try:
+                    remaining = [
+                        item for item in list_visible_windows()
+                        if int(item.get("pid", -1)) == int(expected_pid or live_identity["pid"])
+                        and int(item.get("hwnd", -1)) != int(hwnd)
+                    ]
+                except Exception:
+                    remaining = []
+                prompts = [item for item in remaining if _is_close_confirmation_window(item)]
+                if prompts:
+                    prompt = str(prompts[0].get("title") or "a confirmation dialog")[:160]
+                    raise RuntimeError(
+                        f"'{title}' is waiting for {prompt}. VICE did not force-close the application; "
+                        "resolve the prompt and ask again."
+                    )
         elif action == "minimize":
             verified = bool(user32.IsIconic(hwnd))
         elif action == "maximize":
