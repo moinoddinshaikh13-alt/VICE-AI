@@ -63,6 +63,53 @@ class SharedConversationRoutingTests(unittest.TestCase):
         self._action_state_read.start()
         self.addCleanup(self._action_state_read.stop)
 
+    def test_verified_launch_persists_live_process_and_package_identity(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._load_action_state = lambda _conversation_id: {}
+        saved = {}
+        broker._save_action_state = lambda _conversation_id, updates: saved.update(updates) or True
+        proposal = Mock()
+        proposal.target = "WhatsApp"
+        proposal.parameters = ("explorer.exe", r"shell:AppsFolder\\Vendor.WhatsApp!App")
+        window = {
+            "title": "WhatsApp", "hwnd": 200, "pid": 100,
+            "process_path": r"C:\\Program Files\\WhatsApp\\WhatsApp.exe",
+            "app_user_model_id": "Vendor.WhatsApp!App",
+        }
+        with patch("vice.system_controls.list_visible_windows", return_value=[window]):
+            self.assertTrue(broker._persist_verified_action_result(
+                "42", "open_app", proposal,
+                "Application window detected: WhatsApp (PID 100, HWND 200)",
+            ))
+        self.assertEqual(saved["last_app"]["hwnd"], 200)
+        self.assertEqual(saved["last_app"]["pid"], 100)
+        self.assertEqual(saved["last_app"]["process_path"], window["process_path"])
+        self.assertEqual(saved["last_app"]["app_user_model_id"], window["app_user_model_id"])
+        self.assertTrue(saved["last_app"]["verified"])
+
+    def test_window_close_clears_only_matching_exact_recent_window(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        current = {
+            "name": "WhatsApp", "title": "WhatsApp", "hwnd": 200, "pid": 100,
+            "process_path": r"C:\\Program Files\\WhatsApp\\WhatsApp.exe",
+            "verified": True,
+        }
+        broker._load_action_state = lambda _conversation_id: {
+            "last_app": current, "previous_app": None,
+        }
+        saved = {}
+        broker._save_action_state = lambda _conversation_id, updates: saved.update(updates) or True
+        proposal = Mock()
+        proposal.target = "WhatsApp"
+        proposal.parameters = (
+            "close", "WhatsApp", "200", "100",
+            r"C:\\Program Files\\WhatsApp\\WhatsApp.exe", "",
+        )
+        self.assertTrue(broker._persist_verified_action_result(
+            "42", "window_action", proposal, "Window close verified for: WhatsApp",
+        ))
+        self.assertIsNone(saved["last_app"])
+
     def test_desktop_shutdown_stops_policy_and_cancels_pending_tasks(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._policy = FakePolicy()
