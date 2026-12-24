@@ -26,6 +26,18 @@ class ApplicationLibraryTests(unittest.TestCase):
             application_launch_identity(entries[1]),
         )
 
+    def test_same_launch_target_preserves_secondary_display_labels_as_aliases(self):
+        merged = merge_application_entries([
+            {"id": "Google Chrome", "name": "Google Chrome", "cmd": [r"C:\\Apps\\Chrome\\chrome.exe"]},
+            {"id": "Chrome", "name": "Chrome", "cmd": [r"C:\\Apps\\Chrome\\chrome.exe"]},
+        ])
+        self.assertEqual(len(merged), 1)
+        self.assertIn("Chrome", merged[0]["aliases"])
+        from vice.application_resolver import resolve_application
+        resolution = resolve_application("Chrome", merged, aliases={})
+        self.assertEqual(resolution.status, "matched")
+        self.assertEqual(resolution.application["name"], "Google Chrome")
+
     def test_prefers_normal_app_alias_over_help_alias_for_same_executable(self):
         entries = [
             {"id": "7-Zip Help", "name": "7-Zip Help", "cmd": [r"C:\Apps\7-Zip\7zFM.exe"]},
