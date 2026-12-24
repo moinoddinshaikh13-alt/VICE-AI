@@ -104,10 +104,11 @@ class SharedConversationRoutingTests(unittest.TestCase):
             expires_at=__import__("time").monotonic() + 60,
         )
         from vice.task_planner import TaskStep
-        broker.prepare_task_plan(
-            (TaskStep("window_action", "Untitled - Notepad", destination="close"),),
-            conversation_id="42",
-        )
+        with patch("vice.supplied_ui.vice_backend.load_config", return_value={"search_roots": []}):
+            broker.prepare_task_plan(
+                (TaskStep("window_action", "Untitled - Notepad", destination="close"),),
+                conversation_id="42",
+            )
         broker._policy.propose_window_action.assert_called_once_with(
             "close", "Untitled - Notepad",
             window_identity=broker._load_action_state("42")["last_app"],
