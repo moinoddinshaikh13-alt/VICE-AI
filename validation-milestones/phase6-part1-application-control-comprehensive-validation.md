@@ -50,3 +50,24 @@ Fast Validation run 51671502196 completed successfully:
 Window continuity now binds approved operations to HWND/PID plus executable path and packaged-app AUMID, rejects stale or mismatched live identity, persists verified process/package identity on launch, and updates the recent-window reference after switching back to a previous app. Regression coverage includes stale/reused handles, path/AUMID mismatches, identity persistence, close-state clearing, and activation swapping.
 
 A comprehensive CI run for this checkpoint is requested next. Physical Windows acceptance remains deferred until the user's requested full Phase 6 acceptance window.
+
+
+## Item 3 — Window continuity implementation checkpoint
+
+Source commit: 825b42417ec74f192107027604a84540add639be
+
+Fast Validation run 51674362102 passed both jobs:
+- Fast Python safety and action contracts: full regression suite, 2,154 tests passed, 19 skipped.
+- Sherpa real-model keyword and acoustic smoke: passed.
+
+Implementation completed in this checkpoint:
+1. Recent-window selection uses saved verified HWND/PID plus executable path/AUMID and revalidates the live window before approval. Duplicate window titles can be resolved through the exact saved HWND/PID instead of title-only guessing.
+2. A bounded per-conversation recent-window history tracks up to 20 verified windows independently. Opening a second window preserves the first; closing removes only the exact matching HWND/PID; the most recent remaining verified window becomes the follow-up target.
+3. Close uses a normal WM_CLOSE/window close request and never force-terminates the process. Close verification waits for the target HWND to disappear and detects common modal confirmation/save dialogs, returning a clear unresolved-prompt outcome instead of claiming a clean close.
+4. Minimize, maximize, restore and activate are verified by actual Windows window state/foreground read-back.
+5. Switching to the previous app uses its stored exact identity and refreshes the current HWND/PID/path/AUMID.
+6. Stale or replaced recent-window identities fail closed and are removed from conversation action state; VICE does not silently retarget a restarted process based only on a reused title or HWND.
+7. Chat/task execution and the application launcher persist verified launch state through the same conversation-scoped action-state mechanism; the voice path uses the same conversation request pipeline.
+8. Regression coverage includes duplicate titles, stale handles, process/package mismatches, recent-window history, exact close removal, previous-app activation and stale-state recovery.
+
+The earlier comprehensive validation run 51671898413 passed all 13 jobs, but it validated the preceding Item 3 source checkpoint (eeb858c8617da5e06c917888399d974ed55f4273). A fresh comprehensive run is required for the exact source commit above. Physical HP Victus acceptance remains deferred until all ten Phase 6 items are implemented, per user direction.
