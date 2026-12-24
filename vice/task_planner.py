@@ -339,7 +339,6 @@ def resolve_compound_app_search(request: str, available_applications):
     match = re.fullmatch(
         r"\s*(?:please\s+)?(?:open|launch|start)\s+(?P<app>[^,;.!?]+?)"
         r"\s+and\s+(?:then\s+)?search(?:\s+for)?\s+(?P<query>.+?)"
-        r"(?:\s+(?:on|using|with)\s+(?P<site>[a-z0-9.-]{1,60}))?"
         r"[.!?]*\s*",
         text, re.I,
     )
@@ -347,7 +346,7 @@ def resolve_compound_app_search(request: str, available_applications):
         return False, None
     app = match.group("app").strip()
     query = match.group("query").strip()
-    site = str(match.group("site") or "").casefold()
+    site = ""
     if not site:
         provider_suffix = re.fullmatch(
             r"(?P<query>.+?)\s+(?:on|using|with)\s+(?P<site>[a-z0-9.-]{1,60})",

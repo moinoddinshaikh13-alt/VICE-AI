@@ -66,6 +66,18 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
         self.assertEqual(urlsplit(url).hostname, "www.youtube.com")
         self.assertEqual(parse_qs(urlsplit(url).query)["search_query"], ["cats & dogs"])
 
+    def test_compound_app_search_without_provider_defaults_to_google(self):
+        from urllib.parse import urlsplit, parse_qs
+        from vice.task_planner import resolve_compound_app_search
+        recognized, plan = resolve_compound_app_search(
+            "Open Google Chrome and search for local weather",
+            [{"name": "Google Chrome", "cmd": [r"C:\Apps\chrome.exe"]}],
+        )
+        self.assertTrue(recognized)
+        self.assertIsNotNone(plan)
+        self.assertEqual(urlsplit(plan[1]).hostname, "www.google.com")
+        self.assertEqual(parse_qs(urlsplit(plan[1]).query)["q"], ["local weather"])
+
     def test_compound_app_search_does_not_guess_missing_or_ambiguous_targets(self):
         from vice.task_planner import resolve_compound_app_search
         recognized, plan = resolve_compound_app_search(
