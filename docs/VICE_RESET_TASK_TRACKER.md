@@ -2,8 +2,9 @@
 
 **Authority:** `docs/VICE_RESET_MASTER_DEVELOPMENT_PLAN.md`  
 **Branch:** `vice-reset`  
-**Last comprehensively regression-tested source SHA:** `6c2debd101427b8d736636a0507c346c70b574f9` (Comprehensive Run #2206: all 13 jobs passed, including Windows clean-install/package smoke)  
-**Updated:** 22 December 2026
+**Last comprehensively validated branch head:** `f5906d1ea7e645b0c906788e39a27451ce4809d6` (Comprehensive Run #2286: all 13 jobs passed, including Windows clean-install/package smoke)  
+**Phase 3 source change SHA:** `9048655ed96ec387c5d13eb14b645cf94153df6d` (Fast Validation #1165 passed)  
+**Updated:** 24 December 2026
 
 > This tracker is reset-specific. Historical trackers remain preserved as evidence and are not current status authority. A task is not complete without a commit plus the applicable test/CI/hardware evidence.
 
@@ -22,8 +23,8 @@
 | 0 | Baseline and branch isolation | CLOSED | Verified branch and baseline; no unapproved integration |
 | 1 | Architecture, configuration, dependency, packaging, documentation and CI audit | CLOSED — ACCEPTED | All audit deliverables complete; comprehensive CI, dependency/SBOM, Android and Windows package/installer gates passed |
 | 2 | Conversation intelligence and natural response | PAUSED — physical acceptance deferred by user; resume after current Phase 3 work | Human-reviewed local model baseline, accurate language matching (English/Hinglish/Hindi), accurate technical answers, context/follow-up evaluation, personality boundaries, Thinking ON/OFF reliability and Chat/Voice parity |
-| 3 | Memory and continuity | IN PROGRESS — implementation substantially integrated; final evidence and target-device acceptance remain open | Relevant memory retrieval, persistence, review/correction/deletion and stale-context isolation accepted |
-| 4 | Capability awareness and action outcome contract | OPEN | Live capability registry and typed, verified action outcomes accepted |
+| 3 | Memory and continuity | IMPLEMENTATION + CI COMPLETE — HP VICTUS PHYSICAL ACCEPTANCE PENDING | Complete all 16 evidence items; Fast #1165 and Comprehensive #2286 passed 13/13; complete the interactive target-device checklist before ACCEPTED/CLOSED |
+| 4 | Capability awareness and action outcome contract | IN PROGRESS — NEXT ACTIVE PHASE | Audit capability discovery, live capability registry, typed action outcomes, provenance, verification and approval boundaries; add regression tests and validate |
 | 5 | Voice pipeline and live interaction | OPEN | Windows Core Audio, wake-word, ASR, VAD, TTS, interruption and target-device acceptance |
 | 6 | PC application control and task execution | OPEN | Canonical main-application discovery, app aliases, supporting-file exclusion, reliable launch/close, UI automation and multi-step task verification |
 | 7 | Internet access and hybrid online/offline operation | COMPLETED — INITIAL BYOK RELEASE IMPLEMENTED AND COMPREHENSIVELY CI ACCEPTED; MANUAL DEVICE/LIVE-API CHECK REMAINS | Fast regression, red-team, native vault and security review evidence; complete cross-platform/package acceptance before closing |
@@ -33,11 +34,11 @@
 | 11 | End-to-end acceptance and release readiness | OPEN | Full regression, Windows/Android integration, reproducible release and user acceptance |
 
 
-## Current execution checkpoint — Phase 3 (user-authorized sequencing)
+## Current execution checkpoint — Phase 4 (Phase 3 device gate retained)
 
 **User decision:** defer Phase 2 physical/target-device acceptance for later and proceed with Phase 3 now. This is an explicit sequencing exception to the master roadmap's normal phase gate. Phase 2 is paused, not accepted or abandoned; its model-quality review and target-device VRAM/voice acceptance remain recorded below for later resumption. Phase 0 and Phase 1 remain CLOSED. Do not reopen them for ordinary work; reopen only if new evidence shows a baseline/audit defect.
 
-**Phase 3 current evidence:** the Phase 3 conversation-continuity work has now been merged into `vice-reset` at `5acbbaed84beca1ffbde10e3464ef0324b46fb49`. Fast Validation Run #1000 and Comprehensive Validation Run #2281 both passed on that exact HEAD; Run #2281 passed all 13 jobs. The Phase 3 16-item evidence matrix remains the detailed acceptance source. Most source implementation and automated regression work is present; target-Windows acceptance and the final closure review remain outstanding. See `docs/PHASE3_FINAL_EVIDENCE_MATRIX.md` and `docs/PHASE3_MEMORY_RETRIEVAL.md`.
+**Phase 3 current evidence:** implementation and automated validation are complete. The generic-term retrieval false-positive fix is in source SHA `9048655ed96ec387c5d13eb14b645cf94153df6d`; Fast Validation #1165 passed. Comprehensive Validation #2286 passed 13/13 jobs on branch head `f5906d1ea7e645b0c906788e39a27451ce4809d6`, including Windows clean-install/package smoke. Phase 3 is marked IMPLEMENTATION + CI COMPLETE, not fully accepted: only the interactive HP Victus checklist remains. See `docs/PHASE3_FINAL_EVIDENCE_MATRIX.md`, `docs/PHASE3_MEMORY_RETRIEVAL.md` and `docs/PHASE3_CONVERSATION_ISOLATION.md`.
 
 **Wake-word priority:** all wake-word research is ON HOLD until the user returns to it after the other phases. The consolidated handoff is `docs/WAKEWORD_RESEARCH_HANDOFF.md`. Preserve the production Sherpa path and the local openWakeWord candidate; do not retrain or change engines while paused.
 
@@ -67,8 +68,7 @@
 | P1-08 | Map runtime paths to tests and CI jobs | CI VALIDATED | 172 test modules / 1,900 AST test methods mapped to full unittest discovery; Fast Run #516 and Comprehensive Run #2189 passed 1,901 tests plus the Sherpa smoke; packaged-source run had 2 expected real-model/tooling skips |
 | P1-09 | Resolve relative imports, dynamic imports and worker/process edges | CI VALIDATED | AST: 859 internal edges, 0 unresolved relative imports, 56 dynamic/discovery sites and 32 process sites; Qwen JSONL worker, scheduler, UIA, app launch/discovery, setup, power, ACL and wireless boundaries classified |
 | P1-10 | Classify docs and reconcile authority/stale references | CI VALIDATED | File-by-file catalogue for 121 docs; README, CURRENT_STATE, inherited tracker and charter scope notices added; no historical files deleted or bulk-moved |
-| P1-11 | Create reset tracker and decision register | CI VALIDATED | This tracker and `docs/VICE_RESET_DECISION_REGISTER.md`; ADR-012 dependency parity accepted, ADR-013 lockfile workflow recorded |
-| P1-12 | Final Phase 1 review and exit decision | **CLOSED — ACCEPTED** | Comprehensive Run #2189 passed 13/13 jobs on lock-bearing SHA `7e5d01579d270a7da8bf8c2b66d34362ff881632`; architecture/config/import/process/test/docs audit, dependency/SBOM, Android and Windows package/installer gates satisfied |
+| P1-11 | Create reset tracker and decision register | CI VALIDATED | This tracker and `docs/VICE_RESET_DECISION_REGISTER.md`; ADR-012 dependency parity accepted, ADR-013 lockfile workflow recorded || P1-12 | Final Phase 1 review and exit decision | **CLOSED — ACCEPTED** | Comprehensive Run #2189 passed 13/13 jobs on lock-bearing SHA `7e5d01579d270a7da8bf8c2b66d34362ff881632`; architecture/config/import/process/test/docs audit, dependency/SBOM, Android and Windows package/installer gates satisfied |
 
 ## Cross-phase priority register
 
@@ -138,7 +138,6 @@
 - 2026-12-22: Corrected the Phase 2 task register to reflect the user's actual language preference: VICE must mirror the current message (English/Hinglish/Hindi), not force English for Hinglish input. Added a stronger rule against volunteering runtime telemetry in casual conversation, with regression assertions. Fast Validation #689 is running against source/test commit `453b5e891af8f49075ee6f0b8e4deeac0ab6a72f`; target-device Qwen3.5 quality and VRAM/ASR coexistence remain pending.
 
 - 2026-12-22: Fast Validation #689 passed on source/test SHA `453b5e891af8f49075ee6f0b8e4deeac0ab6a72f`: 1,950 tests passed (18 expected skips), including revised language-matching and runtime-telemetry prompt assertions; Sherpa real-model smoke passed. Added a cross-conversation summary-cache isolation regression in `tests/test_conversation_context.py`. Fast Validation #690 passed on `0b4046a003227c063e2a53768eef6fee4a615414`: 1,951 tests passed (18 expected skips), including `test_cached_summaries_are_isolated_between_conversations`; Sherpa real-model smoke passed.
-
 - 2026-12-22: Extended `scripts/voice_acceptance.py` to include per-engine GPU/`ollama ps` snapshots before and after every ASR run, including failures, and explicitly labels these as point-in-time rather than peak VRAM measurements. Added regression assertions and documented the limitation. This improves upcoming target-PC coexistence evidence without changing ASR device selection or production GPU policy.
 
 - 2026-12-22: Fast Validation #692 passed on `eb22d6028fdf48be23302a486fd3179ce34299a3`: 1,951 tests passed (18 expected skips), including per-engine voice resource snapshot assertions; Sherpa real-model smoke passed. `scripts/voice_acceptance.py` now records GPU/`ollama ps` before/after each ASR engine attempt, while explicitly noting that snapshots are not peak VRAM telemetry. No ASR selection policy or production model default changed.
@@ -197,8 +196,16 @@ Hosted fast/comprehensive validation and manual installation/account acceptance 
 
 ## 2026-12-24 — Phase 3 resumed; Phase 2 device acceptance deferred; wake-word work parked
 
-- User explicitly confirmed that Phase 2 physical testing is deferred and Phase 3 should proceed now. This is a user-authorized sequencing exception; Phase 2 remains paused and unaccepted.
-- Current `vice-reset` HEAD before this tracker update included Phase 3 conversation-continuity merge `5acbbaed84beca1ffbde10e3464ef0324b46fb49`.
-- Fast Validation Run #1000 and Comprehensive Validation Run #2281 both passed on that exact SHA; comprehensive Run #2281 passed 13/13 jobs.
-- Phase 3 is implementation-substantially-complete but not closed: see the 16-item matrix. The outstanding work is final evidence reconciliation, target-Windows interaction acceptance (conversation isolation, memory controls/retrieval, title/summary persistence and stale-context boundaries), and explicit closure review.
+- User explicitly confirmed that Phase 2 physical testing is deferred; Phase 2 remains paused and unaccepted. It will be resumed after Phase 3 device acceptance unless the user changes the sequence.
+- Phase 3 implementation and CI are complete: Fast #1165 passed on source SHA `9048655ed96ec387c5d13eb14b645cf94153df6d`; Comprehensive #2286 passed 13/13 jobs on branch head `f5906d1ea7e645b0c906788e39a27451ce4809d6`.
+- Phase 3 remains DEVICE ACCEPTANCE PENDING, not fully accepted/closed. The HP Victus interaction checklist covers conversation isolation, memory CRUD/retrieval, adversarial memory and secret redaction, title/summary persistence and stale-context boundaries.
+- Phase 4 is now the active development phase. Phase 3's physical checklist remains an outstanding acceptance gate and must be completed before Phase 3 can be marked ACCEPTED/CLOSED.
 - Created `docs/WAKEWORD_RESEARCH_HANDOFF.md` to preserve production Sherpa behavior, experimental openWakeWord Run #47 paths/results, branch references, artifacts, diagnostic findings, unresolved hypotheses and the exact next resume sequence. Wake-word development is ON HOLD and is scheduled for last.
+
+## 2026-12-24 — Phase 3 implementation/CI complete; Phase 4 started
+
+- Fast Validation #1165 passed: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51615254937 (source SHA `9048655ed96ec387c5d13eb14b645cf94153df6d`).
+- Comprehensive Validation #2286 passed 13/13 jobs: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51615713106 (branch head `f5906d1ea7e645b0c906788e39a27451ce4809d6`), including Windows clean-install/package smoke.
+- Phase 3 implementation and hosted CI are marked complete; HP Victus interactive acceptance remains pending. No physical-device pass is claimed.
+- Phase 4 (Capability Awareness and Action Outcome Contract) is now IN PROGRESS. First action: audit the current capability registry/discovery and action-result pipeline against the Phase 4 exit criteria, without rewriting working paths.
+- Phase 2 remains PAUSED by prior sequencing decision. Wake-word development remains ON HOLD and scheduled for last.
