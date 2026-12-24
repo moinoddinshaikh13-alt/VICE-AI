@@ -361,7 +361,7 @@ def resolve_compound_app_search(request: str, available_applications):
             or re.search(r"\b(?:and then|then)\b", app, re.I)):
         return True, None
     if site and site not in {"google", "youtube", "bing", "duckduckgo"}:
-        return False, None
+        return True, None
     site = site or "google"
     from vice.application_resolver import resolve_application
     resolution = resolve_application(app, available_applications)
