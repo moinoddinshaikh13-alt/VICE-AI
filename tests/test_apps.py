@@ -169,6 +169,45 @@ class ApplicationDiscoveryTests(unittest.TestCase):
         self.assertEqual(resolution.matches[0].matched_on, "default_alias")
 
 
+class PackagedApplicationDiscoveryTests(unittest.TestCase):
+    def test_same_display_name_preserves_distinct_valid_aumids_and_rejects_invalid_sibling(self):
+        payload = [
+            {"Name": "Example App", "AppID": "Vendor.Example!Main"},
+            {"Name": "Example App", "AppID": "Vendor.Example!Secondary"},
+            {"Name": "Example App", "AppID": "Vendor.Example!Bad\\\\Unsafe"},
+        ]
+        output = json.dumps(payload)
+        with patch("vice.apps.sys.platform", "win32"), patch(
+            "vice.apps.shutil.which", return_value="powershell.exe"
+        ), patch("vice.apps.subprocess.run", return_value=type(
+            "Result", (), {"returncode": 0, "stdout": output}
+        )()), patch.object(apps, "_APP_CANDIDATE_RECORDS", []), patch.object(
+            apps, "_APP_CANDIDATE_BY_IDENTITY", {}
+        ), patch.object(apps, "_APP_CANDIDATE_METADATA_CONFLICTS", set()), patch.object(
+            apps, "_APP_METADATA_CACHE", {}
+        ), patch.object(apps, "_APP_METADATA_CONFLICTS", set()):
+            found = apps._discover_packaged_apps()
+            candidates = [dict(item) for item in apps._APP_CANDIDATE_RECORDS]
+
+        self.assertEqual(found["example app"], [
+            "explorer.exe", "shell:AppsFolder\\\\Vendor.Example!Main"
+        ])
+        self.assertEqual(len(candidates), 2)
+        self.assertEqual(
+            {item["package_id"] for item in candidates},
+            {"Vendor.Example!Main", "Vendor.Example!Secondary"},
+        )
+        self.assertTrue(all("Bad" not in item["package_id"] for item in candidates))
+
+    def test_start_app_identity_rejects_malformed_id_even_when_name_is_valid(self):
+        self.assertFalse(apps._is_safe_start_app_identity(
+            "Example App", r"Vendor.Example!Bad\\Unsafe"
+        ))
+        self.assertTrue(apps._is_safe_start_app_identity(
+            "Example App", "Vendor.Example!Main"
+        ))
+
+
 class InstalledGameDiscoveryTests(unittest.TestCase):
     def test_epic_manifest_resolves_only_a_contained_executable(self):
         with tempfile.TemporaryDirectory() as directory:

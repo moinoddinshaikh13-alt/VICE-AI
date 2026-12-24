@@ -278,6 +278,19 @@ def _resolve_shortcut_metadata(shortcut_paths):
         return {}
 
 
+def _is_safe_start_app_identity(name, app_id):
+    """Validate each Start-app row independently before it becomes a launch target."""
+    label = str(name or "").strip()
+    identity = str(app_id or "").strip()
+    return bool(
+        _is_safe_app_label(label)
+        and identity
+        and len(identity) <= 260
+        and re.fullmatch(r"[A-Za-z0-9._!+-]+", identity)
+        and "!" in identity
+    )
+
+
 def _parse_start_apps(output):
     """Parse Get-StartApps JSON and retain only launchable packaged-app IDs."""
     try:
@@ -294,9 +307,7 @@ def _parse_start_apps(output):
             continue
         name = str(item.get("Name") or "").strip()
         app_id = str(item.get("AppID") or "").strip()
-        if (not _is_safe_app_label(name) or not app_id or len(app_id) > 260
-                or not re.fullmatch(r"[A-Za-z0-9._!+-]+", app_id)
-                or "!" not in app_id):
+        if not _is_safe_start_app_identity(name, app_id):
             continue
         found.setdefault(name.casefold(), ["explorer.exe", "shell:AppsFolder\\" + app_id])
     return found
@@ -332,7 +343,10 @@ def _discover_packaged_apps():
             if isinstance(item, dict):
                 name = str(item.get("Name") or "").strip()
                 app_id = str(item.get("AppID") or "").strip()
-                if name and app_id and name.casefold() in found:
+                # Validate this exact row, not merely its display name. A valid
+                # sibling row with the same name must never authorize a malformed
+                # or unsafe AppID to enter the candidate registry.
+                if _is_safe_start_app_identity(name, app_id):
                     _record_application_metadata(name, source="packaged_app", package_id=app_id)
                     _record_application_candidate(
                         name, ["explorer.exe", "shell:AppsFolder\\" + app_id],
