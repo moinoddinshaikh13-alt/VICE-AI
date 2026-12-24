@@ -142,7 +142,7 @@ jobs:
           name: hey-vice-generated-clips-${{ env.CHECKPOINT_RUN_ID }}
           run-id: ${{ env.CHECKPOINT_RUN_ID }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          path: .
+          path: candidate-output/hey_vice
       - name: Download official openWakeWord feature models and verify ONNX files
         run: |
           mkdir -p "$(python -c 'import openwakeword,pathlib; print(pathlib.Path(openwakeword.__file__).parent / "resources" / "models")')"
@@ -169,7 +169,7 @@ jobs:
           root=Path("candidate-output/hey_vice")
           root.mkdir(parents=True,exist_ok=True)
           counts={k:len(list((root/k).glob("*.wav"))) for k in ("positive_train","negative_train","positive_test","negative_test")}
-          print(json.dumps(counts,indent=2))
+          print("Restored WAV counts:", json.dumps(counts,indent=2), flush=True)
           assert counts["positive_train"]>=950 and counts["negative_train"]>=950, "Restored training WAV checkpoint incomplete"
           assert counts["positive_test"]>=190 and counts["negative_test"]>=190, "Restored held-out WAV checkpoint incomplete"
           (root/"clip-manifest.json").write_text(json.dumps(counts,indent=2))
