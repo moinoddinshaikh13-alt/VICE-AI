@@ -198,7 +198,6 @@ Do not delete or consolidate code or documentation merely because an earlier not
 
 ### Phase 2 — Conversation intelligence and natural response
 **Goal:** make conversation the centre of VICE.
-
 Use the user's “VICE Conversation Layer Prompt” as a behaviour specification, not as a prompt to paste blindly.
 
 Tasks:
@@ -398,7 +397,6 @@ These are user-observed findings from the 21 December 2026 test session and earl
 - User reports voice responses are robotic, too long and lack natural follow-ups.
 - VICE sometimes denies capabilities that are actually implemented.
 - VICE sometimes claims it lacks system permissions even when app launching exists.
-
 ### 5.4 UI
 - Chat create/switch/delete works, but first message overwrites a manually assigned title.
 - Notification panel does not follow selected VICE theme.
@@ -486,7 +484,7 @@ Update this table as work progresses. Do not mark a phase complete without evide
 | 2 Conversation intelligence | **In progress — Qwen3.5 default and Qwen3 Instruct fallback implemented; target-device acceptance open** | Config schema v5 migrates exact previous shipped defaults to `qwen3.5:4b`, preserves custom model choices, and configures `qwen3:4b-instruct-2507-q4_K_M` as fallback. The model router checks the installed inventory and falls back without downloads. Regression tests added on `feature/phase2-conversation-quality`; CI pending. | Complete VRAM/ASR coexistence, human review of the existing Qwen3.5 report and ten consecutive voice turns. Do not repeat the existing Qwen3 or Qwen3.5 conversation benchmarks. |
 
 | 3 Memory | Not started | | |
-| 4 Capability awareness | Not started | | |
+| 4 Capability awareness | **IN PROGRESS — ACTIVE PHASE (24 Dec 2026)** | Existing capability registry, live runtime facts, typed request outcomes and verified/unverified action results are present. Phase 4 audit must reconcile these into one authoritative live capability contract and the five required action outcome states; do not rewrite working foundations. | Audit and implement structured support/interface/health/dependency/permission/prerequisite/verification metadata; typed outcomes `VERIFIED_SUCCESS`, `PENDING_APPROVAL`, `FAILED`, `NOT_SUPPORTED`, `UNVERIFIED`; test false claims, timeouts, partial success and missing dependencies. |
 | 5 Live voice | Not started | | |
 | 6 PC control and UI automation | Not started | | |
 | 7 Online/offline | **Initial BYOK-01..06 implementation and comprehensive CI accepted; manual device/live API check remains** | Current-user Windows Credential Manager; fixed OpenAI registry and DNS-pinned HTTPS; per-turn exact-payload consent; current-message-only context; hard local spend reservations/usage ledger; text-only Responses adapter behind default-off flag. Fast Validation #51108792291 passed 2,020 tests (19 expected skips) and Sherpa smoke; Comprehensive Validation #51108792163 passed 13/13 jobs including Linux/Windows Python matrix, native Windows Credential Manager + SQLCipher/DPAPI/ACL, Android build, dependency/SBOM and clean-install/package smoke. | Physical installed-app acceptance and optional user-initiated live API smoke remain manual. Broader hybrid routing/provider expansion is not in this initial release. |
@@ -799,206 +797,12 @@ Consequences for the target architecture:
 
 ## 2026-12-22 — Single-session audit reconciliation
 
-The reset task tracker is now present and is the live task-status authority. The decision register is also present. Earlier sections in this master and inherited audit notes that say these artifacts are still to be created are historical checkpoints, not current instructions. The task tracker currently keeps Phase 1 **IN PROGRESS** because its exact configuration consumer map, AST/relative/dynamic import resolution, worker IPC mapping, full test-to-CI evidence and final documentation reconciliation are not yet supported by complete evidence. Do not use an older paragraph or milestone note to override the tracker. The configuration example contains 48 keys; it is not an exhaustive runtime-key registry. No application source, runtime data or package manifest was changed in this reconciliation.
+### Phase 4 active checkpoint — 24 December 2026
 
+Phase 3 implementation and hosted validation are complete (Fast #1165 and Comprehensive #2286, 13/13 jobs); the HP Victus physical acceptance gate remains open and is tracked in `docs/PHASE3_FINAL_EVIDENCE_MATRIX.md`.
 
-**2026-12-22 reconciliation commit:** `c57b21fcec83b018d98e5e636dd0368f18618f6c` updates the document inventory after the tracker/register were created. This is a documentation-only commit; it did not run source validation or close Phase 1.
+Phase 4 source audit confirms useful existing foundations: `vice/capabilities.py` contains a product capability registry and deterministic capability-question resolver; `vice/runtime_context.py` provides conservative runtime snapshots; `vice/request_outcome.py` preserves the shared Chat/Voice tuple contract with typed request categories; `vice/agent.py` distinguishes verified from accepted-unverified execution results; the supplied UI broker and tests already enforce several no-false-success and policy boundaries.
 
+The Phase 4 gap is not a missing foundation but an incomplete unified contract. The current registry entries contain keywords, prompt prefixes, interfaces, task operation names and prose summaries, but not authoritative structured implementation status, current interface exposure, service health/dependencies, prerequisites, permission requirements or verification methods. `RequestOutcome` kinds are request-flow categories (`answer`, `action_plan`, `policy_blocked`, etc.), while the executor currently exposes only `completed_verified` and `accepted_unverified`; neither alone provides the required five standardized action outcomes. The next batch must map every real dispatch/execution path and preserve the distinction between request classification, policy decision, execution result and user-facing wording.
 
-**Documentation reconciliation update:** `docs/VICE_RESET_DOCUMENTATION_CATALOGUE.md` classifies the 121 documentation files present at its inventory snapshot. Root-level README and CURRENT_STATE now explicitly scope their historical branch/CI claims to `feature/vice-complete-refinement`. No historical source-branch evidence was rewritten as reset-branch validation.
-
-
-### Latest VICE RESET session checkpoint — 22 December 2026 (Phase 1 closed)
-
-- Working branch: `vice-reset`; keep it isolated. PR #28 remains draft and unmerged.
-- Phase 0 is closed. Phase 1's architecture/config/import/process/test/documentation inventories are complete; final dependency-lock and package CI gates remain open.
-- Fast Validation Run #513 passed 1,901 tests, Python compilation, AST inventory and the Sherpa real-model keyword/acoustic smoke on `954b9f8e31e2af8d37d269c13023167d22c056fb`.
-- AST results: 300 Python files, 114 `vice/` modules, 172 test files, 1,900 named test functions/methods, 859 internal import edges, zero syntax errors and zero unresolved relative imports. 56 dynamic import/discovery and 32 process sites are classified.
-- Config results: 49 example keys mapped; 75 config-like literal keys including runtime-only UI/task state; all Python literal occurrences recorded. `app_name` has no Python occurrence; `live_show_listening_indicator` is validated/tested but not read at runtime. Full test/config groups are in `docs/VICE_RESET_CONFIGURATION_AND_DEPENDENCY_AUDIT.md`.
-- Dependency parity fixes and regression tests are committed. The old comprehensive run #2187 exposed three advisories in `uv==0.10.0`; project and both OS workflow pins now use `uv==0.13.4`. The dependency job now generates/checks and commits `uv.lock` using a write token scoped only to the final lock commit step.
-- Package audit: all 110 required paths exist. The checked-in release manifest is an older snapshot (391 listed paths; 134 tracked paths not listed); the package builder generates a fresh manifest in the release archive. Do not hand-edit the checked-in manifest.
-- Next exact gate: run Comprehensive Validation after the audit marker update; verify lock commit, Linux/Windows pip-audit and SBOM, Android build/tests and Windows clean-install/package smoke. Only then perform the final Phase 1 exit review.
-- No cloud provider, API key, model download, runtime config, database or user data was changed. No branch merge/rebase was performed.
-
-
-**Historical 2026-12-22 package-gate correction (superseded by Run #2189):** Comprehensive Run #2188 completed 12/13 jobs. All platform matrices, Android, dependency audits and SBOMs passed; package archive and import checks passed. One packaged-source Qt heartbeat test failed only because a busy Windows runner coalesced timer callbacks (6 observed vs 10 required). The test-only threshold was reduced to 3, preserving the multiple-callback responsiveness assertion. The correction was subsequently validated by Run #2189.
-
-
-**Historical 2026-12-22 lock-bearing checkpoint (superseded by the closure record below):** `uv.lock` is committed; Fast Validation #516 passed 1,901 tests and Sherpa real-model smoke on the lock-bearing source snapshot. At that checkpoint Comprehensive Run #2189 was still underway; it subsequently passed 13/13 jobs, including Windows package/installer smoke.
-
-
-**Phase 1 closure record:** all P1-01…P1-12 audit tasks are closed/CI-validated. The final exact CI gate is [Comprehensive Validation Run #2189](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50930039233), 13/13 jobs passed. The branch remains `vice-reset`; PR #28 remains draft and unmerged. Later changes to the master, tracker and audit documents are documentation-only closeout records; no production application source changed after the tested source SHA.
-
-
-## Latest continuation checkpoint — 22 December 2026: application aliases and security audit
-
-**Phase 1 remains CLOSED.** The next implementation work is tracked separately from the Phase 1 audit.
-
-### APP-01 — Calculator / calc alias correction
-
-- `vice/application_resolver.py` now applies built-in aliases to every retained inventory label, including secondary labels merged under one launch identity.
-- This closes the case where Windows discovery kept `Calculator` as a secondary label for a shared `calc.exe` identity but the resolver only applied the built-in `calc` alias to the primary display name.
-- Regression coverage added at resolver level and discovery-merge level. `tests/test_local_vision.py` also now guards against accidentally calling the vulnerable Pillow `ImageMath` API.
-- Fast Validation #520 passed 1,903 tests; Fast Validation #522 passed 1,904 tests, including both alias regressions and the ImageMath reachability guard. Sherpa real-model smoke passed in both.
-- [Comprehensive Run #2191](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51011380269) passed all 10 Linux/Windows Python and Android jobs but failed the Linux dependency audit on Pillow CVE-2026-137940. Windows dependency audit and clean-install/package smoke were skipped downstream. APP-01 is implementation/fast-CI validated; physical HP Victus voice/app-launch acceptance remains open.
-
-### SEC-01 — Security/privacy data-flow audit started
-
-- Added [`docs/VICE_RESET_SECURITY_PRIVACY_DATAFLOW_AUDIT.md`](VICE_RESET_SECURITY_PRIVACY_DATAFLOW_AUDIT.md).
-- Confirmed the primary model paths are local-only: Ollama is loopback-only with proxy inheritance disabled; ASR/wake/TTS model paths are local; document and image content are passed to local inference.
-- Browser automation is an intentional public-Internet path with a DNS-pinned public-only proxy, request-method restrictions, WebSocket blocking and cross-host restrictions after typed data. Search terms and browsing requests are sent to the sites the user chooses.
-- Android companion is opt-in, defaults to localhost, uses HTTPS certificate pinning, per-device HMAC/timestamp/nonce replay protection and biometric step-up for remote app launches. Android notification history is locally encrypted and is not forwarded to the PC.
-- No automatic analytics, telemetry or crash-report upload path was found in the source scan.
-- High-priority gap: live database encryption is OFF by default. Windows ACLs restrict the database to the current user, but this is not equivalent to encryption. The active supplied PySide6 UI exposes encrypted backup controls but not the full legacy migration/recovery/key-rotation workflow. No user DB/config/key was modified.
-- BYOK-01..06 are implemented and hosted-CI accepted on `vice-reset`: Windows Credential Manager vault, fixed OpenAI endpoint/model, DNS-pinned HTTPS, exact current-message consent, local hard-budget reservations/ledger, text-only Responses adapter, red-team coverage and security review. Cloud is default-off and explicitly selected per chat turn; no voice/background/history/tool route exists. Fast Validation #51108792291 passed 2,020 tests (19 expected skips); Comprehensive Validation #51108792163 passed 13/13 jobs. Manual installed-app/live-provider smoke remains. See `docs/VICE_BYOK_SECURITY_REVIEW.md`.
-
-### Current dependency blocker
-
-Pillow 13.0.0 is affected by [CVE-2026-137940](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9). VICE currently uses ordinary image decode/resize/convert/OCR operations and does not call the vulnerable `PIL.ImageMath` API; an AST guard now prevents introducing that API. This is a reachability mitigation, not a patched dependency. Pillow 13.1.0 is unreleased as of this checkpoint; do not pin a future version or suppress the advisory. Keep the comprehensive dependency/package gate open until a fixed stable release or a reviewed patched-wheel strategy is available.
-
-### Next priority order
-
-1. Continue SEC-01: complete network/data egress review and add negative tests for SSRF/DNS rebinding/redirects/browser requests/log content.
-2. SEC-03: design the encrypted-by-default policy for new installs and a safe migration/recovery/key-rotation flow in the supplied PySide6 UI. Do not change the user's live DB or encryption flag without a separately reviewed migration.
-3. SEC-04/05: storage inventory/deletion/retention and physical Windows Hello/Poco companion acceptance.
-4. SEC-02: complete BYOK-06 comprehensive cross-platform/package validation and manual installed-app/live-provider acceptance; keep other providers and broad hybrid routing closed.
-5. Re-run comprehensive dependency/SBOM/package validation when the Pillow advisory can be remediated.
-
-PR #28 remains draft and unmerged; all work remains on `vice-reset`.
-
-
-### Security continuation update — 22 December 2026
-
-- The initial privacy/data-flow audit is now in `docs/VICE_RESET_SECURITY_PRIVACY_DATAFLOW_AUDIT.md` on `vice-reset`.
-- Browser WebSocket protection was strengthened after the audit identified that the old `resource_type == "websocket"` check was not a reliable interception boundary. VICE now registers Playwright's dedicated `BrowserContext.route_web_socket("**/*", ...)` before page creation and closes each socket with policy code 1008 without connecting to the remote peer. This API is documented from Playwright 1.48 onward; the project browser extra requires Playwright >=1.50. Fast Validation #525 passed 1,905 tests.
-- Privacy storage inventory now counts VICE-managed ASR model files, Piper voice files, isolated ASR environments and shared Python environments. These are inventory-only and cannot be deleted through the category deletion helper. Fast Validation #528 passed 1,907 tests.
-- Faster-Whisper's Hugging Face cache and Ollama's external model store are still outside the VICE-managed inventory. No blanket deletion is provided for either.
-- The comprehensive validation remains blocked by Pillow 13.0.0 CVE-2026-137940 (Run #2191); do not suppress the advisory. VICE does not call the vulnerable ImageMath API, and an AST regression guard is in place, but the dependency is not yet patched.
-- Security work has identified a high-priority data-at-rest gap: SQLCipher encryption defaults off, and the active supplied PySide6 UI does not expose the complete legacy migration/recovery/key-rotation workflow. Next implement a reviewed supplied-UI protection flow without touching live user data or silently changing the encryption flag.
-- **Branch hygiene incident:** one creation call omitted the target branch and briefly created the security audit document on default branch `main`; it was immediately deleted in a follow-up commit and recreated on `vice-reset`. No production source or other files were changed on `main`; its current tree has no copy of the audit document. Continue all future file creation with explicit `branch: "vice-reset"`.
-
-
-### Database-encryption visibility checkpoint — 22 December 2026
-
-- The local read-only security report now shows whether SQLCipher database encryption is enabled. When disabled, it warns that Windows current-user ACLs are not equivalent to encryption. This is visibility only; it does not modify config or database state.
-- Fast Validation #530 passed 1,908 tests, including both enabled/disabled status cases and the Sherpa real-model smoke.
-- SEC-03 remains P0 and IN PROGRESS: the live database still defaults to plaintext SQLite; the active supplied PySide6 UI still lacks the full migration/recovery/key-rotation workflow present in legacy Tk. Next implementation must add a safe UI workflow with encrypted pre-migration backup, DPAPI master key, separately protected recovery file, staged SQLCipher conversion, integrity verification and atomic replacement. Do not silently change the encryption flag or touch an existing user DB.
-
-
-### SEC-03 continuation — opt-in database encryption migration UI
-
-- Added `vice/database_protection.py` and a supplied UI action under Tools → Data Protection to enable SQLCipher explicitly.
-- The workflow creates a full encrypted pre-migration backup including pairing state, verifies SQLCipher availability before creating artifacts, uses the DPAPI-protected key store, exports a distinct passphrase-protected recovery envelope outside the full VICE app-data root, decrypts and verifies that envelope, migrates through the existing staged SQLCipher backend, enables the config flag only after migration, and runs a final integrity check.
-- The full in-process operation is serialized by the database RLock. The UI warns the user to close other VICE instances; there is not yet a cross-process mutex.
-- Fast Validation Run #545's Python job passed 1,919 tests, including service orchestration and UI wiring. Sherpa real-model smoke was still in progress at the documentation checkpoint.
-- No real user DB/config/key was modified. Do not claim Windows hardware acceptance.
-- Remaining SEC-03 at this checkpoint: recovery-file import/key restoration and existing-key rotation controls in the supplied UI, policy decision for new-install encryption defaults, multi-process and power-loss acceptance, and physical Windows validation.
-- The comprehensive dependency/package gate is still separately blocked by Pillow 13.0.0 CVE-2026-137940 from Run #2191; this migration work does not remediate that advisory.
-
-
-### SEC-03 update — key rotation, missing-key recovery and startup gate
-
-- Extended `vice/database_protection.py` with a verified read-only status report, journal-aware key-rotation state, full-backup key rotation and missing-key recovery. Recovery validates the candidate key against the encrypted DB before installing it through DPAPI; it never overwrites an existing key file.
-- Tools → Data Protection now exposes verified status, enable encryption, rotate key and recover missing key controls. Actions are enabled only for matching verified database states.
-- Added `vice/supplied_ui/database_recovery.py`, a standalone recovery dialog with a background worker. `vice/supplied_ui/main.py` now checks database/key state before constructing `ViceMainWindow`, because that window loads chats/reminders and cannot initialize when the key is missing.
-- Startup handles a pending rotation journal before normal DB access. Status inspection itself is read-only and does not call the normal DB open path that can mutate a journal.
-- Fixed the SQLite header comparison to use the shared exact `_SQLITE_HEADER` constant; added regression coverage for plaintext/encrypted mismatch and pending journal state when the key file is absent.
-- [Fast Validation Run #569](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51021336810) passed 1,928 tests and both CI jobs, including Sherpa real-model smoke.
-- No live user DB/config/key was opened or changed. Missing-key recovery and startup journal recovery are implemented. Physical Windows/DPAPI/SQLCipher migration and recovery, power-loss and multi-process tests, and the default-encryption policy for new installs remain open. Invalid-existing-key recovery was implemented on 22 December 2026 and is awaiting its new Fast Validation result.
-- Comprehensive dependency/package validation remains separately blocked by Pillow 13.0.0 CVE-2026-137940 from Run #2191; do not conflate Fast Validation #569 with a clean dependency audit.
-
-
-### SEC-03 package integrity follow-through — 22 December 2026
-
-- The source package builder's explicit required-file gate now includes the supplied startup recovery dialog, its background worker, database-protection service, DPAPI key store, recovery envelope, key-rotation service, SQLCipher backend, Windows ACL/security settings, SQLCipher dependency manifest/installer and related tests.
-- Both Android-inclusive and Windows-only package tests assert those files are present in the generated archives.
-- Fast Validation Run #571 passed **1,928 tests** and Sherpa real-model keyword/acoustic smoke. Both package archive assertions passed.
-- Corrected the security audit and README to remove stale claims that the supplied UI lacked migration/recovery/rotation and that Windows CI had not exercised DPAPI/ACL.
-- SEC-03 remains open for physical Windows/DPAPI acceptance, real disposable-database migration/rotation/recovery on the HP Victus, cross-process/power-loss testing and the new-install encryption-default decision. Invalid-existing-key recovery is now implemented and awaiting Fast Validation. No live user database was touched.
-
-
-## P0 security follow-through — 22 December 2026
-
-### BYOK credential vault design
-
-The complete design and implementation record is in [VICE_BYOK_CREDENTIAL_VAULT_DESIGN.md](VICE_BYOK_CREDENTIAL_VAULT_DESIGN.md), with the source-level threat review in [VICE_BYOK_SECURITY_REVIEW.md](VICE_BYOK_SECURITY_REVIEW.md). BYOK-01..06 implement Windows Credential Manager Generic Credentials, one fixed OpenAI endpoint/model, DNS-pinned HTTPS, default-off per-turn exact-payload consent, current-message-only context, configurable hard local budget reservations, a text-only Responses adapter, red-team coverage and source-level security review. API keys are not serialized to config, SQLite, prompts, logs, backups or exports. Fast Validation #51108792291 passed 2,020 tests (19 expected skips) and Sherpa smoke. Comprehensive Validation #51108792163 passed 13/13 jobs. No live API key or provider request was used.
-
-### Pillow CVE-2026-137940 dependency removal
-
-Instead of suppressing the advisory or pinning an unreleased Pillow version, VICE source and direct dependency manifests now remove Pillow, pytesseract and PyAutoGUI:
-- Local vision uses bounded Qt QImageReader and in-memory JPEG encoding.
-- Screen capture uses MSS 10.2.0, which is dependency-free.
-- Visual clicks use native Windows SendInput and retain a screen-corner fail-safe.
-- OCR invokes the installed Tesseract executable with PNG bytes on stdin and parses bounded TSV output; no screenshot temp file or Python Pillow wrapper is required.
-- Added tests for Qt image decoding/scaling, MSS capture, Tesseract stdin/TSV parsing, native click flags/fail-safe and no-Pillow imports.
-- Updated pyproject.toml, system and desktop manifests, and requirements-test.txt.
-
-The committed universal uv.lock still needs regeneration from the changed manifests. Do not mark SEC-06 resolved until comprehensive Linux and Windows pip-audit, SBOM, package and installer jobs pass on the lock-updated source.
-
-### Disposable Windows SQLCipher/DPAPI acceptance
-
-Added scripts/windows_security_acceptance.py. It redirects LOCALAPPDATA, config, database, key, backup and recovery destinations into a disposable temporary sandbox and exercises real Windows DPAPI, SQLCipher migration, key rotation, missing-key recovery, integrity and ACL checks. The comprehensive Windows matrix now runs this harness on each supported Python version and uploads its JSON report. This provides hosted-Windows acceptance evidence, not physical HP Victus acceptance. The user's live database and key are never opened by the harness.
-
-### Current honest acceptance boundary
-
-- SEC-01 remains open for full network/log callsite review, cross-feature egress testing and physical device/LAN acceptance.
-- SEC-02 BYOK-01..06 implementation is complete and Comprehensive Validation #51108792163 passed 13/13 jobs. Manual installed-app/live-provider acceptance remains open. No user key or live provider request was used.
-- Existing SEC-03 service/UI paths have prior fast-CI and hosted-Windows evidence. The newly added invalid-existing-key recovery service/UI and its regression tests are awaiting Fast Validation; physical-device SQLCipher acceptance remains pending.
-- SEC-06 dependency source/manifests are changed; lock regeneration and comprehensive audit/SBOM/package validation are pending.
-- No live database, DPAPI key, provider credential or user device was modified.
-
-
-### SEC-03 continuation — invalid protected-key recovery
-
-On 22 December 2026, extended `recover_database_master_key()` with an explicit `replace_invalid_key` mode. The service first authenticates the selected recovery envelope and verifies its key against the live encrypted DB with `PRAGMA quick_check`. It then tests any existing protected key independently. A key that still opens the database is never replaced. An invalid regular key file is atomically moved to a unique sibling quarantine file after an identity recheck and exclusive destination reservation; its bytes are preserved. The recovered key is installed through the existing DPAPI store, which retains exclusive-create semantics. If installation fails after quarantine, the service attempts to restore the original file and reports the quarantine location if restoration fails.
-
-The startup recovery dialog and Tools → Data Protection flow now expose this path only when status is `key_invalid_or_database_corrupt`. A database-corruption case cannot trigger quarantine unless the separately recovered key itself passes the database integrity check. Regression coverage includes successful quarantine, refusal to replace a valid key and fail-closed behavior when the recovery key does not pass integrity. Fast Validation #711 passed 1,956 tests (18 expected skips) and Sherpa real-model smoke on `74abea472616af5154702edf3405c6a6a9056bdd`. Comprehensive Validation #2204 passed all 13/13 jobs, including Linux Python 3.11–3.14, Android, dependency lock/audit/SBOM, all four Windows Python 3.11–3.14 SQLCipher/DPAPI/ACL jobs, and Windows clean-install/package smoke. Each Windows security job passed its 1,956-test suite (2 expected skips) and disposable migration/rotation/missing-key/invalid-key recovery harness, including preservation of the original corrupt key bytes. Physical HP Victus, power-loss and cross-process acceptance gates and the new-install encryption-default decision remain open.
-
-
-### SEC-04 — Retention and user-directed deletion implementation — 22 December 2026
-
-The previous Tools → Data Protection page provided only a read-only filesystem inventory even though database category deletion and VICE-owned storage cleanup helpers already existed. The supplied UI now exposes both without adding automatic destructive retention:
-
-- Aggregate local database row-count inventory, with no record content displayed.
-- Confirmed category deletion for chat, memories, tasks/workflows, reminders, device history, notifications and audit events. Paired-device removal is deliberately restricted to the authenticated companion unpair/revoke flow because that flow clears live in-memory phone chat sessions; generic row deletion is refused.
-- Confirmed cleanup for VICE runtime logs, VICE backup archives, VICE recovery archives, the isolated VICE browser profile, browser settings and app watchlist. Backup/recovery warnings explain that these may be required for restore or key recovery.
-- Chat deletion is blocked while inference is active and clears the in-memory chat list and model summary cache after the database transaction succeeds.
-- Added the actual VICE ASR temp path (`ViceAI/temp/vice-asr-*.wav`) to the aggregate storage inventory; previously only the process-wide temp folder was scanned for audio prefixes.
-
-Retention contract: chats, memories, reminders, tasks/workflows, audit, notifications and paired-device records remain until authenticated revocation. Battery samples expire after 7 days and are capped at 500; replay nonces expire outside the 180-second request window. Stale ASR temporary WAVs older than 24 hours are cleaned when a new ASR temp file is created. Runtime logs rotate at 1 MB with three rotated files. Backups and recovery archives remain until user deletion. User-selected exports and phone transfer/share files are user-managed; shared Ollama/Hugging Face caches, models, environments, config, DB and security keys are not generic cleanup targets. Deleting a DB category does not erase historical copies in existing backups or exports.
-
-Detailed policy and acceptance checklist: [VICE_RESET_PRIVACY_RETENTION_DELETION_ACCEPTANCE.md](VICE_RESET_PRIVACY_RETENTION_DELETION_ACCEPTANCE.md).
-
-Regression coverage was added for the UI controls, chat in-memory cleanup, explicit task-step deletion including legacy orphan rows, audit/device-history/notification deletion, ASR temporary-audio inventory, 7-day battery/500-row retention, 180-second nonce expiry, authenticated paired-device revoke boundary and user-owned transfer/share exclusions. Fast Validation #736 and Comprehensive Validation #2206 passed on `6c2debd101427b8d736636a0507c346c70b574f9`. Comprehensive #2206 passed all 13/13 jobs: Linux Python 3.11–3.14, Windows Python 3.11–3.14 SQLCipher/DPAPI/ACL, Windows Python 3.14 core compatibility, Android companion build, Linux/Windows dependency lock/audit/SBOM, and Windows clean-install/installer/package smoke. Physical HP Victus storage-path/UI acceptance, review of actual log/backup/export copies and packet-capture/Android LAN acceptance remain open; hosted CI cannot perform these on the user's devices.
-
-
-
-### Approved AI mode expansion — FreeLLMAPI gateway
-
-The user approved a four-choice experience while preserving the existing local-first architecture:
-
-- **Automatic Cloud AI:** VICE connects to the user's local FreeLLMAPI desktop/server endpoint, using one unified key stored in Windows Credential Manager and the named `auto:vice-free` fallback chain. FreeLLMAPI owns provider selection, quota tracking, cooldowns and failover.
-- **Direct API:** retain the existing direct OpenAI BYOK adapter, exact per-request consent and local estimated-spend reservations.
-- **Local AI:** retain Ollama as the on-device per-turn option and fresh-install default.
-- **Private Mode:** persistent global lock that forces Local AI and blocks both cloud services at the UI and service layers; in-flight cloud cancellation is requested but cannot retract data already received by a provider.
-
-The first FreeLLMAPI adapter is loopback-only, text-only, non-streaming and current-message-only. It sends `auto:vice-free`, rejects tools/function calls, requires route attribution, does not retry, and never silently switches to Direct API or Ollama. The user must create/configure the named chain with recurring free/no-card routes only; VICE cannot independently verify upstream billing terms through the unified key. FreeLLMAPI is a separate install and must be manually configured. See `docs/VICE_FREELLMAPI_GATEWAY_INTEGRATION.md`.
-
-Hosted validation and manual PC installation/account acceptance are pending. Existing OpenAI and Ollama paths are preserved.
-
-
-## Phase 2 continuation — read-only candidate evaluation preparation (23 December 2026)
-
-Created isolated branch `feature/phase2-conversation-quality` from `vice-reset`; PR #30 targets `vice-reset` and remains draft/unmerged. The conversation acceptance harness previously used `load_config()`, which can persist additive schema migrations. It now reads `config.json` through `CONFIG_PATH` without invoking migrations, and regression tests verify byte-for-byte preservation and rejection of non-object config without rewriting it. Reports record the current `model`, `fast_model`, `reasoning_model` selectors and the explicitly pinned candidate, making clear that direct candidate evaluation does not exercise Quick/Auto/Think model routing.
-
-The user has now selected `qwen3.5:4b` as the default and `qwen3:4b-instruct-2507-q4_K_M` as fallback; config schema v5 and the model router implement this decision on the Phase 2 branch. The Qwen3.5 paired Chat/Voice Think OFF/ON report already exists (33/34 responses); do not repeat the benchmark. The remaining HP Victus gate is human review of that report, RTX 4050 VRAM sampling, Qwen3-ASR/Faster-Whisper coexistence and ten consecutive voice turns. Hosted validation of the model-default migration and fallback routing is pending.
-
-
-## Final local model selection — reconciled 23 December 2026
-
-The active selection is `qwen3.5:4b` for default, Quick, Auto and Think. `qwen3:4b-instruct-2507-q4_K_M` is the local fallback. The obsolete standalone `qwen3:4b` is not a shipped default, selectable model or runtime fallback. Its exact identifier remains only in the legacy config migration and regression fixtures so older installations are upgraded safely; historical benchmark records remain unchanged. `config.example.json`, schema v5 migration, model router, setup flow and README now agree. The target-device GPU/ASR coexistence and ten-turn voice acceptance remain the next Phase 2 gate.
-
-
-## Phase 2 progress update — VRAM-01 instrumentation (23 December 2026)
-
-The existing voice acceptance harness recorded only before/after GPU snapshots, so it could miss memory contention during ASR inference. Added a per-ASR-run background NVIDIA sampler to `scripts/voice_acceptance.py`: 0.5-second default interval (configurable 0.1–5 seconds), all detected NVIDIA GPUs, observed peak memory used, minimum free memory, peak utilization, sample counts and failures. Unsupported/missing telemetry is non-fatal and is labelled unavailable; observed maxima are sampled values, not hardware peak counters. Added regression coverage for multiple devices, N/A fields, aggregation, absent `nvidia-smi` and invalid intervals. No model choice, Ollama keep-alive/context, Qwen3-ASR 2.5 GiB CUDA gate, Faster-Whisper device selection or other runtime policy was changed. Fast Validation #737 (2,059 tests; 19 expected skips) and Comprehensive Validation #2207 (13/13 jobs) both passed for source SHA `50d98a551f168ca8f506e24e9b3a494b349438b8`. The Windows clean-install/package job also passed, including installer, application imports, voice-runtime imports, isolated neural-orb lifecycle test and 2,059 packaged-source regression tests (2 expected skips). The Phase 1 test package artifact was uploaded. The next acceptance step still requires running the benchmark on the HP Victus with Qwen3.5 resident and measuring Qwen3-ASR, Faster-Whisper and ten consecutive voice turns. Do not introduce a shared GPU scheduler until those measurements demonstrate contention.
+**First Phase 4 work batch:** complete a repository-wide source/test call-path audit for capability registry consumers, live health sources, permission/policy checks, action executor postconditions, and UI outcome presentation. Then define the minimal typed schema and migration plan before changing runtime code. Preserve existing behavior and compatibility; do not replace the shared broker or flatten all statuses into one enum.
