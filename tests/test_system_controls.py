@@ -96,7 +96,9 @@ class SystemControlCommandParsingTests(unittest.TestCase):
         ):
             proposal = PolicyBroker().propose_window_action("minimize", "Notepad")
         self.assertEqual(proposal.target, "Untitled - Notepad")
-        self.assertEqual(proposal.parameters, ("minimize", "Untitled - Notepad", "10", "100"))
+        self.assertEqual(
+            proposal.parameters, ("minimize", "Untitled - Notepad", "10", "100", "", "")
+        )
 
     def test_new_window_can_match_executable_even_when_title_does_not(self):
         from unittest.mock import patch

@@ -349,7 +349,7 @@ def resolve_visible_window(query):
     return matches[0]
 
 
-def _native_window_action(action, title, verification_timeout=2.0, expected_hwnd=None, expected_pid=None):
+def _native_window_action(\n    action, title, verification_timeout=2.0, expected_hwnd=None, expected_pid=None,\n    expected_process_path=None, expected_app_user_model_id=None,\n):
     """Control a uniquely titled visible window using native Win32 APIs.
 
     This avoids making a third-party pygetwindow installation a hard
@@ -385,9 +385,26 @@ def _native_window_action(action, title, verification_timeout=2.0, expected_hwnd
             expected_pid = int(expected_pid)
         except (TypeError, ValueError) as exc:
             raise PermissionError("Approved window identity is invalid.") from exc
+        expected_path = str(expected_process_path or "").strip()
+        expected_aumid = str(expected_app_user_model_id or "").strip()
+        live_path = str((live_identity or {}).get("process_path") or "").strip()
+        live_aumid = str((live_identity or {}).get("app_user_model_id") or "").strip()
+        path_mismatch = bool(
+            expected_path and live_path
+            and ntpath.normcase(ntpath.normpath(expected_path))
+            != ntpath.normcase(ntpath.normpath(live_path))
+        )
+        aumid_mismatch = bool(
+            expected_aumid and live_aumid
+            and expected_aumid.casefold() != live_aumid.casefold()
+        )
+        identity_unavailable = bool(
+            (expected_path and not live_path) or (expected_aumid and not live_aumid)
+        )
         if (live_identity is None or int(hwnd) != expected_hwnd
                 or live_identity["pid"] != expected_pid
-                or live_identity["title"] != title):
+                or live_identity["title"] != title
+                or path_mismatch or aumid_mismatch or identity_unavailable):
             raise PermissionError(
                 "The approved window identity changed or became stale. No window action was sent."
             )
@@ -456,7 +473,7 @@ def _wait_for_window_action(window, action, pygetwindow, timeout_seconds=2.0):
         time.sleep(0.1)
 
 
-def window_action(action, title, verification_timeout=2.0, expected_hwnd=None, expected_pid=None):
+def window_action(\n    action, title, verification_timeout=2.0, expected_hwnd=None, expected_pid=None,\n    expected_process_path=None, expected_app_user_model_id=None,\n):
     allowed = {"minimize", "maximize", "restore", "activate", "close"}
     if action not in allowed:
         raise ValueError("Only close, minimize, maximize, restore and activate are supported.")
@@ -468,6 +485,8 @@ def window_action(action, title, verification_timeout=2.0, expected_hwnd=None, e
         return _native_window_action(
             action, title, verification_timeout,
             expected_hwnd=expected_hwnd, expected_pid=expected_pid,
+            expected_process_path=expected_process_path,
+            expected_app_user_model_id=expected_app_user_model_id,
         )
 
     # Keep the adapter for non-Windows development and existing test doubles.

@@ -404,7 +404,11 @@ class PolicyBroker:
         resolved_title = str(identity["title"])
         return self._create(
             "window_action", resolved_title,
-            [action, resolved_title, str(identity["hwnd"]), str(identity["pid"])]
+            [
+                action, resolved_title, str(identity["hwnd"]), str(identity["pid"]),
+                str(identity.get("process_path") or ""),
+                str(identity.get("app_user_model_id") or ""),
+            ],
         )
 
     def propose_ui_inspection(self, title):

@@ -238,12 +238,15 @@ class WindowCloseApprovalTests(unittest.TestCase):
     def test_close_window_action_uses_normal_window_adapter_and_logs_result(self):
         proposal = ActionProposal(
             action_id="window-close", operation="window_action",
-            target="Untitled - Notepad", parameters=("close", "Untitled - Notepad", "5678", "1234"),
+            target="Untitled - Notepad", parameters=("close", "Untitled - Notepad", "5678", "1234", r"C:\Apps\notepad.exe", ""),
             fingerprint="window-close-fingerprint", expires_at=0,
         )
         with patch("vice.system_controls.window_action", return_value="Window close verified for: Untitled - Notepad") as close, patch("vice.database.log_event") as log:
             result = execute_approved(proposal)
-        close.assert_called_once_with("close", "Untitled - Notepad", expected_hwnd="5678", expected_pid="1234")
+        close.assert_called_once_with(
+            "close", "Untitled - Notepad", expected_hwnd="5678", expected_pid="1234",
+            expected_process_path=r"C:\Apps\notepad.exe", expected_app_user_model_id="",
+        )
         self.assertIn("Window close verified", result)
         log.assert_called_once_with("window-close", "executed", result)
 
