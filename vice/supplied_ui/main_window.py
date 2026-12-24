@@ -2605,9 +2605,12 @@ class ViceMainWindow(QMainWindow):
             "surface": str(surface),
             "chat_obj": chat_obj,
         }
+        context_messages = list((chat_obj or {}).get("messages") or [])[-8:]
         try:
             self.browser_worker.submit(
-                request_id, "run_workflow", request=str(text)
+                request_id, "run_workflow",
+                request=str(text),
+                context_messages=context_messages,
             )
             self.statusBar().showMessage(
                 "VICE is working through the browser request and will verify each safe step.",
@@ -2763,7 +2766,7 @@ class ViceMainWindow(QMainWindow):
                     self.orb.set_orb_state("idle")
                     self.voice_status_lbl.setText(
                         "Browser workflow finished." if state == "verified"
-                        else "Browser workflow paused safely."
+                        else "Browser workflow needs review."
                     )
             return
         if operation.startswith("propose_"):
@@ -7594,6 +7597,24 @@ class ViceMainWindow(QMainWindow):
             return
         c = next((x for x in self.chats if x["id"] == self.active_chat_id), None)
         if not c:
+            return
+        # Browser actions remain local even when the selected chat response provider
+        # is cloud-based; do not send website commands to an external model.
+        from vice.browser_planner import is_browser_workflow_request
+        browser_open = bool(
+            isinstance(getattr(self, "_browser_status", None), dict)
+            and self._browser_status.get("open")
+        )
+        if is_browser_workflow_request(text, browser_open=browser_open):
+            self.chat_input.clear()
+            if not c["messages"] and str(c.get("title") or "New chat") == "New chat":
+                c["title"] = text[:34]
+                rename_chat(c["id"], c["title"])
+                self._render_recent_chats()
+            append_chat_message(c["id"], "user", text)
+            c["messages"].append({"role": "user", "content": text})
+            self._load_active_chat()
+            self._start_browser_workflow(text, "chat", c)
             return
         ai_config = load_config()
         selected_ai_mode = str(

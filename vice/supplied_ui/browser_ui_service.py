@@ -143,7 +143,7 @@ class BrowserWorkspaceService:
             raise RuntimeError("Open a URL in the VICE-managed browser first.")
         return self.browser.inspect()
 
-    def run_workflow(self, request):
+    def run_workflow(self, request, context_messages=None):
         """Execute a bounded, inspect-after-each-step browser workflow."""
         if self._planner_client is None:
             raise RuntimeError("Natural-language browser planning is unavailable in this session.")
@@ -158,13 +158,24 @@ class BrowserWorkspaceService:
         completed = []
         for _index in range(MAX_BROWSER_WORKFLOW_STEPS):
             self.coordinator.require_running()
-            action = planner.next_action(str(request), page, completed)
+            action = planner.next_action(
+                str(request), page, completed,
+                conversation_context=context_messages,
+            )
             if action.operation in {"done", "unsupported"}:
                 if action.operation == "done" and page is not None:
+                    last_result = completed[-1].get("result", {}) if completed else {}
+                    verified = bool(
+                        last_result.get("destination_verified")
+                        or last_result.get("query_verified")
+                    )
                     return {
-                        "state": "verified",
-                        "verified": True,
-                        "message": action.explanation,
+                        "state": "verified" if verified else "unverified",
+                        "verified": verified,
+                        "message": (
+                            action.explanation if verified else
+                            "The planner believes the goal is complete, but VICE could not independently verify the final action."
+                        ),
                         "url": page.get("url", ""),
                         "title": page.get("title", ""),
                         "completed_actions": completed,
@@ -219,11 +230,20 @@ class BrowserWorkspaceService:
                     "completed_actions": completed,
                 }
 
+            evidence = {
+                key: result[key]
+                for key in (
+                    "url", "title", "status", "query_verified",
+                    "result_count", "destination_verified",
+                )
+                if isinstance(result, dict) and key in result
+            }
             completed.append({
                 "operation": action.operation,
                 "target": action.target,
                 "element_id": action.element_id,
                 "explanation": action.explanation,
+                "result": evidence,
             })
             page = self.inspect()
         return {
