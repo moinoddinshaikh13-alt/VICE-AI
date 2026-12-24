@@ -253,7 +253,10 @@ def wait_for_new_application_window(
                 item, executable_path=executable_path, process_id=process_id
             )
             title_tokens = set(re.findall(r"[a-z0-9]+", identity[2].casefold()))
-            title_match = bool(expected and expected.intersection(title_tokens))
+            # Require every meaningful app-name token in the title. A single
+            # shared word (for example "Control" in an unrelated dialog) is
+            # not enough evidence to associate a window with this launch.
+            title_match = bool(expected and expected.issubset(title_tokens))
             if identity in before:
                 if executable_match:
                     existing_matches.append(item)
