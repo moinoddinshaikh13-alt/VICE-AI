@@ -343,18 +343,18 @@ def resolve_compound_app_search(request: str, available_applications):
 
     text = str(request or "").strip()
     match = re.fullmatch(
-        r"\\s*(?:please\\s+)?(?:open|launch|start)\\s+(?P<app>[^,;.!?]+?)"
-        r"\\s+and\\s+(?:then\\s+)?search(?:\\s+for)?\\s+(?P<query>.+?)"
-        r"[.!?]*\\s*",
+        r"\s*(?:please\s+)?(?:open|launch|start)\s+(?P<app>[^,;.!?]+?)"
+        r"\s+and\s+(?:then\s+)?search(?:\s+for)?\s+(?P<query>.+?)"
+        r"[.!?]*\s*",
         text, re.I,
     )
     site = ""
     if match is None:
         match = re.fullmatch(
-            r"\\s*(?:please\\s+)?(?:open|launch|start)\\s+(?P<app>[^,;.!?]+?)"
-            r"\\s*,?\\s*(?:and\\s+)?(?:visit|go\\s+to|navigate\\s+to)\\s+"
-            r"(?P<site>[a-z0-9.-]{1,60})\\s+and\\s+search(?:\\s+for)?\\s+"
-            r"(?P<query>.+?)[.!?]*\\s*",
+            r"\s*(?:please\s+)?(?:open|launch|start)\s+(?P<app>[^,;.!?]+?)"
+            r"\s*,?\s*(?:and\s+)?(?:visit|go\s+to|navigate\s+to)\s+"
+            r"(?P<site>[a-z0-9.-]{1,60})\s+and\s+search(?:\s+for)?\s+"
+            r"(?P<query>.+?)[.!?]*\s*",
             text, re.I,
         )
         if match is None:
@@ -364,7 +364,7 @@ def resolve_compound_app_search(request: str, available_applications):
     query = match.group("query").strip()
     if not site:
         provider_suffix = re.fullmatch(
-            r"(?P<query>.+?)\\s+(?:on|using|with)\\s+(?P<site>[a-z0-9.-]{1,60})",
+            r"(?P<query>.+?)\s+(?:on|using|with)\s+(?P<site>[a-z0-9.-]{1,60})",
             query, re.I,
         )
         if provider_suffix:
@@ -379,7 +379,7 @@ def resolve_compound_app_search(request: str, available_applications):
     site = site_aliases.get(site, site)
     if (not app or len(app) > 100 or not query or len(query) > 300
             or any(ord(ch) < 32 for ch in app + query)
-            or re.search(r"\\b(?:and then|then)\\b", app, re.I)):
+            or re.search(r"\b(?:and then|then)\b", app, re.I)):
         return True, None
     if site and site not in {"google", "youtube", "bing", "duckduckgo"}:
         return True, None
