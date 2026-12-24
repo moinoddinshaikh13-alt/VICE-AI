@@ -38,6 +38,14 @@ class ApplicationLibraryTests(unittest.TestCase):
         self.assertEqual(resolution.status, "matched")
         self.assertEqual(resolution.application["name"], "Google Chrome")
 
+    def test_conflicting_metadata_for_same_launch_target_is_not_guessed(self):
+        merged = merge_application_entries([
+            {"id": "Example", "name": "Example", "cmd": [r"C:\\Apps\\Example.exe"], "publisher": "Vendor A"},
+            {"id": "Example Alias", "name": "Example Alias", "cmd": [r"C:\\Apps\\Example.exe"], "publisher": "Vendor B"},
+        ])
+        self.assertEqual(len(merged), 1)
+        self.assertNotIn("publisher", merged[0])
+
     def test_prefers_normal_app_alias_over_help_alias_for_same_executable(self):
         entries = [
             {"id": "7-Zip Help", "name": "7-Zip Help", "cmd": [r"C:\Apps\7-Zip\7zFM.exe"]},
