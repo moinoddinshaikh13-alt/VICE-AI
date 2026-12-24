@@ -1,7 +1,7 @@
 # Phase 3 — Work Package B: Memory Retrieval and User Control
 
-**Implementation branch:** `feature/phase3-memory-continuity` (merged into `vice-reset`)  
-**Status:** Implementation and regression coverage integrated; previous Fast/Comprehensive CI passed before a follow-up generic-term false-positive hardening change. Fresh Fast/Comprehensive CI and target-device acceptance remain pending.
+**Implementation branch:** `vice-reset`  
+**Status:** IMPLEMENTATION COMPLETE — Fast #1165 and Comprehensive #2286 passed; HP Victus physical acceptance remains pending.
 
 ## Findings
 
@@ -59,4 +59,9 @@
 - Confirm manually renamed chats remain unchanged after first message, restart and chat switching.
 - Review memory prompt injection and secret-redaction behavior using adversarial saved entries.
 
-No target-device behavior is claimed as tested until these checks are recorded.
+No target-device behavior is claimed as tested until these checks are recorded. The remaining work is exclusively interactive HP Victus acceptance; the implementation and hosted validation gate are complete.
+
+
+## Final hosted validation — 24 December 2026
+
+The generic-term false-positive guard and regression test are included in source SHA `9048655ed96ec387c5d13eb14b645cf94153df6d`. Fast Validation #1165 passed. Comprehensive Validation #2286 passed 13/13 jobs on `vice-reset` head `f5906d1ea7e645b0c906788e39a27451ce4809d6`. Remaining: target-device retrieval-quality and memory CRUD acceptance only.
