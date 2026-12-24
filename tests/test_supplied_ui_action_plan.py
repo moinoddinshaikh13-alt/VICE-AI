@@ -168,7 +168,7 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
             [
                 ("system_volume", "Windows master volume 35%", ("35",)),
                 ("system_brightness", "Primary display brightness 70%", ("70",)),
-                ("window_action", "Untitled - Notepad", ("minimize", "Untitled - Notepad", "123", "456")),
+                ("window_action", "Untitled - Notepad", ("minimize", "Untitled - Notepad", "123", "456", "", "")),
             ],
         )
         self.broker.reject_task_plan([item["action_id"] for item in prepared])

@@ -861,11 +861,17 @@ class WindowsActionBroker:
             current_app = prior_state.get("last_app")
             previous_app = prior_state.get("previous_app")
 
-            def _matches_app_reference(reference):
+            def _matches_app_reference(reference, require_same_window=True):
                 if not isinstance(reference, dict) or reference.get("verified") is not True:
                     return False
-                # Prefer the exact HWND/PID tuple carried by the approved action.
-                # Fall back to the title/name only for legacy saved references.
+                title_matches = window_title.casefold() in {
+                    str(reference.get("title") or "").casefold(),
+                    str(reference.get("name") or "").casefold(),
+                }
+                if not title_matches:
+                    return False
+                if not require_same_window:
+                    return True
                 try:
                     action_hwnd = int(parameters[2]) if len(parameters) > 2 else None
                     action_pid = int(parameters[3]) if len(parameters) > 3 else None
@@ -876,12 +882,9 @@ class WindowsActionBroker:
                         int(reference.get("hwnd", -1)) == action_hwnd
                         and int(reference.get("pid", -1)) == action_pid
                     )
-                return window_title.casefold() in {
-                    str(reference.get("title") or "").casefold(),
-                    str(reference.get("name") or "").casefold(),
-                }
+                return True
 
-            if action == "activate" and _matches_app_reference(previous_app):
+            if action == "activate" and _matches_app_reference(previous_app, require_same_window=False):
                 activated = dict(previous_app)
                 activated["title"] = window_title[:300]
                 try:
