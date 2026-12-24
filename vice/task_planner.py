@@ -337,10 +337,10 @@ def resolve_compound_app_search(request: str, available_applications):
 
     text = normalize_action_verb(request)
     match = re.fullmatch(
-        r"\\s*(?:please\\s+)?(?:open|launch|start)\\s+(?P<app>[^,;.!?]+?)"
-        r"\\s+and\\s+(?:then\\s+)?search(?:\\s+for)?\\s+(?P<query>.+?)"
-        r"(?:\\s+(?:on|using|with)\\s+(?P<site>google|youtube|bing|duckduckgo))"
-        r"[.!?]*\\s*",
+        r"\s*(?:please\s+)?(?:open|launch|start)\s+(?P<app>[^,;.!?]+?)"
+        r"\s+and\s+(?:then\s+)?search(?:\s+for)?\s+(?P<query>.+?)"
+        r"(?:\s+(?:on|using|with)\s+(?P<site>google|youtube|bing|duckduckgo))"
+        r"[.!?]*\s*",
         text, re.I,
     )
     if not match:
@@ -350,7 +350,7 @@ def resolve_compound_app_search(request: str, available_applications):
     site = match.group("site").casefold()
     if (not app or len(app) > 100 or not query or len(query) > 300
             or any(ord(ch) < 32 for ch in app + query)
-            or re.search(r"\\b(?:and then|then)\\b", app, re.I)):
+            or re.search(r"\b(?:and then|then)\b", app, re.I)):
         return True, None
     resolution = resolve_application(app, available_applications)
     if resolution.status != "matched" or not resolution.application:
@@ -363,7 +363,6 @@ def resolve_compound_app_search(request: str, available_applications):
         "duckduckgo": "https://duckduckgo.com/?q=" + encoded,
     }
     return True, (dict(resolution.application), destinations[site])
-
 
 def resolve_explicit_app_launch_result(request: str, available_applications, *, normalized=False):
     """Resolve an explicit app launch against the shared installed inventory."""
