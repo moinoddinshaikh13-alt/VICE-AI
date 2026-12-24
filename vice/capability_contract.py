@@ -63,7 +63,7 @@ _CONTRACT_METADATA = {
     "models": ("implemented", ("ollama_client", "installed_model_inventory"),
         ("ollama_reachable", "selected_model_installed"), "explicit_model_selection_and_cloud_consent_if_applicable",
         "server_inventory_and_successful_inference"),
-    "integrations": ("deferred", (), ("authorized_external_connection",),
+    "integrations": ("deferred", ("authorized_external_connection",), ("authorized_external_connection",),
         "explicit_external_account_authorization", "provider_connection_and_scoped_response"),
 }
 
