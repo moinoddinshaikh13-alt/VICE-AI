@@ -190,6 +190,7 @@ class BrowserIntentRoutingTests(unittest.TestCase):
         action = planner.next_action("Search YouTube for Manchester United", page, [])
         self.assertEqual(action.operation, "search")
         self.assertEqual(action.element_id, "v4")
+        self.assertIn("YouTube", planner.client.calls[0][1])
 
     def test_open_result_and_enter_text_followups_route_to_browser(self):
         from vice.browser_planner import is_browser_workflow_request
