@@ -175,6 +175,33 @@ class ApplicationResolverTests(unittest.TestCase):
         self.assertEqual(result.status, "matched")
         self.assertEqual(result.application["name"], "Example Utility")
 
+    def test_application_choice_second_one_stays_bound_to_its_pending_candidate_list(self):
+        edge = {
+            "name": "Microsoft Edge",
+            "cmd": [r"C:\Program Files\Microsoft\Edge\Application\msedge.exe"],
+            "publisher": "Microsoft Corporation",
+        }
+        chrome = {
+            "name": "Google Chrome",
+            "cmd": [r"C:\Program Files\Google\Chrome\Application\chrome.exe"],
+            "publisher": "Google LLC",
+        }
+        unrelated = {
+            "name": "Control Panel",
+            "cmd": ["control.exe"],
+            "publisher": "Microsoft Corporation",
+        }
+        pending = {
+            "kind": "application_selection",
+            "candidates": [
+                {"identity": application_identity_token(edge), "label": "Microsoft Edge — Microsoft Corporation"},
+                {"identity": application_identity_token(chrome), "label": "Google Chrome — Google LLC"},
+            ],
+        }
+        result = resolve_application_choice("Open the second one", pending, [edge, chrome, unrelated])
+        self.assertEqual(result.status, "matched")
+        self.assertEqual(result.application["name"], "Google Chrome")
+
     def test_application_choice_accepts_explicit_correction_prefixes(self):
         edge = {
             "name": "Microsoft Edge",
