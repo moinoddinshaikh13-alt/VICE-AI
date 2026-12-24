@@ -29,6 +29,21 @@ class PhaseFourOutcomeIntegrationTests(unittest.TestCase):
         self.assertTrue(verified.verified)
         self.assertFalse(unverified.verified)
 
+    def test_postcondition_verification_error_surfaces_as_unverified_not_success(self):
+        class ActionVerificationError(RuntimeError):
+            pass
+        outcome = RequestOutcome.from_exception(ActionVerificationError("Action could not be verified."))
+        self.assertEqual(outcome.action_status, ActionOutcomeStatus.UNVERIFIED)
+        self.assertEqual(outcome.kind, "error")
+
+    def test_ui_surfaces_canonical_lifecycle_states(self):
+        from pathlib import Path
+        source = (Path(__file__).resolve().parents[1] / "vice/supplied_ui/main_window.py").read_text(encoding="utf-8")
+        for state in ("PENDING_APPROVAL", "FAILED", "NOT_SUPPORTED", "UNVERIFIED", "VERIFIED_SUCCESS"):
+            with self.subTest(state=state):
+                self.assertIn(f'"{state}":', source)
+        self.assertIn('action_status = getattr(outcome, "action_status", None)', source)
+
     def test_plain_or_missing_executor_result_cannot_be_promoted_to_verified_success(self):
         self.assertEqual(
             ActionOutcomeStatus.UNVERIFIED,
