@@ -108,6 +108,7 @@ def merge_application_entries(entries):
     )
     result = []
     by_target = {}
+    metadata_conflicts = {}
     for item in candidates:
         target_key = application_launch_identity(item)
         existing = by_target.get(target_key)
@@ -135,14 +136,20 @@ def merge_application_entries(entries):
         if aliases:
             existing["aliases"] = aliases
 
-        # Merge only missing metadata. Conflicting values are deliberately
-        # left unresolved rather than attributing one source's metadata to
-        # another launch identity.
+        # Merge only agreed metadata. If sources disagree about a field for
+        # the same launch target, remove it and keep it absent for this merge.
+        conflicted = metadata_conflicts.setdefault(target_key, set())
         for field, value in item.items():
             if field in {"id", "name", "cmd", "command", "aliases"} or value in (None, ""):
                 continue
-            if existing.get(field) in (None, ""):
+            if field in conflicted:
+                continue
+            current = existing.get(field)
+            if current in (None, ""):
                 existing[field] = value
+            elif current != value:
+                existing.pop(field, None)
+                conflicted.add(field)
     return result
 
 
