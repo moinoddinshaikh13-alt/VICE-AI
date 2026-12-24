@@ -496,7 +496,7 @@ def _is_safe_application(record):
             return False
         # Libraries, drivers, control-panel modules and installer packages
         # are supporting material, not user-launchable application records.
-        suffix = re.search(r"(\\.[a-z0-9]{1,8})$", executable, re.I)
+        suffix = re.search(r"(\.[a-z0-9]{1,8})$", executable, re.I)
         if suffix and suffix.group(1).casefold() in {
             ".dll", ".sys", ".ocx", ".mui", ".cpl", ".msi", ".msp",
             ".manifest", ".pak", ".dat",
