@@ -27,10 +27,10 @@
 | 9 | C — Memory implementation | Separate memory types and authority | Conversation history, action state, long-term user memory and lossy summaries use separate stores/scopes and documented authority. | IMPLEMENTED / CI VALIDATED |
 | 10 | C — Memory implementation | Relevant memory retrieval | `format_relevant_memory_context()` uses local lexical matching, bounds retrieved entries/characters, redacts secret-like values and labels memory as historical untrusted context. | IMPLEMENTED / CI VALIDATED; QUALITY/DEVICE PENDING |
 | 11 | C — Memory implementation | Explicit user memory controls | Explicit save, list, recall, edit and delete operations are implemented in `vice/memory.py`; tests cover explicit commands and non-command safety. | IMPLEMENTED / CI VALIDATED; DEVICE PENDING |
-| 12 | D — Continuity safeguards | Preserve manually assigned chat titles | Database title generation preserves non-default titles. The voice first-message path now applies the same default-title guard as Chat; a regression test covers the voice path. | IMPLEMENTED; FINAL CI PENDING |
+| 12 | D — Continuity safeguards | Preserve manually assigned chat titles | Database title generation preserves non-default titles. The voice first-message path now applies the same default-title guard as Chat; a regression test covers the voice path. | IMPLEMENTED / CI VALIDATED; DEVICE PENDING |
 | 13 | D — Continuity safeguards | Preserve conversation/title/summary persistence across restart | Conversations and summaries are persisted separately; database round-trip, manual-title and persisted-summary tests exist. Live restart acceptance remains outstanding. | IMPLEMENTED / CI VALIDATED; DEVICE PENDING |
 | 14 | D — Continuity safeguards | Prevent stale or cross-conversation context | Summary prefix digests invalidate stale summaries; action state and summaries are conversation-scoped and cascade on deletion; in-flight voice responses retain original chat ownership. | IMPLEMENTED / CI VALIDATED; DEVICE PENDING |
-| 15 | E — Validation | Regression and security validation | Focused memory, summary, database, routing and isolation tests plus ordered Fast then Comprehensive CI. The final results must be recorded against the final branch SHA. | OPEN UNTIL FINAL CI |
+| 15 | E — Validation | Regression and security validation | Focused memory, summary, database, routing and isolation tests plus ordered Fast then Comprehensive CI. Fast Run #1000 and Comprehensive Run #2281 both passed on integrated `vice-reset` HEAD `5acbbaed84beca1ffbde10e3464ef0324b46fb49`; Run #2281 passed 13/13 jobs. | CI VALIDATED; TARGET-DEVICE ACCEPTANCE PENDING |
 | 16 | E — Closure | Final acceptance and closure review | Requires completed 16-item evidence, target-Windows checks, unresolved-defect disposition and explicit acceptance record. | OPEN — NOT CLOSED |
 
 ## Additional source-level correction found during final audit
@@ -66,7 +66,10 @@ These checks cannot be inferred from GitHub-hosted CI. Run them in the installed
 
 ## CI recording
 
-Record the final Fast and Comprehensive workflow URLs and exact commit SHA here after the final source/test changes. Do not reuse CI results from an earlier SHA.
+- Integrated `vice-reset` SHA: `5acbbaed84beca1ffbde10e3464ef0324b46fb49`.
+- Fast Validation Run #1000: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51306850087 — passed on the exact integrated SHA.
+- Comprehensive Validation Run #2281: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51306850063 — passed 13/13 jobs on the exact integrated SHA.
+- These CI runs validate the source/test tree. They do not replace the HP Victus interactive acceptance below.
 
 ## Closure rule
 
