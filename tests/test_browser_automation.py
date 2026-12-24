@@ -170,5 +170,63 @@ class BrowserSessionSafetyTests(unittest.TestCase):
         self.assertNotIn("unexpected_popups", status)
 
 
+class BrowserVerificationRegressionTests(unittest.TestCase):
+    def test_common_canonical_redirect_hosts_remain_in_the_explicit_domain_group(self):
+        browser = BrowserAutomation()
+        browser._allowed_domains.add("youtube.com")
+        self.assertTrue(browser.is_domain_allowed("www.youtube.com"))
+        self.assertFalse(browser.is_domain_allowed("youtube.attacker.example"))
+        self.assertFalse(browser.is_domain_allowed("google.com"))
+
+    def test_main_frame_canonical_redirect_is_allowed_only_for_known_alias(self):
+        browser = BrowserAutomation()
+        browser._allowed_domains.add("youtube.com")
+        request = SimpleNamespace(
+            redirected_from=None,
+            url="https://www.youtube.com/",
+            resource_type="document",
+            method="GET",
+            is_navigation_request=lambda: True,
+            frame=SimpleNamespace(parent_frame=None),
+        )
+        route = Mock()
+        route.request = request
+        with patch("vice.browser_automation.validate_public_url", return_value=request.url):
+            browser._guard_route(route)
+        route.continue_.assert_called_once_with()
+        route.abort.assert_not_called()
+
+    def test_search_verification_requires_exact_query_and_visible_results(self):
+        browser = BrowserAutomation()
+        page = Mock()
+        page.url = "https://www.google.com/search?q=Manchester+United"
+        page.locator.return_value.count.return_value = 7
+        browser._page = page
+        with patch("vice.browser_automation.validate_public_url", return_value=page.url):
+            result = browser._verify_search_results("Manchester United")
+        self.assertEqual(result["result_count"], 7)
+        page.wait_for_selector.assert_called_once()
+
+    def test_search_verification_rejects_wrong_query_even_when_results_exist(self):
+        browser = BrowserAutomation()
+        page = Mock()
+        page.url = "https://www.google.com/search?q=unrelated"
+        browser._page = page
+        with patch("vice.browser_automation.validate_public_url", return_value=page.url):
+            with self.assertRaisesRegex(BrowserAutomationError, "exact requested search query"):
+                browser._verify_search_results("Manchester United")
+        page.wait_for_selector.assert_not_called()
+
+    def test_search_verification_rejects_empty_results(self):
+        browser = BrowserAutomation()
+        page = Mock()
+        page.url = "https://www.youtube.com/results?search_query=Manchester+United"
+        page.locator.return_value.count.return_value = 0
+        browser._page = page
+        with patch("vice.browser_automation.validate_public_url", return_value=page.url):
+            with self.assertRaisesRegex(BrowserAutomationError, "no visible results"):
+                browser._verify_search_results("Manchester United")
+
+
 if __name__ == "__main__":
     unittest.main()
