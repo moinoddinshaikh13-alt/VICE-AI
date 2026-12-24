@@ -254,6 +254,7 @@ class ApplicationLibraryTests(unittest.TestCase):
         entries = merge_application_entries([
             {"id": "Example App", "name": "Example App", "cmd": ["C:/Apps/Example.exe"]},
             {"id": "Example Updater", "name": "Example Updater", "cmd": ["C:/Apps/ExampleUpdater.exe"]},
+            {"id": "Google Update", "name": "Google Update", "cmd": ["C:/Apps/GoogleUpdate.exe"]},
             {"id": "Crash Reporter", "name": "Crash Reporter", "cmd": ["C:/Apps/crashpad_handler.exe"]},
         ])
         self.assertEqual(
