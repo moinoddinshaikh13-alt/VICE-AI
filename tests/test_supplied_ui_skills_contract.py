@@ -34,6 +34,13 @@ class SuppliedUISkillsIntegrationContractTests(unittest.TestCase):
         self.assertIn("self.browser.cancel()", source)
         self.assertIn("class BrowserTaskWorker(QThread)", source)
 
+    def test_browser_commands_share_chat_voice_and_native_browser_control_paths(self):
+        source = self.read("vice/supplied_ui/main_window.py")
+        self.assertIn('self._start_browser_workflow(text, "chat", c)', source)
+        self.assertIn('self._start_browser_workflow(text, "voice", chat_obj)', source)
+        self.assertIn("is_explicit_browser_app_request(text)", source)
+        self.assertIn("not force_local_browser_app", source)
+
     def test_document_workspace_uses_existing_policy_reader_and_citation_validator(self):
         source = self.read("vice/supplied_ui/document_ui_service.py")
         self.assertIn("self.policy.propose_read_file", source)
