@@ -31,6 +31,20 @@ class RequestOutcome(tuple):
     def action_note(self):
         return self[1]
 
+    @property
+    def action_status(self):
+        """Canonical action lifecycle state, separate from request classification."""
+        from vice.action_outcome import ActionOutcomeStatus
+        mapping = {
+            "action_plan": ActionOutcomeStatus.PENDING_APPROVAL,
+            "unsupported_capability": ActionOutcomeStatus.NOT_SUPPORTED,
+            "policy_blocked": ActionOutcomeStatus.FAILED,
+            "unavailable_service": ActionOutcomeStatus.FAILED,
+            "cancelled": ActionOutcomeStatus.FAILED,
+            "error": ActionOutcomeStatus.FAILED,
+        }
+        return mapping.get(self.kind)
+
     def as_dict(self):
         return {
             "kind": self.kind,
