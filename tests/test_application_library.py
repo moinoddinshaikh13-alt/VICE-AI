@@ -250,5 +250,21 @@ class ApplicationLibraryTests(unittest.TestCase):
         self.assertEqual(len(merge_application_entries(entries)), 1)
 
 
+    def test_updater_and_crash_reporter_binaries_are_hidden_from_normal_launcher(self):
+        entries = merge_application_entries([
+            {"id": "Example App", "name": "Example App", "cmd": ["C:/Apps/Example.exe"]},
+            {"id": "Example Updater", "name": "Example Updater", "cmd": ["C:/Apps/ExampleUpdater.exe"]},
+            {"id": "Crash Reporter", "name": "Crash Reporter", "cmd": ["C:/Apps/crashpad_handler.exe"]},
+        ])
+        self.assertEqual(
+            [item["name"] for item in filter_application_entries(entries)],
+            ["Example App"],
+        )
+        self.assertEqual(
+            {item["name"] for item in filter_application_entries(entries, include_support=True)},
+            {"Example App"},
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
