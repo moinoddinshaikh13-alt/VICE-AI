@@ -146,9 +146,17 @@ def execute_approved(proposal, browser=None, cancel_event=None):
                 executable_path = str(shortcut.get("shortcut_target") or executable_path)
             except Exception:
                 pass
+        window_match_options = {
+            "executable_path": executable_path,
+            "process_id": launched_pid,
+        }
+        if packaged_app_launch:
+            app_user_model_id = str(proposal.parameters[1]).split("\\\\", 1)[-1].strip()
+            if app_user_model_id:
+                window_match_options["application_user_model_id"] = app_user_model_id
         window = wait_for_new_application_window(
             before_windows, proposal.target, timeout_seconds=6.0,
-            executable_path=executable_path, process_id=launched_pid,
+            **window_match_options,
         )
         if isinstance(window, dict) and window.get("ambiguous"):
             labels = "; ".join(str(item.get("title", "")) for item in window.get("matches", []))

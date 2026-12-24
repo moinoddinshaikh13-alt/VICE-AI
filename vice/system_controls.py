@@ -120,8 +120,6 @@ def _process_image_path(process_id):
             wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)
         ]
         kernel32.QueryFullProcessImageNameW.restype = wintypes.BOOL
-        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
-        kernel32.CloseHandle.restype = wintypes.BOOL
         handle = kernel32.OpenProcess(0x1000, False, int(process_id))
         if not handle:
             return None
@@ -131,6 +129,40 @@ def _process_image_path(process_id):
             if not kernel32.QueryFullProcessImageNameW(handle, 0, buffer, ctypes.byref(size)):
                 return None
             return str(buffer.value) or None
+        finally:
+            kernel32.CloseHandle(handle)
+    except Exception:
+        return None
+
+
+def _process_application_user_model_id(process_id):
+    """Read a packaged process AUMID with query-only rights when Windows exposes it."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        getter = getattr(kernel32, "GetApplicationUserModelId", None)
+        if getter is None:
+            return None
+        kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel32.CloseHandle.restype = wintypes.BOOL
+        getter.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.UINT), wintypes.LPWSTR]
+        getter.restype = wintypes.LONG
+        handle = kernel32.OpenProcess(0x1000, False, int(process_id))
+        if not handle:
+            return None
+        try:
+            length = wintypes.UINT(0)
+            status = getter(handle, ctypes.byref(length), None)
+            if status not in (122, 234) or not 1 <= int(length.value) <= 1024:
+                return None
+            buffer = ctypes.create_unicode_buffer(int(length.value))
+            status = getter(handle, ctypes.byref(length), buffer)
+            if status != 0:
+                return None
+            return str(buffer.value).strip() or None
         finally:
             kernel32.CloseHandle(handle)
     except Exception:
@@ -157,6 +189,7 @@ def _native_window_identity(hwnd, user32):
         "title": str(buffer.value), "hwnd": int(hwnd), "pid": int(process_id.value),
         "process_path": image_path,
         "process_name": ntpath.basename(image_path) if image_path else None,
+        "app_user_model_id": _process_application_user_model_id(int(process_id.value)),
     }
 
 
@@ -209,13 +242,17 @@ def _window_matches_query(item, query):
     )
 
 
-def _application_executable_match(item, executable_path=None, process_id=None):
+def _application_executable_match(\n    item, executable_path=None, process_id=None, application_user_model_id=None\n):
     if process_id is not None:
         try:
             if int(item.get("pid", -1)) == int(process_id):
                 return True
         except (TypeError, ValueError):
             pass
+    expected_aumid = str(application_user_model_id or "").strip()
+    actual_aumid = str(item.get("app_user_model_id") or "").strip()
+    if expected_aumid and actual_aumid:
+        return expected_aumid.casefold() == actual_aumid.casefold()
     expected_path = str(executable_path or "").strip()
     if not expected_path or ntpath.splitext(expected_path)[1].casefold() != ".exe":
         return False
@@ -231,7 +268,7 @@ def _application_executable_match(item, executable_path=None, process_id=None):
 
 
 def wait_for_new_application_window(
-    before, app_name, timeout_seconds=6.0, *, executable_path=None, process_id=None
+    before, app_name, timeout_seconds=6.0, *, executable_path=None, process_id=None,\n    application_user_model_id=None
 ):
     """Detect a new app window, or a verified existing-window handoff by executable identity."""
     if before is None:
@@ -250,7 +287,8 @@ def wait_for_new_application_window(
         for item in current:
             identity = (int(item["hwnd"]), int(item["pid"]), str(item["title"]))
             executable_match = _application_executable_match(
-                item, executable_path=executable_path, process_id=process_id
+                item, executable_path=executable_path, process_id=process_id,
+                application_user_model_id=application_user_model_id,
             )
             title_tokens = set(re.findall(r"[a-z0-9]+", identity[2].casefold()))
             # Require every meaningful app-name token in the title. A single

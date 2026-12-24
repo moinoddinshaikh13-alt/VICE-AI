@@ -150,6 +150,32 @@ class SystemControlCommandParsingTests(unittest.TestCase):
         self.assertTrue(result["already_open"])
         self.assertEqual(result["hwnd"], 22)
 
+    def test_packaged_window_prefers_exact_aumid_over_same_title_from_another_package(self):
+        from unittest.mock import patch
+        from vice.system_controls import wait_for_new_application_window
+        wrong_package = {"hwnd": 31, "pid": 310, "title": "WhatsApp",
+                         "app_user_model_id": "OtherVendor.WhatsApp!App"}
+        right_package = {"hwnd": 32, "pid": 320, "title": "WhatsApp",
+                         "app_user_model_id": "5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App"}
+        with patch("vice.system_controls.list_visible_windows", return_value=[wrong_package, right_package]):
+            result = wait_for_new_application_window(
+                set(), "WhatsApp", timeout_seconds=0,
+                application_user_model_id="5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App",
+            )
+        self.assertEqual(result, right_package)
+
+    def test_packaged_window_rejects_same_title_when_aumid_conflicts(self):
+        from unittest.mock import patch
+        from vice.system_controls import wait_for_new_application_window
+        wrong_package = {"hwnd": 31, "pid": 310, "title": "WhatsApp",
+                         "app_user_model_id": "OtherVendor.WhatsApp!App"}
+        with patch("vice.system_controls.list_visible_windows", return_value=[wrong_package]):
+            result = wait_for_new_application_window(
+                set(), "WhatsApp", timeout_seconds=0,
+                application_user_model_id="5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App",
+            )
+        self.assertIsNone(result)
+
     def test_existing_packaged_app_title_does_not_match_on_one_shared_token(self):
         from unittest.mock import patch
         from vice.system_controls import wait_for_new_application_window

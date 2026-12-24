@@ -186,6 +186,7 @@ class ApplicationLaunchPostconditionTests(unittest.TestCase):
         wait_window.assert_called_once_with(
             set(), "WhatsApp", timeout_seconds=6.0,
             executable_path=None, process_id=None,
+            application_user_model_id="5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App",
         )
 
     def test_existing_window_handoff_is_reported_as_already_open(self):
