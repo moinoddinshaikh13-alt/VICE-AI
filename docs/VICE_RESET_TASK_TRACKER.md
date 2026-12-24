@@ -21,8 +21,8 @@
 |---|---|---|---|
 | 0 | Baseline and branch isolation | CLOSED | Verified branch and baseline; no unapproved integration |
 | 1 | Architecture, configuration, dependency, packaging, documentation and CI audit | CLOSED — ACCEPTED | All audit deliverables complete; comprehensive CI, dependency/SBOM, Android and Windows package/installer gates passed |
-| 2 | Conversation intelligence and natural response | IN PROGRESS — acceptance open | Human-reviewed local model baseline, accurate language matching (English/Hinglish/Hindi), accurate technical answers, context/follow-up evaluation, personality boundaries, Thinking ON/OFF reliability and Chat/Voice parity |
-| 3 | Memory and continuity | OPEN | Relevant memory retrieval, persistence, review/correction/deletion and stale-context isolation accepted |
+| 2 | Conversation intelligence and natural response | PAUSED — physical acceptance deferred by user; resume after current Phase 3 work | Human-reviewed local model baseline, accurate language matching (English/Hinglish/Hindi), accurate technical answers, context/follow-up evaluation, personality boundaries, Thinking ON/OFF reliability and Chat/Voice parity |
+| 3 | Memory and continuity | IN PROGRESS — implementation substantially integrated; final evidence and target-device acceptance remain open | Relevant memory retrieval, persistence, review/correction/deletion and stale-context isolation accepted |
 | 4 | Capability awareness and action outcome contract | OPEN | Live capability registry and typed, verified action outcomes accepted |
 | 5 | Voice pipeline and live interaction | OPEN | Windows Core Audio, wake-word, ASR, VAD, TTS, interruption and target-device acceptance |
 | 6 | PC application control and task execution | OPEN | Canonical main-application discovery, app aliases, supporting-file exclusion, reliable launch/close, UI automation and multi-step task verification |
@@ -33,9 +33,13 @@
 | 11 | End-to-end acceptance and release readiness | OPEN | Full regression, Windows/Android integration, reproducible release and user acceptance |
 
 
-## Current execution checkpoint — Phase 2
+## Current execution checkpoint — Phase 3 (user-authorized sequencing)
 
-Phase 0 and Phase 1 remain CLOSED. Do not reopen them for ordinary Phase 2 work; reopen only if new evidence shows a baseline/audit defect.
+**User decision:** defer Phase 2 physical/target-device acceptance for later and proceed with Phase 3 now. This is an explicit sequencing exception to the master roadmap's normal phase gate. Phase 2 is paused, not accepted or abandoned; its model-quality review and target-device VRAM/voice acceptance remain recorded below for later resumption. Phase 0 and Phase 1 remain CLOSED. Do not reopen them for ordinary work; reopen only if new evidence shows a baseline/audit defect.
+
+**Phase 3 current evidence:** the Phase 3 conversation-continuity work has now been merged into `vice-reset` at `5acbbaed84beca1ffbde10e3464ef0324b46fb49`. Fast Validation Run #1000 and Comprehensive Validation Run #2281 both passed on that exact HEAD; Run #2281 passed all 13 jobs. The Phase 3 16-item evidence matrix remains the detailed acceptance source. Most source implementation and automated regression work is present; target-Windows acceptance and the final closure review remain outstanding. See `docs/PHASE3_FINAL_EVIDENCE_MATRIX.md` and `docs/PHASE3_MEMORY_RETRIEVAL.md`.
+
+**Wake-word priority:** all wake-word research is ON HOLD until the user returns to it after the other phases. The consolidated handoff is `docs/WAKEWORD_RESEARCH_HANDOFF.md`. Preserve the production Sherpa path and the local openWakeWord candidate; do not retrain or change engines while paused.
 
 **Previous baseline completed and reviewed:** `qwen3:4b-instruct-2507-q4_K_M`, report `%LOCALAPPDATA%\\ViceAI\\diagnostics\\conversation-benchmark-20261221T215815Z.json`, 41 turns across Chat/Voice. It ran at about 55–57 tok/s with about 5.6s first Chat token, but failed manual quality review: poor Hinglish, awkward/garbled language, repeated correction handling, verbosity, stale current-product claims and one severe Voice turn that repeated content across continuations and ended incomplete. Automatic heuristic flags were zero, but human rubric fields were left blank; zero flags are not a pass. Do not rerun this old baseline just to repeat known results.
 
@@ -189,3 +193,12 @@ Hosted fast/comprehensive validation and manual installation/account acceptance 
 
 
 - 2026-12-23: VRAM-01 sampled GPU telemetry implementation passed Fast Validation #737 (run `51177460968`, 2,059 tests, 19 expected skips) and Comprehensive Validation #2207 (run `51177460690`, 13/13 jobs). Windows clean-install smoke passed, including installed config/import checks, supplied PySide6 workspace import, Sherpa-ONNX/Pycaw voice runtime imports, isolated neural-orb lifecycle test, and all 2,059 packaged-source regression tests (2 expected skips). The Phase 1 test package artifact `vice-phase1-test-package-bcf1304a5a05854ddca82bf127a519289c0c62c6` was uploaded. Source SHA validated: `50d98a551f168ca8f506e24e9b3a494b349438b8`. This is measurement instrumentation only; no model/ASR/runtime settings changed. Physical HP Victus RTX 4050 measurements and ten-turn voice acceptance remain required.
+
+
+## 2026-12-24 — Phase 3 resumed; Phase 2 device acceptance deferred; wake-word work parked
+
+- User explicitly confirmed that Phase 2 physical testing is deferred and Phase 3 should proceed now. This is a user-authorized sequencing exception; Phase 2 remains paused and unaccepted.
+- Current `vice-reset` HEAD before this tracker update included Phase 3 conversation-continuity merge `5acbbaed84beca1ffbde10e3464ef0324b46fb49`.
+- Fast Validation Run #1000 and Comprehensive Validation Run #2281 both passed on that exact SHA; comprehensive Run #2281 passed 13/13 jobs.
+- Phase 3 is implementation-substantially-complete but not closed: see the 16-item matrix. The outstanding work is final evidence reconciliation, target-Windows interaction acceptance (conversation isolation, memory controls/retrieval, title/summary persistence and stale-context boundaries), and explicit closure review.
+- Created `docs/WAKEWORD_RESEARCH_HANDOFF.md` to preserve production Sherpa behavior, experimental openWakeWord Run #47 paths/results, branch references, artifacts, diagnostic findings, unresolved hypotheses and the exact next resume sequence. Wake-word development is ON HOLD and is scheduled for last.
