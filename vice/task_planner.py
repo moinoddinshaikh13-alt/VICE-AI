@@ -213,9 +213,10 @@ _KNOWN_WEBSITE_ALIASES = {
 }
 
 _WEBSITE_REQUEST = re.compile(
-    r"^\s*(?:please\s+)?(?:open|visit|go\s+to)\s+"
+    r"^\s*(?:please\s+)?(?:(?:can|could|would)\s+you\s+(?:please\s+)?)?"
+    r"(?:open|launch|visit|go\s+to|navigate\s+to|take\s+me\s+to)\s+"
     r"(?P<site>[a-z0-9][a-z0-9. -]{0,99}?)"
-    r"(?:\s+(?:website|site|homepage))?[.!?]*\s*$",
+    r"(?:\s+(?:website|site|homepage))?(?:\s+for\s+me)?[.!?]*\s*$",
     re.I,
 )
 

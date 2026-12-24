@@ -26,9 +26,19 @@ def resolve_browser_search_url(request):
         return None
     site = "google"
     match = re.fullmatch(
-        r"^\s*(?:please\s+)?search\s+google\s+for\s+(?P<query>.+?)\s*[.!?]*\s*$",
+        r"^\s*(?:please\s+)?(?:open|visit|go\s+to|navigate\s+to)\s+"
+        r"(?P<site>google(?:\.com)?|youtube(?:\.com)?|bing(?:\.com)?|"
+        r"duckduckgo(?:\.com)?)\s+(?:and|then)\s+search(?:\s+for)?\s+"
+        r"(?P<query>.+?)\s*[.!?]*\s*$",
         text, re.I,
     )
+    if match is not None:
+        site = match.group("site").casefold()
+    if match is None:
+        match = re.fullmatch(
+            r"^\s*(?:please\s+)?search\s+google\s+for\s+(?P<query>.+?)\s*[.!?]*\s*$",
+            text, re.I,
+        )
     if match is None:
         match = re.fullmatch(
             r"^\s*(?:please\s+)?search\s+(?P<site>google(?:\.com)?|youtube(?:\.com)?|"
@@ -55,10 +65,27 @@ def resolve_browser_search_url(request):
     if match is None:
         return None
     query = match.group("query").strip().strip('"')
+    if re.search(r"\s+(?:on|in)\s+(?:this|the\s+current)\s+(?:page|site|website)$", query, re.I):
+        return None
+    if re.search(r"\s+on\s+[a-z0-9.-]+$", query, re.I):
+        return None
     if not query or len(query) > 300 or any(ord(char) < 32 for char in query):
         return None
     destination = _SEARCH_DESTINATIONS.get(site)
     return destination + quote_plus(query, safe="") if destination else None
+
+
+def is_explicit_browser_app_request(request):
+    """Identify explicit Chrome/Edge launch requests for the native app broker."""
+    text = str(request or "").strip()
+    if not text or len(text) > 2000:
+        return False
+    return bool(re.fullmatch(
+        r"^\s*(?:please\s+)?(?:(?:can|could|would)\s+you\s+(?:please\s+)?)?"
+        r"(?:open|launch|start)\s+(?:google\s+)?(?:chrome|microsoft\s+edge|edge)"
+        r"(?:\s+browser)?(?:\s*,?\s+.*)?[.!?]*\s*$",
+        text, re.I,
+    ))
 
 
 def is_browser_workflow_request(request, *, browser_open=False):

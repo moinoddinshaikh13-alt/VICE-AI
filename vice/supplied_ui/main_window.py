@@ -7600,7 +7600,10 @@ class ViceMainWindow(QMainWindow):
             return
         # Browser actions remain local even when the selected chat response provider
         # is cloud-based; do not send website commands to an external model.
-        from vice.browser_planner import is_browser_workflow_request
+        from vice.browser_planner import (
+            is_browser_workflow_request,
+            is_explicit_browser_app_request,
+        )
         browser_open = bool(
             isinstance(getattr(self, "_browser_status", None), dict)
             and self._browser_status.get("open")
@@ -7616,6 +7619,7 @@ class ViceMainWindow(QMainWindow):
             self._load_active_chat()
             self._start_browser_workflow(text, "chat", c)
             return
+        force_local_browser_app = is_explicit_browser_app_request(text)
         ai_config = load_config()
         selected_ai_mode = str(
             self.chat_provider_box.currentData() if getattr(self, "chat_provider_box", None) is not None else "local"
@@ -7628,10 +7632,10 @@ class ViceMainWindow(QMainWindow):
                 if local_index >= 0:
                     self.chat_provider_box.setCurrentIndex(local_index)
                 self.chat_provider_box.blockSignals(False)
-        if selected_ai_mode == "freellmapi":
+        if selected_ai_mode == "freellmapi" and not force_local_browser_app:
             self._send_freellmapi_chat_message(text, c)
             return
-        if selected_ai_mode == "openai":
+        if selected_ai_mode == "openai" and not force_local_browser_app:
             self._send_byok_chat_message(text, c)
             return
         self.chat_input.clear()
