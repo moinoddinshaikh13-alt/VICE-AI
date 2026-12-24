@@ -1,0 +1,143 @@
+import unittest
+from unittest.mock import Mock, patch
+
+from vice.cancellation import EmergencyStopCoordinator
+from vice.supplied_ui.browser_ui_service import BrowserWorkspaceService
+
+
+class FakeBrowser:
+    def __init__(self, *, cancellation_event=None):
+        self.cancellation_event = cancellation_event
+        self.current_url = ""
+        self.allowed = set()
+        self.closed = False
+        self.navigations = []
+
+    def is_domain_allowed(self, domain):
+        return domain in self.allowed
+
+    def navigate(self, url):
+        self.current_url = url
+        self.closed = False
+        from urllib.parse import urlparse
+        self.allowed.add(urlparse(url).hostname or "")
+        self.navigations.append(url)
+        return {"url": url, "title": "Example", "status": 200}
+
+    def inspect_optional(self):
+        return self.inspect() if self.current_url and not self.closed else None
+
+    def inspect(self):
+        return {
+            "url": self.current_url,
+            "title": "Example",
+            "text": "Visible page content",
+            "elements": [],
+        }
+
+    def status(self):
+        return {
+            "open": bool(self.current_url) and not self.closed,
+            "url": self.current_url if not self.closed else "",
+            "persistent": False,
+            "allowed_domains": sorted(self.allowed),
+            "navigations": len(self.navigations),
+        }
+
+    def cancel(self):
+        pass
+
+    def resume(self):
+        pass
+
+    def set_cancellation_event(self, event):
+        self.cancellation_event = event
+
+    def shutdown(self):
+        self.closed = True
+        self.current_url = ""
+
+
+class FakePlannerClient:
+    def __init__(self, response):
+        self.response = response
+        self.calls = []
+
+    def chat_json(self, messages, system):
+        self.calls.append((messages, system))
+        return self.response
+
+
+class BrowserWorkflowIntegrationTests(unittest.TestCase):
+    def setUp(self):
+        self.db_init = patch("vice.supplied_ui.browser_ui_service.database.initialize")
+        self.db_log = patch("vice.policy.database.log_event")
+        self.browser_factory = patch(
+            "vice.supplied_ui.browser_ui_service.BrowserAutomation", FakeBrowser
+        )
+        self.url_validator = patch(
+            "vice.browser.validate_public_url", side_effect=lambda value: value
+        )
+        self.db_init.start()
+        self.db_log.start()
+        self.browser_factory.start()
+        self.url_validator.start()
+        self.addCleanup(self.url_validator.stop)
+        self.addCleanup(self.browser_factory.stop)
+        self.addCleanup(self.db_log.stop)
+        self.addCleanup(self.db_init.stop)
+
+    def test_natural_website_request_runs_and_requires_inspected_completion(self):
+        client = FakePlannerClient({
+            "operation": "done",
+            "target": "",
+            "element_id": "",
+            "text": "",
+            "explanation": "The requested website is open.",
+        })
+        service = BrowserWorkspaceService(planner_client=client)
+        try:
+            result = service.run_workflow("open youtube")
+            self.assertEqual(result["state"], "verified")
+            self.assertTrue(result["verified"])
+            self.assertEqual(result["url"], "https://www.youtube.com/")
+            self.assertEqual(len(client.calls), 1)
+        finally:
+            service.shutdown()
+
+    def test_unknown_website_name_stops_without_guessing_or_navigation(self):
+        client = FakePlannerClient({})
+        service = BrowserWorkspaceService(planner_client=client)
+        try:
+            result = service.run_workflow("open unknown-example website")
+            self.assertEqual(result["state"], "stopped")
+            self.assertFalse(result["verified"])
+            self.assertEqual(service.browser.status()["navigations"], 0)
+            self.assertEqual(client.calls, [])
+        finally:
+            service.shutdown()
+
+    def test_workflow_requires_planner_client(self):
+        service = BrowserWorkspaceService()
+        try:
+            with self.assertRaisesRegex(RuntimeError, "planning is unavailable"):
+                service.run_workflow("open youtube")
+        finally:
+            service.shutdown()
+
+    def test_emergency_stop_prevents_workflow_from_starting(self):
+        coordinator = EmergencyStopCoordinator()
+        service = BrowserWorkspaceService(
+            coordinator=coordinator,
+            planner_client=FakePlannerClient({}),
+        )
+        try:
+            coordinator.stop()
+            with self.assertRaises(PermissionError):
+                service.run_workflow("open youtube")
+        finally:
+            service.shutdown()
+
+
+if __name__ == "__main__":
+    unittest.main()
