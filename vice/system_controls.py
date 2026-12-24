@@ -359,9 +359,17 @@ def resolve_visible_window(query, preferred_identity=None):
         live = matches[0]
         expected_path = str(preferred_identity.get("process_path") or "").strip()
         expected_aumid = str(preferred_identity.get("app_user_model_id") or "").strip()
-        if expected_path and str(live.get("process_path") or "").casefold() != expected_path.casefold():
+        live_path = str(live.get("process_path") or "").strip()
+        if expected_path and (
+            not live_path
+            or ntpath.normcase(ntpath.normpath(live_path))
+            != ntpath.normcase(ntpath.normpath(expected_path))
+        ):
             raise RuntimeError("The recent window now belongs to a different executable; no action was prepared.")
-        if expected_aumid and str(live.get("app_user_model_id") or "").casefold() != expected_aumid.casefold():
+        live_aumid = str(live.get("app_user_model_id") or "").strip()
+        if expected_aumid and (
+            not live_aumid or live_aumid.casefold() != expected_aumid.casefold()
+        ):
             raise RuntimeError("The recent window now belongs to a different packaged app; no action was prepared.")
         return live
     exact = [item for item in windows if str(item.get("title") or "").casefold() == value.casefold()]
@@ -426,7 +434,7 @@ def _is_close_confirmation_window(item):
     if str(item.get("class_name") or "") == "#32770":
         return True
     return bool(re.search(
-        r"\\b(save|confirm|discard|unsaved|changes|overwrite)\\b",
+        r"\b(save|confirm|discard|unsaved|changes|overwrite)\b",
         str(item.get("title") or ""), re.I,
     ))
 

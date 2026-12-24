@@ -1318,14 +1318,21 @@ class WindowsActionBroker:
                     recent_identity = None
                     if conversation_id is not None:
                         action_state = self._load_action_state(conversation_id)
-                        recent = action_state.get("last_app")
-                        if isinstance(recent, dict) and recent.get("verified") is True:
+                        recent_candidates = (
+                            [action_state.get("previous_app"), action_state.get("last_app")]
+                            if destination == "activate"
+                            else [action_state.get("last_app")]
+                        )
+                        for recent in recent_candidates:
+                            if not isinstance(recent, dict) or recent.get("verified") is not True:
+                                continue
                             recent_names = {
                                 str(recent.get("name") or "").casefold(),
                                 str(recent.get("title") or "").casefold(),
                             }
                             if target.casefold() in recent_names:
                                 recent_identity = recent
+                                break
                     proposal = self._policy.propose_window_action(
                         destination, target, window_identity=recent_identity,
                     )
