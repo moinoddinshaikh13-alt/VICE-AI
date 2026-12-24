@@ -338,7 +338,7 @@ def resolve_compound_app_launch(request: str, available_app_names, *, return_rec
     return True, tuple(resolved)
 
 def resolve_compound_app_search(request: str, available_applications):
-    """Resolve explicit browser launch plus web search without model-invented URLs.
+    """Resolve explicit browser launch plus navigation/search without model-invented URLs.
 
     Supports both "open Chrome and search for X on YouTube" and
     "open Chrome, visit YouTube and search for X". The browser is resolved
@@ -363,7 +363,27 @@ def resolve_compound_app_search(request: str, available_applications):
             text, re.I,
         )
         if match is None:
-            return False, None
+            navigation = re.fullmatch(
+                r"\s*(?:please\s+)?(?:(?:can|could|would)\s+you\s+(?:please\s+)?)?"
+                r"(?:open|launch|start)\s+(?P<app>[^,;.!?]+?)\s*,?\s*"
+                r"(?:and\s+)?(?:visit|go\s+to|navigate\s+to)\s+"
+                r"(?P<site>[a-z0-9][a-z0-9. -]{0,99}?)"
+                r"(?:\s+(?:website|site|homepage))?[.!?]*\s*",
+                text, re.I,
+            )
+            if navigation is None:
+                return False, None
+            app = navigation.group("app").strip()
+            website_request, website_url = resolve_known_website_request(
+                "open " + navigation.group("site").strip()
+            )
+            if not website_request or not website_url:
+                return True, None
+            from vice.application_resolver import resolve_application
+            resolution = resolve_application(app, available_applications)
+            if resolution.status != "matched" or not resolution.application:
+                return True, None
+            return True, (dict(resolution.application), website_url)
         site = match.group("site").casefold()
     app = match.group("app").strip()
     query = match.group("query").strip()

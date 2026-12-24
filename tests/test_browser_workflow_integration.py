@@ -25,7 +25,7 @@ class FakeBrowser:
         self.navigations.append(url)
         return {
             "url": url, "title": "Example", "status": 200,
-            "destination_verified": True,
+            "destination_verified": self.destination_verified,
         }
 
     def history(self, operation):

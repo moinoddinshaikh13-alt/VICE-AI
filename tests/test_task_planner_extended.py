@@ -105,6 +105,19 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
         self.assertEqual(resolve_known_website_request("open git hub"), (True, "https://github.com/"))
         self.assertEqual(resolve_known_website_request("open g mail"), (True, "https://mail.google.com/"))
 
+    def test_compound_browser_navigation_without_search_is_supported(self):
+        from urllib.parse import urlsplit
+        from vice.task_planner import resolve_compound_app_search
+        inventory = [{"name": "Microsoft Edge", "cmd": [r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"]}]
+        recognized, plan = resolve_compound_app_search(
+            "Open Edge and visit GitHub.com",
+            inventory,
+        )
+        self.assertTrue(recognized)
+        self.assertIsNotNone(plan)
+        self.assertEqual(plan[0]["name"], "Microsoft Edge")
+        self.assertEqual(urlsplit(plan[1]).hostname, "github.com")
+
     def test_compound_browser_request_accepts_polite_ordinary_english(self):
         from urllib.parse import urlsplit
         from vice.task_planner import resolve_compound_app_search
