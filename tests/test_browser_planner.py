@@ -172,6 +172,31 @@ class BrowserIntentRoutingTests(unittest.TestCase):
         self.assertEqual(action.operation, "search")
         self.assertEqual(action.element_id, "v3")
 
+    def test_existing_safe_youtube_search_field_is_reused(self):
+        response = {
+            "operation": "search", "target": "", "element_id": "v4",
+            "text": "Manchester United", "explanation": "Submit the YouTube search query"
+        }
+        planner = BrowserWorkflowPlanner(FakeClient(response))
+        page = {
+            "url": "https://www.youtube.com/",
+            "title": "YouTube", "text": "",
+            "elements": [{
+                "id": "v4", "label": "Search", "tag": "input",
+                "click_allowed": False, "type_allowed": True,
+                "search_allowed": True, "href": "",
+            }],
+        }
+        action = planner.next_action("Search YouTube for Manchester United", page, [])
+        self.assertEqual(action.operation, "search")
+        self.assertEqual(action.element_id, "v4")
+
+    def test_browser_followups_allow_polite_page_commands_without_false_routing(self):
+        from vice.browser_planner import is_browser_workflow_request
+        self.assertTrue(is_browser_workflow_request("Please summarize this page", browser_open=True))
+        self.assertTrue(is_browser_workflow_request("Please go back", browser_open=True))
+        self.assertFalse(is_browser_workflow_request("read my file", browser_open=True))
+
     def test_existing_safe_google_search_field_is_reused(self):
         response = {
             "operation": "search", "target": "", "element_id": "v3",

@@ -231,7 +231,7 @@ class BrowserWorkflowIntegrationTests(unittest.TestCase):
         service.browser = FakeBrowser()
         service.browser.navigate("https://www.youtube.com/")
         try:
-            result = service.run_workflow("summarize this page")
+            result = service.run_workflow("please summarize this page")
             self.assertEqual(result["state"], "verified")
             self.assertTrue(result["verified"])
         finally:
