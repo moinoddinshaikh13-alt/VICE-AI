@@ -3,7 +3,7 @@
 **Branch:** `feature/phase3-memory-continuity`  
 **Base:** `vice-reset`  
 **Scope:** Phase 3 work packages A–E  
-**Status:** Source/automated work substantially implemented; hosted CI and physical Windows acceptance are separate gates. This document must not be interpreted as target-device sign-off.
+**Status:** Source/automated work substantially implemented; Fast and Comprehensive CI passed on the pre-retrieval-hardening integration SHA. The latest memory-retrieval hardening is undergoing fresh Fast validation; final Comprehensive CI must run on its final source SHA. Physical Windows acceptance remains a separate gate. This document must not be interpreted as target-device sign-off.
 
 ## Acceptance status legend
 
@@ -30,7 +30,7 @@
 | 12 | D — Continuity safeguards | Preserve manually assigned chat titles | Database title generation preserves non-default titles. The voice first-message path now applies the same default-title guard as Chat; a regression test covers the voice path. | IMPLEMENTED / CI VALIDATED; DEVICE PENDING |
 | 13 | D — Continuity safeguards | Preserve conversation/title/summary persistence across restart | Conversations and summaries are persisted separately; database round-trip, manual-title and persisted-summary tests exist. Live restart acceptance remains outstanding. | IMPLEMENTED / CI VALIDATED; DEVICE PENDING |
 | 14 | D — Continuity safeguards | Prevent stale or cross-conversation context | Summary prefix digests invalidate stale summaries; action state and summaries are conversation-scoped and cascade on deletion; in-flight voice responses retain original chat ownership. | IMPLEMENTED / CI VALIDATED; DEVICE PENDING |
-| 15 | E — Validation | Regression and security validation | Focused memory, summary, database, routing and isolation tests plus ordered Fast then Comprehensive CI. Fast Run #1000 and Comprehensive Run #2281 both passed on integrated `vice-reset` HEAD `5acbbaed84beca1ffbde10e3464ef0324b46fb49`; Run #2281 passed 13/13 jobs. | CI VALIDATED; TARGET-DEVICE ACCEPTANCE PENDING |
+| 15 | E — Validation | Regression and security validation | Focused memory, summary, database, routing and isolation tests plus ordered Fast then Comprehensive CI. Fast Run #1000 and Comprehensive Run #2281 passed on integration SHA `5acbbaed84beca1ffbde10e3464ef0324b46fb49`; Run #2281 passed 13/13 jobs. A follow-up memory-retrieval false-positive hardening change and regression test are now on `vice-reset` and require fresh Fast + Comprehensive validation before final sign-off. | CI VALIDATED; TARGET-DEVICE ACCEPTANCE PENDING |
 | 16 | E — Closure | Final acceptance and closure review | Requires completed 16-item evidence, target-Windows checks, unresolved-defect disposition and explicit acceptance record. | OPEN — NOT CLOSED |
 
 ## Additional source-level correction found during final audit
@@ -66,10 +66,10 @@ These checks cannot be inferred from GitHub-hosted CI. Run them in the installed
 
 ## CI recording
 
-- Integrated `vice-reset` SHA: `5acbbaed84beca1ffbde10e3464ef0324b46fb49`.
+- Previous integrated `vice-reset` SHA: `5acbbaed84beca1ffbde10e3464ef0324b46fb49`.
 - Fast Validation Run #1000: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51306850087 — passed on the exact integrated SHA.
 - Comprehensive Validation Run #2281: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51306850063 — passed 13/13 jobs on the exact integrated SHA.
-- These CI runs validate the source/test tree. They do not replace the HP Victus interactive acceptance below.
+- These CI runs validate the source/test tree at the stated SHA only. They do not validate later commits or replace the HP Victus interactive acceptance below.
 
 ## Closure rule
 
