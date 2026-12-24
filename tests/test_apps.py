@@ -190,7 +190,7 @@ class PackagedApplicationDiscoveryTests(unittest.TestCase):
             candidates = [dict(item) for item in apps._APP_CANDIDATE_RECORDS]
 
         self.assertEqual(found["example app"], [
-            "explorer.exe", "shell:AppsFolder\\\\Vendor.Example!Main"
+            "explorer.exe", "shell:AppsFolder\\Vendor.Example!Main"
         ])
         self.assertEqual(len(candidates), 2)
         self.assertEqual(
