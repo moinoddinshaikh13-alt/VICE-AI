@@ -29,6 +29,15 @@ class ActionExecutionResult(str):
     def verified(self):
         return self.status == self.COMPLETED_VERIFIED
 
+    @property
+    def outcome_status(self):
+        """Canonical Phase 4 status; execution acceptance is not proof of success."""
+        from vice.action_outcome import ActionOutcomeStatus
+        return (
+            ActionOutcomeStatus.VERIFIED_SUCCESS
+            if self.verified else ActionOutcomeStatus.UNVERIFIED
+        )
+
 
 class ActionVerificationError(RuntimeError):
     """An external action may have been accepted, but its postcondition is unverified."""
