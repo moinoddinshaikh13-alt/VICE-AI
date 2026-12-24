@@ -378,7 +378,10 @@ def _matches_approved_window_identity(
     return True
 
 
-def _native_window_action(\n    action, title, verification_timeout=2.0, expected_hwnd=None, expected_pid=None,\n    expected_process_path=None, expected_app_user_model_id=None,\n):
+def _native_window_action(
+    action, title, verification_timeout=2.0, expected_hwnd=None, expected_pid=None,
+    expected_process_path=None, expected_app_user_model_id=None,
+):
     """Control a uniquely titled visible window using native Win32 APIs.
 
     This avoids making a third-party pygetwindow installation a hard
@@ -487,7 +490,10 @@ def _wait_for_window_action(window, action, pygetwindow, timeout_seconds=2.0):
         time.sleep(0.1)
 
 
-def window_action(\n    action, title, verification_timeout=2.0, expected_hwnd=None, expected_pid=None,\n    expected_process_path=None, expected_app_user_model_id=None,\n):
+def window_action(
+    action, title, verification_timeout=2.0, expected_hwnd=None, expected_pid=None,
+    expected_process_path=None, expected_app_user_model_id=None,
+):
     allowed = {"minimize", "maximize", "restore", "activate", "close"}
     if action not in allowed:
         raise ValueError("Only close, minimize, maximize, restore and activate are supported.")
