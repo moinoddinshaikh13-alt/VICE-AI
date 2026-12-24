@@ -34,6 +34,26 @@ class SystemControlCommandParsingTests(unittest.TestCase):
         ]):
             self.assertIsNone(wait_for_new_application_window(set(), "Notepad", timeout_seconds=0))
 
+    def test_launch_window_match_requires_all_meaningful_app_name_tokens(self):
+        from unittest.mock import patch
+        from vice.system_controls import wait_for_new_application_window
+        with patch("vice.system_controls.list_visible_windows", return_value=[
+            {"hwnd": 2, "pid": 20, "title": "Control Center"},
+        ]):
+            self.assertIsNone(
+                wait_for_new_application_window(set(), "Control Panel", timeout_seconds=0)
+            )
+
+    def test_launch_window_match_accepts_decorated_title_with_full_app_name(self):
+        from unittest.mock import patch
+        from vice.system_controls import wait_for_new_application_window
+        expected = {"hwnd": 2, "pid": 20, "title": "Control Panel - All Control Panel Items"}
+        with patch("vice.system_controls.list_visible_windows", return_value=[expected]):
+            self.assertEqual(
+                wait_for_new_application_window(set(), "Control Panel", timeout_seconds=0),
+                expected,
+            )
+
     def test_failed_window_snapshot_is_not_treated_as_an_empty_baseline(self):
         from unittest.mock import patch
         from vice.system_controls import snapshot_visible_windows, wait_for_new_application_window
