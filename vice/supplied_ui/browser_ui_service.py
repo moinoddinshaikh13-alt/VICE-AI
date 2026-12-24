@@ -162,6 +162,9 @@ class BrowserWorkspaceService:
                 str(request), page, completed,
                 conversation_context=context_messages,
             )
+            # Emergency Stop may be pressed while the local model is planning.
+            # Recheck before any planner-produced action or completion is accepted.
+            self.coordinator.require_running()
             if action.operation in {"done", "unsupported"}:
                 if action.operation == "done" and page is not None:
                     last_result = completed[-1].get("result", {}) if completed else {}

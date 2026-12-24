@@ -38,7 +38,16 @@ _SEARCH_ENGINE_RESULT_SELECTORS = {
 }
 _HOST_REDIRECT_ALIASES = {
     "youtube.com": frozenset({"youtube.com", "www.youtube.com"}),
-    "google.com": frozenset({"google.com", "www.google.com"}),
+    "google.com": frozenset({
+        "google.com", "www.google.com",
+        "google.co.in", "www.google.co.in",
+        "google.co.uk", "www.google.co.uk",
+        "google.ca", "www.google.ca",
+        "google.com.au", "www.google.com.au",
+        "google.de", "www.google.de",
+        "google.fr", "www.google.fr",
+        "google.co.jp", "www.google.co.jp",
+    }),
     "github.com": frozenset({"github.com", "www.github.com"}),
     "bing.com": frozenset({"bing.com", "www.bing.com"}),
     "duckduckgo.com": frozenset({"duckduckgo.com", "www.duckduckgo.com"}),

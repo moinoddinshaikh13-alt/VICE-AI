@@ -78,6 +78,16 @@ class FakePlannerClient:
         return self.response
 
 
+class StoppingPlannerClient:
+    def __init__(self, coordinator, response):
+        self.coordinator = coordinator
+        self.response = response
+
+    def chat_json(self, messages, system):
+        self.coordinator.stop()
+        return self.response
+
+
 class BrowserWorkflowIntegrationTests(unittest.TestCase):
     def setUp(self):
         self.db_init = patch("vice.supplied_ui.browser_ui_service.database.initialize")
@@ -170,6 +180,22 @@ class BrowserWorkflowIntegrationTests(unittest.TestCase):
             self.assertEqual(result["state"], "verified")
             self.assertTrue(result["verified"])
             self.assertEqual(service.browser.current_url, "https://www.youtube.com/")
+        finally:
+            service.shutdown()
+
+    def test_emergency_stop_during_planning_prevents_any_following_action(self):
+        coordinator = EmergencyStopCoordinator()
+        client = StoppingPlannerClient(coordinator, {
+            "operation": "done", "target": "", "element_id": "",
+            "text": "", "explanation": "The page appears complete.",
+        })
+        service = BrowserWorkspaceService(coordinator=coordinator, planner_client=client)
+        service.browser = FakeBrowser()
+        service.browser.navigate("https://www.youtube.com/")
+        try:
+            with self.assertRaises(PermissionError):
+                service.run_workflow("click the first result")
+            self.assertEqual(len(service.browser.navigations), 1)
         finally:
             service.shutdown()
 
