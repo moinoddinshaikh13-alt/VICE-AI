@@ -43,6 +43,8 @@ class RequestOutcome(tuple):
             "cancelled": ActionOutcomeStatus.FAILED,
             "error": ActionOutcomeStatus.FAILED,
         }
+        if self.kind == "error" and self.reason_code == "action_unverified":
+            return ActionOutcomeStatus.UNVERIFIED
         return mapping.get(self.kind)
 
     def as_dict(self):
@@ -118,6 +120,8 @@ class RequestOutcome(tuple):
 
         if isinstance(error, InterruptedError):
             return cls("cancelled", safe_user_error(error), "REQUEST_CANCELLED", reason_code="interrupted")
+        if type(error).__name__ == "ActionVerificationError":
+            return cls("error", safe_user_error(error), "REQUEST_UNVERIFIED", reason_code="action_unverified")
         if isinstance(error, PermissionError):
             return cls("policy_blocked", safe_user_error(error), "REQUEST_POLICY_BLOCKED", reason_code="permission_denied")
         raw = str(error or "").casefold()
