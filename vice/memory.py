@@ -71,15 +71,20 @@ def format_relevant_memory_context(query: str, limit: int = 3, max_chars: int = 
         "that", "the", "their", "them", "then", "there", "these", "they",
         "this", "those", "through", "what", "when", "where", "which", "who",
         "why", "with", "would", "you", "your",
+        # Product/category words are not useful retrieval evidence by themselves.
+        "vice", "project", "assistant", "memory", "memories", "saved",
+        "remember", "user", "thing", "things",
     }
     terms = {
         part.casefold()
-        for part in re.findall(r"[\w'-]+", text)
+        for part in re.findall(r"[\\w'-]+", text)
         if len(part) > 2 and part.casefold() not in stop_words
     }
     if not terms:
         return ""
-    items = search_memories(text, limit=max(1, min(int(limit), 5)))
+    # Search only with informative terms. Generic words such as "VICE" or
+    # "project" must not pull unrelated memories into ordinary responses.
+    items = search_memories(" ".join(sorted(terms)), limit=max(1, min(int(limit), 5)))
     if not items:
         return ""
     lines = []
