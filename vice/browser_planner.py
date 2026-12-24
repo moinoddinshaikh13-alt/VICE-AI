@@ -25,15 +25,15 @@ def resolve_browser_search_url(request):
     if not text or len(text) > 500:
         return None
     match = re.fullmatch(
-        r"^\\s*(?:please\\s+)?search\\s+google\\s+for\\s+(?P<query>.+?)\\s*[.!?]*\\s*$",
+        r"^\s*(?:please\s+)?search\s+google\s+for\s+(?P<query>.+?)\s*[.!?]*\s*$",
         text, re.I,
     )
     site = "google"
     if match is None:
         match = re.fullmatch(
-            r"^\\s*(?:please\\s+)?search\\s+(?:for\\s+)?(?P<query>.+?)\\s+"
-            r"(?:on|using|in)\\s+(?P<site>google(?:\\.com)?|youtube(?:\\.com)?|"
-            r"bing(?:\\.com)?|duckduckgo(?:\\.com)?)\\s*[.!?]*\\s*$",
+            r"^\s*(?:please\s+)?search\s+(?:for\s+)?(?P<query>.+?)\s+"
+            r"(?:on|using|in)\s+(?P<site>google(?:\.com)?|youtube(?:\.com)?|"
+            r"bing(?:\.com)?|duckduckgo(?:\.com)?)\s*[.!?]*\s*$",
             text, re.I,
         )
         if match is None:
@@ -55,14 +55,14 @@ def is_browser_workflow_request(request, *, browser_open=False):
     if website_request or resolve_browser_search_url(text):
         return True
     if re.fullmatch(
-        r"^\\s*(?:please\\s+)?(?:open|visit|go\\s+to|navigate\\s+to)\\s+"
-        r"(?:https?://|www\\.)[^\\s]+\\s*[.!?]*\\s*$",
+        r"^\s*(?:please\s+)?(?:open|visit|go\s+to|navigate\s+to)\s+"
+        r"(?:https?://|www\.)[^\s]+\s*[.!?]*\s*$",
         text, re.I,
     ):
         return True
     return bool(browser_open and re.match(
-        r"^\\s*(?:search\\b|click\\b|type\\b|inspect\\b|go\\s+back\\b|"
-        r"go\\s+forward\\b|reload\\b|refresh\\b)",
+        r"^\s*(?:search\b|click\b|type\b|inspect\b|go\s+back\b|"
+        r"go\s+forward\b|reload\b|refresh\b)",
         text, re.I,
     ))
 
