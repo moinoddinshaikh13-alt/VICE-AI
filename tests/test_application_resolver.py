@@ -225,5 +225,16 @@ class ApplicationResolverTests(unittest.TestCase):
                 self.assertEqual(result.status, "not_found")
 
 
+
+    def test_supporting_library_driver_and_installer_files_are_not_resolvable(self):
+        from vice.application_resolver import resolve_application
+        for suffix in (".dll", ".sys", ".ocx", ".mui", ".cpl", ".msi", ".msp", ".manifest"):
+            with self.subTest(suffix=suffix):
+                result = resolve_application(
+                    "Example Support",
+                    [{"name": "Example Support", "cmd": [r"C:\\Apps\\Example" + suffix]}],
+                )
+                self.assertNotEqual(result.status, "matched")
+
 if __name__ == "__main__":
     unittest.main()
