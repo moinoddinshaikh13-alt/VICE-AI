@@ -80,5 +80,42 @@ class BrowserPlannerTests(unittest.TestCase):
             planner.next_action("Open site", None, [])
 
 
+class BrowserIntentRoutingTests(unittest.TestCase):
+    def test_known_website_names_route_to_curated_destinations(self):
+        from vice.browser_planner import is_browser_workflow_request
+        planner = BrowserWorkflowPlanner(FakeClient({}))
+        action = planner.next_action("open youtube", None, [])
+        self.assertTrue(is_browser_workflow_request("open youtube"))
+        self.assertEqual(action.operation, "navigate")
+        self.assertEqual(action.target, "https://www.youtube.com/")
+
+    def test_explicit_search_provider_and_query_are_preserved(self):
+        from urllib.parse import parse_qs, urlsplit
+        from vice.browser_planner import is_browser_workflow_request, resolve_browser_search_url
+        url = resolve_browser_search_url("Search for Manchester United on YouTube")
+        self.assertTrue(is_browser_workflow_request("Search for Manchester United on YouTube"))
+        self.assertEqual(urlsplit(url).hostname, "www.youtube.com")
+        self.assertEqual(
+            parse_qs(urlsplit(url).query)["search_query"],
+            ["Manchester United"],
+        )
+
+    def test_search_query_with_symbols_is_encoded_without_rewriting(self):
+        from urllib.parse import parse_qs, urlsplit
+        from vice.browser_planner import resolve_browser_search_url
+        url = resolve_browser_search_url("Search Google for cats & dogs")
+        self.assertEqual(parse_qs(urlsplit(url).query)["q"], ["cats & dogs"])
+
+    def test_ordinary_questions_are_not_routed_to_browser(self):
+        from vice.browser_planner import is_browser_workflow_request
+        self.assertFalse(is_browser_workflow_request("What is YouTube?"))
+        self.assertFalse(is_browser_workflow_request("Explain how Google search works."))
+
+    def test_browser_follow_up_commands_route_only_when_workspace_is_open(self):
+        from vice.browser_planner import is_browser_workflow_request
+        self.assertFalse(is_browser_workflow_request("click the first result"))
+        self.assertTrue(is_browser_workflow_request("click the first result", browser_open=True))
+
+
 if __name__ == "__main__":
     unittest.main()
