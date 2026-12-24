@@ -2346,6 +2346,7 @@ class WindowsActionBroker:
             resolve_explicit_app_launch,
             resolve_explicit_app_launch_result,
             resolve_compound_app_launch,
+            resolve_compound_app_search,
             resolve_known_website_request,
             resolve_action_reference,
             normalize_action_verb,
@@ -2656,9 +2657,50 @@ class WindowsActionBroker:
                 # name -> command mapping collapses duplicate display names and
                 # drops saved aliases/publisher metadata before resolution.
                 app_records = self.discover_apps(refresh=False)
+                compound_search, search_plan = resolve_compound_app_search(request, app_records)
                 compound, app_names = resolve_compound_app_launch(request, app_records, return_records=True)
             except Exception:
                 compound, app_names = False, None
+            if compound_search:
+                if not search_plan:
+                    return (
+                        build_action_failure(
+                            "target_not_found",
+                            detail="The requested application or search provider could not be resolved uniquely.",
+                            suggestion="Specify one installed application and a supported search provider (Google, YouTube, Bing or DuckDuckGo). Nothing was opened.",
+                        ),
+                        "Compound app search needs clarification",
+                    )
+                try:
+                    from vice.application_resolver import application_identity_token
+                    from vice.task_planner import TaskStep
+                    app_record, search_url = search_plan
+                    prepared = self.prepare_task_plan((
+                        TaskStep(
+                            "open_app",
+                            str(app_record.get("name") or app_record.get("id") or ""),
+                            reason="First step of an explicit app-and-search request",
+                            candidate_identity=application_identity_token(app_record),
+                        ),
+                        TaskStep(
+                            "open_url",
+                            search_url,
+                            reason="URL built from the user's exact search text and a curated search provider",
+                        ),
+                    ))
+                    return (
+                        "I prepared the app launch followed by the requested web search. Review and approve the ordered steps before VICE acts.",
+                        "TASK_PLAN:" + json.dumps(prepared, ensure_ascii=False),
+                    )
+                except Exception as exc:
+                    return (
+                        build_action_failure(
+                            "preparation_failed",
+                            diagnostic_detail=f"{type(exc).__name__}: {exc}",
+                            suggestion="No step was executed; check the app and search request.",
+                        ),
+                        "Compound app search not prepared",
+                    )
             if compound:
                 if not app_names:
                     return (
