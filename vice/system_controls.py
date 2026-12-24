@@ -258,7 +258,10 @@ def wait_for_new_application_window(
             # not enough evidence to associate a window with this launch.
             title_match = bool(expected and expected.issubset(title_tokens))
             if identity in before:
-                if executable_match:
+                # Reusing an already-running app is common for packaged apps
+                # and shell handoffs. A complete app-name token match is
+                # acceptable evidence; a partial shared word is not.
+                if executable_match or title_match:
                     existing_matches.append(item)
                 continue
             if executable_match or title_match:
