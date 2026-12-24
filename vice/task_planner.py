@@ -675,6 +675,7 @@ class TaskStep:
     # Set only by VICE after a user selects one of the previously displayed
     # installed-app candidates. The model output schema cannot populate it.
     candidate_identity: str = ""
+    launch_url: str = ""
 
 
 def validate_task_plan_constraints(request, steps, application_inventory=()):

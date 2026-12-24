@@ -654,6 +654,19 @@ class SharedConversationRoutingTests(unittest.TestCase):
         self.assertTrue(note.startswith("TASK_PLAN:"))
         self.assertIn("ordered plan", reply)
 
+    def test_compound_app_search_is_attached_to_the_selected_browser_launch(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = FakePolicy()
+        inventory = [{"name": "Google Chrome", "cmd": [r"C:\Program Files\Google\Chrome\Application\chrome.exe"]}]
+        prepared = [{"action_id": "a1", "operation": "open_app", "target": "Google Chrome"}]
+        with patch("vice.voice_manager.parse_voice_command", return_value=None), patch("vice.windows_control.parse_media_command", return_value=None), patch("vice.system_controls.parse_system_control_command", return_value=None), patch("vice.local_intents.resolve_local_query", return_value=None), patch("vice.natural_reminders.is_reminder_request", return_value=False), patch("vice.supplied_ui.vice_backend.discover_application_records", return_value=inventory), patch.object(broker, "prepare_task_plan", return_value=prepared) as prepare:
+            reply, note = broker.process_request("open Google Chrome and search for cats on YouTube", FakeOllama(), [], conversation_id="42", mode="auto")
+        steps = prepare.call_args.args[0]
+        self.assertEqual(len(steps), 1)
+        self.assertEqual(steps[0].operation, "open_app")
+        self.assertEqual(steps[0].launch_url, "https://www.youtube.com/results?search_query=cats")
+        self.assertTrue(note.startswith("TASK_PLAN:"))
+
     def test_compound_app_plan_preparation_failure_uses_reason_coded_feedback(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._policy = FakePolicy()

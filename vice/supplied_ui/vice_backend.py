@@ -1092,8 +1092,22 @@ class WindowsActionBroker:
                             )
                         raise ValueError(f"'{target}' did not resolve to one verified installed application.")
                     app_name = str(resolution.application.get("name") or resolution.application.get("id"))
-                    proposal = self._policy.propose_open(app_name, resolution.application.get("cmd"))
-                    preview = f"Launch installed application: {app_name}"
+                    launch_command = list(resolution.application.get("cmd") or ())
+                    launch_url = str(getattr(step, "launch_url", "") or "").strip()
+                    if launch_url:
+                        from urllib.parse import urlsplit
+                        parsed_url = urlsplit(launch_url)
+                        if (len(launch_url) > 2048 or parsed_url.scheme != "https"
+                                or not parsed_url.hostname or parsed_url.username or parsed_url.password
+                                or not launch_command
+                                or __import__("ntpath").splitext(str(launch_command[0]))[1].casefold() != ".exe"):
+                            raise ValueError("A compound search URL can only be passed to a verified desktop browser executable.")
+                        launch_command.append(launch_url)
+                    proposal = self._policy.propose_open(app_name, launch_command)
+                    preview = (
+                        f"Launch installed application: {app_name} and open the approved search URL"
+                        if launch_url else f"Launch installed application: {app_name}"
+                    )
                 elif operation == "search_files":
                     proposal = self._policy.propose_search_files(target, roots)
                     preview = f"Search configured folders for: {target}"
@@ -2680,13 +2694,9 @@ class WindowsActionBroker:
                         TaskStep(
                             "open_app",
                             str(app_record.get("name") or app_record.get("id") or ""),
-                            reason="First step of an explicit app-and-search request",
+                            reason="Open the requested search in this exact installed browser",
                             candidate_identity=application_identity_token(app_record),
-                        ),
-                        TaskStep(
-                            "open_url",
-                            search_url,
-                            reason="URL built from the user's exact search text and a curated search provider",
+                            launch_url=search_url,
                         ),
                     ))
                     return (
