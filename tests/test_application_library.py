@@ -89,6 +89,24 @@ class ApplicationLibraryTests(unittest.TestCase):
             ["Notepad"],
         )
 
+    def test_shortcut_and_executable_reconcile_by_resolved_target(self):
+        shortcut = {
+            "id": "Example Shortcut", "name": "Example Shortcut",
+            "cmd": [r"C:\Start Menu\Example.lnk"],
+            "shortcut_target": r"C:\Apps\Example.exe",
+        }
+        executable = {
+            "id": "Example", "name": "Example",
+            "cmd": [r"c:\apps\example.exe"],
+        }
+        self.assertEqual(
+            application_launch_identity(shortcut),
+            application_launch_identity(executable),
+        )
+        merged = merge_application_entries([shortcut, executable])
+        self.assertEqual(len(merged), 1)
+        self.assertIn("Example Shortcut", merged[0].get("aliases", []))
+
     def test_packaged_application_identity_uses_aumid(self):
         app = {"name": "Example", "cmd": ["explorer.exe", "shell:AppsFolder\\Publisher.App!Main"]}
         self.assertEqual(application_launch_identity(app), "aumid:publisher.app!main")
