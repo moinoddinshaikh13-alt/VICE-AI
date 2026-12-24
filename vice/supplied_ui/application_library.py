@@ -38,7 +38,17 @@ def is_non_launchable_support_binary(application):
         application.get("cmd", application.get("command"))
         if isinstance(application, dict) else None
     )
-    return bool(parts and _NON_LAUNCHABLE_EXECUTABLE.fullmatch(ntpath.basename(parts[0])))
+    if not parts:
+        return False
+    basename = ntpath.basename(parts[0])
+    suffix = ntpath.splitext(basename)[1].casefold()
+    return bool(
+        _NON_LAUNCHABLE_EXECUTABLE.fullmatch(basename)
+        or suffix in {
+            ".dll", ".sys", ".ocx", ".mui", ".cpl", ".msi", ".msp",
+            ".manifest", ".pak", ".dat",
+        }
+    )
 
 
 def application_command_parts(command):
