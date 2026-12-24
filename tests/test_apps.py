@@ -332,5 +332,49 @@ class LaunchResultEvidenceTests(unittest.TestCase):
         self.assertFalse(launch_result_is_process_verified("Opened successfully"))
 
 
+class ApplicationRecordReconciliationTests(unittest.TestCase):
+    def _discover(self, candidate_records, legacy_inventory, metadata=None):
+        with patch("vice.apps.discover_applications", return_value=legacy_inventory), \\
+             patch.object(apps, "_APP_CANDIDATE_RECORDS", candidate_records), \\
+             patch.object(apps, "_APP_METADATA_CACHE", metadata or {}), \\
+             patch.object(apps, "_APP_DISCOVERED_GAME_NAMES", set()):
+            return apps.discover_application_records(refresh=False)
+
+    def test_duplicate_candidate_and_legacy_record_preserve_both_labels(self):
+        executable = r"C:\\Apps\\Chrome\\chrome.exe"
+        records = self._discover(
+            [{"id": "candidate:chrome", "candidate_id": "candidate:chrome",
+              "name": "Google Chrome", "cmd": [executable], "source": "start_menu"}],
+            {"chrome": [executable]},
+        )
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0]["name"], "Google Chrome")
+        self.assertIn("chrome", [value.casefold() for value in records[0]["aliases"]])
+
+    def test_duplicate_candidate_metadata_conflicts_are_removed_not_guessed(self):
+        executable = r"C:\\Apps\\Example\\example.exe"
+        records = self._discover(
+            [{"id": "candidate:example", "candidate_id": "candidate:example",
+              "name": "Example", "cmd": [executable], "publisher": "Vendor A"}],
+            {"Example": [executable]},
+            {"example": {"publisher": "Vendor B", "version": "2.0"}},
+        )
+        self.assertEqual(len(records), 1)
+        self.assertNotIn("publisher", records[0])
+        self.assertEqual(records[0]["version"], "2.0")
+
+    def test_duplicate_candidate_records_merge_nonconflicting_metadata(self):
+        executable = r"C:\\Apps\\Example\\example.exe"
+        records = self._discover(
+            [{"id": "candidate:example", "candidate_id": "candidate:example",
+              "name": "Example", "cmd": [executable], "publisher": "Vendor A"}],
+            {"Example": [executable]},
+            {"example": {"publisher": "Vendor A", "version": "2.0"}},
+        )
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0]["publisher"], "Vendor A")
+        self.assertEqual(records[0]["version"], "2.0")
+
+
 if __name__ == "__main__":
     unittest.main()
