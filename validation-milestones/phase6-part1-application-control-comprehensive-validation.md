@@ -24,3 +24,16 @@ The latest fast-validation checkpoint adds these Phase 6 Part 1 safeguards and r
 - If Windows does not expose a process AUMID, existing conservative title-based verification remains available; no launch is reported verified without a matching visible window.
 
 Fast validation on this source checkpoint: passed, including the complete Python regression suite and Sherpa real-model acoustic smoke. The comprehensive workflow must now run again against this exact milestone commit.
+
+
+## Fast-validation correction checkpoint — vendor-prefixed installers
+
+Commit: 3dfc79133308ced8c1369ba419ac8291e4d8d29e
+
+The prior fast run on 9a0f765 exposed two failures in the newly added regression test: vendor-prefixed installer and uninstaller names were not covered by the support-binary expression. The matcher now excludes vendor-prefixed uninstallers, installers, setup, repair, maintenance, runtime redistributable, updater and crash-reporter executable names, including when support entries are explicitly requested.
+
+Fast Validation for this correction: run 51666133932 — both jobs passed:
+- Fast Python safety and action contracts (full Python regression suite included).
+- Sherpa real-model keyword and acoustic smoke.
+
+This milestone requests a fresh comprehensive validation of the exact source commit 3dfc79133308ced8c1369ba419ac8291e4d8d29e. Hosted CI does not replace physical HP Victus acceptance.
