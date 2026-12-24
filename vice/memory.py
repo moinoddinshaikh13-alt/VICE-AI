@@ -77,7 +77,7 @@ def format_relevant_memory_context(query: str, limit: int = 3, max_chars: int = 
     }
     terms = {
         part.casefold()
-        for part in re.findall(r"[\\w'-]+", text)
+        for part in re.findall(r"[\w'-]+", text)
         if len(part) > 2 and part.casefold() not in stop_words
     }
     if not terms:
