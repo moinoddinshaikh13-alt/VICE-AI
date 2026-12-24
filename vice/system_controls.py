@@ -349,6 +349,35 @@ def resolve_visible_window(query):
     return matches[0]
 
 
+def _matches_approved_window_identity(
+    live_identity, hwnd, title, expected_hwnd, expected_pid,
+    expected_process_path=None, expected_app_user_model_id=None,
+):
+    """Fail closed if a reused HWND/PID no longer belongs to the approved app."""
+    if live_identity is None:
+        return False
+    try:
+        if (
+            int(hwnd) != int(expected_hwnd)
+            or int(live_identity.get("pid", -1)) != int(expected_pid)
+            or str(live_identity.get("title") or "") != str(title)
+        ):
+            return False
+    except (TypeError, ValueError):
+        return False
+    expected_path = str(expected_process_path or "").strip()
+    expected_aumid = str(expected_app_user_model_id or "").strip()
+    live_path = str(live_identity.get("process_path") or "").strip()
+    live_aumid = str(live_identity.get("app_user_model_id") or "").strip()
+    if expected_path:
+        if not live_path or ntpath.normcase(ntpath.normpath(expected_path)) != ntpath.normcase(ntpath.normpath(live_path)):
+            return False
+    if expected_aumid:
+        if not live_aumid or expected_aumid.casefold() != live_aumid.casefold():
+            return False
+    return True
+
+
 def _native_window_action(\n    action, title, verification_timeout=2.0, expected_hwnd=None, expected_pid=None,\n    expected_process_path=None, expected_app_user_model_id=None,\n):
     """Control a uniquely titled visible window using native Win32 APIs.
 
@@ -385,26 +414,11 @@ def _native_window_action(\n    action, title, verification_timeout=2.0, expecte
             expected_pid = int(expected_pid)
         except (TypeError, ValueError) as exc:
             raise PermissionError("Approved window identity is invalid.") from exc
-        expected_path = str(expected_process_path or "").strip()
-        expected_aumid = str(expected_app_user_model_id or "").strip()
-        live_path = str((live_identity or {}).get("process_path") or "").strip()
-        live_aumid = str((live_identity or {}).get("app_user_model_id") or "").strip()
-        path_mismatch = bool(
-            expected_path and live_path
-            and ntpath.normcase(ntpath.normpath(expected_path))
-            != ntpath.normcase(ntpath.normpath(live_path))
-        )
-        aumid_mismatch = bool(
-            expected_aumid and live_aumid
-            and expected_aumid.casefold() != live_aumid.casefold()
-        )
-        identity_unavailable = bool(
-            (expected_path and not live_path) or (expected_aumid and not live_aumid)
-        )
-        if (live_identity is None or int(hwnd) != expected_hwnd
-                or live_identity["pid"] != expected_pid
-                or live_identity["title"] != title
-                or path_mismatch or aumid_mismatch or identity_unavailable):
+        if not _matches_approved_window_identity(
+            live_identity, hwnd, title, expected_hwnd, expected_pid,
+            expected_process_path=expected_process_path,
+            expected_app_user_model_id=expected_app_user_model_id,
+        ):
             raise PermissionError(
                 "The approved window identity changed or became stale. No window action was sent."
             )

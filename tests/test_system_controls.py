@@ -87,6 +87,45 @@ class SystemControlCommandParsingTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "More than one"):
                 resolve_visible_window("Notepad")
 
+    def test_approved_window_identity_rejects_reused_hwnd_for_different_process(self):
+        from vice.system_controls import _matches_approved_window_identity
+        live = {"pid": 101, "title": "Document - Notepad",
+                "process_path": r"C:\\Windows\\System32\\notepad.exe",
+                "app_user_model_id": ""}
+        self.assertFalse(_matches_approved_window_identity(
+            live, 10, "Document - Notepad", 10, 100,
+            expected_process_path=r"C:\\Windows\\System32\\notepad.exe",
+        ))
+
+    def test_approved_window_identity_rejects_process_path_mismatch(self):
+        from vice.system_controls import _matches_approved_window_identity
+        live = {"pid": 100, "title": "Document - Notepad",
+                "process_path": r"C:\\Temp\\malicious.exe", "app_user_model_id": ""}
+        self.assertFalse(_matches_approved_window_identity(
+            live, 10, "Document - Notepad", 10, 100,
+            expected_process_path=r"C:\\Windows\\System32\\notepad.exe",
+        ))
+
+    def test_approved_window_identity_rejects_missing_expected_package_identity(self):
+        from vice.system_controls import _matches_approved_window_identity
+        live = {"pid": 100, "title": "WhatsApp",
+                "process_path": r"C:\\Windows\\explorer.exe", "app_user_model_id": ""}
+        self.assertFalse(_matches_approved_window_identity(
+            live, 10, "WhatsApp", 10, 100,
+            expected_app_user_model_id="Vendor.WhatsApp!App",
+        ))
+
+    def test_approved_window_identity_accepts_exact_process_and_package_identity(self):
+        from vice.system_controls import _matches_approved_window_identity
+        live = {"pid": 100, "title": "WhatsApp",
+                "process_path": r"C:\\Program Files\\WhatsApp\\WhatsApp.exe",
+                "app_user_model_id": "Vendor.WhatsApp!App"}
+        self.assertTrue(_matches_approved_window_identity(
+            live, 10, "WhatsApp", 10, 100,
+            expected_process_path=r"C:\\Program Files\\WhatsApp\\WhatsApp.exe",
+            expected_app_user_model_id="Vendor.WhatsApp!App",
+        ))
+
     def test_policy_approval_binds_resolved_title_and_window_identity(self):
         from unittest.mock import patch
         from vice.policy import PolicyBroker
