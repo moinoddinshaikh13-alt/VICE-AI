@@ -70,6 +70,13 @@ def _record_application_candidate(name, command, **metadata):
         identity = "explorer:" + " ".join(parts[1:]).casefold()
     elif re.fullmatch(r"steam://rungameid/\d+", first, re.I):
         identity = first.casefold()
+    elif metadata.get("shortcut_target"):
+        target = str(metadata.get("shortcut_target") or "").strip()
+        arguments = str(metadata.get("shortcut_arguments") or "").strip()
+        if ntpath.splitext(target)[1].casefold() in {".exe", ".com"}:
+            identity = "path:" + ntpath.normcase(ntpath.normpath(target)) + (" args:" + arguments.casefold() if arguments else "")
+        else:
+            identity = "shortcut-target:" + target.casefold() + (" args:" + arguments.casefold() if arguments else "")
     elif ntpath.splitext(first)[1].casefold() in {".exe", ".lnk"}:
         identity = "path:" + ntpath.normcase(ntpath.normpath(first))
     else:
