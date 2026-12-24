@@ -456,16 +456,30 @@ class BrowserAutomation:
             raise BrowserAutomationError(
                 f"The requested page returned HTTP {int(response.status)}; navigation was not verified."
             )
+        final_parsed = urlparse(final_url)
+        final_group = self._host_alias_group(final_parsed.hostname or "")
+        search_key = _SEARCH_ENGINE_QUERY_KEYS.get(final_group)
+        search_values = parse_qs(final_parsed.query, keep_blank_values=True).get(search_key, []) if search_key else []
+        search_verification = (
+            self._verify_search_results(search_values[0])
+            if search_values else None
+        )
         self._inventory.clear()
         self._typed_data_entered = False
         self._current_url = final_url
         title = self._page.title()[:300]
-        return {
-            "url": self._page.url,
+        result = {
+            "url": final_url,
             "title": title,
             "status": response.status if response else None,
             "message": "Page loaded in VICE's isolated browser context.",
         }
+        if search_verification is not None:
+            result.update({
+                "query_verified": True,
+                "result_count": search_verification["result_count"],
+            })
+        return result
 
     def inspect_optional(self):
         self._assert_owner()
