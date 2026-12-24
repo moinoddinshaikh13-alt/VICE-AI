@@ -56,23 +56,29 @@ class ApplicationMetadataDiscoveryTests(unittest.TestCase):
     def test_same_display_name_metadata_conflicts_are_not_cross_assigned(self):
         from vice import apps
 
-        apps._APP_METADATA_CACHE = {}
-        apps._APP_METADATA_CONFLICTS = set()
-        apps._record_application_metadata(
-            "Shared Name", source="uninstall_registry",
-            publisher="Vendor A", version="1.0",
-            executable=r"C:\\VendorA\\Shared.exe",
-        )
-        apps._record_application_metadata(
-            "Shared Name", source="uninstall_registry",
-            publisher="Vendor B", version="2.0",
-            executable=r"C:\\VendorB\\Shared.exe",
-        )
-        metadata = apps.get_application_metadata("Shared Name")
-        self.assertNotIn("publisher", metadata)
-        self.assertNotIn("version", metadata)
-        self.assertNotIn("executable", metadata)
-        self.assertEqual(metadata["source"], "uninstall_registry")
+        original_cache = apps._APP_METADATA_CACHE
+        original_conflicts = apps._APP_METADATA_CONFLICTS
+        try:
+            apps._APP_METADATA_CACHE = {}
+            apps._APP_METADATA_CONFLICTS = set()
+            apps._record_application_metadata(
+                "Shared Name", source="uninstall_registry",
+                publisher="Vendor A", version="1.0",
+                executable=r"C:\\VendorA\\Shared.exe",
+            )
+            apps._record_application_metadata(
+                "Shared Name", source="uninstall_registry",
+                publisher="Vendor B", version="2.0",
+                executable=r"C:\\VendorB\\Shared.exe",
+            )
+            metadata = apps.get_application_metadata("Shared Name")
+            self.assertNotIn("publisher", metadata)
+            self.assertNotIn("version", metadata)
+            self.assertNotIn("executable", metadata)
+            self.assertEqual(metadata["source"], "uninstall_registry")
+        finally:
+            apps._APP_METADATA_CACHE = original_cache
+            apps._APP_METADATA_CONFLICTS = original_conflicts
 
 
 class VerifyProcessLaunchTests(unittest.TestCase):
