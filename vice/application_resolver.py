@@ -13,7 +13,7 @@ _UNSAFE_LABEL = re.compile(
 )
 _UNSAFE_EXECUTABLE = re.compile(
     r"^(?:unins\d*|uninstall(?:er)?|uninst|setup|install(?:er)?|repair|"
-    r"update(?:r)?|maintenance(?:tool)?|crashpad_handler|crashreporter|"
+    r".*update(?:r)?|maintenance(?:tool)?|crashpad_handler|crashreporter|"
     r"werfault|wermgr|.*(?:updater|crashreporter))\.exe$", re.I
 )
 _ALIAS_PATTERN = re.compile(r"^[\w][\w .+'()&-]{0,63}$", re.UNICODE)
