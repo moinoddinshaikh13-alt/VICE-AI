@@ -491,8 +491,16 @@ def _is_safe_application(record):
     if isinstance(parts, str):
         parts = [parts]
     if isinstance(parts, (list, tuple)) and parts:
-        executable = re.split(r"[\\/]", str(parts[0]))[-1]
+        executable = re.split(r"[\\\\/]", str(parts[0]))[-1]
         if _UNSAFE_EXECUTABLE.fullmatch(executable):
+            return False
+        # Libraries, drivers, control-panel modules and installer packages
+        # are supporting material, not user-launchable application records.
+        suffix = re.search(r"(\\.[a-z0-9]{1,8})$", executable, re.I)
+        if suffix and suffix.group(1).casefold() in {
+            ".dll", ".sys", ".ocx", ".mui", ".cpl", ".msi", ".msp",
+            ".manifest", ".pak", ".dat",
+        }:
             return False
     return True
 
