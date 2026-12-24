@@ -339,7 +339,7 @@ def resolve_compound_app_search(request: str, available_applications):
     match = re.fullmatch(
         r"\s*(?:please\s+)?(?:open|launch|start)\s+(?P<app>[^,;.!?]+?)"
         r"\s+and\s+(?:then\s+)?search(?:\s+for)?\s+(?P<query>.+?)"
-        r"(?:\s+(?:on|using|with)\s+(?P<site>google|youtube|bing|duckduckgo))"
+        r"(?:\s+(?:on|using|with)\s+(?P<site>[a-z0-9.-]{1,60}))?"
         r"[.!?]*\s*",
         text, re.I,
     )
@@ -347,10 +347,11 @@ def resolve_compound_app_search(request: str, available_applications):
         return False, None
     app = match.group("app").strip()
     query = match.group("query").strip()
-    site = match.group("site").casefold()
+    site = str(match.group("site") or "").casefold()
     if (not app or len(app) > 100 or not query or len(query) > 300
             or any(ord(ch) < 32 for ch in app + query)
-            or re.search(r"\b(?:and then|then)\b", app, re.I)):
+            or re.search(r"\b(?:and then|then)\b", app, re.I)
+            or site not in {"google", "youtube", "bing", "duckduckgo"}):
         return True, None
     resolution = resolve_application(app, available_applications)
     if resolution.status != "matched" or not resolution.application:
