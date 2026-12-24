@@ -86,7 +86,9 @@ jobs:
           from generate_samples import generate_samples
           cfg=yaml.safe_load(pathlib.Path("wakeword-training/hey-vice.yml").read_text())
           cfg.update(piper_sample_generator_path=str(p), output_dir=str(pathlib.Path("candidate-output").resolve()), n_samples=5000, n_samples_val=1000, tts_batch_size=56, steps=1500, batch_n_per_class={"adversarial_negative":32,"positive":32}, feature_data_files={}, rir_paths=[], background_paths=[], background_paths_duplication_rate=[])
-          pathlib.Path("candidate-output/hey_vice/training-config.yml").write_text(yaml.safe_dump(cfg,sort_keys=False))
+          out=pathlib.Path("candidate-output/hey_vice")
+          out.mkdir(parents=True,exist_ok=True)
+          (out/"training-config.yml").write_text(yaml.safe_dump(cfg,sort_keys=False))
           print("Generator import and config preflight PASS")
           PY
       - name: Generate positive and hard-negative clips
@@ -289,7 +291,7 @@ jobs:
               print(name,a.shape,a.dtype)
               assert a.ndim==3 and a.shape[0]>0
           cfg=yaml.safe_load(Path("wakeword-training/hey-vice.yml").read_text())
-          cfg.update(piper_sample_generator_path=str(Path("training-upstream/piper-sample-generator").resolve()),output_dir=str(Path("candidate-output").resolve()),n_samples=1000,n_samples_val=200,tts_batch_size=56,steps=1500,max_negative_weight=20,batch_n_per_class={"ACAV100M_sample":512,"adversarial_negative":32,"positive":32},feature_data_files={"ACAV100M_sample":str(Path("candidate-output/openwakeword_features_ACAV100M_sample.npy").resolve())},rir_paths=[],background_paths=[],background_paths_duplication_rate=[])
+          cfg.update(piper_sample_generator_path=str(Path("training-upstream/piper-sample-generator").resolve()),output_dir=str(Path("candidate-output").resolve()),n_samples=5000,n_samples_val=1000,tts_batch_size=56,steps=1500,max_negative_weight=20,batch_n_per_class={"ACAV100M_sample":512,"adversarial_negative":32,"positive":32},feature_data_files={"ACAV100M_sample":str(Path("candidate-output/openwakeword_features_ACAV100M_sample.npy").resolve())},rir_paths=[],background_paths=[],background_paths_duplication_rate=[])
           cfg["false_positive_validation_data_path"]=str((root/"validation_set_features.npy").resolve())
           (root/"training-config.yml").write_text(yaml.safe_dump(cfg,sort_keys=False))
           print("Feature checkpoint and training configuration: PASS")
