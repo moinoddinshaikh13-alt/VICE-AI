@@ -478,7 +478,7 @@ After an offline candidate is demonstrably better:
 
 ## 15. Resume checkpoint
 
-**Current state:** paused, not abandoned. The next action is not training; it is artifact verification and per-clip analysis of Run #47.
+**Current state:** included in Phase 5 (Voice Pipeline and Live Interaction), but deliberately DEFERRED until the final Phase 5 workstream. Complete the other Phase 5 voice-pipeline work first. When the wake-word workstream begins, the next action is not training; it is artifact verification and per-clip analysis of Run #47. Preserve the production Sherpa path and do not retrain or change engines before evidence-backed diagnosis.
 
 **Known local files:**
 - Candidate model: `C:\\Users\\moino\\OneDrive\\Pictures\\VICE-AI\\hey-vice-candidate-run47\\hey_vice.onnx`
@@ -491,4 +491,4 @@ After an offline candidate is demonstrably better:
 
 **Best immediate resume task:** inspect the per-clip held-out outputs and join each low-scoring positive / high-scoring negative back to its WAV filename and metadata. This is the highest-value next step and avoids another expensive training cycle.
 
-**Status rule:** keep this work marked ON HOLD until the user explicitly returns to wake-word development after the other phases.
+**Status rule:** keep this workstream DEFERRED within Phase 5 until the other Phase 5 voice-pipeline workstreams are complete. Then resume it as the final Phase 5 workstream; do not treat it as a separate phase or as abandoned.
