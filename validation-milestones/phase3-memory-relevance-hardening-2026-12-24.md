@@ -42,3 +42,6 @@ A full Comprehensive VICE validation is required for this milestone on the curre
 ## Remaining physical acceptance
 
 The HP Victus checks in `docs/PHASE3_FINAL_EVIDENCE_MATRIX.md` remain open: startup/chat isolation, in-flight voice ownership, deletion guard behavior, restart persistence, explicit memory controls, relevance false positives/negatives, prompt-injection handling, secret redaction, manual title preservation, summary invalidation and action-state isolation.
+
+
+This milestone file is intentionally committed under `validation-milestones/` to request the repository's comprehensive validation workflow for the final Phase 3 integration head.
