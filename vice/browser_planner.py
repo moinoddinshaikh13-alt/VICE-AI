@@ -68,9 +68,9 @@ def is_browser_workflow_request(request, *, browser_open=False):
         return True
     return bool(browser_open and re.match(
         r"^\s*(?:search\b|click\b|type\b|inspect\b|read\b|summarize\b|describe\b|"
-        r"what(?:'s|\\s+is)\\s+on\\s+this\\s+page\\b|go\\s+back\\b|"
-        r"go\\s+forward\\b|reload\\b|refresh\\b|open\\s+(?:it|that|this|the\\s+same\\s+site)\\b|"
-        r"visit\\s+(?:it|that|this)\\b|go\\s+to\\s+(?:it|that|this)\\b)",
+        r"what(?:'s|\s+is)\s+on\s+this\s+page\b|go\s+back\b|"
+        r"go\s+forward\b|reload\b|refresh\b|open\s+(?:it|that|this|the\s+same\s+site)\b|"
+        r"visit\s+(?:it|that|this)\b|go\s+to\s+(?:it|that|this)\b)",
         text, re.I,
     ))
 
@@ -123,7 +123,7 @@ class BrowserWorkflowPlanner:
                         explanation="Open the exact URL explicitly supplied by the user."
                     )
         history_match = re.fullmatch(
-            r"^\\s*(?:please\\s+)?(?:go\\s+)?(?P<direction>back|forward|reload|refresh)\\s*$",
+            r"^\s*(?:please\s+)?(?:go\s+)?(?P<direction>back|forward|reload|refresh)\s*$",
             str(request), re.I,
         )
         if history_match:

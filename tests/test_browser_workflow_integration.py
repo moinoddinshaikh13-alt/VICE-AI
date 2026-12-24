@@ -27,6 +27,13 @@ class FakeBrowser:
             "destination_verified": True,
         }
 
+    def history(self, operation):
+        return {
+            "url": self.current_url,
+            "title": "Example",
+            "destination_verified": True,
+        }
+
     def inspect_optional(self):
         return self.inspect() if self.current_url and not self.closed else None
 
@@ -132,6 +139,37 @@ class BrowserWorkflowIntegrationTests(unittest.TestCase):
             result = service.run_workflow("click the first result")
             self.assertEqual(result["state"], "unverified")
             self.assertFalse(result["verified"])
+        finally:
+            service.shutdown()
+
+    def test_read_only_page_summary_can_be_verified_from_a_fresh_inspection(self):
+        client = FakePlannerClient({
+            "operation": "done", "target": "", "element_id": "",
+            "text": "", "explanation": "The page contains visible documentation text.",
+        })
+        service = BrowserWorkspaceService(planner_client=client)
+        service.browser = FakeBrowser()
+        service.browser.navigate("https://www.youtube.com/")
+        try:
+            result = service.run_workflow("summarize this page")
+            self.assertEqual(result["state"], "verified")
+            self.assertTrue(result["verified"])
+        finally:
+            service.shutdown()
+
+    def test_browser_history_workflow_executes_and_reinspects(self):
+        client = FakePlannerClient({
+            "operation": "done", "target": "", "element_id": "",
+            "text": "", "explanation": "The browser moved back.",
+        })
+        service = BrowserWorkspaceService(planner_client=client)
+        service.browser = FakeBrowser()
+        service.browser.navigate("https://www.youtube.com/")
+        try:
+            result = service.run_workflow("go back")
+            self.assertEqual(result["state"], "verified")
+            self.assertTrue(result["verified"])
+            self.assertEqual(service.browser.current_url, "https://www.youtube.com/")
         finally:
             service.shutdown()
 
