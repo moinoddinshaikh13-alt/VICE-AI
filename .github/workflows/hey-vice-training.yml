@@ -35,13 +35,13 @@ env:
   PYTHON_VERSION: '3.12'
   OWW_REPO: https://github.com/dscripka/openWakeWord.git
   PIPER_REPO: https://github.com/dscripka/piper-sample-generator.git
-  CHECKPOINT_RUN_ID: ${{ inputs.checkpoint_run_id || github.run_id }}
+  CHECKPOINT_RUN_ID: ${{ inputs.checkpoint_run_id || (github.event_name == 'push' && '51555686297') || github.run_id }}
   FEATURE_CHECKPOINT_RUN_ID: ${{ inputs.feature_checkpoint_run_id || github.run_id }}
   MODEL_CHECKPOINT_RUN_ID: ${{ inputs.model_checkpoint_run_id || github.run_id }}
 
 jobs:
   generate:
-    if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.checkpoint_run_id == '') }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.checkpoint_run_id == '' }}
     name: Generate and checkpoint synthetic clips
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -118,7 +118,7 @@ jobs:
   features:
     name: Extract features from saved clips
     needs: generate
-    if: ${{ (github.event_name == 'push' || inputs.feature_checkpoint_run_id == '') && (needs.generate.result == 'success' || needs.generate.result == 'skipped') }}
+    if: ${{ github.event_name == 'push' || (inputs.feature_checkpoint_run_id == '' && (needs.generate.result == 'success' || needs.generate.result == 'skipped')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
