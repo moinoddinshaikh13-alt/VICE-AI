@@ -26,6 +26,20 @@ _SUPPORT_EXECUTABLE = re.compile(
     re.I,
 )
 
+_NON_LAUNCHABLE_EXECUTABLE = re.compile(
+    r"^(?:crashpad_handler|crashreporter|werfault|wermgr|.*(?:updater|crashreporter))\.exe$",
+    re.I,
+)
+
+
+def is_non_launchable_support_binary(application):
+    """Reject background maintenance/crash binaries even in the opt-in support view."""
+    parts = application_command_parts(
+        application.get("cmd", application.get("command"))
+        if isinstance(application, dict) else None
+    )
+    return bool(parts and _NON_LAUNCHABLE_EXECUTABLE.fullmatch(ntpath.basename(parts[0])))
+
 
 def application_command_parts(command):
     """Return a safe, normalized argument list from an inventory command."""
@@ -89,6 +103,8 @@ def merge_application_entries(entries):
         command = raw.get("cmd", raw.get("command"))
         parts = application_command_parts(command)
         if not name or len(name) > 120 or not parts:
+            continue
+        if is_non_launchable_support_binary({"cmd": parts}):
             continue
         item = dict(raw)
         item["id"] = str(item.get("id") or name.casefold())
