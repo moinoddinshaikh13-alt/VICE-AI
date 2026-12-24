@@ -335,7 +335,7 @@ def resolve_compound_app_search(request: str, available_applications):
     """
     from urllib.parse import quote_plus
 
-    text = normalize_action_verb(request)
+    text = str(request or "").strip()
     match = re.fullmatch(
         r"\s*(?:please\s+)?(?:open|launch|start)\s+(?P<app>[^,;.!?]+?)"
         r"\s+and\s+(?:then\s+)?search(?:\s+for)?\s+(?P<query>.+?)"
@@ -353,6 +353,7 @@ def resolve_compound_app_search(request: str, available_applications):
             or re.search(r"\b(?:and then|then)\b", app, re.I)
             or site not in {"google", "youtube", "bing", "duckduckgo"}):
         return True, None
+    from vice.application_resolver import resolve_application
     resolution = resolve_application(app, available_applications)
     if resolution.status != "matched" or not resolution.application:
         return True, None
