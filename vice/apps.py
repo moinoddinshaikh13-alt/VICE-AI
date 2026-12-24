@@ -20,6 +20,7 @@ _APP_METADATA_CACHE = {}
 _APP_METADATA_CONFLICTS = set()
 _APP_CANDIDATE_RECORDS = []
 _APP_CANDIDATE_BY_IDENTITY = {}
+_APP_CANDIDATE_METADATA_CONFLICTS = set()
 _APP_CACHE_LOCK = threading.Lock()
 
 
@@ -88,8 +89,16 @@ def _record_application_candidate(name, command, **metadata):
         for field, value in metadata.items():
             if field == "aliases" or value in (None, ""):
                 continue
-            if not existing.get(field):
-                existing[field] = str(value) if isinstance(value, Path) else value
+            conflict_key = (identity, str(field))
+            if conflict_key in _APP_CANDIDATE_METADATA_CONFLICTS:
+                continue
+            normalized = str(value) if isinstance(value, Path) else value
+            current = existing.get(field)
+            if current in (None, ""):
+                existing[field] = normalized
+            elif current != normalized:
+                existing.pop(field, None)
+                _APP_CANDIDATE_METADATA_CONFLICTS.add(conflict_key)
         return
     digest = hashlib.sha256(identity.encode("utf-8", errors="replace")).hexdigest()[:16]
     record = {
@@ -954,12 +963,13 @@ def _merge_discovered_applications(found, discovered, prefer_executable=False):
 def _discover_applications_uncached(progress_callback=None):
     """Discover apps in bounded, observable stages; callback receives stage text."""
     global _APP_DISCOVERED_GAME_NAMES, _APP_METADATA_CACHE, _APP_METADATA_CONFLICTS
-    global _APP_CANDIDATE_RECORDS, _APP_CANDIDATE_BY_IDENTITY
+    global _APP_CANDIDATE_RECORDS, _APP_CANDIDATE_BY_IDENTITY, _APP_CANDIDATE_METADATA_CONFLICTS
     _APP_DISCOVERED_GAME_NAMES = set()
     _APP_METADATA_CACHE = {}
     _APP_METADATA_CONFLICTS = set()
     _APP_CANDIDATE_RECORDS = []
     _APP_CANDIDATE_BY_IDENTITY = {}
+    _APP_CANDIDATE_METADATA_CONFLICTS = set()
     found = {}
 
     def report(message):
