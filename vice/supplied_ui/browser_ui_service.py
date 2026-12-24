@@ -16,7 +16,8 @@ from PySide6.QtCore import QThread, Signal
 _ALLOWED_BROWSER_OPERATIONS = frozenset({
     "status", "propose_navigate", "propose_allow_domain", "propose_click",
     "propose_type", "propose_search", "propose_history", "propose_close",
-    "propose_persistence", "propose_clear_profile", "inspect", "approve", "reject", "emergency_stop", "resume",
+    "propose_persistence", "propose_clear_profile", "inspect", "run_workflow",
+    "approve", "reject", "emergency_stop", "resume",
 })
 
 _SENSITIVE_SEARCH_TEXT = re.compile(
@@ -41,12 +42,13 @@ from vice.cancellation import EmergencyStopCoordinator
 
 
 class BrowserWorkspaceService:
-    def __init__(self, coordinator=None):
+    def __init__(self, coordinator=None, planner_client=None):
         database.initialize()
         self.coordinator = coordinator or EmergencyStopCoordinator()
         self.browser = None
         self.policy = PolicyBroker(coordinator=self.coordinator)
         self._pending = {}
+        self._planner_client = planner_client
 
     def _ensure_browser(self):
         if self.browser is None:
@@ -141,6 +143,97 @@ class BrowserWorkspaceService:
             raise RuntimeError("Open a URL in the VICE-managed browser first.")
         return self.browser.inspect()
 
+    def run_workflow(self, request):
+        """Execute a bounded, inspect-after-each-step browser workflow."""
+        if self._planner_client is None:
+            raise RuntimeError("Natural-language browser planning is unavailable in this session.")
+        from urllib.parse import urlparse
+        from vice.browser_planner import (
+            BrowserWorkflowPlanner,
+            MAX_BROWSER_WORKFLOW_STEPS,
+        )
+
+        planner = BrowserWorkflowPlanner(self._planner_client)
+        page = self._ensure_browser().inspect_optional()
+        completed = []
+        for _index in range(MAX_BROWSER_WORKFLOW_STEPS):
+            self.coordinator.require_running()
+            action = planner.next_action(str(request), page, completed)
+            if action.operation in {"done", "unsupported"}:
+                if action.operation == "done" and page is not None:
+                    return {
+                        "state": "verified",
+                        "verified": True,
+                        "message": action.explanation,
+                        "url": page.get("url", ""),
+                        "title": page.get("title", ""),
+                        "completed_actions": completed,
+                    }
+                return {
+                    "state": "stopped",
+                    "verified": False,
+                    "message": action.explanation or "VICE could not safely continue the browser workflow.",
+                    "completed_actions": completed,
+                }
+
+            try:
+                if action.operation == "navigate":
+                    result = self.propose_navigate(action.target)
+                elif action.operation == "click":
+                    result = self.propose_click(action.element_id)
+                elif action.operation == "search":
+                    result = self.propose_search(action.element_id, action.text)
+                elif action.operation == "type":
+                    result = self.propose_type(action.element_id, action.text)
+                else:
+                    return {
+                        "state": "stopped",
+                        "verified": False,
+                        "message": "VICE's browser planner returned an unsupported operation.",
+                        "completed_actions": completed,
+                    }
+            except PermissionError as exc:
+                target_host = ""
+                if action.operation == "navigate":
+                    target_host = urlparse(action.target).hostname or ""
+                elif action.operation == "click":
+                    item = self._ensure_browser().describe_element(action.element_id) or {}
+                    target_host = urlparse(str(item.get("href") or "")).hostname or ""
+                if target_host:
+                    proposal = self.propose_allow_domain(target_host)
+                    return {
+                        "state": "approval_required",
+                        "verified": False,
+                        "message": f"{exc} Approve this domain, then repeat the browser request.",
+                        "proposal": proposal,
+                        "completed_actions": completed,
+                    }
+                raise
+
+            if not result.get("auto_executed"):
+                return {
+                    "state": "approval_required",
+                    "verified": False,
+                    "message": "VICE paused because this browser action requires your explicit approval.",
+                    "proposal": result,
+                    "completed_actions": completed,
+                }
+
+            completed.append({
+                "operation": action.operation,
+                "target": action.target,
+                "element_id": action.element_id,
+                "explanation": action.explanation,
+            })
+            page = self.inspect()
+        return {
+            "state": "stopped",
+            "verified": False,
+            "message": "VICE reached the browser workflow step limit before confirming the requested goal.",
+            "completed_actions": completed,
+            "url": page.get("url", "") if page else "",
+        }
+
     def approve(self, action_id, fingerprint):
         proposal = self._pending.pop(str(action_id), None)
         if proposal is None:
@@ -206,9 +299,10 @@ class BrowserTaskWorker(QThread):
     completed = Signal(str, object)
     failed = Signal(str, str)
 
-    def __init__(self, parent=None, *, coordinator=None):
+    def __init__(self, parent=None, *, coordinator=None, planner_client=None):
         super().__init__(parent)
         self._coordinator = coordinator or EmergencyStopCoordinator()
+        self._planner_client = planner_client
         self._queue = queue.Queue()
         self._service = None
         self._stopping = threading.Event()
@@ -252,7 +346,9 @@ class BrowserTaskWorker(QThread):
         self.submit("browser-resume", "resume")
 
     def run(self):
-        self._service = BrowserWorkspaceService(self._coordinator)
+        self._service = BrowserWorkspaceService(
+            self._coordinator, planner_client=self._planner_client
+        )
         try:
             while not self._stopping.is_set():
                 try:
