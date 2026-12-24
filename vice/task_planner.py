@@ -333,38 +333,53 @@ def resolve_compound_app_launch(request: str, available_app_names, *, return_rec
     return True, tuple(resolved)
 
 def resolve_compound_app_search(request: str, available_applications):
-    """Resolve 'open app and search query on site' without model-invented URLs.
+    """Resolve explicit browser launch plus web search without model-invented URLs.
 
-    Only curated search providers are accepted. The app is resolved against the
-    current installed inventory and the search text is URL-encoded verbatim.
-    Returns (False, None) for unrelated requests and (True, None) when this
-    explicit compound request cannot be resolved safely.
+    Supports both "open Chrome and search for X on YouTube" and
+    "open Chrome, visit YouTube and search for X". The browser is resolved
+    against the current installed inventory and the query is URL-encoded verbatim.
     """
     from urllib.parse import quote_plus
 
     text = str(request or "").strip()
     match = re.fullmatch(
-        r"\s*(?:please\s+)?(?:open|launch|start)\s+(?P<app>[^,;.!?]+?)"
-        r"\s+and\s+(?:then\s+)?search(?:\s+for)?\s+(?P<query>.+?)"
-        r"[.!?]*\s*",
+        r"\\s*(?:please\\s+)?(?:open|launch|start)\\s+(?P<app>[^,;.!?]+?)"
+        r"\\s+and\\s+(?:then\\s+)?search(?:\\s+for)?\\s+(?P<query>.+?)"
+        r"[.!?]*\\s*",
         text, re.I,
     )
-    if not match:
-        return False, None
+    site = ""
+    if match is None:
+        match = re.fullmatch(
+            r"\\s*(?:please\\s+)?(?:open|launch|start)\\s+(?P<app>[^,;.!?]+?)"
+            r"\\s*,?\\s*(?:and\\s+)?(?:visit|go\\s+to|navigate\\s+to)\\s+"
+            r"(?P<site>[a-z0-9.-]{1,60})\\s+and\\s+search(?:\\s+for)?\\s+"
+            r"(?P<query>.+?)[.!?]*\\s*",
+            text, re.I,
+        )
+        if match is None:
+            return False, None
+        site = match.group("site").casefold()
     app = match.group("app").strip()
     query = match.group("query").strip()
-    site = ""
     if not site:
         provider_suffix = re.fullmatch(
-            r"(?P<query>.+?)\s+(?:on|using|with)\s+(?P<site>[a-z0-9.-]{1,60})",
+            r"(?P<query>.+?)\\s+(?:on|using|with)\\s+(?P<site>[a-z0-9.-]{1,60})",
             query, re.I,
         )
         if provider_suffix:
             query = provider_suffix.group("query").strip()
             site = provider_suffix.group("site").casefold()
+    site_aliases = {
+        "google.com": "google", "www.google.com": "google",
+        "youtube.com": "youtube", "www.youtube.com": "youtube",
+        "bing.com": "bing", "www.bing.com": "bing",
+        "duckduckgo.com": "duckduckgo", "www.duckduckgo.com": "duckduckgo",
+    }
+    site = site_aliases.get(site, site)
     if (not app or len(app) > 100 or not query or len(query) > 300
             or any(ord(ch) < 32 for ch in app + query)
-            or re.search(r"\b(?:and then|then)\b", app, re.I)):
+            or re.search(r"\\b(?:and then|then)\\b", app, re.I)):
         return True, None
     if site and site not in {"google", "youtube", "bing", "duckduckgo"}:
         return True, None
