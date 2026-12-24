@@ -123,6 +123,17 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         except (AttributeError, TypeError, ValueError):
             launched_pid = None
         executable_path = str(proposal.parameters[0]) if proposal.parameters else None
+        # AppsFolder launches are brokered by Explorer. Matching explorer.exe
+        # as the launched app would incorrectly verify an unrelated Explorer
+        # window. For packaged apps, use the exact app title identity instead.
+        packaged_app_launch = bool(
+            len(proposal.parameters) >= 2
+            and ntpath.basename(str(proposal.parameters[0])).casefold() in {"explorer.exe", "explorer"}
+            and str(proposal.parameters[1]).casefold().startswith("shell:appsfolder\\")
+        )
+        if packaged_app_launch:
+            executable_path = None
+            launched_pid = None
         if executable_path and ntpath.splitext(executable_path)[1].casefold() == ".lnk":
             # Keep ShellExecute on the original shortcut (its arguments and
             # working directory remain authoritative), but verify against its
