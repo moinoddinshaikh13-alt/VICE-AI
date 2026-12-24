@@ -171,7 +171,7 @@ jobs:
           assert counts["positive_test"]>=190 and counts["negative_test"]>=190, "Restored held-out WAV checkpoint incomplete"
           (root/"clip-manifest.json").write_text(json.dumps(counts,indent=2))
           cfg=yaml.safe_load(Path("wakeword-training/hey-vice.yml").read_text())
-          cfg.update(piper_sample_generator_path=str(Path("training-upstream/piper-sample-generator").resolve()),output_dir=str(Path("candidate-output").resolve()),n_samples=1000,n_samples_val=200,tts_batch_size=56,steps=1500,max_negative_weight=5,batch_n_per_class={"adversarial_negative":32,"positive":32},feature_data_files={},rir_paths=[],background_paths=[],background_paths_duplication_rate=[])
+          cfg.update(piper_sample_generator_path=str(Path("training-upstream/piper-sample-generator").resolve()),output_dir=str(Path("candidate-output").resolve()),n_samples=1000,n_samples_val=200,tts_batch_size=56,steps=1500,max_negative_weight=10,batch_n_per_class={"adversarial_negative":32,"positive":32},feature_data_files={},rir_paths=[],background_paths=[],background_paths_duplication_rate=[])
           cfg["false_positive_validation_data_path"]=str(Path("candidate-output/hey_vice/validation_set_features.npy").resolve())
           (root/"training-config.yml").write_text(yaml.safe_dump(cfg,sort_keys=False))
           print("Reconstructed training config and clip manifest from checked-in template: PASS")
