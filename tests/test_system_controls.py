@@ -146,6 +146,36 @@ class SystemControlCommandParsingTests(unittest.TestCase):
             "class_name": "Chrome_WidgetWin_1", "title": "WhatsApp",
         }))
 
+    def test_recent_window_identity_resolves_duplicate_titles_exactly(self):
+        from unittest.mock import patch
+        from vice.system_controls import resolve_visible_window
+        recent = {
+            "title": "Untitled - Notepad", "hwnd": 11, "pid": 101,
+            "process_path": r"C:\\Windows\\System32\\notepad.exe",
+            "app_user_model_id": "",
+        }
+        windows = [
+            {"title": "Untitled - Notepad", "hwnd": 10, "pid": 100,
+             "process_path": r"C:\\Windows\\System32\\notepad.exe"},
+            {"title": "Untitled - Notepad", "hwnd": 11, "pid": 101,
+             "process_path": r"C:\\Windows\\System32\\notepad.exe"},
+        ]
+        with patch("vice.system_controls.list_visible_windows", return_value=windows):
+            self.assertEqual(resolve_visible_window("Untitled - Notepad", recent), windows[1])
+
+    def test_recent_window_identity_fails_closed_after_process_replacement(self):
+        from unittest.mock import patch
+        from vice.system_controls import resolve_visible_window
+        recent = {
+            "title": "Untitled - Notepad", "hwnd": 11, "pid": 101,
+            "process_path": r"C:\\Windows\\System32\\notepad.exe",
+        }
+        changed = {"title": "Untitled - Notepad", "hwnd": 11, "pid": 101,
+                   "process_path": r"C:\\Temp\\other.exe"}
+        with patch("vice.system_controls.list_visible_windows", return_value=[changed]):
+            with self.assertRaisesRegex(RuntimeError, "different executable"):
+                resolve_visible_window("Untitled - Notepad", recent)
+
     def test_policy_approval_binds_resolved_title_and_window_identity(self):
         from unittest.mock import patch
         from vice.policy import PolicyBroker

@@ -393,14 +393,14 @@ class PolicyBroker:
             raise ValueError("Brightness must be between 0 and 100 percent.")
         return self._create("system_brightness", f"Primary display brightness {value}%", [str(value)])
 
-    def propose_window_action(self, action, title):
+    def propose_window_action(self, action, title, window_identity=None):
         if action not in {"close", "minimize", "maximize", "restore", "activate"}:
             raise ValueError("Unsupported window action.")
         query = str(title).strip()
         if not query or len(query) > 180:
             raise ValueError("A valid application name or window title is required.")
         from .system_controls import resolve_visible_window
-        identity = resolve_visible_window(query)
+        identity = resolve_visible_window(query, preferred_identity=window_identity)
         resolved_title = str(identity["title"])
         return self._create(
             "window_action", resolved_title,

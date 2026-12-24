@@ -335,12 +335,35 @@ def wait_for_new_application_window(
         time.sleep(0.15)
 
 
-def resolve_visible_window(query):
-    """Resolve an app name or partial title to one live HWND/PID; refuse ambiguity."""
+def resolve_visible_window(query, preferred_identity=None):
+    """Resolve one live window, optionally using a previously verified exact identity."""
     value = str(query or "").strip()
     if not value:
         raise ValueError("A visible application name or window title is required.")
     windows = list_visible_windows()
+    if isinstance(preferred_identity, dict):
+        try:
+            expected_hwnd = int(preferred_identity["hwnd"])
+            expected_pid = int(preferred_identity["pid"])
+        except (KeyError, TypeError, ValueError):
+            raise RuntimeError("The saved recent-window identity is incomplete; ask the user to choose a window.")
+        matches = [
+            item for item in windows
+            if int(item.get("hwnd", -1)) == expected_hwnd
+            and int(item.get("pid", -1)) == expected_pid
+            and str(item.get("title") or "").casefold()
+            == str(preferred_identity.get("title") or "").casefold()
+        ]
+        if len(matches) != 1:
+            raise RuntimeError("The saved recent window is no longer available; ask the user to choose a window.")
+        live = matches[0]
+        expected_path = str(preferred_identity.get("process_path") or "").strip()
+        expected_aumid = str(preferred_identity.get("app_user_model_id") or "").strip()
+        if expected_path and str(live.get("process_path") or "").casefold() != expected_path.casefold():
+            raise RuntimeError("The recent window now belongs to a different executable; no action was prepared.")
+        if expected_aumid and str(live.get("app_user_model_id") or "").casefold() != expected_aumid.casefold():
+            raise RuntimeError("The recent window now belongs to a different packaged app; no action was prepared.")
+        return live
     exact = [item for item in windows if str(item.get("title") or "").casefold() == value.casefold()]
     matches = exact if exact else [item for item in windows if _window_matches_query(item, value)]
     if not matches:

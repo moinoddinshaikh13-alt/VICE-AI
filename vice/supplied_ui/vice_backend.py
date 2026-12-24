@@ -1142,7 +1142,7 @@ class WindowsActionBroker:
                 suggestion="The application launch was not confirmed; inspect the target before retrying.",
             )
 
-    def prepare_task_plan(self, steps, cancel_event=None, *, authorization_request=""):
+    def prepare_task_plan(self, steps, cancel_event=None, *, authorization_request="", conversation_id=None):
         self._ensure_task_step_state()
         """Validate a parsed plan and create one-use PolicyBroker proposals only."""
         if self.stopped:
@@ -1315,8 +1315,21 @@ class WindowsActionBroker:
                     elif destination == "invoke":
                         preview += " (the application outcome will remain unverified)"
                 elif operation == "window_action":
-                    proposal = self._policy.propose_window_action(destination, target)
-                    preview = f"{destination.title()} the exact visible window: {target}"
+                    recent_identity = None
+                    if conversation_id is not None:
+                        action_state = self._load_action_state(conversation_id)
+                        recent = action_state.get("last_app")
+                        if isinstance(recent, dict) and recent.get("verified") is True:
+                            recent_names = {
+                                str(recent.get("name") or "").casefold(),
+                                str(recent.get("title") or "").casefold(),
+                            }
+                            if target.casefold() in recent_names:
+                                recent_identity = recent
+                    proposal = self._policy.propose_window_action(
+                        destination, target, window_identity=recent_identity,
+                    )
+                    preview = f"{destination.title()} the exact visible window: {proposal.target}"
                 elif operation == "open_url":
                     proposal = self._policy.propose_browser_open(target)
                     preview = f"Open this website in the browser: {proposal.target}"
@@ -3003,6 +3016,7 @@ class WindowsActionBroker:
                         interpreted.steps,
                         cancel_event=cancel_event,
                         authorization_request=resolved_request if request_was_resolved else "",
+                        conversation_id=conversation_id,
                     )
                     if cancel_event is not None and cancel_event.is_set():
                         self.reject_task_plan([

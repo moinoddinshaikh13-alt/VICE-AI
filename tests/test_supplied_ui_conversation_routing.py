@@ -87,6 +87,33 @@ class SharedConversationRoutingTests(unittest.TestCase):
         self.assertEqual(saved["last_app"]["app_user_model_id"], window["app_user_model_id"])
         self.assertTrue(saved["last_app"]["verified"])
 
+    def test_task_plan_uses_exact_recent_window_when_titles_are_duplicated(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker.stopped = False
+        broker._ensure_task_step_state = lambda: None
+        broker._load_action_state = lambda _conversation_id: {
+            "last_app": {
+                "name": "Notepad", "title": "Untitled - Notepad",
+                "hwnd": 11, "pid": 101, "verified": True,
+                "process_path": r"C:\\Windows\\System32\\notepad.exe",
+            }
+        }
+        broker.discover_apps = lambda refresh=False: []
+        broker._policy = Mock()
+        broker._policy.propose_window_action.return_value = Mock(
+            action_id="window-1", target="Untitled - Notepad",
+            expires_at=__import__("time").monotonic() + 60,
+        )
+        from vice.task_planner import TaskStep
+        broker.prepare_task_plan(
+            (TaskStep("window_action", "Untitled - Notepad", destination="close"),),
+            conversation_id="42",
+        )
+        broker._policy.propose_window_action.assert_called_once_with(
+            "close", "Untitled - Notepad",
+            window_identity=broker._load_action_state("42")["last_app"],
+        )
+
     def test_verified_launch_tracks_multiple_windows_independently(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         first = {"name": "Chrome", "title": "Profile 1", "hwnd": 10, "pid": 100, "verified": True}
