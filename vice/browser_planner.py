@@ -1,9 +1,70 @@
 """One-action-at-a-time browser workflow planning from untrusted page snapshots."""
 from dataclasses import dataclass
 from urllib.parse import urlparse, quote_plus
+
+from .task_planner import resolve_known_website_request
 import re
 
 MAX_BROWSER_WORKFLOW_STEPS = 8
+
+_SEARCH_DESTINATIONS = {
+    "google": "https://www.google.com/search?q=",
+    "google.com": "https://www.google.com/search?q=",
+    "youtube": "https://www.youtube.com/results?search_query=",
+    "youtube.com": "https://www.youtube.com/results?search_query=",
+    "bing": "https://www.bing.com/search?q=",
+    "bing.com": "https://www.bing.com/search?q=",
+    "duckduckgo": "https://duckduckgo.com/?q=",
+    "duckduckgo.com": "https://duckduckgo.com/?q=",
+}
+
+
+def resolve_browser_search_url(request):
+    """Build a search URL only for an explicitly named, supported search provider."""
+    text = str(request or "").strip()
+    if not text or len(text) > 500:
+        return None
+    match = re.fullmatch(
+        r"^\\s*(?:please\\s+)?search\\s+google\\s+for\\s+(?P<query>.+?)\\s*[.!?]*\\s*$",
+        text, re.I,
+    )
+    site = "google"
+    if match is None:
+        match = re.fullmatch(
+            r"^\\s*(?:please\\s+)?search\\s+(?:for\\s+)?(?P<query>.+?)\\s+"
+            r"(?:on|using|in)\\s+(?P<site>google(?:\\.com)?|youtube(?:\\.com)?|"
+            r"bing(?:\\.com)?|duckduckgo(?:\\.com)?)\\s*[.!?]*\\s*$",
+            text, re.I,
+        )
+        if match is None:
+            return None
+        site = match.group("site").casefold()
+    query = match.group("query").strip().strip('"')
+    if not query or len(query) > 300 or any(ord(char) < 32 for char in query):
+        return None
+    destination = _SEARCH_DESTINATIONS.get(site)
+    return destination + quote_plus(query, safe="") if destination else None
+
+
+def is_browser_workflow_request(request, *, browser_open=False):
+    """Conservatively route explicit web commands; ordinary questions stay in chat."""
+    text = str(request or "").strip()
+    if not text or len(text) > 2000:
+        return False
+    website_request, _website_url = resolve_known_website_request(text)
+    if website_request or resolve_browser_search_url(text):
+        return True
+    if re.fullmatch(
+        r"^\\s*(?:please\\s+)?(?:open|visit|go\\s+to|navigate\\s+to)\\s+"
+        r"(?:https?://|www\\.)[^\\s]+\\s*[.!?]*\\s*$",
+        text, re.I,
+    ):
+        return True
+    return bool(browser_open and re.match(
+        r"^\\s*(?:search\\b|click\\b|type\\b|inspect\\b|go\\s+back\\b|"
+        r"go\\s+forward\\b|reload\\b|refresh\\b)",
+        text, re.I,
+    ))
 
 
 @dataclass(frozen=True)
@@ -23,14 +84,35 @@ class BrowserWorkflowPlanner:
         if len(completed_actions) >= MAX_BROWSER_WORKFLOW_STEPS:
             return BrowserNextAction("unsupported", explanation="The browser workflow reached its eight-action safety limit before VICE could confirm the goal was complete.")
         if not page_snapshot:
-            match = re.search(r"\bsearch\s+google\s+for\s+(.+)$", str(request), re.IGNORECASE)
-            if match:
-                query = match.group(1).strip().strip('"')
-                if query and len(query) <= 300:
+            website_request, website_url = resolve_known_website_request(request)
+            if website_request:
+                if website_url:
                     return BrowserNextAction(
-                        "navigate",
-                        "https://www.google.com/search?q=" + quote_plus(query),
-                        explanation="Open Google results for the exact search phrase you supplied."
+                        "navigate", website_url,
+                        explanation="Open the exact curated or explicitly supplied website destination."
+                    )
+                return BrowserNextAction(
+                    "unsupported",
+                    explanation="VICE could not resolve that website name to one safe destination. Provide its exact domain."
+                )
+            search_url = resolve_browser_search_url(request)
+            if search_url:
+                return BrowserNextAction(
+                    "navigate", search_url,
+                    explanation="Open results for the exact query on the explicitly requested search provider."
+                )
+            direct_url = re.fullmatch(
+                r"^\\s*(?:please\\s+)?(?:open|visit|go\\s+to|navigate\\s+to)\\s+"
+                r"(?P<url>https?://[^\\s]+)\\s*[.!?]*\\s*$",
+                str(request), re.I,
+            )
+            if direct_url:
+                target = direct_url.group("url")
+                parsed = urlparse(target)
+                if parsed.scheme.lower() in {"http", "https"} and parsed.hostname and not parsed.username and not parsed.password:
+                    return BrowserNextAction(
+                        "navigate", target,
+                        explanation="Open the exact URL explicitly supplied by the user."
                     )
         page = page_snapshot or {}
         inventory = page.get("elements", [])
