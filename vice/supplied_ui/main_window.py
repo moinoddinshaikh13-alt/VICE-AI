@@ -7589,6 +7589,16 @@ class ViceMainWindow(QMainWindow):
             "self_interface": "Updating VICE's interface…",
         }
         message = messages.get(str(getattr(outcome, "kind", "") or ""))
+        action_status = getattr(outcome, "action_status", None)
+        lifecycle_messages = {
+            "PENDING_APPROVAL": "Action prepared; awaiting approval.",
+            "FAILED": "The action did not complete successfully.",
+            "NOT_SUPPORTED": "This capability is not supported in the current interface.",
+            "UNVERIFIED": "The action may have run, but its result is not verified.",
+            "VERIFIED_SUCCESS": "Action completed and its result was verified.",
+        }
+        if action_status is not None:
+            message = lifecycle_messages.get(str(getattr(action_status, "value", action_status)), message)
         if message:
             self.statusBar().showMessage(message, 5000)
 
