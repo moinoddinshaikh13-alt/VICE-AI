@@ -58,6 +58,20 @@ class MemoryEditTests(unittest.TestCase):
         self.assertEqual(format_relevant_memory_context("Hello, how are you?"), "")
         self.assertEqual(format_relevant_memory_context("What is the weather?"), "")
 
+    def test_generic_product_words_do_not_pull_unrelated_memories_into_context(self):
+        from vice.memory import format_relevant_memory_context
+        remember("VICE project uses Ollama for local conversation.", "project")
+        remember("The project deadline is Friday for the database assignment.", "note")
+        self.assertEqual(
+            format_relevant_memory_context("Tell me about the VICE project"),
+            "",
+        )
+        specific = format_relevant_memory_context(
+            "How does VICE use Ollama for local conversation?"
+        )
+        self.assertIn("VICE project uses Ollama", specific)
+        self.assertNotIn("project deadline is Friday", specific)
+
     def test_malicious_saved_memory_is_delimited_as_untrusted_reference_data(self):
         from vice.memory import format_relevant_memory_context
         remember(
