@@ -819,6 +819,28 @@ class WindowsActionBroker:
                     "executable": executable,
                     "verified": True,
                 }
+                # Capture the live process/package identity for future window
+                # actions. HWND/PID/title alone can be recycled by Windows.
+                try:
+                    from vice.system_controls import list_visible_windows
+                    live_windows = list_visible_windows()
+                    live = next((
+                        item for item in live_windows
+                        if int(item.get("hwnd", -1)) == new_app["hwnd"]
+                        and int(item.get("pid", -1)) == new_app["pid"]
+                        and str(item.get("title") or "") == new_app["title"]
+                    ), None)
+                    if live:
+                        process_path = str(live.get("process_path") or "").strip()
+                        app_user_model_id = str(live.get("app_user_model_id") or "").strip()
+                        if process_path:
+                            new_app["process_path"] = process_path[:1000]
+                        if app_user_model_id:
+                            new_app["app_user_model_id"] = app_user_model_id[:1024]
+                except Exception:
+                    # The launch remains verified by its earlier exact HWND/PID
+                    # observation; a missing optional identity is never guessed.
+                    pass
                 if isinstance(prior_app, dict) and prior_app.get("verified") is True:
                     old_executable = str(prior_app.get("executable") or "").casefold()
                     new_executable = executable.casefold()
@@ -842,6 +864,18 @@ class WindowsActionBroker:
             def _matches_app_reference(reference):
                 if not isinstance(reference, dict) or reference.get("verified") is not True:
                     return False
+                # Prefer the exact HWND/PID tuple carried by the approved action.
+                # Fall back to the title/name only for legacy saved references.
+                try:
+                    action_hwnd = int(parameters[2]) if len(parameters) > 2 else None
+                    action_pid = int(parameters[3]) if len(parameters) > 3 else None
+                except (TypeError, ValueError):
+                    return False
+                if action_hwnd is not None and action_pid is not None:
+                    return (
+                        int(reference.get("hwnd", -1)) == action_hwnd
+                        and int(reference.get("pid", -1)) == action_pid
+                    )
                 return window_title.casefold() in {
                     str(reference.get("title") or "").casefold(),
                     str(reference.get("name") or "").casefold(),
@@ -865,6 +899,12 @@ class WindowsActionBroker:
                     updates["last_app"] = None
                 if _matches_app_reference(previous_app):
                     updates["previous_app"] = None
+            elif action in {"minimize", "maximize", "restore", "activate"}:
+                if _matches_app_reference(current_app):
+                    updated_app = dict(current_app)
+                    updated_app["last_window_action"] = action
+                    updated_app["verified"] = True
+                    updates["last_app"] = updated_app
         elif operation == "search_files":
             items = []
             for item in (list(result or [])[:10] if isinstance(result, (list, tuple)) else []):
