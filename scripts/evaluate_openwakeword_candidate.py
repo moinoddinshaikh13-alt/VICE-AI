@@ -21,6 +21,13 @@ def read_wav(path: Path) -> np.ndarray:
 
 def score_clip(model: Model, path: Path) -> float:
     audio = read_wav(path)
+    # Training augmentation pads short TTS clips to a minimum 2-second window.
+    # openWakeWord needs 16 x 80 ms frames before its classifier has a full context.
+    # Left-pad held-out clips to the same minimum duration so short phrases are scored.
+    min_samples = 32000
+    if len(audio) < min_samples:
+        pad = min_samples - len(audio)
+        audio = np.pad(audio, (pad, 0), mode="constant")
     model.reset()
     scores = []
     # openWakeWord's default frame size is 80 ms at 16 kHz.
