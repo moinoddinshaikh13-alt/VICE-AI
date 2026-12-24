@@ -232,10 +232,17 @@ def resolve_known_website_request(request: str) -> tuple[bool, str | None]:
     known = _KNOWN_WEBSITE_ALIASES.get(site)
     if known:
         return True, known
-    # Do not treat ordinary app names (for example "notepad") as websites.
+    # Accept a syntactically valid public DNS hostname without guessing it.
+    # Reject paths, credentials, ports, IP literals and local-only hostnames.
     explicitly_website = bool(re.search(r"\b(?:website|site|homepage)\s*[.!?]*$", text, re.I))
     if "." not in site and not explicitly_website:
         return False, None
+    if re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+", site):
+        labels = site.split(".")
+        if (len(labels[-1]) >= 2 and len(site) <= 253
+                and not all(label.isdigit() for label in labels)
+                and labels[-1] not in {"local", "localhost", "internal", "test", "invalid"}):
+            return True, "https://" + site + "/"
     return True, None
 
 

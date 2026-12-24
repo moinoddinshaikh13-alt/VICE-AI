@@ -43,6 +43,17 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
             with self.subTest(request=request):
                 self.assertEqual(resolve_known_website_request(request), (True, expected))
 
+    def test_bare_public_domains_are_accepted_without_scheme(self):
+        from vice.task_planner import resolve_known_website_request
+        self.assertEqual(resolve_known_website_request("open youtube.com"), (True, "https://youtube.com/"))
+        self.assertEqual(resolve_known_website_request("go to www.github.com"), (True, "https://www.github.com/"))
+
+    def test_local_or_malformed_domains_are_not_opened(self):
+        from vice.task_planner import resolve_known_website_request
+        self.assertEqual(resolve_known_website_request("open localhost.local"), (True, None))
+        self.assertEqual(resolve_known_website_request("open 127.0.0.1"), (True, None))
+        self.assertEqual(resolve_known_website_request("open https://youtube.com/path"), (False, None))
+
     def test_unknown_website_name_is_not_guessed_and_non_website_is_ignored(self):
         from vice.task_planner import resolve_known_website_request
         self.assertEqual(resolve_known_website_request("open example-unknown-site website"), (True, None))
