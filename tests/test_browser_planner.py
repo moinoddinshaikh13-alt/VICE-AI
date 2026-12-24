@@ -77,7 +77,7 @@ class BrowserPlannerTests(unittest.TestCase):
         }
         planner = BrowserWorkflowPlanner(FakeClient(response))
         with self.assertRaises(ValueError):
-            planner.next_action("Open site", None, [])
+            planner.next_action("Open the documentation page", None, [])
 
 
 class BrowserIntentRoutingTests(unittest.TestCase):
