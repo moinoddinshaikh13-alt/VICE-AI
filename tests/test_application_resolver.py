@@ -63,6 +63,16 @@ class ApplicationResolverTests(unittest.TestCase):
         ])
         self.assertEqual(result.status, "not_found")
 
+    def test_google_browser_alias_resolves_to_google_chrome(self):
+        inventory = [
+            {"name": "Google Chrome", "cmd": ["C:/Program Files/Google/Chrome/Application/chrome.exe"]},
+            {"name": "Microsoft Edge", "cmd": ["C:/Program Files/Microsoft/Edge/msedge.exe"]},
+        ]
+        result = resolve_application("google browser", inventory, aliases={})
+        self.assertEqual(result.status, "matched")
+        self.assertEqual(result.application["name"], "Google Chrome")
+        self.assertEqual(result.matches[0].matched_on, "default_alias")
+
     def test_chrome_does_not_resolve_to_chromebook(self):
         result = resolve_application("chrome", [
             {"name": "Chromebook", "cmd": ["C:/Apps/Chromebook.exe"]}

@@ -20,6 +20,7 @@ _ALIAS_PATTERN = re.compile(r"^[\w][\w .+'()&-]{0,63}$", re.UNICODE)
 
 DEFAULT_APPLICATION_ALIASES = {
     "visual studio code": ("vs code", "vscode", "code", "this code"),
+    "google chrome": ("chrome", "google browser", "chrome browser"),
     "calculator": ("calc",),
     "command prompt": ("cmd",),
     "file explorer": ("files", "explorer"),
