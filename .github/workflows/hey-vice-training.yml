@@ -37,7 +37,7 @@ env:
   PIPER_REPO: https://github.com/dscripka/piper-sample-generator.git
   CHECKPOINT_RUN_ID: ${{ inputs.checkpoint_run_id || (github.event_name == 'push' && '51446231669') || github.run_id }}
   FEATURE_CHECKPOINT_RUN_ID: ${{ inputs.feature_checkpoint_run_id || (github.event_name == 'push' && '51457756750') || github.run_id }}
-  MODEL_CHECKPOINT_RUN_ID: ${{ inputs.model_checkpoint_run_id || (github.event_name == 'push' && '51534815606') || github.run_id }}
+  MODEL_CHECKPOINT_RUN_ID: ${{ inputs.model_checkpoint_run_id || github.run_id }}
 
 jobs:
   generate:
@@ -200,7 +200,7 @@ jobs:
   train:
     name: Train and export ONNX from feature checkpoint
     needs: features
-    if: ${{ always() && (needs.features.result == 'success' || needs.features.result == 'skipped') && (github.event_name != 'push' && inputs.model_checkpoint_run_id == '') }}
+    if: ${{ always() && (needs.features.result == 'success' || needs.features.result == 'skipped') && (inputs.model_checkpoint_run_id == '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
