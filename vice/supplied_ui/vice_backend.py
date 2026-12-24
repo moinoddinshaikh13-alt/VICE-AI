@@ -2660,6 +2660,7 @@ class WindowsActionBroker:
                 compound_search, search_plan = resolve_compound_app_search(request, app_records)
                 compound, app_names = resolve_compound_app_launch(request, app_records, return_records=True)
             except Exception:
+                compound_search, search_plan = False, None
                 compound, app_names = False, None
             if compound_search:
                 if not search_plan:
