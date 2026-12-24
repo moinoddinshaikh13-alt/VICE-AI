@@ -348,11 +348,21 @@ def resolve_compound_app_search(request: str, available_applications):
     app = match.group("app").strip()
     query = match.group("query").strip()
     site = str(match.group("site") or "").casefold()
+    if not site:
+        provider_suffix = re.fullmatch(
+            r"(?P<query>.+?)\s+(?:on|using|with)\s+(?P<site>[a-z0-9.-]{1,60})",
+            query, re.I,
+        )
+        if provider_suffix:
+            query = provider_suffix.group("query").strip()
+            site = provider_suffix.group("site").casefold()
     if (not app or len(app) > 100 or not query or len(query) > 300
             or any(ord(ch) < 32 for ch in app + query)
-            or re.search(r"\b(?:and then|then)\b", app, re.I)
-            or site not in {"google", "youtube", "bing", "duckduckgo"}):
+            or re.search(r"\b(?:and then|then)\b", app, re.I)):
         return True, None
+    if site and site not in {"google", "youtube", "bing", "duckduckgo"}:
+        return False, None
+    site = site or "google"
     from vice.application_resolver import resolve_application
     resolution = resolve_application(app, available_applications)
     if resolution.status != "matched" or not resolution.application:
