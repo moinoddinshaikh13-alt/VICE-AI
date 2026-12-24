@@ -286,6 +286,27 @@ class ApplicationLibraryTests(unittest.TestCase):
 
 
 
+    def test_uninstaller_setup_repair_and_runtime_installers_are_never_launchable(self):
+        base = {"id": "Example App", "name": "Example App", "cmd": ["C:/Apps/Example.exe"]}
+        support_names = (
+            "uninstall.exe", "unins000.exe", "ExampleUninstaller.exe",
+            "setup.exe", "ExampleInstaller.exe", "repair.exe",
+            "maintenance.exe", "vcredist_x64.exe", "dxsetup.exe",
+        )
+        for executable in support_names:
+            with self.subTest(executable=executable):
+                entries = merge_application_entries([
+                    base,
+                    {"id": "Ordinary label", "name": "Ordinary label",
+                     "cmd": ["C:/Apps/" + executable]},
+                ])
+                self.assertEqual(
+                    [item["name"] for item in filter_application_entries(
+                        entries, include_support=True
+                    )],
+                    ["Example App"],
+                )
+
     def test_library_driver_and_installer_files_are_never_launcher_entries(self):
         base = {"id": "Example App", "name": "Example App", "cmd": ["C:/Apps/Example.exe"]}
         for suffix in (".dll", ".sys", ".ocx", ".mui", ".cpl", ".msi", ".msp", ".manifest"):

@@ -27,7 +27,9 @@ _SUPPORT_EXECUTABLE = re.compile(
 )
 
 _NON_LAUNCHABLE_EXECUTABLE = re.compile(
-    r"^(?:crashpad_handler|crashreporter|werfault|wermgr|.*(?:update(?:r)?|crashreporter))\.exe$",
+    r"^(?:unins\d*|uninstall(?:er)?|uninst|setup|install(?:er)?|repair|"
+    r"maintenance(?:tool)?|vcredist[^\\]*|dxsetup|crashpad_handler|"
+    r"crashreporter|werfault|wermgr|.*(?:update(?:r)?|crashreporter))\.exe$",
     re.I,
 )
 
