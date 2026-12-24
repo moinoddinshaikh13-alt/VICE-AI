@@ -5,8 +5,8 @@ custom_negative_phrases:
   - "vice versa"
   - "hey device"
   - "hey voice"
-n_samples: 1000
-n_samples_val: 200
+n_samples: 5000
+n_samples_val: 1000
 tts_batch_size: 56
 augmentation_batch_size: 8
 piper_sample_generator_path: ./training-upstream/piper-sample-generator
