@@ -850,6 +850,16 @@ class WindowsActionBroker:
                     )
                     if not same_app:
                         updates["previous_app"] = prior_app
+                recent = [
+                    item for item in prior_state.get("recent_windows", [])
+                    if isinstance(item, dict) and item.get("verified") is True
+                    and not (
+                        int(item.get("hwnd", -1)) == new_app["hwnd"]
+                        and int(item.get("pid", -1)) == new_app["pid"]
+                    )
+                ]
+                recent.append(new_app)
+                updates["recent_windows"] = recent[-20:]
                 updates["last_app"] = new_app
             elif isinstance(prior_app, dict) and prior_app.get("verified") is True:
                 updates["previous_app"] = prior_app
@@ -901,17 +911,66 @@ class WindowsActionBroker:
                 activated["verified"] = True
                 updates["last_app"] = activated
                 updates["previous_app"] = current_app if isinstance(current_app, dict) and current_app.get("verified") is True else None
+                recent = [
+                    item for item in prior_state.get("recent_windows", [])
+                    if isinstance(item, dict) and item.get("verified") is True
+                    and not (
+                        int(item.get("hwnd", -1)) == int(activated.get("hwnd", -2))
+                        and int(item.get("pid", -1)) == int(activated.get("pid", -2))
+                    )
+                ]
+                if isinstance(current_app, dict) and current_app.get("verified") is True:
+                    recent = [
+                        item for item in recent
+                        if not (int(item.get("hwnd", -1)) == int(current_app.get("hwnd", -2))
+                                and int(item.get("pid", -1)) == int(current_app.get("pid", -2)))
+                    ]
+                    recent.append(current_app)
+                recent.append(activated)
+                updates["recent_windows"] = recent[-20:]
             elif action == "close":
+                closed = None
                 if _matches_app_reference(current_app):
+                    closed = current_app
                     updates["last_app"] = None
+                elif _matches_app_reference(previous_app):
+                    closed = previous_app
                 if _matches_app_reference(previous_app):
                     updates["previous_app"] = None
+                recent = list(prior_state.get("recent_windows", []))
+                if isinstance(closed, dict):
+                    recent = [
+                        item for item in recent
+                        if not (
+                            isinstance(item, dict)
+                            and int(item.get("hwnd", -1)) == int(closed.get("hwnd", -2))
+                            and int(item.get("pid", -1)) == int(closed.get("pid", -2))
+                        )
+                    ]
+                updates["recent_windows"] = recent[-20:]
+                if updates.get("last_app") is None and recent:
+                    fallback = next((
+                        item for item in reversed(recent)
+                        if isinstance(item, dict) and item.get("verified") is True
+                    ), None)
+                    if fallback:
+                        updates["last_app"] = fallback
             elif action in {"minimize", "maximize", "restore", "activate"}:
                 if _matches_app_reference(current_app):
                     updated_app = dict(current_app)
                     updated_app["last_window_action"] = action
                     updated_app["verified"] = True
                     updates["last_app"] = updated_app
+                    recent = [
+                        item for item in prior_state.get("recent_windows", [])
+                        if isinstance(item, dict) and item.get("verified") is True
+                        and not (
+                            int(item.get("hwnd", -1)) == int(updated_app.get("hwnd", -2))
+                            and int(item.get("pid", -1)) == int(updated_app.get("pid", -2))
+                        )
+                    ]
+                    recent.append(updated_app)
+                    updates["recent_windows"] = recent[-20:]
         elif operation == "search_files":
             items = []
             for item in (list(result or [])[:10] if isinstance(result, (list, tuple)) else []):

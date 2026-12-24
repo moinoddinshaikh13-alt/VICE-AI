@@ -87,6 +87,50 @@ class SharedConversationRoutingTests(unittest.TestCase):
         self.assertEqual(saved["last_app"]["app_user_model_id"], window["app_user_model_id"])
         self.assertTrue(saved["last_app"]["verified"])
 
+    def test_verified_launch_tracks_multiple_windows_independently(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        first = {"name": "Chrome", "title": "Profile 1", "hwnd": 10, "pid": 100, "verified": True}
+        broker._load_action_state = lambda _conversation_id: {"last_app": first, "recent_windows": [first]}
+        saved = {}
+        broker._save_action_state = lambda _conversation_id, updates: saved.update(updates) or True
+        proposal = Mock()
+        proposal.target = "Chrome"
+        proposal.parameters = ("C:\\Program Files\\Chrome\\chrome.exe",)
+        with patch("vice.system_controls.list_visible_windows", return_value=[{
+            "title": "Profile 2", "hwnd": 11, "pid": 101,
+            "process_path": "C:\\Program Files\\Chrome\\chrome.exe",
+        }]):
+            self.assertTrue(broker._persist_verified_action_result(
+                "42", "open_app", proposal,
+                "Application window detected: Profile 2 (PID 101, HWND 11)",
+            ))
+        self.assertEqual(
+            {(item["hwnd"], item["pid"]) for item in saved["recent_windows"]},
+            {(10, 100), (11, 101)},
+        )
+        self.assertEqual((saved["last_app"]["hwnd"], saved["last_app"]["pid"]), (11, 101))
+
+    def test_verified_close_removes_only_the_exact_window_from_recent_history(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        first = {"name": "Chrome", "title": "Profile 1", "hwnd": 10, "pid": 100, "verified": True}
+        second = {"name": "Chrome", "title": "Profile 2", "hwnd": 11, "pid": 101, "verified": True}
+        broker._load_action_state = lambda _conversation_id: {
+            "last_app": second, "previous_app": first, "recent_windows": [first, second],
+        }
+        saved = {}
+        broker._save_action_state = lambda _conversation_id, updates: saved.update(updates) or True
+        proposal = Mock()
+        proposal.target = "Profile 2"
+        proposal.parameters = ("close", "Profile 2", "11", "101", "", "")
+        self.assertTrue(broker._persist_verified_action_result(
+            "42", "window_action", proposal, "Window close verified for: Profile 2",
+        ))
+        self.assertEqual(
+            [(item["hwnd"], item["pid"]) for item in saved["recent_windows"]],
+            [(10, 100)],
+        )
+        self.assertEqual(saved["last_app"], first)
+
     def test_window_close_clears_only_matching_exact_recent_window(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         current = {
