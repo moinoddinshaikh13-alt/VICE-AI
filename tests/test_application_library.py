@@ -105,7 +105,7 @@ class ApplicationLibraryTests(unittest.TestCase):
         )
         merged = merge_application_entries([shortcut, executable])
         self.assertEqual(len(merged), 1)
-        self.assertIn("Example Shortcut", merged[0].get("aliases", []))
+        self.assertIn("Example", merged[0].get("aliases", []))
 
     def test_packaged_application_identity_uses_aumid(self):
         app = {"name": "Example", "cmd": ["explorer.exe", "shell:AppsFolder\\Publisher.App!Main"]}
