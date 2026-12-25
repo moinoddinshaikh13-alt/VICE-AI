@@ -85,17 +85,11 @@ def is_explicit_browser_app_request(request):
         r"(?:open|launch|start)\s+(?:google\s+)?(?:chrome|microsoft\s+edge|edge)"
         r"(?:\s+browser)?(?:\s*,?\s+.*)?[.!?]*\s*$",
         text, re.I,
-        )
-        or re.match(
-            r"^\s*(?:please\s+)?(?:research|find|compare|collect|extract|look for|look up|"
-            r"find information about|fill out|complete)\b",
-            text, re.I,
-        )
     ))
 
 
 def is_browser_workflow_request(request, *, browser_open=False):
-    """Conservatively route explicit web commands; ordinary questions stay in chat."""
+    """Route explicit browser commands and general web tasks only with a live browser."""
     text = str(request or "").strip()
     if not text or len(text) > 2000:
         return False
@@ -112,27 +106,32 @@ def is_browser_workflow_request(request, *, browser_open=False):
         r"\b(?:google|youtube|gmail|maps|github|bing|duckduckgo)\b", text, re.I
     ):
         return True
-    if browser_open and re.search(
+    if not browser_open:
+        return False
+    if re.search(
         r"\b(?:close\s+(?:these|those|the|all|current|last)?\s*tabs?|"
         r"close\s+tab\s+\d+|(?:switch|go|move)\s+to\s+(?:the\s+)?(?:first|second|third|fourth|fifth|\d+)(?:\s+tab)?|"
         r"open\s+(?:a\s+)?new\s+tab)\b", text, re.I
     ):
         return True
-    return bool(browser_open and (
-        re.match(
-        r"^\s*(?:please\s+)?(?:search\b|click\b|type\b|fill\b|enter\b|scroll\b|select\b|check\b|uncheck\b|"
-        r"press\s+(?:tab|escape|arrow up|arrow down|arrow left|arrow right|home|end)\b|"
+    if re.match(
+        r"^\s*(?:please\s+)?(?:search\b|click\b|type\b|fill\b|enter\b|scroll\b|select\b|"
+        r"check\b|uncheck\b|press\s+(?:tab|escape|arrow up|arrow down|arrow left|arrow right|home|end)\b|"
         r"open\s+(?:the\s+)?(?:(?:first|second|third|fourth|fifth|\d+(?:st|nd|rd|th)?)\s+result|result\s+\d+)\b|"
-        r"inspect\s+(?:this|the|current)\s+page\b|"
-        r"read\s+(?:this|the|current)\s+page\b|"
-        r"summarize\s+(?:this|the|current)\s+page\b|"
-        r"describe\s+(?:this|the|current)\s+page\b|"
-        r"what(?:'s|\s+is)\s+on\s+this\s+page\b|go\s+back\b|"
-        r"go\s+forward\b|reload\b|refresh\b|"
-        r"open\s+(?:it|that|this|the\s+same\s+site)\b|"
-        r"visit\s+(?:it|that|this)\b|go\s+to\s+(?:it|that|this)\b)",
+        r"inspect\s+(?:this|the|current)\s+page\b|read\s+(?:this|the|current)\s+page\b|"
+        r"summarize\s+(?:this|the|current)\s+page\b|describe\s+(?:this|the|current)\s+page\b|"
+        r"what(?:'s|\s+is)\s+on\s+this\s+page\b|go\s+back\b|go\s+forward\b|reload\b|refresh\b|"
+        r"open\s+(?:it|that|this|the\s+same\s+site)\b|visit\s+(?:it|that|this)\b|"
+        r"go\s+to\s+(?:it|that|this)\b)",
+        text, re.I,
+    ):
+        return True
+    return bool(re.match(
+        r"^\s*(?:please\s+)?(?:research|find|compare|collect|extract|look for|look up|"
+        r"find information about|fill out|complete|book|reserve|apply for)\b",
         text, re.I,
     ))
+
 
 
 
