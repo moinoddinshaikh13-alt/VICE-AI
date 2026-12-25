@@ -100,9 +100,14 @@ class BrowserBridgeBrowser:
             self._current_url = ""
             self._inventory.clear()
             return None
-        self._active_tab_id = int(active["id"])
+        next_tab_id = int(active["id"])
         raw_url = str(active.get("url") or "")
-        self._active_restricted = False
+        if next_tab_id != self._active_tab_id or raw_url != self._current_url:
+            # A user may switch tabs or navigate outside VICE. Never reuse
+            # element IDs inspected on the previous tab or page.
+            self._inventory.clear()
+        self._active_tab_id = next_tab_id
+        self._active_restricted = bool(active.get("restricted"))
         if raw_url.startswith(("http://", "https://")):
             try:
                 self._current_url = validate_public_url(raw_url)
@@ -124,8 +129,12 @@ class BrowserBridgeBrowser:
             if item.get("active") and item.get("focused")
         ), None)
         if focused is not None:
-            self._active_tab_id = int(focused["id"])
-            self._current_url = str(focused.get("url") or "")
+            focused_id = int(focused["id"])
+            focused_url = str(focused.get("url") or "")
+            if focused_id != self._active_tab_id or focused_url != self._current_url:
+                self._inventory.clear()
+            self._active_tab_id = focused_id
+            self._current_url = focused_url
             self._active_restricted = bool(focused.get("restricted"))
         elif connected:
             self._active_tab_id = None
