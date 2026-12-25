@@ -93,7 +93,11 @@ def application_launch_identity(application):
 
     suffix = ntpath.splitext(first)[1].casefold()
     if suffix in {".exe", ".lnk"}:
-        return "path:" + ntpath.normcase(ntpath.normpath(first))
+        # Preserve command-line variants (e.g. clients with different modes)
+        # while still collapsing case/path variants of the same plain launch.
+        arguments = " ".join(parts[1:]).strip()
+        identity = "path:" + ntpath.normcase(ntpath.normpath(first))
+        return identity + (" args:" + arguments.casefold() if arguments else "")
     return "command:" + " ".join(parts).casefold()
 
 
