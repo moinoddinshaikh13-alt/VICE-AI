@@ -638,6 +638,11 @@ def _merge_candidates(candidates: list[dict]) -> list[dict]:
                     value for value in (_safe_label(item) for item in raw_aliases) if value
                 )
             publisher = str(candidate.get("publisher") or "").strip()
+            publisher_key = _publisher_key(publisher)
+            if publisher_key == "microsoft":
+                publisher = "Microsoft Corporation"
+            elif publisher_key == "google":
+                publisher = "Google LLC"
             if publisher and publisher.casefold() not in {x.casefold() for x in publishers}:
                 publishers.append(publisher)
             if candidate.get("source"):
