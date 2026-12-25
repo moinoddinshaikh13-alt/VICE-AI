@@ -386,6 +386,8 @@ def _discover_system_apps() -> list[dict]:
                     "name": name, "publisher": publisher, "source": "windows_system",
                     "launch_targets": [{"cmd": [executable], "kind": "executable", "priority": 1}],
                 })
+    if sys.platform != "win32":
+        return rows
     # Settings and Store are shell applications; only the explicit Store app
     # AUMID is accepted here, never every app published by Microsoft Store.
     # Preserve the shell destinations exposed by the previous VICE launcher.
