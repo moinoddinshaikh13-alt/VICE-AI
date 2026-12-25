@@ -134,9 +134,50 @@ class BrowserBridgeBrowser:
             "message": "Opened in your connected Chrome or Edge tab.",
         }
 
+    def list_tabs(self):
+        response = self._call("tabs.list", timeout=8)
+        tabs = response.get("tabs") or []
+        return [
+            {**dict(item), "vice_created": int(item.get("id", -1)) in getattr(self, "_vice_opened_tab_ids", set())}
+            for item in tabs if isinstance(item, dict) and str(item.get("id", "")).isdigit()
+        ]
+
+    def is_vice_created_tab(self, tab_id):
+        return int(tab_id) in getattr(self, "_vice_opened_tab_ids", set())
+
+    def switch_tab(self, tab_id):
+        target = int(tab_id)
+        known = next((item for item in self.list_tabs() if int(item["id"]) == target), None)
+        if known is None:
+            raise BrowserAutomationError("That browser tab is no longer open.")
+        result = self._call("tabs.activate", tabId=target)
+        self._active_tab_id = target
+        self._current_url = str(result.get("url") or known.get("url") or "")
+        self._inventory.clear()
+        return {"tab_id": target, "url": self._current_url, "destination_verified": True}
+
+    def close_tab(self, tab_id):
+        target = int(tab_id)
+        known = next((item for item in self.list_tabs() if int(item["id"]) == target), None)
+        if known is None:
+            raise BrowserAutomationError("That browser tab is no longer open.")
+        result = self._call("tabs.close", tabId=target)
+        getattr(self, "_vice_opened_tab_ids", set()).discard(target)
+        if self._active_tab_id == target:
+            self._active_tab_id = None
+            self._current_url = ""
+            self._inventory.clear()
+            try:
+                self._active_tab()
+            except Exception:
+                pass
+        return {"tab_id": target, "closed": bool(result.get("closed"))}
+
     def open_new_tab(self, url="about:blank"):
         self._assert_owner()
         self._check_cancelled()
+        if not hasattr(self, "_vice_opened_tab_ids"):
+            self._vice_opened_tab_ids = set()
         target = str(url or "about:blank")
         if target != "about:blank":
             target = validate_public_url(target)
@@ -146,6 +187,7 @@ class BrowserBridgeBrowser:
             self._allowed_domains.add(host)
         result = self._call("tabs.create", url=target, active=True)
         self._active_tab_id = int(result["tabId"])
+        self._vice_opened_tab_ids.add(self._active_tab_id)
         self._current_url = str(result.get("url") or target)
         self._inventory.clear()
         if target != "about:blank":
