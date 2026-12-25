@@ -584,15 +584,23 @@ def _merge_candidates(candidates: list[dict]) -> list[dict]:
         if a != b:
             parent[max(a, b)] = min(a, b)
     owners = {}
+    name_publisher_products = {}
+    for candidate in candidates:
+        product = normalize_name(candidate.get("product_name"))
+        if not product:
+            continue
+        for key in _candidate_keys(candidate):
+            if key.startswith("name-publisher:"):
+                name_publisher_products.setdefault(key, set()).add(product)
+    conflicting_name_publisher_keys = {
+        key for key, products in name_publisher_products.items() if len(products) > 1
+    }
     for index, candidate in enumerate(candidates):
         for key in _candidate_keys(candidate):
+            if key in conflicting_name_publisher_keys:
+                continue
             previous = owners.get(key)
             if previous is not None:
-                if key.startswith("name-publisher:"):
-                    left_product = normalize_name(candidate.get("product_name"))
-                    right_product = normalize_name(candidates[previous].get("product_name"))
-                    if left_product and right_product and left_product != right_product:
-                        continue
                 union(index, previous)
             else:
                 owners[key] = index
@@ -665,7 +673,11 @@ def discover_applications(refresh: bool = False, progress_callback=None) -> list
     with _CACHE_LOCK:
         now = time.monotonic()
         if not refresh and _CACHE is not None and now - _CACHE_AT < _CACHE_SECONDS:
-            return [dict(item, aliases=list(item.get("aliases", ())), launch_targets=[dict(t, cmd=list(t["cmd"])) for t in item.get("launch_targets", ())]) for item in _CACHE]
+            cached = [
+                dict(item, aliases=list(item.get("aliases", ())), launch_targets=[dict(t, cmd=list(t["cmd"])) for t in item.get("launch_targets", ())])
+                for item in _CACHE
+            ]
+            return apply_saved_aliases(cached)
         if progress_callback:
             try:
                 progress_callback("Building the canonical installed-application catalogue…")
