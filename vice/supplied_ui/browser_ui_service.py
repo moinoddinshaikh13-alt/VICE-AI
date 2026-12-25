@@ -256,8 +256,8 @@ class BrowserWorkspaceService:
                         request_text, re.I,
                     ))
                     requires_location = bool(re.search(
-                        r"\b(?:find|get|show|tell\s+me)\\b.{0,50}\\b(?:my\s+)?coordinates\\b|"
-                        r"\bwhere\s+am\s+i\\b|\\bmy\s+current\s+location\b",
+                        r"\b(?:find|get|show|tell\s+me)\b.{0,50}\b(?:my\s+)?coordinates\b|"
+                        r"\bwhere\s+am\s+i\b|\bmy\s+current\s+location\b",
                         request_text, re.I,
                     ))
                     explicit_interaction_request = bool(re.search(
