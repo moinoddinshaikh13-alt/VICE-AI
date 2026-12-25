@@ -84,7 +84,13 @@ class BrowserWorkspaceService:
         # Chrome/Edge process and its tabs are never launched or closed here.
         browser = self._ensure_browser()
         status = browser.status()
-        status["tabs"] = browser.list_tabs() if status.get("bridge_connected") else []
+        if status.get("bridge_connected"):
+            try:
+                status["tabs"] = browser.list_tabs()
+            except Exception:
+                status["tabs"] = []
+        else:
+            status["tabs"] = []
         return status
 
     def _execute_direct(self, proposal):
