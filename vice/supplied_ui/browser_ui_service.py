@@ -16,7 +16,7 @@ from PySide6.QtCore import QThread, Signal
 _ALLOWED_BROWSER_OPERATIONS = frozenset({
     "status", "propose_navigate", "propose_allow_domain", "propose_click",
     "propose_type", "propose_search", "propose_history", "propose_select",
-    "propose_toggle", "propose_scroll", "propose_keypress", "propose_close",
+    "propose_toggle", "propose_scroll", "propose_keypress", "propose_wait", "propose_close",
     "propose_persistence", "propose_clear_profile", "inspect", "run_workflow",
     "approve", "reject", "emergency_stop", "resume",
 })
@@ -168,6 +168,11 @@ class BrowserWorkspaceService:
         proposal = self.policy.propose_browser_keypress(str(key), browser)
         return self._execute_direct(proposal)
 
+    def propose_wait(self, milliseconds=1000):
+        browser = self._ensure_browser()
+        proposal = self.policy.propose_browser_wait(int(milliseconds), browser)
+        return self._execute_direct(proposal)
+
     def propose_persistence(self, enabled):
         return self._remember(self.policy.propose_browser_persistence(bool(enabled)))
 
@@ -290,6 +295,8 @@ class BrowserWorkspaceService:
                     result = self.propose_scroll(action.target, int(action.text or 600))
                 elif action.operation == "keypress":
                     result = self.propose_keypress(action.target)
+                elif action.operation == "wait":
+                    result = self.propose_wait(int(action.target))
                 else:
                     return {
                         "state": "stopped",
@@ -352,6 +359,7 @@ class BrowserWorkspaceService:
                     "media_playing", "media_count", "interaction_verified",
                     "selected", "selected_label", "selected_value", "checked", "toggled",
                     "scroll_y", "scroll_height", "direction", "key_pressed",
+                    "waited_ms", "wait_verified",
                     "entered", "location_verified", "latitude", "longitude", "accuracy_meters",
                     "tab_closed",
                 )
@@ -406,6 +414,8 @@ class BrowserWorkspaceService:
             result = browser.scroll(params[0], int(params[1]))
         elif operation == "browser_keypress":
             result = browser.press_key(params[0])
+        elif operation == "browser_wait":
+            result = browser.wait_for_page(int(params[0]))
         elif operation == "browser_history":
             result = browser.history(params[0])
         elif operation == "browser_allow_domain":
