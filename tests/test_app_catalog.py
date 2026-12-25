@@ -274,6 +274,21 @@ class CanonicalIdentityTests(unittest.TestCase):
                 self.assertEqual(result.status, "matched")
                 self.assertEqual(result.application["name"], name)
 
+    def test_old_application_identity_token_resolves_after_catalogue_replacement(self):
+        from vice.supplied_ui.application_library import application_launch_identity
+        import hashlib
+        record = {
+            "id": "Notepad",
+            "name": "Notepad",
+            "cmd": [r"C:\Windows\System32\notepad.exe"],
+        }
+        legacy_token = hashlib.sha256(
+            application_launch_identity(record).encode("utf-8")
+        ).hexdigest()
+        resolved = catalog.resolve_application_identity(legacy_token, [record])
+        self.assertEqual(resolved.status, "matched")
+        self.assertEqual(resolved.application["name"], "Notepad")
+
     def test_old_path_and_aumid_alias_keys_are_migrated_into_new_catalogue(self):
         record = {
             "id": "app:new-canonical-id",
