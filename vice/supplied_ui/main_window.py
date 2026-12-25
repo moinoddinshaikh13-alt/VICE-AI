@@ -2802,6 +2802,7 @@ class ViceMainWindow(QMainWindow):
         suffix = f" · Allowed domains: {domains}" if domains else ""
         self.browser_status_lbl.setText(f"{connection_text} · {location}{suffix}")
         self._render_browser_tabs(status.get("tabs") or [])
+        self._on_browser_element_selected(self.browser_elements_list.currentItem(), None)
 
     def _propose_browser_allow_domain(self):
         domain, accepted = QInputDialog.getText(self, "Approve browser domain", "Hostname only (example.com):")
@@ -3018,6 +3019,7 @@ class ViceMainWindow(QMainWindow):
                 f"{result.get('title', '')}\n{result.get('url', '')}\n\n{result.get('text', '')}"
             )
             self.browser_status_lbl.setText(f"Inspected {result.get('url', '')} · {len(result.get('elements', []))} safe element(s)")
+            self._on_browser_element_selected(self.browser_elements_list.currentItem(), None)
             return
         if operation == "approve":
             self._browser_proposal = None
