@@ -388,6 +388,59 @@ def _discover_system_apps() -> list[dict]:
                 })
     # Settings and Store are shell applications; only the explicit Store app
     # AUMID is accepted here, never every app published by Microsoft Store.
+    # Preserve the shell destinations exposed by the previous VICE launcher.
+    rows.extend([
+        {
+            "name": "Settings", "publisher": "Microsoft Corporation",
+            "source": "windows_shell",
+            "launch_targets": [{"cmd": ["ms-settings:"], "kind": "uri", "priority": 1}],
+        },
+        {
+            "name": "Recycle Bin", "publisher": "Microsoft Corporation",
+            "source": "windows_shell",
+            "launch_targets": [{"cmd": ["shell:RecycleBinFolder"], "kind": "shell", "priority": 1}],
+        },
+        {
+            "name": "Device Manager", "publisher": "Microsoft Corporation",
+            "source": "windows_shell",
+            "launch_targets": [{"cmd": ["mmc.exe", "devmgmt.msc"], "kind": "executable", "priority": 2}],
+        },
+        {
+            "name": "This PC", "publisher": "Microsoft Corporation",
+            "source": "windows_shell",
+            "launch_targets": [{"cmd": ["shell:MyComputerFolder"], "kind": "shell", "priority": 1}],
+        },
+        {
+            "name": "Network", "publisher": "Microsoft Corporation",
+            "source": "windows_shell",
+            "launch_targets": [{"cmd": ["shell:NetworkPlacesFolder"], "kind": "shell", "priority": 1}],
+        },
+    ])
+    try:
+        from vice.windows_paths import get_known_folder_path
+        folder_aliases = {
+            "Downloads": ("my downloads", "download folder", "downloads folder"),
+            "Documents": ("my documents", "document folder", "documents folder"),
+            "Pictures": ("my pictures", "pictures folder", "photos folder"),
+            "Desktop": ("my desktop", "desktop folder"),
+            "Videos": ("my videos", "video folder", "videos folder"),
+        }
+        for label, aliases in folder_aliases.items():
+            try:
+                folder = get_known_folder_path(label.casefold())
+                if folder and Path(folder).is_dir():
+                    rows.append({
+                        "name": label, "publisher": "Microsoft Windows",
+                        "aliases": list(aliases), "source": "known_folder",
+                        "launch_targets": [{
+                            "cmd": ["explorer.exe", str(folder)],
+                            "kind": "shell_folder", "priority": 1,
+                        }],
+                    })
+            except (OSError, RuntimeError, ValueError):
+                continue
+    except (ImportError, OSError, RuntimeError):
+        pass
     if sys.platform == "win32":
         for name, aumid, aliases in (
             ("Microsoft Store", "Microsoft.WindowsStore_8wekyb3d8bbwe!App", ("store", "windows store")),
@@ -726,4 +779,27 @@ def resolve_application_choice(answer: str, pending: dict, records: list[dict] |
         if 0 <= index < len(options):
             identity = str(options[index].get("identity") or "")
             return resolve_application_identity(identity, records)
-    return resolve_application(text, records)
+    # Publisher is accepted only as a discriminator inside an already displayed
+    # pending choice, never as a global application-search alias.
+    inventory = records if records is not None else discover_applications()
+    candidates = []
+    answer = normalize_name(text)
+    for option in options:
+        if not isinstance(option, dict):
+            continue
+        identity = str(option.get("identity") or "")
+        resolved = resolve_application_identity(identity, inventory)
+        if resolved.status != "matched" or not resolved.application:
+            continue
+        application = resolved.application
+        publishers = [normalize_name(value) for value in application.get("publishers", ())]
+        if application.get("publisher"):
+            publishers.append(normalize_name(application["publisher"]))
+        if answer and any(answer == publisher or answer in publisher for publisher in publishers if publisher):
+            candidates.append(application)
+    unique = {str(item.get("id")): item for item in candidates}
+    if len(unique) == 1:
+        return CatalogResolution("matched", next(iter(unique.values())))
+    if len(unique) > 1:
+        return CatalogResolution("ambiguous", matches=tuple(unique.values()))
+    return resolve_application(text, inventory)
