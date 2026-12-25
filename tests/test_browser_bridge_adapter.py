@@ -7,7 +7,7 @@ from vice.browser_bridge_adapter import BrowserBridgeBrowser
 class FakeBridge:
     def __init__(self):
         self.tabs = [{"id": 1, "title": "Existing", "url": "https://example.com/",
-                      "active": True, "windowId": 1}]
+                      "active": True, "focused": True, "windowId": 1}]
         self.last_command = None
         self.calls = []
         self.closed = False
@@ -33,15 +33,18 @@ class FakeBridge:
             return {"tabs": [dict(item) for item in self.tabs]}
         if operation == "tabs.create":
             tab = {"id": 2, "title": "Created", "url": p.get("url", "about:blank"),
-                   "active": True, "windowId": 1}
+                   "active": True, "focused": True, "windowId": 1}
             for item in self.tabs:
                 item["active"] = False
             self.tabs.append(tab)
             return {"tabId": 2, "url": tab["url"], "title": tab["title"]}
         if operation == "tabs.activate":
-            for item in self.tabs:
-                item["active"] = item["id"] == p["tabId"]
             tab = next(item for item in self.tabs if item["id"] == p["tabId"])
+            target_window = tab["windowId"]
+            for item in self.tabs:
+                if item["windowId"] == target_window:
+                    item["active"] = item["id"] == p["tabId"]
+                item["focused"] = item["windowId"] == target_window
             return {"tabId": tab["id"], "url": tab["url"], "activated": True}
         if operation == "tabs.close":
             self.tabs = [item for item in self.tabs if item["id"] != p["tabId"]]
@@ -140,6 +143,27 @@ class BrowserBridgeAdapterTests(unittest.TestCase):
         self.assertEqual(result["tab_id"], 2)
         self.assertTrue(self.browser.is_vice_created_tab(2))
         self.assertEqual(self.fake.last_command[0], "tabs.create")
+
+    def test_active_tab_is_selected_from_the_last_focused_window(self):
+        self.fake.tabs = [
+            {"id": 1, "title": "Window One", "url": "https://one.example/",
+             "active": True, "focused": False, "windowId": 1},
+            {"id": 2, "title": "Focused Window", "url": "https://two.example/",
+             "active": True, "focused": True, "windowId": 2},
+        ]
+        active = self.browser._active_tab()
+        self.assertEqual(active["id"], 2)
+        self.assertEqual(self.browser.current_url, "https://two.example/")
+
+    def test_no_focused_window_tab_fails_closed_without_falling_back(self):
+        self.fake.tabs = [
+            {"id": 1, "title": "Other Window", "url": "https://one.example/",
+             "active": True, "focused": False, "windowId": 1},
+        ]
+        active = self.browser._active_tab()
+        self.assertIsNone(active)
+        self.assertIsNone(self.browser._active_tab_id)
+        self.assertEqual(self.browser.current_url, "")
 
     def test_switch_tab_uses_existing_browser_tab(self):
         result = self.browser.switch_tab(1)
