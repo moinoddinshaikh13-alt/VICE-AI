@@ -175,6 +175,50 @@ function inspectPage() {
       .slice(0, 200);
   };
   const isPrivateMailHost = host => privateMailHosts.has(String(host || "").toLowerCase());
+  const getFormSubmissionDetails = (submitter, form) => {
+    if (!submitter || !form) return {allowed: false, action: null, method: "", target: ""};
+    let action = null;
+    try {
+      const rawAction = submitter.getAttribute("formaction") ||
+        form.getAttribute("action") || location.href;
+      action = new URL(rawAction, document.baseURI || location.href);
+    } catch (_) {}
+    const method = String(
+      submitter.getAttribute("formmethod") || form.method || "get"
+    ).toLowerCase();
+    const target = String(
+      submitter.getAttribute("formtarget") || form.getAttribute("target") ||
+        document.querySelector?.("base[target]")?.getAttribute?.("target") || "_self"
+    ).toLowerCase();
+    const sensitiveAction = action && (
+      [...action.searchParams.keys()].some(key =>
+        /token|auth|code|password|secret|session|state|key|credential|email|phone|mobile|address|username|account/i.test(key)) ||
+      [...action.searchParams.values()].some(value => containsSensitiveQueryValue(value))
+    );
+    const associatedFields = Array.from(form.elements || []);
+    const hasBlockedField = associatedFields.some(field => {
+      const type = String(field.type || field.getAttribute?.("type") || "").toLowerCase();
+      const name = String(field.name || field.getAttribute?.("name") || "");
+      const autocomplete = String(field.autocomplete || field.getAttribute?.("autocomplete") || "");
+      return ["password", "file"].includes(type) ||
+        /password|passcode|one[-_ ]?time|otp|secret|api[_-]?key|credit[_-]?card|cvv|cvc|bank[_-]?account|ssn/i
+          .test(name + " " + autocomplete);
+    });
+    const sensitiveGet = method === "get" && associatedFields.some(field => {
+      const type = String(field.type || field.getAttribute?.("type") || "").toLowerCase();
+      const name = String(field.name || field.getAttribute?.("name") || "");
+      return ["email", "tel"].includes(type) ||
+        /email|e-mail|phone|mobile|telephone|address/i.test(name);
+    });
+    const allowed = !!(
+      action && action.origin === location.origin &&
+      !submitter.disabled &&
+      ["get", "post"].includes(method) &&
+      (!target || target === "_self") &&
+      !sensitiveAction && !hasBlockedField && !sensitiveGet
+    );
+    return {allowed, action, method, target};
+  };
   const safePageUrl = () => sanitizeUrl(location.href);
   if (isPrivateMailHost(location.hostname)) {
     return {url: safePageUrl(), title: sanitizeTitle(document.title, location.href),
