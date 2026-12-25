@@ -765,6 +765,7 @@ class BrowserWorkspaceService:
         operation = approved.operation
         params = approved.parameters
         browser = self._ensure_browser()
+        disconnected_status = None
 
         if operation == "browser_navigate":
             result = browser.open_new_tab(params[1]) if params[0] == "new_tab" else browser.navigate(params[1])
@@ -805,11 +806,24 @@ class BrowserWorkspaceService:
         elif operation == "browser_session_clear":
             result = {"cleared_profile": browser.clear_persistent_profile()}
         elif operation == "browser_close":
+            disconnected_status = browser.status()
             browser.shutdown()
-            result = {"message": "VICE disconnected. Your Chrome/Edge browser and tabs remain open."}
+            self.browser = None
+            disconnected_status.update({
+                "open": False,
+                "bridge_connected": False,
+                "connected_browser": "",
+                "url": "",
+                "tabs": [],
+            })
+            result = {"message": "VICE disconnected. Your Chrome/Edge browser and tabs remain open. Use Reconnect Extension to pair again."}
         else:
             raise PermissionError("Unsupported browser operation.")
-        response = {"operation": operation, "result": result, "status": self.status()}
+        response = {
+            "operation": operation,
+            "result": result,
+            "status": disconnected_status if disconnected_status is not None else self.status(),
+        }
         paused = self._paused_workflow if resume_workflow else None
         if operation == "browser_submit" and paused is None:
             if isinstance(result, dict) and result.get("external_redirect_host"):
