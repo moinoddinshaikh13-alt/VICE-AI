@@ -716,6 +716,9 @@ def discover_applications(refresh: bool = False, progress_callback=None) -> list
             for target in candidate.get("launch_targets", ()):
                 command = target.get("cmd") if isinstance(target, dict) else None
                 if isinstance(command, (list, tuple)) and command:
+                    first = ntpath.basename(str(command[0])).casefold()
+                    if first in {"explorer.exe", "explorer"}:
+                        continue
                     path = _valid_executable(command[0])
                     if path:
                         executable_paths.append(path)
