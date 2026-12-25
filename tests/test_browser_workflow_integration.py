@@ -28,6 +28,21 @@ class FakeBrowser:
     def is_domain_allowed(self, domain):
         return domain in self.allowed
 
+    @staticmethod
+    def _validate_navigation_url(url):
+        from vice.browser import validate_public_url
+        return validate_public_url(url)
+
+    def wait_for_connection(self, timeout=20):
+        if not self.current_url:
+            self.current_url = "about:blank"
+            self.closed = False
+            active = next((tab for tab in self._tabs if tab["id"] == self._active_tab_id), None)
+            if active is not None:
+                active["url"] = "about:blank"
+                active["title"] = "Blank tab"
+        return True
+
     def navigate(self, url):
         self.current_url = url
         self.closed = False
@@ -240,6 +255,9 @@ class BrowserWorkflowIntegrationTests(unittest.TestCase):
         self.db_log.start()
         self.browser_factory.start()
         self.url_validator.start()
+        self.webbrowser_open = patch("webbrowser.open", return_value=True)
+        self.webbrowser_open.start()
+        self.addCleanup(self.webbrowser_open.stop)
         self.addCleanup(self.url_validator.stop)
         self.addCleanup(self.browser_factory.stop)
         self.addCleanup(self.db_log.stop)
@@ -278,9 +296,11 @@ class BrowserWorkflowIntegrationTests(unittest.TestCase):
         service = BrowserWorkspaceService(planner_client=client)
         service.browser = FakeBrowser()
         service.browser.status = lambda: {"bridge_connected": False, "tabs": []}
+        service.browser.wait_for_connection = lambda timeout=20: False
         try:
-            with self.assertRaisesRegex(RuntimeError, "browser extension is not connected"):
-                service.run_workflow("Open Google")
+            result = service.run_workflow("Open Google")
+            self.assertEqual(result["state"], "stopped")
+            self.assertIn("extension did not connect", result["message"])
             self.assertEqual(client.calls, [])
         finally:
             service.shutdown()
