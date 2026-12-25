@@ -329,6 +329,40 @@ class BrowserWorkspaceService:
                 "operation": "open_default_browser",
                 "result": {"connection_verified": True, "url": str(page.get("url") or "")},
             })
+            if bootstrap_target:
+                try:
+                    navigation_result = browser.navigate(bootstrap_target)
+                except Exception as exc:
+                    return {
+                        "state": "stopped",
+                        "verified": False,
+                        "message": safe_user_error(exc),
+                        "completed_actions": completed,
+                    }
+                if not navigation_result.get("destination_verified"):
+                    return {
+                        "state": "stopped",
+                        "verified": False,
+                        "message": "The default browser connected, but VICE could not verify the requested website.",
+                        "completed_actions": completed,
+                    }
+                completed.append({
+                    "operation": "navigate",
+                    "target": bootstrap_target,
+                    "result": {
+                        key: navigation_result[key]
+                        for key in ("url", "title", "destination_verified", "query_verified", "result_count")
+                        if key in navigation_result
+                    },
+                })
+                page = browser.inspect_optional()
+                if page is None:
+                    return {
+                        "state": "stopped",
+                        "verified": False,
+                        "message": "VICE opened the requested website but could not inspect the resulting browser tab.",
+                        "completed_actions": completed,
+                    }
             if blank_tab_request and str(page.get("url") or "") == "about:blank":
                 return {
                     "state": "verified",
