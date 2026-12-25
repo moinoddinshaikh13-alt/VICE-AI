@@ -15,6 +15,7 @@ async function settings() {
 function sanitizeUrl(raw) {
   try {
     const u = new URL(raw);
+    if (MAIL_HOSTS.has(u.hostname.toLowerCase())) return u.origin + "/";
     for (const key of [...u.searchParams.keys()]) {
       if (/token|auth|code|password|secret|session|state|key|credential|email|phone|mobile|address|username|account/i.test(key))
         u.searchParams.set(key, "[redacted]");
