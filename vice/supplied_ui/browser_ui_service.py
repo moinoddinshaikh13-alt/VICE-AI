@@ -378,7 +378,7 @@ class BrowserWorkspaceService:
                     }
             except PermissionError as exc:
                 target_host = ""
-                if action.operation == "navigate":
+                if action.operation in {"navigate", "new_tab"}:
                     target_host = urlparse(action.target).hostname or ""
                 elif action.operation == "click":
                     item = self._ensure_browser().describe_element(action.element_id) or {}
@@ -395,7 +395,7 @@ class BrowserWorkspaceService:
                     return {
                         "state": "approval_required",
                         "verified": False,
-                        "message": f"{exc} Approve this domain, then repeat the browser request.",
+                        "message": f"{exc} Approve this domain and VICE will continue the workflow automatically.",
                         "proposal": proposal,
                         "completed_actions": completed,
                     }
