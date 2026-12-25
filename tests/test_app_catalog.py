@@ -19,6 +19,22 @@ class CanonicalIdentityTests(unittest.TestCase):
             **extra,
         }
 
+    def test_start_menu_packaged_shortcut_uses_aumid_identity(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as directory:
+            executable = Path(directory) / "explorer.exe"
+            executable.write_text("test", encoding="utf-8")
+            with patch("vice.app_catalog._run_powershell", return_value=[{
+                "path": r"C:\Users\Test\Start Menu\Programs\Photos.lnk",
+                "target": str(executable),
+                "arguments": r"shell:AppsFolder\Microsoft.Photos_8wekyb3d8bbwe!App",
+            }]):
+                records = catalog._resolve_shortcuts([r"C:\Users\Test\Start Menu\Programs\Photos.lnk"])
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0]["aumid"], "Microsoft.Photos_8wekyb3d8bbwe!App")
+        self.assertEqual(records[0]["launch_targets"][0]["kind"], "aumid")
+
     def test_same_executable_from_different_sources_becomes_one_application(self):
         records = catalog._merge_candidates([
             self.candidate("Chrome", r"C:\Program Files\Google\Chrome\Application\chrome.exe", "Google LLC", "Google Chrome", source="start_menu"),
