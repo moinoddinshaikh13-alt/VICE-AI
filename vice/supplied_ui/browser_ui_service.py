@@ -206,9 +206,10 @@ class BrowserWorkspaceService:
         return self._remember(self.policy.propose_browser_clear_profile(browser))
 
     def propose_close(self):
-        if self.browser is None or not self.browser.status().get(
-            "bridge_connected", self.browser.status().get("open")
-        ):
+        if self.browser is None:
+            raise RuntimeError("No connected VICE browser extension is available to disconnect.")
+        status = self.browser.status()
+        if not status.get("bridge_connected", status.get("open")):
             raise RuntimeError("No connected VICE browser extension is available to disconnect.")
         proposal = self.policy.propose_browser_close()
         return self._execute_direct(proposal)
