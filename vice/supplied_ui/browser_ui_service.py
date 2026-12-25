@@ -19,6 +19,7 @@ _ALLOWED_BROWSER_OPERATIONS = frozenset({
     "propose_toggle", "propose_scroll", "propose_keypress", "propose_wait", "propose_submit", "propose_close",
     "propose_persistence", "propose_clear_profile", "inspect", "run_workflow",
     "approve", "reject", "emergency_stop", "resume",
+    "propose_new_tab", "propose_switch_tab", "propose_close_tab",
 })
 
 _SENSITIVE_SEARCH_TEXT = re.compile(
@@ -81,7 +82,10 @@ class BrowserWorkspaceService:
     def status(self):
         # Recreate the loopback bridge when VICE was disconnected; the user's
         # Chrome/Edge process and its tabs are never launched or closed here.
-        return self._ensure_browser().status()
+        browser = self._ensure_browser()
+        status = browser.status()
+        status["tabs"] = browser.list_tabs() if status.get("bridge_connected") else []
+        return status
 
     def _execute_direct(self, proposal):
         """Consume a validated proposal when the user directly invoked a safe browser control."""
