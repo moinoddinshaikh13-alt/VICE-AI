@@ -574,7 +574,7 @@ class BrowserWorkspaceService:
                         "selected_value", "checked", "toggled", "scroll_y", "scroll_height",
                         "direction", "key_pressed", "waited_ms", "wait_verified",
                         "submission_attempted", "navigation_observed", "form_method", "form_action",
-                        "external_redirect_host", "entered", "sensitive_field", "location_verified", "latitude", "longitude",
+                        "external_redirect_host", "entered", "submitted", "sensitive_field", "location_verified", "latitude", "longitude",
                         "accuracy_meters", "tab_closed",
                     )
                     if isinstance(result, dict) and key in result
