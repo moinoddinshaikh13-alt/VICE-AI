@@ -194,6 +194,8 @@ class BrowserWorkspaceService:
                     verified = bool(
                         last_result.get("destination_verified")
                         or last_result.get("query_verified")
+                        or last_result.get("media_playing")
+                        or last_result.get("location_verified")
                         or (read_only_request and not completed)
                     )
                     return {
