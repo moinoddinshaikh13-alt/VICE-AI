@@ -102,8 +102,8 @@ def is_browser_workflow_request(request, *, browser_open=False):
         text, re.I,
     ):
         return True
-    if re.search(r"\\b(?:new\\s+tab|multiple\\s+tabs|\\d+\\s+tabs|tabs?)\\b", text, re.I) and re.search(
-        r"\\b(?:google|youtube|gmail|maps|github|bing|duckduckgo)\\b", text, re.I
+    if re.search(r"\b(?:new\s+tab|multiple\s+tabs|\d+\s+tabs|tabs?)\b", text, re.I) and re.search(
+        r"\b(?:google|youtube|gmail|maps|github|bing|duckduckgo)\b", text, re.I
     ):
         return True
     return bool(browser_open and re.match(
