@@ -61,6 +61,15 @@ class BrowserPolicyTests(unittest.TestCase):
         self.assertEqual(proposal.operation, "browser_navigate")
         self.assertEqual(proposal.parameters, ("navigate", "https://example.com/"))
 
+    def test_new_tab_on_unapproved_domain_requires_approval(self):
+        self.browser.current_url = "https://example.com/"
+        self.browser.allowed = {"example.com"}
+        with patch("vice.browser.validate_public_url", return_value="https://outside.example/"):
+            with self.assertRaises(PermissionError):
+                self.broker.propose_browser_navigate(
+                    "https://outside.example/", self.browser, new_tab=True
+                )
+
     def test_navigation_to_new_domain_requires_approval_even_with_blank_active_tab(self):
         self.browser.current_url = ""
         self.browser.allowed = {"example.com"}
