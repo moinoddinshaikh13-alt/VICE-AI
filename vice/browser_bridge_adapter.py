@@ -121,7 +121,7 @@ class BrowserBridgeBrowser:
     def _validate_navigation_url(url):
         safe = validate_public_url(url)
         parsed = urlparse(safe)
-        if any(re.search(r"token|auth|code|password|secret|session|state|key|credential", key, re.I)
+        if any(re.search(r"token|auth|code|password|secret|session|state|key|credential|email|phone|mobile|address|username|account", key, re.I)
                for key, _value in parse_qsl(parsed.query, keep_blank_values=True)):
             raise BrowserAutomationError(
                 "This URL contains a sensitive query parameter. VICE will not copy it into browser task context."
