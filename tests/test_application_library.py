@@ -1,4 +1,3 @@
-import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -6,7 +5,6 @@ from unittest.mock import patch
 from vice.supplied_ui.vice_backend import WindowsActionBroker
 
 from vice.supplied_ui.application_library import (
-    application_icon_source,
     application_launch_identity,
     filter_application_entries,
     merge_application_entries,
@@ -180,22 +178,16 @@ class ApplicationLibraryTests(unittest.TestCase):
             application_launch_identity(documents),
         )
 
-    def test_icon_source_returns_existing_executable_and_falls_back_when_missing(self):
-        with tempfile.TemporaryDirectory() as directory:
-            executable = Path(directory) / "Example.exe"
-            executable.write_bytes(b"icon source placeholder")
-            self.assertEqual(
-                application_icon_source({"cmd": [str(executable)]}),
-                str(executable),
-            )
-        self.assertEqual(
-            application_icon_source({"cmd": [r"C:\Missing\Example.exe"]}),
-            "",
-        )
-        self.assertEqual(
-            application_icon_source({"cmd": ["explorer.exe", "shell:AppsFolder\\Publisher.App!Main"]}),
-            "",
-        )
+    def test_removed_application_catalog_has_no_icon_loader_but_gaming_icons_remain(self):
+        source = (Path(__file__).resolve().parents[1] / "vice" / "supplied_ui" / "main_window.py").read_text(encoding="utf-8")
+        library = (Path(__file__).resolve().parents[1] / "vice" / "supplied_ui" / "application_library.py").read_text(encoding="utf-8")
+        self.assertNotIn("def _application_icon(", source)
+        self.assertNotIn("_apps_icon_provider", source)
+        self.assertNotIn("_apps_icon_cache", source)
+        self.assertNotIn("application_icon_source", source)
+        self.assertNotIn("application_icon_source", library)
+        self.assertIn("self._game_icon_provider = QFileIconProvider()", source)
+        self.assertIn("def _game_icon(self, game):", source)
 
 
     def test_backend_marks_discovered_games_for_the_separate_gaming_presentation(self):
