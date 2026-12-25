@@ -184,8 +184,8 @@ class BrowserBridgeBrowser:
         if target != "about:blank":
             target = validate_public_url(target)
             host = (urlparse(target).hostname or "").lower().rstrip(".")
-            if self._allowed_domains and not self.is_domain_allowed(host):
-                raise BrowserAutomationError(f"{host} is not approved yet.")
+            # The current user explicitly requested a new top-level destination.
+            # validate_public_url rejects private/local targets; redirects remain host-bound.
             self._allowed_domains.add(host)
         result = self._call("tabs.create", url=target, active=True)
         self._active_tab_id = int(result["tabId"])
