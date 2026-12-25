@@ -217,9 +217,19 @@ class BrowserBridgeBrowser:
         self._inventory.clear()
         if expected_href:
             self._current_url = str(result.get("url") or self._current_url)
+            expected = urlparse(validate_public_url(expected_href))
+            actual = urlparse(validate_public_url(self._current_url))
+            destination_verified = (
+                self._host_alias_group(expected.hostname or "")
+                == self._host_alias_group(actual.hostname or "")
+                and expected.path.rstrip("/") == actual.path.rstrip("/")
+                and expected.query == actual.query
+            )
             self._navigation_count += 1
+        else:
+            destination_verified = False
         return {"url": self._current_url, "title": str(result.get("title") or ""),
-                "destination_verified": bool(expected_href and self._current_url),
+                "destination_verified": destination_verified,
                 "navigation_attempted": bool(expected_href)}
 
     def type_text(self, element_id, expected_label, text):
