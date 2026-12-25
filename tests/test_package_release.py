@@ -128,6 +128,17 @@ class PackageReleaseTests(unittest.TestCase):
                 self.assertIn("tests/test_browser_workspace_service.py", names)
                 self.assertIn("tests/test_document_workspace_service.py", names)
                 self.assertIn("vice/supplied_ui/browser_ui_service.py", names)
+                for required_browser_agent_file in (
+                    "vice/browser_bridge.py",
+                    "vice/browser_bridge_adapter.py",
+                    "vice/browser_planner.py",
+                    "browser-extension/manifest.json",
+                    "browser-extension/service_worker.js",
+                    "browser-extension/options.html",
+                    "browser-extension/options.js",
+                    "browser-extension/README.md",
+                ):
+                    self.assertIn(required_browser_agent_file, names)
                 self.assertIn("vice/supplied_ui/document_ui_service.py", names)
                 self.assertIn("vice/ui_automation.py", names)
                 self.assertIn("vice/visual_automation.py", names)
