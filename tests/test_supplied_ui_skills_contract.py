@@ -57,6 +57,19 @@ class SuppliedUISkillsIntegrationContractTests(unittest.TestCase):
         self.assertIn("self.browser_tabs_list.setCurrentRow(focused_row)", source)
         self.assertIn("self.browser_tabs_list = QListWidget()", source)
         self.assertIn("self.browser_new_tab_btn", source)
+        for wiring in (
+            "self.browser_new_tab_btn.clicked.connect(self._propose_browser_new_tab)",
+            "self.browser_switch_tab_btn.clicked.connect(self._switch_browser_tab)",
+            "self.browser_close_tab_btn.clicked.connect(self._close_browser_tab)",
+            "self.browser_sensitive_type_btn.clicked.connect(self._propose_browser_sensitive_type)",
+            "self.browser_select_btn.clicked.connect(self._propose_browser_select)",
+            "self.browser_toggle_btn.clicked.connect(self._propose_browser_toggle)",
+            "self.browser_submit_btn.clicked.connect(self._propose_browser_submit)",
+            "self.browser_wait_btn.clicked.connect(self._propose_browser_wait)",
+        ):
+            self.assertIn(wiring, source)
+        self.assertIn('self.browser_scroll_up_btn.clicked.connect(lambda: self._propose_browser_scroll("up"))', source)
+        self.assertIn('self.browser_scroll_down_btn.clicked.connect(lambda: self._propose_browser_scroll("down"))', source)
         for control in (
             "browser_switch_tab_btn", "browser_close_tab_btn",
             "browser_sensitive_type_btn", "browser_select_btn",
