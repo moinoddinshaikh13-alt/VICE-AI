@@ -17,8 +17,9 @@ from typing import Any
 from vice.config import load_config, save_config_updates
 from vice import database
 from vice.ai import OllamaClient
-from vice.apps import discover_installed_games, get_discovered_game_names
+from vice.apps import discover_installed_games, get_discovered_game_names, get_application_metadata
 from vice.application_resolver import resolve_application as resolve_game_application
+resolve_application = resolve_game_application
 from vice.app_catalog import (
     add_application_alias as add_catalog_alias,
     discover_applications as discover_canonical_apps,
@@ -1100,8 +1101,10 @@ class WindowsActionBroker:
             return True, f"Removed '{str(alias).strip()}' from {resolution.application.get('name')}."
         return False, "That spoken alias was not saved for this application."
 
-    def launch_app(self, name_or_id: str, *, approved: bool = False, conversation_id=None,
-                   user_request="", candidate_identity=""):
+    def launch_app(
+        self, name_or_id: str, *, approved: bool = False, conversation_id=None,
+        user_request="", candidate_identity="",
+    ):
         if self.stopped:
             return False, build_action_failure("emergency_stop")
         try:
@@ -3247,7 +3250,7 @@ class WindowsActionBroker:
             return False, build_action_failure("emergency_stop")
         try:
             games = self.discover_games()
-            resolution = resolve_game_application(game_id, games)
+            resolution = resolve_application(game_id, games)
             if resolution.status == "ambiguous":
                 return False, build_action_failure(
                     "target_not_found",
