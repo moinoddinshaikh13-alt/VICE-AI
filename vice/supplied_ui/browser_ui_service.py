@@ -225,6 +225,10 @@ class BrowserWorkspaceService:
                     result = self.propose_close_tab(action.target)
                 elif action.operation == "history":
                     result = self.propose_history(action.target)
+                elif action.operation == "locate":
+                    result = self._execute_direct(
+                        self.policy._create("browser_geolocate", "Current browser location", ["locate"])
+                    )
                 elif action.operation == "click":
                     result = self.propose_click(action.element_id)
                 elif action.operation == "search":
@@ -291,6 +295,7 @@ class BrowserWorkspaceService:
                     "url", "title", "status", "query_verified",
                     "result_count", "destination_verified", "navigation_attempted",
                     "media_playing", "media_count",
+                    "location_verified", "latitude", "longitude", "accuracy_meters",
                 )
                 if isinstance(raw_result, dict) and key in raw_result
             }
@@ -325,6 +330,8 @@ class BrowserWorkspaceService:
             result = browser.switch_tab(params[0])
         elif operation == "browser_tab_close":
             result = browser.close_tab(params[0])
+        elif operation == "browser_geolocate":
+            result = browser.geolocate()
         elif operation == "browser_click":
             result = browser.click(params[1], params[2], params[3])
         elif operation == "browser_type":
