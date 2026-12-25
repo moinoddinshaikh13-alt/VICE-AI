@@ -200,7 +200,7 @@ class PolicyBroker:
         safe_url = validate_public_url(url)
         return self._create("browser_read_page", safe_url, [safe_url])
 
-    def propose_browser_navigate(self, url, browser):
+    def propose_browser_navigate(self, url, browser, *, new_tab=False):
         from urllib.parse import urlparse
         from .browser import validate_public_url
         safe = validate_public_url(url)
@@ -209,7 +209,23 @@ class PolicyBroker:
             raise PermissionError(
                 f"{host} is not on the browser session allowlist. Use /browser allow {host} first."
             )
-        return self._create("browser_navigate", safe, ["navigate", safe])
+        return self._create("browser_navigate", safe, ["new_tab" if new_tab else "navigate", safe])
+
+    def propose_browser_switch_tab(self, tab_id, browser):
+        target = str(int(tab_id))
+        if not any(str(item.get("id")) == target for item in browser.list_tabs()):
+            raise PermissionError("That browser tab is no longer available.")
+        return self._create("browser_tab_activate", target, [target])
+
+    def propose_browser_close_tab(self, tab_id, browser):
+        target = str(int(tab_id))
+        tab = next((item for item in browser.list_tabs() if str(item.get("id")) == target), None)
+        if tab is None:
+            raise PermissionError("That browser tab is no longer available.")
+        return self._create(
+            "browser_tab_close", str(tab.get("title") or tab.get("url") or target),
+            [target, "vice_created" if tab.get("vice_created") else "user_tab"]
+        )
 
     def propose_browser_click(self, element_id, browser):
         item = browser.describe_element(element_id)
