@@ -169,8 +169,12 @@ async function runCommand(command) {
       if (action === "click" && result.result?.href) {
         try { await waitForTab(tabId, 5000); } catch (_) {}
       }
-      if (action === "search") await waitForTab(tabId);
-      return {tabId, ...(result.result || {})};
+      if (action === "search" || (action === "click" && result.result?.href)) {
+        try { await waitForTab(tabId, action === "search" ? 15000 : 5000); } catch (_) {}
+      }
+      const currentTab = await chrome.tabs.get(tabId);
+      return {tabId, url: currentTab.url || "", title: currentTab.title || "",
+        ...(result.result || {})};
     }
     case "page.history": {
       const tabId = Number(p.tabId);
