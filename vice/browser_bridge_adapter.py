@@ -136,9 +136,10 @@ class BrowserBridgeBrowser:
             self._active_tab_id = focused_id
             self._current_url = focused_url
             self._active_restricted = bool(focused.get("restricted"))
-        elif connected:
+        else:
             self._active_tab_id = None
             self._current_url = ""
+            self._active_restricted = False
             self._inventory.clear()
         return {
             "open": connected,
