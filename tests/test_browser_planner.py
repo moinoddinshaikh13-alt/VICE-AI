@@ -270,6 +270,7 @@ class BrowserIntentRoutingTests(unittest.TestCase):
     def test_blank_new_tab_request_routes_to_browser(self):
         from vice.browser_planner import is_browser_workflow_request
         self.assertTrue(is_browser_workflow_request("Open a new tab", browser_open=True))
+        self.assertTrue(is_browser_workflow_request("Open a new tab for outside.example"))
 
     def test_explicit_new_tab_domain_is_not_misclassified_as_unknown_website(self):
         page = {
