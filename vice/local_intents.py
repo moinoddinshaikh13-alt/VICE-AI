@@ -11,7 +11,7 @@ from .backup import list_backups
 from .startup import startup_status
 from .desktop_inspection import list_windows
 from .diagnostics import run_diagnostics, format_diagnostics
-from .apps import discover_applications
+from .app_catalog import discover_applications
 
 _CLOCK_QUESTION = re.compile(
     r"\b(?:what time is it|what(?:'s| is) the time|current time|time now|"
