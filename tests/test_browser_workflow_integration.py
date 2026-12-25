@@ -14,6 +14,7 @@ class FakeBrowser:
         self.closed = False
         self.navigations = []
         self.elements = []
+        self.page_text = "Visible page content"
 
     def is_domain_allowed(self, domain):
         return domain in self.allowed
@@ -74,6 +75,15 @@ class FakeBrowser:
             "destination_verified": self.destination_verified,
         }
 
+    def submit_form(self, element_id, expected_label):
+        self.page_text = "Thank you. Your response has been recorded."
+        return {
+            "submission_attempted": True, "navigation_observed": True,
+            "url": self.current_url, "title": "Submission complete",
+            "form_method": "post", "form_action": self.current_url,
+            "interaction_verified": False,
+        }
+
     def select_option(self, element_id, expected_label, value):
         return {"selected": True, "selected_label": value, "selected_value": value,
                 "interaction_verified": True}
@@ -102,7 +112,7 @@ class FakeBrowser:
         return {
             "url": self.current_url,
             "title": "Example",
-            "text": "Visible page content",
+            "text": self.page_text,
             "elements": list(self.elements),
         }
 
@@ -293,6 +303,35 @@ class BrowserWorkflowIntegrationTests(unittest.TestCase):
             self.assertEqual(result["state"], "verified")
             self.assertTrue(result["verified"])
             self.assertEqual(service.browser.current_url, "https://www.youtube.com/")
+        finally:
+            service.shutdown()
+
+    def test_form_submission_requires_approval_then_verifies_visible_confirmation(self):
+        client = FakePlannerClient([
+            {"operation": "submit", "target": "", "element_id": "v6",
+             "text": "", "explanation": "Submit the reviewed application."},
+            {"operation": "done", "target": "", "element_id": "",
+             "text": "", "explanation": "The application submission is confirmed."},
+        ])
+        service = BrowserWorkspaceService(planner_client=client)
+        service.browser = FakeBrowser()
+        service.browser.navigate("https://example.com/form")
+        service.browser.elements = [{
+            "id": "v6", "label": "Submit application", "tag": "button",
+            "type": "submit", "submit_allowed": True,
+            "form_action": "https://example.com/form", "form_method": "post",
+        }]
+        try:
+            paused = service.run_workflow("Submit the form")
+            self.assertEqual(paused["state"], "approval_required")
+            approved = service.approve(
+                paused["proposal"]["action_id"], paused["proposal"]["fingerprint"]
+            )
+            self.assertEqual(approved["workflow"]["state"], "verified")
+            self.assertTrue(
+                approved["workflow"]["completed_actions"][0]["result"]["submission_attempted"]
+            )
+            self.assertIn("submission confirmation", approved["workflow"]["message"].lower())
         finally:
             service.shutdown()
 
