@@ -334,6 +334,21 @@ class BrowserBridgeBrowser:
         return {"url": self._current_url, "title": str(result.get("title") or ""),
                 "query_verified": True, "result_count": count}
 
+    def geolocate(self):
+        active = self._active_tab()
+        if active is None:
+            raise BrowserAutomationError("Open Google Maps or another location-aware page first.")
+        result = self._call("page.geolocate", tabId=self._active_tab_id, timeout=20)
+        if not result.get("location_verified"):
+            raise BrowserAutomationError("The browser did not verify your location.")
+        return {
+            "latitude": float(result["latitude"]),
+            "longitude": float(result["longitude"]),
+            "accuracy_meters": float(result.get("accuracy_meters") or 0),
+            "location_verified": True,
+            "message": "Coordinates returned by the browser's location permission system.",
+        }
+
     def history(self, operation):
         if operation not in {"back", "forward", "reload"}:
             raise BrowserAutomationError("Unsupported browser history operation.")
