@@ -902,10 +902,22 @@ class WindowsActionBroker:
                     item for item in prior_state.get("recent_windows", [])
                     if isinstance(item, dict) and item.get("verified") is True
                 ]
-                existing = next((
+                references = tuple(
                     item for item in (current_app, previous_app, *recent)
-                    if _same_proposal_window(item)
-                ), {})
+                    if isinstance(item, dict) and item.get("verified") is True
+                )
+                # A newly observed HWND/PID may represent an existing app
+                # whose window was recreated. Reuse its canonical app metadata
+                # only when the visible title matches exactly; the approved
+                # HWND/PID below still replaces the stale window identity.
+                existing = next((
+                    item for item in references if _same_proposal_window(item)
+                ), None)
+                if existing is None:
+                    existing = next((
+                        item for item in references
+                        if str(item.get("title") or "").strip() == window_title
+                    ), {})
                 activated = dict(existing) if isinstance(existing, dict) else {}
                 activated.update({
                     "name": str(activated.get("name") or window_title)[:100],
