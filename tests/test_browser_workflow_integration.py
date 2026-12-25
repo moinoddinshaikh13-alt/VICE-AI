@@ -111,7 +111,7 @@ class BrowserWorkflowIntegrationTests(unittest.TestCase):
         self.db_init = patch("vice.supplied_ui.browser_ui_service.database.initialize")
         self.db_log = patch("vice.policy.database.log_event")
         self.browser_factory = patch(
-            "vice.supplied_ui.browser_ui_service.BrowserAutomation", FakeBrowser
+            "vice.supplied_ui.browser_ui_service.BrowserBridgeBrowser", FakeBrowser
         )
         self.url_validator = patch(
             "vice.browser.validate_public_url", side_effect=lambda value: value
