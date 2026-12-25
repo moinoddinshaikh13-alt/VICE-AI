@@ -33,6 +33,7 @@ class CanonicalIdentityTests(unittest.TestCase):
         records = catalog._merge_candidates([
             self.candidate("chrome", r"C:\ChromeA\chrome.exe", "Google LLC", "Google Chrome"),
             self.candidate("Chrome", r"D:\ChromeB\chrome.exe", "Google LLC", "Google Chrome"),
+            self.candidate("Google Chrome", r"C:\Program Files\Google\Chrome\Application\chrome.exe", "Google LLC", "Google Chrome"),
         ])
         self.assertEqual(len(records), 1)
         self.assertEqual(len(records[0]["launch_targets"]), 2)
