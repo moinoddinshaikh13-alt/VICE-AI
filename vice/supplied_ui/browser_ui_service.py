@@ -384,6 +384,41 @@ class BrowserWorkspaceService:
                 if isinstance(result, dict) and isinstance(result.get("result"), dict)
                 else result
             )
+            if action.operation == "submit" and raw_result.get("external_redirect_host"):
+                evidence = {
+                    key: raw_result[key]
+                    for key in (
+                        "url", "title", "submission_attempted", "navigation_observed",
+                        "form_method", "form_action", "external_redirect_host",
+                    )
+                    if key in raw_result
+                }
+                completed.append({
+                    "operation": action.operation,
+                    "target": action.target,
+                    "element_id": action.element_id,
+                    "explanation": action.explanation,
+                    "result": evidence,
+                })
+                redirect_host = str(raw_result["external_redirect_host"])
+                proposal = self.propose_allow_domain(redirect_host)
+                self._paused_workflow = {
+                    "request": str(request),
+                    "context_messages": context_messages,
+                    "completed": list(completed),
+                    "resume_mode": "replan",
+                    "pending_action": None,
+                }
+                return {
+                    "state": "approval_required",
+                    "verified": False,
+                    "message": (
+                        "The approved form submission redirected to another website. "
+                        "VICE paused before inspecting that destination."
+                    ),
+                    "proposal": proposal,
+                    "completed_actions": completed,
+                }
             navigation_needs_verification = (
                 action.operation in {"navigate", "new_tab", "switch_tab", "history"}
                 or (
@@ -415,7 +450,7 @@ class BrowserWorkspaceService:
                     "selected", "selected_label", "selected_value", "checked", "toggled",
                     "scroll_y", "scroll_height", "direction", "key_pressed",
                     "waited_ms", "wait_verified", "submission_attempted",
-                    "navigation_observed", "form_method", "form_action",
+                    "navigation_observed", "form_method", "form_action", "external_redirect_host",
                     "entered", "sensitive_field", "location_verified", "latitude", "longitude", "accuracy_meters",
                     "tab_closed",
                 )
@@ -504,7 +539,7 @@ class BrowserWorkspaceService:
                         "selected_value", "checked", "toggled", "scroll_y", "scroll_height",
                         "direction", "key_pressed", "waited_ms", "wait_verified",
                         "submission_attempted", "navigation_observed", "form_method", "form_action",
-                        "entered", "sensitive_field", "location_verified", "latitude", "longitude",
+                        "external_redirect_host", "entered", "sensitive_field", "location_verified", "latitude", "longitude",
                         "accuracy_meters", "tab_closed",
                     )
                     if isinstance(result, dict) and key in result
