@@ -2747,6 +2747,7 @@ class ViceMainWindow(QMainWindow):
     def _render_browser_tabs(self, tabs):
         self.browser_tabs_list.blockSignals(True)
         self.browser_tabs_list.clear()
+        focused_row = -1
         for tab in tabs or []:
             if not isinstance(tab, dict):
                 continue
@@ -2760,8 +2761,11 @@ class ViceMainWindow(QMainWindow):
             item = QListWidgetItem(f"{marker}  {tab_id} · {title} · {url}")
             item.setData(Qt.ItemDataRole.UserRole, tab_data)
             self.browser_tabs_list.addItem(item)
-        if self.browser_tabs_list.count():
-            self.browser_tabs_list.setCurrentRow(0)
+            if focused:
+                focused_row = self.browser_tabs_list.count() - 1
+        # Default to the actual active tab in the focused window, never the
+        # first tab returned from another browser window.
+        self.browser_tabs_list.setCurrentRow(focused_row)
         self.browser_tabs_list.blockSignals(False)
         self._on_browser_tab_selected(self.browser_tabs_list.currentItem(), None)
 
