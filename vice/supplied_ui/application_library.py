@@ -70,6 +70,15 @@ def application_launch_identity(application):
         return "name:" + name
 
     first = parts[0]
+    # AUMID is the Windows identity of a packaged app. Its Start-app record
+    # (explorer.exe + shell:AppsFolder) and executable/shortcut records can
+    # expose different commands for the same installed app. Collapse them by
+    # the full AUMID, while keeping distinct entry points within one package
+    # separate when their AUMIDs differ.
+    package_id = str(application.get("package_id") or "").strip()
+    if "!" in package_id and len(package_id) <= 260:
+        return "aumid:" + package_id.casefold()
+
     steam = _STEAM_GAME_URI.fullmatch(first)
     if steam:
         return "steam:" + steam.group(1)
