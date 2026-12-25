@@ -156,6 +156,20 @@ class BrowserBridgeAdapterTests(unittest.TestCase):
         self.assertTrue(status["tabs"][0]["focused"])
         self.assertEqual(status["url"], "https://example.com/")
 
+    def test_navigation_rejects_personal_data_in_generic_query_values(self):
+        for url in (
+            "https://example.com/search?q=person@example.com",
+            "https://example.com/lookup?ref=4111111111111111",
+            "https://example.com/contact?phone=+14155550123",
+        ):
+            with self.subTest(url=url):
+                with self.assertRaises(BrowserAutomationError):
+                    self.browser._validate_navigation_url(url)
+        self.assertEqual(
+            self.browser._validate_navigation_url("https://example.com/search?q=Manchester+United"),
+            "https://example.com/search?q=Manchester+United",
+        )
+
     def test_new_tab_is_created_in_connected_browser_and_marked_as_vice_owned(self):
         result = self.browser.open_new_tab("https://www.youtube.com/")
         self.assertEqual(result["tab_id"], 2)
