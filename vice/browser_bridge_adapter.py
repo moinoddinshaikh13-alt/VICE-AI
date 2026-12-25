@@ -577,8 +577,11 @@ class BrowserBridgeBrowser:
         result = self._call("page.keypress", tabId=self._active_tab_id, key=key)
         self._check_cancelled()
         self._inventory.clear()
-        return {"key_pressed": str(result.get("key_pressed") or key),
-                "interaction_verified": bool(result.get("key_pressed"))}
+        return {
+            "key_pressed": str(result.get("key_pressed") or key),
+            "focus_changed": bool(result.get("focus_changed")),
+            "interaction_verified": bool(result.get("interaction_verified")),
+        }
 
     def wait_for_page(self, milliseconds=1000):
         self._assert_owner()
