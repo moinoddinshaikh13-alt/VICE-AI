@@ -76,13 +76,14 @@ function getFormSubmissionDetails(submitter, form) {
   try {
     const rawAction = submitter.getAttribute("formaction") ||
       form.getAttribute("action") || location.href;
-    action = new URL(rawAction, location.href);
+    action = new URL(rawAction, document.baseURI || location.href);
   } catch (_) {}
   const method = String(
     submitter.getAttribute("formmethod") || form.method || "get"
   ).toLowerCase();
   const target = String(
-    submitter.getAttribute("formtarget") || form.getAttribute("target") || "_self"
+    submitter.getAttribute("formtarget") || form.getAttribute("target") ||
+      document.querySelector("base[target]")?.getAttribute("target") || "_self"
   ).toLowerCase();
   const sensitiveAction = action && [...action.searchParams.keys()].some(key =>
     /token|auth|code|password|secret|session|state|key|credential|email|phone|mobile|address|username|account/i.test(key));
@@ -167,7 +168,7 @@ function inspectPage() {
     const searchHost = /(^|\.)(google\.[a-z.]+|youtube\.com|bing\.com|duckduckgo\.com)$/.test(location.hostname);
     const form = el.closest("form");
     let action = null;
-    try { action = form ? new URL(form.getAttribute("action") || location.href, location.href) : null; } catch (_) {}
+    try { action = form ? new URL(form.getAttribute("action") || location.href, document.baseURI || location.href) : null; } catch (_) {}
     const editable = el.isContentEditable || el.getAttribute("role") === "textbox";
     const typeAllowed = !risky && !sensitive && !el.disabled && !el.readOnly &&
       ((tag === "input" && ["text", "search"].includes(type)) || tag === "textarea" || editable);
@@ -277,7 +278,7 @@ function actOnPage(action, params) {
   const searchHost = /(^|\.)(google\.[a-z.]+|youtube\.com|bing\.com|duckduckgo\.com)$/.test(location.hostname);
   const form = el.closest("form");
   let formAction = null;
-  try { formAction = form ? new URL(form.getAttribute("action") || location.href, location.href) : null; } catch (_) {}
+  try { formAction = form ? new URL(form.getAttribute("action") || location.href, document.baseURI || location.href) : null; } catch (_) {}
   const role = (el.getAttribute("role") || "").toLowerCase();
   const editable = el.isContentEditable || role === "textbox";
   const typeAllowed = !risky && !sensitive && !el.disabled && !el.readOnly &&
