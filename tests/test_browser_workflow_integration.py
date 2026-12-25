@@ -362,6 +362,36 @@ class BrowserWorkflowIntegrationTests(unittest.TestCase):
         finally:
             service.shutdown()
 
+    def test_safe_informational_button_executes_without_approval(self):
+        service = BrowserWorkspaceService(planner_client=FakePlannerClient([]))
+        service.browser = FakeBrowser()
+        service.browser.navigate("https://example.com/")
+        service.browser.elements = [{
+            "id": "v1", "label": "Play", "href": "",
+            "click_allowed": True, "requires_approval": False,
+        }]
+        try:
+            result = service.propose_click("v1")
+            self.assertTrue(result["auto_executed"])
+            self.assertTrue(result["result"]["interaction_verified"])
+        finally:
+            service.shutdown()
+
+    def test_risky_button_requires_approval(self):
+        service = BrowserWorkspaceService(planner_client=FakePlannerClient([]))
+        service.browser = FakeBrowser()
+        service.browser.navigate("https://example.com/")
+        service.browser.elements = [{
+            "id": "v1", "label": "Delete account", "href": "",
+            "click_allowed": True, "requires_approval": True,
+        }]
+        try:
+            result = service.propose_click("v1")
+            self.assertNotIn("auto_executed", result)
+            self.assertEqual(result["operation"], "browser_click")
+        finally:
+            service.shutdown()
+
     def test_approval_resumes_the_original_multi_step_browser_workflow(self):
         client = FakePlannerClient([
             {"operation": "click", "target": "", "element_id": "v1",
