@@ -1,0 +1,269 @@
+"""Browser adapter that controls the user's real Chrome/Edge tabs via the VICE extension."""
+from __future__ import annotations
+
+from urllib.parse import urlparse
+import threading
+
+from .browser import validate_public_url
+from .browser_bridge import BrowserBridgeServer
+from .browser_automation import (
+    BrowserAutomationError, MAX_NAVIGATIONS, MAX_TYPED_CHARS,
+    _HOST_REDIRECT_ALIASES,
+)
+
+
+class BrowserBridgeBrowser:
+    """Implements the BrowserAutomation surface without opening a separate browser."""
+
+    def __init__(self, *, cancellation_event=None):
+        self.bridge = BrowserBridgeServer().start()
+        self._cancel = threading.Event()
+        self._shared_cancel_event = cancellation_event
+        self._allowed_domains = set()
+        self._inventory = {}
+        self._current_url = ""
+        self._active_tab_id = None
+        self._navigation_count = 0
+        self._owner_thread = None
+
+    def _assert_owner(self):
+        current = threading.get_ident()
+        if self._owner_thread is None:
+            self._owner_thread = current
+        elif self._owner_thread != current:
+            raise BrowserAutomationError("Browser bridge was called from an unexpected thread.")
+
+    def _check_cancelled(self):
+        if self._cancel.is_set() or (
+            self._shared_cancel_event is not None and self._shared_cancel_event.is_set()
+        ):
+            raise BrowserAutomationError("Browser action cancelled by VICE Emergency Stop.")
+
+    def set_cancellation_event(self, event):
+        self._shared_cancel_event = event
+
+    def cancel(self):
+        self._cancel.set()
+
+    def resume(self):
+        self._cancel.clear()
+
+    @property
+    def current_url(self):
+        return self._current_url
+
+    @staticmethod
+    def _host_alias_group(host):
+        normalized = str(host or "").strip().lower().rstrip(".")
+        for canonical, aliases in _HOST_REDIRECT_ALIASES.items():
+            if normalized in aliases:
+                return canonical
+        return normalized
+
+    def is_domain_allowed(self, domain):
+        group = self._host_alias_group(domain)
+        return bool(group) and any(self._host_alias_group(item) == group for item in self._allowed_domains)
+
+    def _call(self, operation, *, timeout=20, **params):
+        self._assert_owner()
+        self._check_cancelled()
+        return self.bridge.execute(
+            operation, timeout=timeout,
+            cancel_event=self._shared_cancel_event, **params
+        )
+
+    def _active_tab(self):
+        response = self._call("tabs.list", timeout=8)
+        tabs = response.get("tabs") or []
+        active = next((item for item in tabs if item.get("active")), None)
+        if active is None:
+            active = next((item for item in tabs if str(item.get("url", "")).startswith(("http://", "https://"))), None)
+        if active is None:
+            self._active_tab_id = None
+            self._current_url = ""
+            self._inventory.clear()
+            return None
+        self._active_tab_id = int(active["id"])
+        self._current_url = str(active.get("url") or "")
+        return active
+
+    def status(self):
+        bridge_status = self.bridge.status()
+        return {
+            "open": bool(bridge_status.get("connected")),
+            "url": self._current_url,
+            "persistent": False,
+            "allowed_domains": sorted(self._allowed_domains),
+            "navigations": self._navigation_count,
+            "browser_mode": "real_browser",
+            "bridge_connected": bool(bridge_status.get("connected")),
+            "bridge_port": self.bridge.port,
+            "setup_token": self.bridge.token,
+        }
+
+    def navigate(self, url):
+        self._assert_owner()
+        self._check_cancelled()
+        safe = validate_public_url(url)
+        host = (urlparse(safe).hostname or "").lower().rstrip(".")
+        if self._allowed_domains and not self.is_domain_allowed(host):
+            raise BrowserAutomationError(
+                f"{host} is not on this browser session's domain allowlist. Approve {host} first."
+            )
+        if not self._allowed_domains:
+            self._allowed_domains.add(host)
+        if self._navigation_count >= MAX_NAVIGATIONS:
+            raise BrowserAutomationError("Browser navigation limit reached.")
+        active = self._active_tab()
+        if active is None:
+            result = self._call("tabs.create", url=safe, active=True)
+        else:
+            result = self._call("tabs.navigate", tabId=self._active_tab_id, url=safe)
+        self._check_cancelled()
+        final_url = validate_public_url(str(result.get("url") or ""))
+        final_host = (urlparse(final_url).hostname or "").lower().rstrip(".")
+        if self._host_alias_group(final_host) != self._host_alias_group(host):
+            raise BrowserAutomationError("The browser redirected outside the requested approved website.")
+        self._active_tab_id = int(result.get("tabId") or self._active_tab_id)
+        self._current_url = final_url
+        self._navigation_count += 1
+        self._inventory.clear()
+        return {
+            "url": final_url, "title": str(result.get("title") or "")[:300],
+            "status": result.get("status"), "destination_verified": True,
+            "message": "Opened in your connected Chrome or Edge tab.",
+        }
+
+    def open_new_tab(self, url="about:blank"):
+        self._assert_owner()
+        self._check_cancelled()
+        target = str(url or "about:blank")
+        if target != "about:blank":
+            target = validate_public_url(target)
+            host = (urlparse(target).hostname or "").lower().rstrip(".")
+            if self._allowed_domains and not self.is_domain_allowed(host):
+                raise BrowserAutomationError(f"{host} is not approved yet.")
+            self._allowed_domains.add(host)
+        result = self._call("tabs.create", url=target, active=True)
+        self._active_tab_id = int(result["tabId"])
+        self._current_url = str(result.get("url") or target)
+        self._inventory.clear()
+        if target != "about:blank":
+            self._navigation_count += 1
+        return {"url": self._current_url, "title": str(result.get("title") or ""),
+                "tab_id": self._active_tab_id, "destination_verified": True}
+
+    def inspect_optional(self):
+        self._assert_owner()
+        if not self.bridge.status().get("connected"):
+            return None
+        active = self._active_tab()
+        if active is None or not str(active.get("url") or "").startswith(("http://", "https://")):
+            return None
+        return self.inspect()
+
+    def inspect(self):
+        self._assert_owner()
+        self._check_cancelled()
+        active = self._active_tab()
+        if active is None or not str(active.get("url") or "").startswith(("http://", "https://")):
+            raise BrowserAutomationError("No normal browser tab is available. Open a website in Chrome or Edge first.")
+        snapshot = self._call("page.inspect", tabId=self._active_tab_id)
+        self._current_url = str(snapshot.get("url") or active.get("url") or "")
+        self._inventory = {
+            str(item.get("id")): dict(item)
+            for item in (snapshot.get("elements") or []) if isinstance(item, dict)
+        }
+        return {
+            "url": self._current_url,
+            "title": str(snapshot.get("title") or "")[:300],
+            "text": str(snapshot.get("text") or "")[:12000],
+            "elements": list(self._inventory.values()),
+            "truncated": len(self._inventory) >= 80,
+        }
+
+    def describe_element(self, element_id):
+        item = self._inventory.get(str(element_id))
+        return dict(item) if item else None
+
+    def allow_domain(self, domain):
+        host = str(domain).strip().lower().rstrip(".")
+        if not host or len(host) > 253 or "/" in host or ":" in host or "@" in host:
+            raise BrowserAutomationError("Enter a hostname only, such as example.com.")
+        safe = validate_public_url("https://" + host + "/")
+        canonical = (urlparse(safe).hostname or "").lower().rstrip(".")
+        self._allowed_domains.add(canonical)
+        return canonical
+
+    def click(self, element_id, expected_label, expected_href):
+        self._assert_owner()
+        self._check_cancelled()
+        active = self._active_tab()
+        if active is None:
+            raise BrowserAutomationError("No active browser tab is available.")
+        item = self._inventory.get(str(element_id))
+        if not item or not item.get("click_allowed"):
+            raise BrowserAutomationError("That element is not in the latest safe-click inventory. Inspect again.")
+        if item.get("label") != expected_label or item.get("href", "") != expected_href:
+            raise BrowserAutomationError("The inspected element changed. Inspect and approve it again.")
+        if expected_href:
+            safe = validate_public_url(expected_href)
+            host = (urlparse(safe).hostname or "").lower().rstrip(".")
+            if not self.is_domain_allowed(host):
+                raise BrowserAutomationError(f"{host} is not approved yet.")
+        result = self._call("page.click", tabId=self._active_tab_id, elementId=str(element_id),
+                            expectedLabel=expected_label, expectedHref=expected_href)
+        self._check_cancelled()
+        self._inventory.clear()
+        if expected_href:
+            self._current_url = str(result.get("url") or self._current_url)
+            self._navigation_count += 1
+        return {"url": self._current_url, "title": str(result.get("title") or ""),
+                "destination_verified": bool(expected_href and self._current_url),
+                "navigation_attempted": bool(expected_href)}
+
+    def type_text(self, element_id, expected_label, text):
+        value = str(text)
+        if not value or len(value) > MAX_TYPED_CHARS:
+            raise BrowserAutomationError(f"Text must contain 1–{MAX_TYPED_CHARS} characters.")
+        item = self._inventory.get(str(element_id))
+        if not item or not item.get("type_allowed") or item.get("label") != expected_label:
+            raise BrowserAutomationError("That field is not in the latest safe text-field inventory.")
+        self._call("page.type", tabId=self._active_tab_id, elementId=str(element_id),
+                   expectedLabel=expected_label, text=value)
+        self._inventory.clear()
+        return f"Text entered into '{expected_label}'. VICE did not submit the form."
+
+    def search(self, element_id, expected_label, text):
+        value = str(text).strip()
+        item = self._inventory.get(str(element_id))
+        if not item or not item.get("search_allowed") or item.get("label") != expected_label:
+            raise BrowserAutomationError("Only a verified public search field may be submitted.")
+        result = self._call("page.search", tabId=self._active_tab_id, elementId=str(element_id),
+                            expectedLabel=expected_label, text=value, timeout=25)
+        self._current_url = str(result.get("url") or self._current_url)
+        self._inventory.clear()
+        return {"url": self._current_url, "title": str(result.get("title") or ""),
+                "query_verified": True, "result_count": None}
+
+    def history(self, operation):
+        if operation not in {"back", "forward", "reload"}:
+            raise BrowserAutomationError("Unsupported browser history operation.")
+        active = self._active_tab()
+        if active is None:
+            raise BrowserAutomationError("No active browser tab is available.")
+        result = self._call("page.history", tabId=self._active_tab_id, direction=operation)
+        self._current_url = str(result.get("url") or "")
+        self._inventory.clear()
+        return {"url": self._current_url, "title": str(result.get("title") or ""),
+                "destination_verified": True}
+
+    def set_persistence(self, enabled):
+        raise BrowserAutomationError("VICE uses your existing browser profile; separate profile persistence does not apply.")
+
+    def clear_persistent_profile(self):
+        raise BrowserAutomationError("VICE never deletes your personal browser profile or cookies.")
+
+    def shutdown(self):
+        self._inventory.clear()
+        self.bridge.shutdown()
