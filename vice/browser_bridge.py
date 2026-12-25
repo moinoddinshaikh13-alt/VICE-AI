@@ -188,10 +188,10 @@ class BrowserBridgeServer:
                     self._send(409, {"error": "another browser profile is already connected to VICE"})
                 elif path == "/v1/claim":
                     claimed = bridge._claim_command(body)
-                    self._send(200 if claimed else 404, {"claimed": claimed})
+                    self._send(200, {"claimed": claimed})
                 elif path == "/v1/result":
                     accepted = bridge._deliver_result(body)
-                    self._send(200 if accepted else 404, {"accepted": accepted})
+                    self._send(200, {"accepted": accepted})
                 else:
                     self._send(404, {"error": "not_found"})
 
