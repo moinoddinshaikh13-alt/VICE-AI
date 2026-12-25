@@ -9,7 +9,7 @@ does not launch another Chromium instance and does not read browser profile file
 2. Open `chrome://extensions` in Chrome or `edge://extensions` in Edge.
 3. Enable **Developer mode**.
 4. Select **Load unpacked** and choose this repository's `browser-extension` folder.
-5. Start VICE and open Skills → Browser. Copy the setup token shown there.
+5. Start VICE and open Skills → Browser Automation. Copy the setup token shown there.
 6. Open the extension's **Details → Extension options**, paste the token, enable
    the connection, and save.
 7. Return to VICE. The Browser workspace should show that the normal browser is
