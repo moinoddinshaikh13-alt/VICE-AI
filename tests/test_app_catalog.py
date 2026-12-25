@@ -61,6 +61,34 @@ class CanonicalIdentityTests(unittest.TestCase):
         self.assertEqual(len(records), 1)
         self.assertEqual(len(records[0]["launch_targets"]), 2)
 
+    def test_shared_explorer_host_does_not_merge_different_packaged_apps(self):
+        records = catalog._merge_candidates([
+            {
+                "name": "Photos", "publisher": "Microsoft Corporation",
+                "aumid": "Microsoft.Photos_8wekyb3d8bbwe!App",
+                "launch_targets": [{"cmd": ["explorer.exe", r"shell:AppsFolder\Microsoft.Photos_8wekyb3d8bbwe!App"], "priority": 1}],
+            },
+            {
+                "name": "Microsoft Store", "publisher": "Microsoft Corporation",
+                "aumid": "Microsoft.WindowsStore_8wekyb3d8bbwe!App",
+                "launch_targets": [{"cmd": ["explorer.exe", r"shell:AppsFolder\Microsoft.WindowsStore_8wekyb3d8bbwe!App"], "priority": 1}],
+            },
+        ])
+        self.assertEqual(len(records), 2)
+
+    def test_explorer_folder_destinations_remain_distinct(self):
+        records = catalog._merge_candidates([
+            {
+                "name": "Downloads", "publisher": "Microsoft Windows",
+                "launch_targets": [{"cmd": ["explorer.exe", r"C:\Users\Test\Downloads"], "priority": 1}],
+            },
+            {
+                "name": "Documents", "publisher": "Microsoft Windows",
+                "launch_targets": [{"cmd": ["explorer.exe", r"C:\Users\Test\Documents"], "priority": 1}],
+            },
+        ])
+        self.assertEqual(len(records), 2)
+
     def test_distinct_aumids_remain_distinct_when_app_names_differ(self):
         records = catalog._merge_candidates([
             {
