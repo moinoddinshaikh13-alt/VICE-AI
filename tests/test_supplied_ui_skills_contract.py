@@ -55,6 +55,14 @@ class SuppliedUISkillsIntegrationContractTests(unittest.TestCase):
         self.assertIn("self._render_browser_tabs(status.get(\"tabs\") or [])", source)
         self.assertIn("self.browser_tabs_list = QListWidget()", source)
         self.assertIn("self.browser_new_tab_btn", source)
+        for control in (
+            "browser_switch_tab_btn", "browser_close_tab_btn",
+            "browser_sensitive_type_btn", "browser_select_btn",
+            "browser_toggle_btn", "browser_submit_btn",
+            "browser_scroll_up_btn", "browser_scroll_down_btn",
+            "browser_wait_btn", "browser_tab_key_btn",
+        ):
+            self.assertIn(control, source)
         self.assertIn("optional_host_permissions", self.read("browser-extension/manifest.json"))
         extension = self.read("browser-extension/service_worker.js")
         self.assertIn("lastFocusedWindow: true", extension)
