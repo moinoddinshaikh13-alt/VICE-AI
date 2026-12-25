@@ -118,7 +118,10 @@ class BrowserBridgeBrowser:
                 self._current_url = ""
                 self._active_restricted = True
         else:
-            self._current_url = raw_url
+            # Never expose file:, chrome:, edge:, extension:, about: or other
+            # browser-internal addresses or titles to the planner/UI.
+            self._current_url = ""
+            self._active_restricted = True
         return active
 
     def status(self):
@@ -369,17 +372,17 @@ class BrowserBridgeBrowser:
             self._inventory.clear()
             return {
                 "url": "", "title": str(active.get("title") or "")[:300],
-                "text": "This tab is restricted, private, local, or browser-internal. VICE will not inspect it.",
+                "text": "This tab is restricted because it is private or local-network, local-file, or browser-internal. VICE will not inspect it.",
                 "headings": [], "tables": [], "forms": [], "elements": [],
                 "tabs": self.list_tabs(), "truncated": False,
             }
         if not str(active.get("url") or "").startswith(("http://", "https://")):
             self._inventory.clear()
-            self._current_url = str(active.get("url") or "")
+            self._current_url = ""
             return {
-                "url": self._current_url,
-                "title": str(active.get("title") or "")[:300],
-                "text": "This browser page is restricted by Chrome or Edge and cannot be inspected by extensions.",
+                "url": "",
+                "title": "Restricted tab",
+                "text": "This tab is restricted because it is private or local-network, local-file, or browser-internal. VICE will not inspect it.",
                 "headings": [], "tables": [], "forms": [], "elements": [],
                 "tabs": self.list_tabs(), "truncated": False,
             }
