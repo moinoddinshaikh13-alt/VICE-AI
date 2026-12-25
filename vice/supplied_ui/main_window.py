@@ -1053,6 +1053,7 @@ class ViceMainWindow(QMainWindow):
         self._browser_requests = {}
         self._browser_proposal = None
         self._browser_workflow_requests = {}
+        self._browser_pending_workflow_context = None
         self.browser_worker = BrowserTaskWorker(
             self,
             coordinator=self._emergency_stop_coordinator,
@@ -2767,7 +2768,8 @@ class ViceMainWindow(QMainWindow):
                 )
                 self.browser_approve_btn.setEnabled(True)
                 self.browser_reject_btn.setEnabled(True)
-                message += " Open the Browser Automation workspace to review the pending approval. After approving, repeat the request to continue."
+                self._browser_pending_workflow_context = context
+                message += " Open the Browser Automation workspace to review the pending approval. VICE will continue the workflow automatically after approval."
             if context:
                 self._record_request_action_result(
                     context["chat_obj"], context["surface"], message
@@ -2817,6 +2819,39 @@ class ViceMainWindow(QMainWindow):
         if operation == "approve":
             self._browser_proposal = None
             self.browser_proposal_lbl.setText("No pending browser action.")
+            workflow = result.get("workflow") if isinstance(result, dict) else None
+            if isinstance(workflow, dict):
+                state = str(workflow.get("state") or "stopped")
+                proposal = workflow.get("proposal")
+                if state == "approval_required" and isinstance(proposal, dict):
+                    self._browser_proposal = proposal
+                    details = " · ".join(str(x) for x in proposal.get("parameters", []))
+                    self.browser_proposal_lbl.setText(
+                        f"Pending: {proposal.get('operation')}\nTarget: {proposal.get('target')}\n"
+                        f"Details: {details}\nThis approval is one-use and expires automatically."
+                    )
+                    self.browser_approve_btn.setEnabled(True)
+                    self.browser_reject_btn.setEnabled(True)
+                else:
+                    self.browser_approve_btn.setEnabled(False)
+                    self.browser_reject_btn.setEnabled(False)
+                    context = self._browser_pending_workflow_context
+                    self._browser_pending_workflow_context = None
+                    if context:
+                        self._record_request_action_result(
+                            context["chat_obj"], context["surface"],
+                            str(workflow.get("message") or (
+                                "VICE completed and verified the browser workflow."
+                                if state == "verified" else
+                                "VICE stopped the browser workflow safely; the goal was not verified."
+                            )),
+                        )
+                        if context["surface"] == "voice":
+                            self.orb.set_orb_state("idle")
+                            self.voice_status_lbl.setText(
+                                "Browser workflow finished." if state == "verified"
+                                else "Browser workflow stopped safely."
+                            )
             self.browser_approve_btn.setEnabled(False)
             self.browser_reject_btn.setEnabled(False)
             status = result.get("status", {})
