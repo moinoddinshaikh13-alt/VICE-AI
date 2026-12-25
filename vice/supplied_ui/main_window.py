@@ -2494,10 +2494,42 @@ class ViceMainWindow(QMainWindow):
         self.browser_type_btn.clicked.connect(self._propose_browser_type)
         self.browser_search_btn = QPushButton("Propose Search")
         self.browser_search_btn.clicked.connect(self._propose_browser_search)
+        self.browser_sensitive_type_btn = QPushButton("Type Contact (Approval)")
+        self.browser_select_btn = QPushButton("Select Option")
+        self.browser_toggle_btn = QPushButton("Toggle Control")
+        self.browser_submit_btn = QPushButton("Submit Form (Approval)")
+        self.browser_sensitive_type_btn.clicked.connect(self._propose_browser_sensitive_type)
+        self.browser_select_btn.clicked.connect(self._propose_browser_select)
+        self.browser_toggle_btn.clicked.connect(self._propose_browser_toggle)
+        self.browser_submit_btn.clicked.connect(self._propose_browser_submit)
+        control_row = QHBoxLayout()
+        for button in (
+            self.browser_sensitive_type_btn, self.browser_select_btn,
+            self.browser_toggle_btn, self.browser_submit_btn,
+        ):
+            button.setEnabled(False)
+            control_row.addWidget(button)
         for button in (self.browser_click_btn, self.browser_type_btn, self.browser_search_btn):
             button.setEnabled(False)
             action_row.addWidget(button)
         inventory_lay.addLayout(action_row)
+        inventory_lay.addLayout(control_row)
+        page_action_row = QHBoxLayout()
+        self.browser_scroll_up_btn = QPushButton("Scroll Up")
+        self.browser_scroll_down_btn = QPushButton("Scroll Down")
+        self.browser_wait_btn = QPushButton("Wait 1 Second")
+        self.browser_tab_key_btn = QPushButton("Press Tab")
+        self.browser_scroll_up_btn.clicked.connect(lambda: self._propose_browser_scroll("up"))
+        self.browser_scroll_down_btn.clicked.connect(lambda: self._propose_browser_scroll("down"))
+        self.browser_wait_btn.clicked.connect(self._propose_browser_wait)
+        self.browser_tab_key_btn.clicked.connect(lambda: self._submit_browser("propose_keypress", key="Tab"))
+        for button in (
+            self.browser_scroll_up_btn, self.browser_scroll_down_btn,
+            self.browser_wait_btn, self.browser_tab_key_btn,
+        ):
+            button.setEnabled(False)
+            page_action_row.addWidget(button)
+        inventory_lay.addLayout(page_action_row)
         self.browser_page_preview = QTextEdit()
         self.browser_page_preview.setReadOnly(True)
         self.browser_page_preview.setMinimumHeight(130)
@@ -2800,6 +2832,64 @@ class ViceMainWindow(QMainWindow):
         if accepted and value:
             self._submit_browser("propose_search", element_id=data.get("id", ""), text=value)
 
+    def _propose_browser_sensitive_type(self):
+        item = self.browser_elements_list.currentItem()
+        data = item.data(Qt.ItemDataRole.UserRole) if item else None
+        if not data:
+            return
+        value, accepted = QInputDialog.getText(
+            self, "Enter contact detail (approval required)",
+            f"Contact detail for {data.get('label', data.get('id'))}:",
+        )
+        if accepted and value:
+            self._submit_browser(
+                "propose_sensitive_type", element_id=data.get("id", ""), text=value
+            )
+
+    def _propose_browser_select(self):
+        item = self.browser_elements_list.currentItem()
+        data = item.data(Qt.ItemDataRole.UserRole) if item else None
+        if not data:
+            return
+        options = [
+            str(option.get("label") or option.get("value") or "")
+            for option in data.get("options", [])
+            if not option.get("disabled")
+        ]
+        if not options:
+            return
+        value, accepted = QInputDialog.getItem(
+            self, "Select browser option", str(data.get("label") or "Choose an option"),
+            options, 0, False,
+        )
+        if accepted and value:
+            self._submit_browser(
+                "propose_select", element_id=data.get("id", ""), value=value
+            )
+
+    def _propose_browser_toggle(self):
+        item = self.browser_elements_list.currentItem()
+        data = item.data(Qt.ItemDataRole.UserRole) if item else None
+        if not data:
+            return
+        is_radio = str(data.get("type") or "").lower() == "radio" or str(data.get("role") or "").lower() == "radio"
+        desired = True if is_radio else not bool(data.get("checked"))
+        self._submit_browser(
+            "propose_toggle", element_id=data.get("id", ""), checked=desired
+        )
+
+    def _propose_browser_submit(self):
+        item = self.browser_elements_list.currentItem()
+        data = item.data(Qt.ItemDataRole.UserRole) if item else None
+        if data:
+            self._submit_browser("propose_submit", element_id=data.get("id", ""))
+
+    def _propose_browser_scroll(self, direction):
+        self._submit_browser("propose_scroll", direction=direction, amount=600)
+
+    def _propose_browser_wait(self):
+        self._submit_browser("propose_wait", milliseconds=1000)
+
     def _propose_browser_close(self):
         self._submit_browser("propose_close")
 
@@ -2815,9 +2905,19 @@ class ViceMainWindow(QMainWindow):
 
     def _on_browser_element_selected(self, current, _previous):
         data = current.data(Qt.ItemDataRole.UserRole) if current else None
-        self.browser_click_btn.setEnabled(bool(data and data.get("click_allowed")))
-        self.browser_type_btn.setEnabled(bool(data and data.get("type_allowed")))
-        self.browser_search_btn.setEnabled(bool(data and data.get("search_allowed")))
+        connected = bool(self._browser_status.get("bridge_connected"))
+        self.browser_click_btn.setEnabled(bool(connected and data and data.get("click_allowed")))
+        self.browser_type_btn.setEnabled(bool(connected and data and data.get("type_allowed")))
+        self.browser_search_btn.setEnabled(bool(connected and data and data.get("search_allowed")))
+        self.browser_sensitive_type_btn.setEnabled(bool(connected and data and data.get("sensitive_type_allowed")))
+        self.browser_select_btn.setEnabled(bool(connected and data and data.get("select_allowed")))
+        self.browser_toggle_btn.setEnabled(bool(connected and data and data.get("toggle_allowed")))
+        self.browser_submit_btn.setEnabled(bool(connected and data and data.get("submit_allowed")))
+        for button in (
+            self.browser_scroll_up_btn, self.browser_scroll_down_btn,
+            self.browser_wait_btn, self.browser_tab_key_btn,
+        ):
+            button.setEnabled(connected)
 
     def _on_browser_completed(self, request_id, result):
         operation = self._browser_requests.pop(request_id, "")
