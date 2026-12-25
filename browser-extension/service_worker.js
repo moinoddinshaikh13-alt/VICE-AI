@@ -64,6 +64,37 @@ async function bridgeFetch(path, options = {}) {
 function isPrivateMailHost(host) {
   return MAIL_HOSTS.has(String(host || "").toLowerCase());
 }
+function getFormSubmissionDetails(submitter, form) {
+  if (!submitter || !form) return {allowed: false, action: null, method: "", target: ""};
+  let action = null;
+  try {
+    const rawAction = submitter.getAttribute("formaction") ||
+      form.getAttribute("action") || location.href;
+    action = new URL(rawAction, location.href);
+  } catch (_) {}
+  const method = String(
+    submitter.getAttribute("formmethod") || form.method || "get"
+  ).toLowerCase();
+  const target = String(
+    submitter.getAttribute("formtarget") || form.getAttribute("target") || "_self"
+  ).toLowerCase();
+  const sensitiveAction = action && [...action.searchParams.keys()].some(key =>
+    /token|auth|code|password|secret|session|state|key|credential|email|phone|mobile|address|username|account/i.test(key));
+  const hasBlockedField = !!form.querySelector(
+    'input[type="password"],input[type="file"]'
+  );
+  const sensitiveGet = method === "get" && !!form.querySelector(
+    'input[type="email"],input[type="tel"],input[name*="email" i],input[name*="phone" i],input[name*="address" i]'
+  );
+  const allowed = !!(
+    action && action.origin === location.origin &&
+    ["get", "post"].includes(method) &&
+    (!target || target === "_self") &&
+    !sensitiveAction && !hasBlockedField && !sensitiveGet
+  );
+  return {allowed, action, method, target};
+}
+
 function inspectPage() {
   const safePageUrl = () => sanitizeUrl(location.href) || (location.origin + location.pathname);
   if (isPrivateMailHost(location.hostname)) {
@@ -151,14 +182,8 @@ function inspectPage() {
       ((tag === "a" && /^https?:/i.test(href)) || isButton);
     const selectAllowed = tag === "select" && !sensitive && !el.disabled;
     const formMethod = form ? (form.method || "get").toLowerCase() : "";
-    const submitAllowed = !!(submitControl && form && action &&
-      action.origin === location.origin && ["get", "post"].includes(formMethod) &&
-      !Array.from(action.searchParams.keys()).some(key =>
-        /token|auth|code|password|secret|session|state|key|credential|email|phone|mobile|address|username|account/i.test(key)) &&
-      !form.querySelector('input[type="password"],input[type="file"]') &&
-      !(formMethod === "get" && form.querySelector(
-        'input[type="email"],input[type="tel"],input[name*="email" i],input[name*="phone" i],input[name*="address" i]'
-      )));
+    const submitDetails = submitControl ? getFormSubmissionDetails(el, form) : null;
+    const submitAllowed = !!submitDetails?.allowed;
     const toggleAllowed = (
       (tag === "input" && ["checkbox", "radio"].includes(type)) ||
       ["checkbox", "radio", "switch"].includes(role)
@@ -176,8 +201,8 @@ function inspectPage() {
       type_allowed: !!typeAllowed, sensitive_type_allowed: !!sensitiveTypeAllowed,
       search_allowed: !!searchAllowed,
       select_allowed: !!selectAllowed, submit_allowed: !!submitAllowed,
-      form_action: submitAllowed ? sanitizeUrl(action.href) : "",
-      form_method: submitAllowed ? formMethod : "",
+      form_action: submitAllowed ? sanitizeUrl(submitDetails.action.href) : "",
+      form_method: submitAllowed ? submitDetails.method : "",
       toggle_allowed: !!toggleAllowed,
       checked: toggleAllowed ? (typeof el.checked === "boolean" ? !!el.checked : el.getAttribute("aria-checked") === "true") : false,
       editable, options, disabled: !!el.disabled};
@@ -268,13 +293,12 @@ function actOnPage(action, params) {
   if (label !== params.expectedLabel) throw new Error("The live element no longer matches the inspected label.");
   if (action === "submit") {
     const fresh = inspectPage().elements.find(item => item.id === params.elementId);
-    if (!fresh?.submit_allowed || !form || formAction.origin !== location.origin ||
-        !["get", "post"].includes((form.method || "get").toLowerCase()) ||
-        form.querySelector('input[type="password"],input[type="file"]'))
+    const submitDetails = getFormSubmissionDetails(el, form);
+    if (!fresh?.submit_allowed || !submitDetails.allowed)
       throw new Error("This form is not eligible for explicit approved submission.");
     form.requestSubmit(el);
-    return {submission_attempted: true, form_method: (form.method || "get").toLowerCase(),
-      form_action: sanitizeUrl(formAction.href)};
+    return {submission_attempted: true, form_method: submitDetails.method,
+      form_action: sanitizeUrl(submitDetails.action.href)};
   }
   if (action === "click") {
     if (submitControl) throw new Error("Form submit controls must use the separately approved submit action.");
