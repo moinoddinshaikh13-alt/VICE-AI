@@ -254,6 +254,16 @@ class PolicyBroker:
         value = str(text)
         if not value or len(value) > 500:
             raise ValueError("Text must contain 1–500 characters.")
+        from .permission_policy import contains_sensitive_input
+        if contains_sensitive_input(value) or re.search(
+            r"\\b(?:credit\\s+card|card\\s+number|routing\\s+number|iban|swift|"
+            r"pin\\s+code|security\\s+code|credential|api\\s+key)\\b",
+            value, re.I,
+        ):
+            raise PermissionError(
+                "Sensitive values must not be entered through generic browser typing. "
+                "Use an explicitly approved contact-field action when applicable."
+            )
         item = browser.describe_element(element_id)
         if not item or not item.get("type_allowed"):
             raise PermissionError("Field is not in the latest safe text-field inventory.")
