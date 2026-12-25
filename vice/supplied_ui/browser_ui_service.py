@@ -16,7 +16,7 @@ from PySide6.QtCore import QThread, Signal
 _ALLOWED_BROWSER_OPERATIONS = frozenset({
     "status", "propose_navigate", "propose_allow_domain", "propose_click",
     "propose_type", "propose_sensitive_type", "propose_search", "propose_history", "propose_select",
-    "propose_toggle", "propose_scroll", "propose_keypress", "propose_wait", "propose_close",
+    "propose_toggle", "propose_scroll", "propose_keypress", "propose_wait", "propose_submit", "propose_close",
     "propose_persistence", "propose_clear_profile", "inspect", "run_workflow",
     "approve", "reject", "emergency_stop", "resume",
 })
@@ -154,6 +154,11 @@ class BrowserWorkspaceService:
         proposal = self.policy.propose_browser_history(str(operation), browser)
         return self._execute_direct(proposal)
 
+    def propose_submit(self, element_id):
+        browser = self._ensure_browser()
+        proposal = self.policy.propose_browser_submit(str(element_id), browser)
+        return self._remember(proposal)
+
     def propose_select(self, element_id, value):
         browser = self._ensure_browser()
         proposal = self.policy.propose_browser_select(str(element_id), str(value), browser)
@@ -238,6 +243,14 @@ class BrowserWorkspaceService:
                         or last_result.get("location_verified")
                         or last_result.get("tab_closed")
                         or last_result.get("interaction_verified")
+                        or bool(
+                            last_result.get("submission_attempted")
+                            and re.search(
+                                r"thank you|successfully submitted|submission received|response has been recorded|"
+                                r"order confirmed|booking confirmed|application submitted|message sent|changes saved",
+                                str(page.get("text") or ""), re.I,
+                            )
+                        )
                         or (read_only_request and not completed)
                     )
                     completion_message = action.explanation
@@ -250,6 +263,8 @@ class BrowserWorkspaceService:
                         completion_message += " Audio/video playback is active in your browser."
                     elif verified and last_result.get("tab_closed"):
                         completion_message += " The requested VICE-opened tab was closed."
+                    elif verified and last_result.get("submission_attempted"):
+                        completion_message += " The page displays a submission confirmation."
                     return {
                         "state": "verified" if verified else "unverified",
                         "verified": verified,
@@ -297,6 +312,8 @@ class BrowserWorkspaceService:
                     result = self.propose_sensitive_type(action.element_id, action.text)
                 elif action.operation == "select":
                     result = self.propose_select(action.element_id, action.text)
+                elif action.operation == "submit":
+                    result = self.propose_submit(action.element_id)
                 elif action.operation == "toggle":
                     result = self.propose_toggle(action.element_id, action.target == "on")
                 elif action.operation == "scroll":
@@ -370,6 +387,13 @@ class BrowserWorkspaceService:
                     and bool(raw_result.get("navigation_attempted"))
                 )
             )
+            if action.operation == "submit" and not raw_result.get("submission_attempted"):
+                return {
+                    "state": "stopped",
+                    "verified": False,
+                    "message": "VICE did not receive confirmation that the approved form submission was attempted.",
+                    "completed_actions": completed,
+                }
             if navigation_needs_verification and not raw_result.get("destination_verified"):
                 return {
                     "state": "stopped",
@@ -386,7 +410,8 @@ class BrowserWorkspaceService:
                     "media_playing", "media_count", "interaction_verified",
                     "selected", "selected_label", "selected_value", "checked", "toggled",
                     "scroll_y", "scroll_height", "direction", "key_pressed",
-                    "waited_ms", "wait_verified",
+                    "waited_ms", "wait_verified", "submission_attempted",
+                    "navigation_observed", "form_method", "form_action",
                     "entered", "sensitive_field", "location_verified", "latitude", "longitude", "accuracy_meters",
                     "tab_closed",
                 )
@@ -437,6 +462,8 @@ class BrowserWorkspaceService:
             result = browser.search(params[1], params[2], params[3])
         elif operation == "browser_select":
             result = browser.select_option(params[1], params[2], params[3])
+        elif operation == "browser_submit":
+            result = browser.submit_form(params[1], params[2])
         elif operation == "browser_toggle":
             result = browser.toggle_control(params[1], params[2], params[3] == "on")
         elif operation == "browser_scroll":
@@ -472,6 +499,7 @@ class BrowserWorkspaceService:
                         "media_count", "interaction_verified", "selected", "selected_label",
                         "selected_value", "checked", "toggled", "scroll_y", "scroll_height",
                         "direction", "key_pressed", "waited_ms", "wait_verified",
+                        "submission_attempted", "navigation_observed", "form_method", "form_action",
                         "entered", "sensitive_field", "location_verified", "latitude", "longitude",
                         "accuracy_meters", "tab_closed",
                     )
