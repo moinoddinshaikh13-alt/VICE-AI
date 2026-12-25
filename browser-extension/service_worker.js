@@ -44,13 +44,13 @@ async function bridgeFetch(path, options = {}) {
 }
 
 function isPrivateMailHost(host) {
-  return /^(mail\\.google\\.com|gmail\\.com|outlook\\.live\\.com|outlook\\.office\\.com|mail\\.yahoo\\.com|proton\\.me|mail\\.proton\\.me|protonmail\\.com)$/i.test(String(host || "").toLowerCase());
+  return /^(mail\.google\.com|gmail\.com|outlook\.live\.com|outlook\.office\.com|mail\.yahoo\.com|proton\.me|mail\.proton\.me|protonmail\.com)$/i.test(String(host || "").toLowerCase());
 }
 
 function inspectPage() {
   const safePageUrl = () => sanitizeUrl(location.href) || (location.origin + location.pathname);
-  if (/^(mail\.google\.com|gmail\.com|outlook\.live\.com|outlook\.office\.com|mail\.yahoo\.com|proton\.me|mail\.proton\.me|protonmail\.com)$/i.test(location.hostname.toLowerCase())) {
-    return {url: safePageUrl(), title: document.title.slice(0, 300),
+  if (isPrivateMailHost(location.hostname)) {
+    return {url: safePageUrl(), title: "Private mail tab",
       text: "Gmail content is hidden by VICE's browser privacy guard. Ask explicitly before inspecting email content.",
       elements: []};
   }
@@ -168,25 +168,25 @@ function inspectPage() {
   const headings = Array.from(document.querySelectorAll("h1,h2,h3,h4,h5,h6"))
     .filter(visible).slice(0, 30).map(el => ({
       level: Number(el.tagName.slice(1)),
-      text: (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 240)
+      text: redactText(el.innerText || el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 240)
     })).filter(item => item.text);
   const tables = Array.from(document.querySelectorAll("table")).filter(visible).slice(0, 8).map(table => ({
-    caption: (table.caption?.innerText || "").replace(/\s+/g, " ").trim().slice(0, 160),
+    caption: redactText(table.caption?.innerText || "").replace(/\s+/g, " ").trim().slice(0, 160),
     rows: Array.from(table.rows).slice(0, 12).map(row =>
       Array.from(row.cells).slice(0, 12).map(cell =>
-        (cell.innerText || cell.textContent || "").replace(/\s+/g, " ").trim().slice(0, 180)
+        redactText(cell.innerText || cell.textContent || "").replace(/\s+/g, " ").trim().slice(0, 180)
       )
     )
   }));
   const forms = Array.from(document.forms).filter(visible).slice(0, 20).map(form => ({
-    label: (form.getAttribute("aria-label") || form.getAttribute("name") || form.innerText || "")
+    label: redactText(form.getAttribute("aria-label") || form.getAttribute("name") || form.innerText || "")
       .replace(/\s+/g, " ").trim().slice(0, 180),
     method: (form.method || "get").toLowerCase(),
     fields: Array.from(form.querySelectorAll("input,textarea,select"))
       .filter(visible).slice(0, 30).map(field => ({
         name: (field.getAttribute("name") || "").slice(0, 80),
         type: (field.getAttribute("type") || field.tagName).toLowerCase(),
-        label: (field.getAttribute("aria-label") ||
+        label: redactText(field.getAttribute("aria-label") ||
           (field.labels ? Array.from(field.labels).map(label => label.innerText || label.textContent || "").join(" ") : "") ||
           field.getAttribute("placeholder") || field.getAttribute("name") || "").replace(/\s+/g, " ").trim().slice(0, 120),
         sensitive: /password|passcode|otp|secret|token|email|phone|mobile|card|cvv|ssn|bank|account/i
