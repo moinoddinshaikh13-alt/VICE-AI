@@ -727,6 +727,8 @@ def _merge_candidates(candidates: list[dict]) -> list[dict]:
                 None, normalize_name(label), normalize_name(product_label)
             ).ratio() >= 0.55:
                 source_aliases.add(product_label)
+                if normalize_name(product_label) in BUILTIN_ALIASES and product_label.casefold() not in {x.casefold() for x in names}:
+                    names.append(product_label)
             raw_aliases = candidate.get("aliases", ())
             if isinstance(raw_aliases, str):
                 raw_aliases = (raw_aliases,)
