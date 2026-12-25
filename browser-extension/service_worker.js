@@ -139,9 +139,9 @@ function inspectPage() {
   ]);
   const containsSensitiveQueryValue = value => {
     const text = String(value || "");
-    return /\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b/i.test(text) ||
-      /\\b(?:\\+?\\d[\\d ().-]{8,}\\d)\\b/.test(text) ||
-      /\\b(?:\\d[ -]*?){13,19}\\b/.test(text);
+    return /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i.test(text) ||
+      /\b(?:\+?\d[\d ().-]{8,}\d)\b/.test(text) ||
+      /\b(?:\d[ -]*?){13,19}\b/.test(text);
   };
   const sanitizeUrl = raw => {
     try {
@@ -169,9 +169,9 @@ function inspectPage() {
     if (protocol !== "http:" && protocol !== "https:") return "Restricted browser page";
     if (privateMailHosts.has(host)) return "Mail site (content hidden)";
     return String(raw || "")
-      .replace(/\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b/gi, "[email redacted]")
-      .replace(/\\b(?:\\+?\\d[\\d ().-]{8,}\\d)\\b/g, "[phone or account number redacted]")
-      .replace(/\\b(?:\\d[ -]*?){13,19}\\b/g, "[card number redacted]")
+      .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[email redacted]")
+      .replace(/\b(?:\+?\d[\d ().-]{8,}\d)\b/g, "[phone or account number redacted]")
+      .replace(/\b(?:\d[ -]*?){13,19}\b/g, "[card number redacted]")
       .slice(0, 200);
   };
   const isPrivateMailHost = host => privateMailHosts.has(String(host || "").toLowerCase());
