@@ -440,6 +440,10 @@ class BrowserBridgeBrowser:
                 "media_count": int(result.get("media_count") or 0)}
 
     def type_text(self, element_id, expected_label, text):
+        self._assert_owner()
+        self._check_cancelled()
+        if self._active_tab() is None:
+            raise BrowserAutomationError("No active browser tab is available.")
         value = str(text)
         if not value or len(value) > MAX_TYPED_CHARS:
             raise BrowserAutomationError(f"Text must contain 1–{MAX_TYPED_CHARS} characters.")
@@ -460,6 +464,8 @@ class BrowserBridgeBrowser:
     def type_sensitive_text(self, element_id, expected_label, text):
         self._assert_owner()
         self._check_cancelled()
+        if self._active_tab() is None:
+            raise BrowserAutomationError("No active browser tab is available.")
         value = str(text)
         if not value or len(value) > MAX_TYPED_CHARS:
             raise BrowserAutomationError(f"Text must contain 1–{MAX_TYPED_CHARS} characters.")
@@ -476,6 +482,10 @@ class BrowserBridgeBrowser:
         return {"entered": True, "sensitive_field": True, "interaction_verified": True}
 
     def search(self, element_id, expected_label, text):
+        self._assert_owner()
+        self._check_cancelled()
+        if self._active_tab() is None:
+            raise BrowserAutomationError("No active browser tab is available.")
         value = str(text).strip()
         item = self._inventory.get(str(element_id))
         if not item or not item.get("search_allowed") or item.get("label") != expected_label:
@@ -501,6 +511,8 @@ class BrowserBridgeBrowser:
     def submit_form(self, element_id, expected_label):
         self._assert_owner()
         self._check_cancelled()
+        if self._active_tab() is None:
+            raise BrowserAutomationError("No active browser tab is available.")
         item = self._inventory.get(str(element_id))
         if not item or not item.get("submit_allowed") or item.get("label") != expected_label:
             raise BrowserAutomationError("That form submit control is not in the latest eligible inventory.")
@@ -539,6 +551,8 @@ class BrowserBridgeBrowser:
     def select_option(self, element_id, expected_label, value):
         self._assert_owner()
         self._check_cancelled()
+        if self._active_tab() is None:
+            raise BrowserAutomationError("No active browser tab is available.")
         item = self._inventory.get(str(element_id))
         if not item or not item.get("select_allowed") or item.get("label") != expected_label:
             raise BrowserAutomationError("That dropdown is not in the latest safe selection inventory.")
@@ -563,6 +577,8 @@ class BrowserBridgeBrowser:
     def toggle_control(self, element_id, expected_label, checked):
         self._assert_owner()
         self._check_cancelled()
+        if self._active_tab() is None:
+            raise BrowserAutomationError("No active browser tab is available.")
         item = self._inventory.get(str(element_id))
         if not item or not item.get("toggle_allowed") or item.get("label") != expected_label:
             raise BrowserAutomationError("That checkbox or radio control is not in the latest safe inventory.")
