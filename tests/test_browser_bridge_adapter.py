@@ -295,6 +295,7 @@ class BrowserBridgeAdapterTests(unittest.TestCase):
         self.assertIn("private or local-network", snapshot["text"])
         self.assertEqual(snapshot["tabs"][0]["url"], "")
         self.assertTrue(snapshot["tabs"][0]["restricted"])
+        self.assertEqual(snapshot["tabs"][0]["title"], "Restricted tab")
         self.assertFalse(any(operation == "page.inspect" for operation, _ in self.fake.calls))
 
     def test_active_blank_tab_is_not_replaced_by_an_unrelated_existing_tab(self):
