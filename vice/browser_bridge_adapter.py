@@ -199,7 +199,7 @@ class BrowserBridgeBrowser:
         query_items = parse_qsl(parsed.query, keep_blank_values=True)
         if any(
             re.search(r"token|auth|code|password|secret|session|state|key|credential|email|phone|mobile|address|username|account", key, re.I)
-            or contains_sensitive_input(value)
+            or re.search(r"\b(?:\d[ -]*?){13,19}\b", value)
             or re.search(r"\\b(?:\\d[ -]*?){13,19}\\b", value)
             for key, value in query_items
         ):
