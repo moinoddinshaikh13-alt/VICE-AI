@@ -16,7 +16,7 @@ function sanitizeUrl(raw) {
   try {
     const u = new URL(raw);
     for (const key of [...u.searchParams.keys()]) {
-      if (/token|auth|code|password|secret|session|state|key|credential/i.test(key))
+      if (/token|auth|code|password|secret|session|state|key|credential|email|phone|mobile|address|username|account/i.test(key))
         u.searchParams.set(key, "[redacted]");
     }
     u.username = ""; u.password = "";
@@ -82,7 +82,7 @@ function inspectPage() {
     try {
       const linkUrl = new URL(rawHref);
       sensitiveHref = [...linkUrl.searchParams.keys()].some(key =>
-        /token|auth|code|password|secret|session|state|key|credential/i.test(key));
+        /token|auth|code|password|secret|session|state|key|credential|email|phone|mobile|address|username|account/i.test(key));
     } catch (_) {}
     const href = sensitiveHref ? "" : rawHref;
     const risky = /password|passcode|otp|secret|token|payment|checkout|purchase|buy now|delete|remove|unsubscribe|sign in|log in|register|account|transfer|withdraw|bank|card|cvv|confirm|submit|save|update|edit|change|proceed|continue|accept|agree|authorize|enable|upload|download|subscribe|send message|post|publish|follow|unfollow|like|share|comment|invite|block|report|connect|disconnect|revoke/i.test(label + " " + name);
@@ -115,7 +115,10 @@ function inspectPage() {
     const formMethod = form ? (form.method || "get").toLowerCase() : "";
     const submitAllowed = !!(submitControl && form && action &&
       action.origin === location.origin && ["get", "post"].includes(formMethod) &&
-      !form.querySelector('input[type="password"],input[type="file"]'));
+      !form.querySelector('input[type="password"],input[type="file"]') &&
+      !(formMethod === "get" && form.querySelector(
+        'input[type="email"],input[type="tel"],input[name*="email" i],input[name*="phone" i],input[name*="address" i]'
+      )));
     const toggleAllowed = (
       (tag === "input" && ["checkbox", "radio"].includes(type)) ||
       ["checkbox", "radio", "switch"].includes(role)
@@ -192,7 +195,7 @@ function actOnPage(action, params) {
   try {
     const linkUrl = new URL(rawHref);
     sensitiveHref = [...linkUrl.searchParams.keys()].some(key =>
-      /token|auth|code|password|secret|session|state|key|credential/i.test(key));
+      /token|auth|code|password|secret|session|state|key|credential|email|phone|mobile|address|username|account/i.test(key));
   } catch (_) {}
   const href = sensitiveHref ? "" : rawHref;
   const risky = /password|passcode|otp|secret|token|payment|checkout|purchase|buy now|delete|remove|unsubscribe|sign in|log in|register|account|transfer|withdraw|bank|card|cvv|confirm|submit|save|update|edit|change|proceed|continue|accept|agree|authorize|enable|upload|download|subscribe|send message|post|publish|follow|unfollow|like|share|comment|invite|block|report|connect|disconnect|revoke/i.test(label + " " + name);
