@@ -313,7 +313,7 @@ class PolicyBroker:
         )
 
     def propose_browser_close(self):
-        return self._create("browser_close", "VICE isolated browser session", ["close"])
+        return self._create("browser_close", "Disconnect VICE from the browser extension", ["close"])
 
     def propose_create_folder(self, path_text, roots):
         target = _resolve_allowed(path_text, roots, must_exist=False)
