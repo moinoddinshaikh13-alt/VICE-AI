@@ -24,6 +24,23 @@ function sanitizeUrl(raw) {
   } catch (_) { return ""; }
 }
 
+const MAIL_HOSTS = new Set([
+  "mail.google.com", "gmail.com", "outlook.live.com", "outlook.office.com",
+  "outlook.office365.com", "mail.yahoo.com", "proton.me", "mail.proton.me",
+  "protonmail.com", "mail.protonmail.com"
+]);
+
+function sanitizeTitle(raw, rawUrl) {
+  let host = "";
+  try { host = new URL(rawUrl).hostname.toLowerCase(); } catch (_) {}
+  if (MAIL_HOSTS.has(host)) return "Mail site (content hidden)";
+  return String(raw || "")
+    .replace(/\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b/gi, "[email redacted]")
+    .replace(/\\b(?:\\+?\\d[\\d ().-]{8,}\\d)\\b/g, "[phone or account number redacted]")
+    .replace(/\\b(?:\\d[ -]*?){13,19}\\b/g, "[card number redacted]")
+    .slice(0, 200);
+}
+
 async function bridgeFetch(path, options = {}) {
   const cfg = await settings();
   if (!cfg.enabled || !cfg.token) throw new Error("VICE browser bridge is not configured.");
@@ -184,7 +201,7 @@ function inspectPage() {
     method: (form.method || "get").toLowerCase(),
     fields: Array.from(form.querySelectorAll("input,textarea,select"))
       .filter(visible).slice(0, 30).map(field => ({
-        name: (field.getAttribute("name") || "").slice(0, 80),
+        name: redactText(field.getAttribute("name") || "").slice(0, 80),
         type: (field.getAttribute("type") || field.tagName).toLowerCase(),
         label: redactText(field.getAttribute("aria-label") ||
           (field.labels ? Array.from(field.labels).map(label => label.innerText || label.textContent || "").join(" ") : "") ||
@@ -195,7 +212,7 @@ function inspectPage() {
       }))
   }));
   return {
-    url: safePageUrl(), title: document.title.slice(0, 300),
+    url: safePageUrl(), title: sanitizeTitle(document.title, location.href),
     text: redactText(document.body?.innerText || "").slice(0, 12000),
     headings, tables, forms, elements
   };
@@ -479,7 +496,7 @@ async function runCommand(command) {
       const tab = await chrome.tabs.get(Number(p.tabId));
       await chrome.tabs.update(tab.id, {active: true});
       await chrome.windows.update(tab.windowId, {focused: true});
-      return {tabId: tab.id, url: sanitizeUrl(tab.url || ""), activated: true};
+      return {tabId: tab.id, url: sanitizeUrl(tab.url || ""), title: sanitizeTitle(tab.title, tab.url || ""), activated: true, focused: true};
     }
     case "tabs.close":
       await chrome.tabs.remove(Number(p.tabId));
@@ -490,7 +507,7 @@ async function runCommand(command) {
       const tabId = Number(p.tabId);
       await chrome.tabs.update(tabId, {url});
       const tab = await waitForTab(tabId);
-      return {tabId, url: sanitizeUrl(tab.url || ""), title: tab.title || "", status: "complete"};
+      return {tabId, url: sanitizeUrl(tab.url || ""), title: sanitizeTitle(tab.title, tab.url || ""), status: "complete"};
     }
     case "page.inspect": {
       const tabId = Number(p.tabId);
@@ -536,7 +553,7 @@ async function runCommand(command) {
           media = mediaResult?.result || {};
         } catch (_) {}
       }
-      return {tabId, url: sanitizeUrl(currentTab.url || ""), title: currentTab.title || "",
+      return {tabId, url: sanitizeUrl(currentTab.url || ""), title: sanitizeTitle(currentTab.title, currentTab.url || ""),
         navigation_observed: !!(navigation?.observed || navigation?.changed),
         ...media, ...(result.result || {})};
     }
@@ -567,7 +584,7 @@ async function runCommand(command) {
       const milliseconds = Math.max(250, Math.min(10000, Number(p.milliseconds) || 1000));
       await new Promise(resolve => setTimeout(resolve, milliseconds));
       const tab = await chrome.tabs.get(Number(p.tabId));
-      return {waited_ms: milliseconds, url: sanitizeUrl(tab.url || ""), title: tab.title || "",
+      return {waited_ms: milliseconds, url: sanitizeUrl(tab.url || ""), title: sanitizeTitle(tab.title, tab.url || ""),
         wait_verified: true};
     }
     case "page.submit": {
@@ -587,7 +604,7 @@ async function runCommand(command) {
       const currentTab = navigation.tab || await chrome.tabs.get(tabId);
       return {
         tabId, url: sanitizeUrl(currentTab.url || ""),
-        title: currentTab.title || "",
+        title: sanitizeTitle(currentTab.title, currentTab.url || ""),
         navigation_observed: !!(navigation.observed || navigation.changed),
         ...(result.result || {})
       };
@@ -638,7 +655,7 @@ async function runCommand(command) {
       }
       const navigation = await waiter.promise;
       const tab = navigation.tab || await chrome.tabs.get(tabId);
-      return {tabId, url: sanitizeUrl(tab.url || ""), title: tab.title || "",
+      return {tabId, url: sanitizeUrl(tab.url || ""), title: sanitizeTitle(tab.title, tab.url || ""),
         destination_verified: !!(navigation.changed || navigation.observed)};
     }
     default:
