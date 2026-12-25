@@ -88,6 +88,8 @@ class FakeBrowser:
         return {"selected": True, "selected_label": value, "selected_value": value,
                 "interaction_verified": True}
 
+    def type_text(self, element_id, expected_label, text):
+        return {"entered": True, "interaction_verified": True, "submitted": False}
     def type_sensitive_text(self, element_id, expected_label, text):
         return {"entered": True, "sensitive_field": True, "interaction_verified": True}
 
@@ -415,6 +417,27 @@ class BrowserWorkflowIntegrationTests(unittest.TestCase):
             self.assertEqual(approved["workflow"]["state"], "verified")
             self.assertEqual(len(approved["workflow"]["completed_actions"]), 1)
             self.assertEqual(len(client.calls), 2)
+        finally:
+            service.shutdown()
+
+    def test_workflow_fills_safe_text_field_without_submitting(self):
+        client = FakePlannerClient([
+            {"operation": "type", "target": "", "element_id": "v7",
+             "text": "nature wallpaper", "explanation": "Enter the search phrase."},
+            {"operation": "done", "target": "", "element_id": "",
+             "text": "", "explanation": "The field is filled."},
+        ])
+        service = BrowserWorkspaceService(planner_client=client)
+        service.browser = FakeBrowser()
+        service.browser.navigate("https://example.com/")
+        service.browser.elements = [{
+            "id": "v7", "label": "Search term", "type_allowed": True,
+        }]
+        try:
+            result = service.run_workflow("Fill the search field with nature wallpaper")
+            self.assertEqual(result["state"], "verified")
+            self.assertTrue(result["completed_actions"][0]["result"]["entered"])
+            self.assertFalse(result["completed_actions"][0]["result"]["submitted"])
         finally:
             service.shutdown()
 
