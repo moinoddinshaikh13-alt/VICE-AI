@@ -70,6 +70,11 @@ class FakeBridge:
                     "sensitive_type_allowed": True, "search_allowed": False,
                     "select_allowed": False, "toggle_allowed": False,
                 }, {
+                    "id": "v7", "tag": "input", "type": "text", "label": "Search term",
+                    "href": "", "click_allowed": False, "type_allowed": True,
+                    "search_allowed": False, "select_allowed": False,
+                    "toggle_allowed": False,
+                }, {
                     "id": "v6", "tag": "button", "type": "submit", "label": "Submit application",
                     "href": "", "click_allowed": True, "requires_approval": True,
                     "submit_allowed": True, "form_action": "https://example.com/form",
@@ -164,6 +169,14 @@ class BrowserBridgeAdapterTests(unittest.TestCase):
         self.assertTrue(result["submission_attempted"])
         self.assertEqual(result["external_redirect_host"], "payments.example.net")
         self.assertFalse(result["destination_verified"])
+
+    def test_safe_text_entry_returns_non_submission_verification(self):
+        self.browser.inspect()
+        result = self.browser.type_text("v7", "Search term", "wallpaper")
+        self.assertTrue(result["entered"])
+        self.assertTrue(result["interaction_verified"])
+        self.assertFalse(result["submitted"])
+        self.assertEqual(self.fake.last_command[0], "page.type")
 
     def test_form_submission_requires_an_inspected_eligible_submit_control(self):
         self.browser.inspect()
