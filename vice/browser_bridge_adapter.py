@@ -344,6 +344,7 @@ class BrowserBridgeBrowser:
         else:
             destination_verified = False
         return {"url": self._current_url, "title": str(result.get("title") or ""),
+                "interaction_verified": bool(result.get("clicked")),
                 "destination_verified": destination_verified,
                 "navigation_attempted": bool(expected_href),
                 "media_playing": bool(result.get("media_playing")),
@@ -404,6 +405,7 @@ class BrowserBridgeBrowser:
         self._inventory.clear()
         return {
             "selected": bool(result.get("selected")),
+            "interaction_verified": bool(result.get("selected")),
             "selected_label": str(result.get("selected_label") or option["label"]),
             "selected_value": str(result.get("selected_value") or option["value"]),
         }
@@ -423,7 +425,8 @@ class BrowserBridgeBrowser:
         )
         self._check_cancelled()
         self._inventory.clear()
-        return {"checked": bool(result.get("checked")), "toggled": bool(result.get("toggled"))}
+        return {"checked": bool(result.get("checked")), "toggled": bool(result.get("toggled")),
+                "interaction_verified": bool(result.get("toggled"))}
 
     def scroll(self, direction, amount=600):
         self._assert_owner()
@@ -443,6 +446,7 @@ class BrowserBridgeBrowser:
             "scroll_y": int(result.get("scroll_y") or 0),
             "scroll_height": int(result.get("scroll_height") or 0),
             "direction": direction,
+            "interaction_verified": True,
         }
 
     def press_key(self, key):
@@ -457,7 +461,8 @@ class BrowserBridgeBrowser:
         result = self._call("page.keypress", tabId=self._active_tab_id, key=key)
         self._check_cancelled()
         self._inventory.clear()
-        return {"key_pressed": str(result.get("key_pressed") or key)}
+        return {"key_pressed": str(result.get("key_pressed") or key),
+                "interaction_verified": bool(result.get("key_pressed"))}
 
     def geolocate(self):
         active = self._active_tab()
