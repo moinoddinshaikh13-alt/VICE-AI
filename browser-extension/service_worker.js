@@ -320,6 +320,10 @@ async function poll() {
       await bridgeFetch("/v1/heartbeat", {method: "POST", body: "{}"});
       const command = await bridgeFetch("/v1/next");
       if (!command) continue;
+      const claim = await bridgeFetch("/v1/claim", {
+        method: "POST", body: JSON.stringify({id: command.id})
+      });
+      if (!claim?.claimed) continue;
       let result;
       try { result = await runCommand(command); }
       catch (error) { result = {error: String(error?.message || error).slice(0, 500)}; }
