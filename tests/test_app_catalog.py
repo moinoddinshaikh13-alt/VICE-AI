@@ -204,6 +204,21 @@ class CanonicalIdentityTests(unittest.TestCase):
         self.assertEqual(result.status, "ambiguous")
         self.assertEqual(len({item["id"] for item in catalog._inventory_records(records)}), 2)
 
+    def test_shared_omen_token_stays_ambiguous_across_different_products(self):
+        records = [
+            {"name": "HP OMEN Gaming Hub", "cmd": ["C:/HP/OmenHub.exe"]},
+            {"name": "OMEN Command Center", "cmd": ["C:/HP/CommandCenter.exe"]},
+        ]
+        result = catalog.resolve_application("omen", records)
+        self.assertEqual(result.status, "ambiguous")
+        self.assertEqual(len(result.matches), 2)
+
+    def test_shared_fc_token_stays_ambiguous_across_game_versions(self):
+        records = ["EA SPORTS FC 26", "EA SPORTS FC 25"]
+        result = catalog.resolve_application("fc", records)
+        self.assertEqual(result.status, "ambiguous")
+        self.assertEqual(len(result.matches), 2)
+
     def test_ambiguous_exact_name_is_only_between_distinct_canonical_apps(self):
         records = catalog._merge_candidates([
             self.candidate("Editor", r"C:\A\editor.exe", "Vendor A", "Editor A"),
