@@ -116,7 +116,7 @@ def is_browser_workflow_request(request, *, browser_open=False):
         return True
     if re.match(
         r"^\s*(?:please\s+)?(?:search\b|click\b|type\b|fill\b|enter\b|scroll\b|select\b|"
-        r"check\b|uncheck\b|wait\b|press\s+(?:tab|escape|arrow up|arrow down|arrow left|arrow right|home|end)\b|"
+        r"check\b|uncheck\b|wait\b|submit(?:\s+(?:the\s+)?form)?\b|press\s+(?:tab|escape|arrow up|arrow down|arrow left|arrow right|home|end)\b|"
         r"open\s+(?:the\s+)?(?:(?:first|second|third|fourth|fifth|\d+(?:st|nd|rd|th)?)\s+result|result\s+\d+)\b|"
         r"inspect\s+(?:this|the|current)\s+page\b|read\s+(?:this|the|current)\s+page\b|"
         r"summarize\s+(?:this|the|current)\s+page\b|describe\s+(?:this|the|current)\s+page\b|"
@@ -246,6 +246,9 @@ class BrowserWorkflowPlanner:
                 "search_allowed": bool(item.get("search_allowed")),
                 "sensitive_type_allowed": bool(item.get("sensitive_type_allowed")),
                 "select_allowed": bool(item.get("select_allowed")),
+                "submit_allowed": bool(item.get("submit_allowed")),
+                "form_action": str(item.get("form_action", ""))[:300],
+                "form_method": str(item.get("form_method", ""))[:8],
                 "toggle_allowed": bool(item.get("toggle_allowed")),
                 "requires_approval": bool(item.get("requires_approval")),
                 "checked": bool(item.get("checked")),
@@ -327,6 +330,7 @@ class BrowserWorkflowPlanner:
             "search requires search_allowed=true and is limited to GET search forms on Google, YouTube, Bing or DuckDuckGo. "
             "Use headings and table rows to locate information and use scroll/wait followed by a fresh inspection when content is missing or still loading. "
             "select requires select_allowed=true and text must exactly match an enabled option label or value. "
+            "submit requires submit_allowed=true, an explicit current-user request to submit the form, and always requires user approval. Never submit forms by clicking their submit buttons. "
             "toggle requires toggle_allowed=true and target must be on or off; never toggle sensitive controls. "
             "scroll target must be up, down, top or bottom; text may be a distance from 100 to 1200. "
             "keypress target may only be Tab, Escape, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Home or End. "
@@ -362,7 +366,7 @@ class BrowserWorkflowPlanner:
         element_id = raw["element_id"]
         text = raw["text"]
         explanation = raw["explanation"]
-        if operation not in {"navigate", "new_tab", "switch_tab", "close_tab", "click", "type", "type_sensitive", "search", "select", "toggle", "scroll", "keypress", "wait", "history", "locate", "done", "unsupported"}:
+        if operation not in {"navigate", "new_tab", "switch_tab", "close_tab", "click", "type", "type_sensitive", "search", "select", "submit", "toggle", "scroll", "keypress", "wait", "history", "locate", "done", "unsupported"}:
             raise ValueError("Browser planner selected an unsupported action.")
         if not all(isinstance(v, str) for v in (target, element_id, text, explanation)):
             raise ValueError("Browser planner returned invalid action fields.")
@@ -408,6 +412,10 @@ class BrowserWorkflowPlanner:
                 for option in found["options"]
             ):
                 raise ValueError("Browser planner selected an option that is not present in the inspected dropdown.")
+        elif operation == "submit":
+            found = next((item for item in safe_elements if item["id"] == element_id), None)
+            if not found or not found.get("submit_allowed") or target or text:
+                raise ValueError("Browser planner selected a form that is not eligible for approved submission.")
         elif operation == "toggle":
             found = next((item for item in safe_elements if item["id"] == element_id), None)
             if not found or not found["toggle_allowed"] or target not in {"on", "off"} or text:
