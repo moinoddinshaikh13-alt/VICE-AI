@@ -262,7 +262,7 @@ async function runCommand(command) {
         } catch (_) {}
       }
       return {tabId, url: currentTab.url || "", title: currentTab.title || "",
-        navigation_observed: !!navigation?.observed,
+        navigation_observed: !!(navigation?.observed || navigation?.changed),
         ...media, ...(result.result || {})};
     }
     case "page.geolocate": {
