@@ -319,6 +319,25 @@ class BrowserIntentRoutingTests(unittest.TestCase):
                 "Fill the email field with user@example.com", page, []
             )
 
+    def test_planner_allows_only_inspected_forms_for_approval_gated_submission(self):
+        response = {
+            "operation": "submit", "target": "", "element_id": "v6",
+            "text": "", "explanation": "Submit the user-reviewed form."
+        }
+        page = {"url": "https://example.com/form", "title": "Form", "text": "",
+                "elements": [{"id": "v6", "label": "Submit application", "tag": "button",
+                              "type": "submit", "submit_allowed": True,
+                              "form_action": "https://example.com/apply", "form_method": "post"}]}
+        action = BrowserWorkflowPlanner(FakeClient(response)).next_action(
+            "Submit the form", page, []
+        )
+        self.assertEqual(action.operation, "submit")
+        page["elements"][0]["submit_allowed"] = False
+        with self.assertRaisesRegex(ValueError, "not eligible"):
+            BrowserWorkflowPlanner(FakeClient(response)).next_action(
+                "Submit the form", page, []
+            )
+
     def test_planner_selects_only_an_inspected_enabled_dropdown_option(self):
         response = {
             "operation": "select", "target": "", "element_id": "v2",
