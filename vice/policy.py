@@ -205,7 +205,8 @@ class PolicyBroker:
         from .browser import validate_public_url
         safe = validate_public_url(url)
         host = (urlparse(safe).hostname or "").lower().rstrip(".")
-        if browser.current_url and not new_tab and not browser.is_domain_allowed(host):
+        allowed_domains = browser.status().get("allowed_domains") or []
+        if allowed_domains and not new_tab and not browser.is_domain_allowed(host):
             raise PermissionError(
                 f"{host} is not on the browser session allowlist. Use /browser allow {host} first."
             )
