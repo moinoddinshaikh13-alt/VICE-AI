@@ -69,6 +69,11 @@ class FakeBridge:
                     "sensitive_type_allowed": True, "search_allowed": False,
                     "select_allowed": False, "toggle_allowed": False,
                 }, {
+                    "id": "v6", "tag": "button", "type": "submit", "label": "Submit application",
+                    "href": "", "click_allowed": True, "requires_approval": True,
+                    "submit_allowed": True, "form_action": "https://example.com/form",
+                    "form_method": "post",
+                }, {
                     "id": "v3", "tag": "input", "type": "checkbox", "label": "Dark mode",
                     "href": "", "click_allowed": False, "type_allowed": False,
                     "search_allowed": False, "select_allowed": False,
@@ -84,6 +89,10 @@ class FakeBridge:
             return {"checked": p["checked"], "toggled": True}
         if operation == "page.type_sensitive":
             return {"entered": True, "sensitive_field": True}
+        if operation == "page.submit":
+            return {"submission_attempted": True, "navigation_observed": True,
+                    "url": "https://example.com/thanks", "title": "Thanks",
+                    "form_method": "post"}
         if operation == "page.scroll":
             return {"scroll_y": 900, "scroll_height": 2400}
         if operation == "page.keypress":
@@ -146,6 +155,13 @@ class BrowserBridgeAdapterTests(unittest.TestCase):
         self.assertEqual(snapshot["tables"][0]["caption"], "Data")
         self.assertEqual(snapshot["forms"][0]["label"], "Search")
         self.assertEqual(snapshot["tabs"][0]["id"], 1)
+
+    def test_form_submission_requires_an_inspected_eligible_submit_control(self):
+        self.browser.inspect()
+        result = self.browser.submit_form("v6", "Submit application")
+        self.assertTrue(result["submission_attempted"])
+        self.assertEqual(result["form_method"], "post")
+        self.assertEqual(self.fake.last_command[0], "page.submit")
 
     def test_sensitive_contact_field_requires_explicit_adapter_path(self):
         self.browser.inspect()
