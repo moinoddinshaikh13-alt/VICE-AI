@@ -90,14 +90,15 @@ class BrowserBridgeServer:
                     self.send_header("Access-Control-Max-Age", "600")
 
             def _send(self, status, payload):
-                raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+                raw = b"" if status == 204 else json.dumps(payload, ensure_ascii=False).encode("utf-8")
                 self.send_response(status)
                 self._cors()
                 self.send_header("Content-Type", "application/json; charset=utf-8")
                 self.send_header("Content-Length", str(len(raw)))
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
-                self.wfile.write(raw)
+                if raw:
+                    self.wfile.write(raw)
 
             def _authorized(self):
                 supplied = self.headers.get("Authorization", "")
