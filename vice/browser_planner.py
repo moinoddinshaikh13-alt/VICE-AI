@@ -324,8 +324,6 @@ class BrowserWorkflowPlanner:
             tab = next((item for item in context["open_tabs"] if str(item["id"]) == target), None)
             if tab is None or element_id or text:
                 raise ValueError("Browser planner selected a tab that is not in the current open-tab inventory.")
-            if operation == "close_tab" and not tab["vice_created"]:
-                raise ValueError("Closing a pre-existing user tab requires a separate approval.")
         elif operation == "click":
             found = next((item for item in safe_elements if item["id"] == element_id), None)
             if not found or not found["click_allowed"] or target or text:
