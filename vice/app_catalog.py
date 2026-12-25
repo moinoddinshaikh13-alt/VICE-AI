@@ -777,7 +777,12 @@ def _inventory_records(records=None) -> list[dict]:
                 values.append(item)
             else:
                 command = list(value) if isinstance(value, (list, tuple)) else [str(value)]
-                values.append({"name": str(name), "cmd": command, "id": hashlib.sha256(normalize_name(name).encode("utf-8")).hexdigest()})
+                label = str(name)
+                values.append({
+                    "name": label, "cmd": command,
+                    "aliases": list(BUILTIN_ALIASES.get(normalize_name(label), ())),
+                    "id": hashlib.sha256(normalize_name(label).encode("utf-8")).hexdigest(),
+                })
         return values
     if isinstance(records, (list, tuple)):
         return [item for item in records if isinstance(item, dict)]
