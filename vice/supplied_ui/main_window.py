@@ -2402,8 +2402,11 @@ class ViceMainWindow(QMainWindow):
         self.browser_open_btn = QPushButton("Open / Navigate")
         self.browser_open_btn.setObjectName("PrimaryBtn")
         self.browser_open_btn.clicked.connect(self._propose_browser_navigate)
+        self.browser_new_tab_btn = QPushButton("Open New Tab")
+        self.browser_new_tab_btn.clicked.connect(self._propose_browser_new_tab)
         url_row.addWidget(self.browser_url_input, 1)
         url_row.addWidget(self.browser_open_btn)
+        url_row.addWidget(self.browser_new_tab_btn)
         status_lay.addLayout(url_row)
         controls = QHBoxLayout()
         self.browser_inspect_btn = QPushButton("Inspect Page")
@@ -2464,6 +2467,21 @@ class ViceMainWindow(QMainWindow):
         inventory_card = QFrame()
         inventory_card.setObjectName("Card")
         inventory_lay = QVBoxLayout(inventory_card)
+        inventory_lay.addWidget(QLabel("Open tabs in your connected browser"))
+        self.browser_tabs_list = QListWidget()
+        self.browser_tabs_list.setMaximumHeight(105)
+        self.browser_tabs_list.currentItemChanged.connect(self._on_browser_tab_selected)
+        inventory_lay.addWidget(self.browser_tabs_list)
+        browser_tab_actions = QHBoxLayout()
+        self.browser_switch_tab_btn = QPushButton("Switch to Selected Tab")
+        self.browser_switch_tab_btn.setEnabled(False)
+        self.browser_switch_tab_btn.clicked.connect(self._switch_browser_tab)
+        self.browser_close_tab_btn = QPushButton("Close Selected Tab")
+        self.browser_close_tab_btn.setEnabled(False)
+        self.browser_close_tab_btn.clicked.connect(self._close_browser_tab)
+        browser_tab_actions.addWidget(self.browser_switch_tab_btn)
+        browser_tab_actions.addWidget(self.browser_close_tab_btn)
+        inventory_lay.addLayout(browser_tab_actions)
         inventory_lay.addWidget(QLabel("Safe page element inventory"))
         self.browser_elements_list = QListWidget()
         self.browser_elements_list.setMinimumHeight(150)
@@ -2669,6 +2687,51 @@ class ViceMainWindow(QMainWindow):
             return
         self._submit_browser("propose_navigate", url=url)
 
+    def _propose_browser_new_tab(self):
+        url = self.browser_url_input.text().strip()
+        if not url:
+            self.browser_status_lbl.setText("Enter a valid HTTP or HTTPS URL for the new tab.")
+            return
+        self._submit_browser("propose_new_tab", url=url)
+
+    def _on_browser_tab_selected(self, current, _previous):
+        data = current.data(Qt.ItemDataRole.UserRole) if current else None
+        enabled = bool(data and self._browser_status.get("bridge_connected"))
+        self.browser_switch_tab_btn.setEnabled(enabled)
+        self.browser_close_tab_btn.setEnabled(enabled)
+
+    def _switch_browser_tab(self):
+        item = self.browser_tabs_list.currentItem()
+        data = item.data(Qt.ItemDataRole.UserRole) if item else None
+        if data:
+            self._submit_browser("propose_switch_tab", tab_id=data.get("id"))
+
+    def _close_browser_tab(self):
+        item = self.browser_tabs_list.currentItem()
+        data = item.data(Qt.ItemDataRole.UserRole) if item else None
+        if data:
+            self._submit_browser("propose_close_tab", tab_id=data.get("id"))
+
+    def _render_browser_tabs(self, tabs):
+        self.browser_tabs_list.blockSignals(True)
+        self.browser_tabs_list.clear()
+        for tab in tabs or []:
+            if not isinstance(tab, dict):
+                continue
+            tab_data = dict(tab)
+            tab_id = tab_data.get("id", "")
+            title = str(tab_data.get("title") or "Untitled tab")
+            url = str(tab_data.get("url") or "Restricted or blank page")
+            active = bool(tab_data.get("focused") or tab_data.get("active"))
+            marker = "● ACTIVE" if active else "○"
+            item = QListWidgetItem(f"{marker}  {tab_id} · {title} · {url}")
+            item.setData(Qt.ItemDataRole.UserRole, tab_data)
+            self.browser_tabs_list.addItem(item)
+        if self.browser_tabs_list.count():
+            self.browser_tabs_list.setCurrentRow(0)
+        self.browser_tabs_list.blockSignals(False)
+        self._on_browser_tab_selected(self.browser_tabs_list.currentItem(), None)
+
     def _propose_browser_history(self, operation):
         self._submit_browser("propose_history", operation=operation)
 
@@ -2705,6 +2768,7 @@ class ViceMainWindow(QMainWindow):
         domains = ", ".join(str(domain) for domain in allowed[:8])
         suffix = f" · Allowed domains: {domains}" if domains else ""
         self.browser_status_lbl.setText(f"{connection_text} · {location}{suffix}")
+        self._render_browser_tabs(status.get("tabs") or [])
 
     def _propose_browser_allow_domain(self):
         domain, accepted = QInputDialog.getText(self, "Approve browser domain", "Hostname only (example.com):")
@@ -2765,6 +2829,8 @@ class ViceMainWindow(QMainWindow):
             context = self._browser_workflow_requests.pop(request_id, None)
             self._submit_browser("status")
             state = str((result or {}).get("state") or "stopped")
+            if state != "approval_required":
+                self._submit_browser("inspect")
             message = str((result or {}).get("message") or "VICE stopped the browser workflow without confirming completion.")
             proposal = (result or {}).get("proposal")
             if state == "approval_required" and isinstance(proposal, dict):
@@ -2823,6 +2889,7 @@ class ViceMainWindow(QMainWindow):
             self.browser_status_lbl.setText("Browser action rejected; workflow stopped.")
             return
         if operation == "inspect":
+            self._render_browser_tabs(result.get("tabs") or [])
             self.browser_elements_list.clear()
             for element in result.get("elements", []):
                 permissions = []
@@ -2909,7 +2976,13 @@ class ViceMainWindow(QMainWindow):
             )
             if result.get("operation") == "browser_close":
                 self.browser_elements_list.clear()
+                self.browser_tabs_list.clear()
                 self.browser_page_preview.clear()
+            elif not (
+                isinstance(workflow, dict)
+                and str(workflow.get("state") or "") == "approval_required"
+            ):
+                self._submit_browser("inspect")
             return
         self.browser_status_lbl.setText(str(result.get("message") or result))
 
