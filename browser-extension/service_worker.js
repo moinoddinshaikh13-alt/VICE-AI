@@ -145,6 +145,37 @@ async function waitForTab(tabId, timeout = 15000) {
   });
 }
 
+function navigationWaiter(tabId, previousUrl, timeout = 12000) {
+  let sawLoading = false;
+  let settled = false;
+  let listener;
+  let timer;
+  let resolvePromise;
+  const promise = new Promise(resolve => { resolvePromise = resolve; });
+  const finish = async observed => {
+    if (settled) return;
+    settled = true;
+    clearTimeout(timer);
+    if (listener) chrome.tabs.onUpdated.removeListener(listener);
+    let tab = null;
+    try { tab = await chrome.tabs.get(tabId); } catch (_) {}
+    resolvePromise({tab, observed, changed: !!tab && tab.url !== previousUrl});
+  };
+  listener = (updatedId, info) => {
+    if (updatedId !== tabId) return;
+    if (info.status === "loading") sawLoading = true;
+    if (info.status === "complete" && sawLoading) finish(true);
+  };
+  chrome.tabs.onUpdated.addListener(listener);
+  timer = setTimeout(() => finish(false), timeout);
+  return {promise, cancel: () => {
+    if (settled) return;
+    settled = true;
+    clearTimeout(timer);
+    chrome.tabs.onUpdated.removeListener(listener);
+  }};
+}
+
 async function runCommand(command) {
   const p = command.params || {};
   switch (command.operation) {
@@ -197,14 +228,23 @@ async function runCommand(command) {
     case "page.search": {
       const tabId = Number(p.tabId);
       const action = command.operation.split(".")[1];
-      const [result] = await chrome.scripting.executeScript({
-        target: {tabId}, func: actOnPage, args: [action, p]
-      });
-      if (action === "click" && result.result?.href) {
-        try { await waitForTab(tabId, 5000); } catch (_) {}
+      const beforeTab = await chrome.tabs.get(tabId);
+      const waiter = navigationWaiter(tabId, beforeTab.url || "",
+        action === "search" ? 15000 : 7000);
+      let result;
+      try {
+        [result] = await chrome.scripting.executeScript({
+          target: {tabId}, func: actOnPage, args: [action, p]
+        });
+      } catch (error) {
+        waiter.cancel();
+        throw error;
       }
+      let navigation = null;
       if (action === "search" || (action === "click" && result.result?.href)) {
-        try { await waitForTab(tabId, action === "search" ? 15000 : 5000); } catch (_) {}
+        navigation = await waiter.promise;
+      } else {
+        waiter.cancel();
       }
       const currentTab = await chrome.tabs.get(tabId);
       let media = {};
@@ -222,6 +262,7 @@ async function runCommand(command) {
         } catch (_) {}
       }
       return {tabId, url: currentTab.url || "", title: currentTab.title || "",
+        navigation_observed: !!navigation?.observed,
         ...media, ...(result.result || {})};
     }
     case "page.geolocate": {
@@ -252,12 +293,26 @@ async function runCommand(command) {
     }
     case "page.history": {
       const tabId = Number(p.tabId);
-      if (p.direction === "back") await chrome.tabs.goBack(tabId);
-      else if (p.direction === "forward") await chrome.tabs.goForward(tabId);
-      else if (p.direction === "reload") await chrome.tabs.reload(tabId);
-      else throw new Error("Unsupported history action.");
-      const tab = await waitForTab(tabId);
-      return {tabId, url: tab.url || "", title: tab.title || "", destination_verified: true};
+      const beforeTab = await chrome.tabs.get(tabId);
+      const waiter = navigationWaiter(tabId, beforeTab.url || "", 10000);
+      try {
+        await chrome.scripting.executeScript({
+          target: {tabId},
+          func: direction => {
+            if (direction === "back") history.back();
+            else if (direction === "forward") history.forward();
+            else if (direction === "reload") location.reload();
+          },
+          args: [p.direction]
+        });
+      } catch (error) {
+        waiter.cancel();
+        throw error;
+      }
+      const navigation = await waiter.promise;
+      const tab = navigation.tab || await chrome.tabs.get(tabId);
+      return {tabId, url: tab.url || "", title: tab.title || "",
+        destination_verified: !!(navigation.changed || navigation.observed)};
     }
     default:
       throw new Error("Unsupported VICE browser command.");
