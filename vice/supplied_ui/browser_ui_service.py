@@ -454,7 +454,10 @@ class BrowserWorkspaceService:
                         if isinstance(item.get("result"), dict)
                     ]
                     requires_search = bool(
-                        re.search(r"\bsearch\b", request_text, re.I)
+                        re.search(
+                            r"\bsearch\s+for\b|\bsearch\s+(?:google|youtube|bing|duckduckgo)\b",
+                            request_text, re.I,
+                        )
                         or (
                             re.search(r"\blook\s+up\b", request_text, re.I)
                             and not requires_location
