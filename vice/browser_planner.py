@@ -116,7 +116,7 @@ def is_browser_workflow_request(request, *, browser_open=False):
         return True
     if re.match(
         r"^\s*(?:please\s+)?(?:search\b|click\b|type\b|fill\b|enter\b|scroll\b|select\b|"
-        r"check\b|uncheck\b|press\s+(?:tab|escape|arrow up|arrow down|arrow left|arrow right|home|end)\b|"
+        r"check\b|uncheck\b|wait\b|press\s+(?:tab|escape|arrow up|arrow down|arrow left|arrow right|home|end)\b|"
         r"open\s+(?:the\s+)?(?:(?:first|second|third|fourth|fifth|\d+(?:st|nd|rd|th)?)\s+result|result\s+\d+)\b|"
         r"inspect\s+(?:this|the|current)\s+page\b|read\s+(?:this|the|current)\s+page\b|"
         r"summarize\s+(?:this|the|current)\s+page\b|describe\s+(?:this|the|current)\s+page\b|"
