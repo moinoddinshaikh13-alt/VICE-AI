@@ -1062,6 +1062,10 @@ class ViceMainWindow(QMainWindow):
         self.browser_worker.completed.connect(self._on_browser_completed)
         self.browser_worker.failed.connect(self._on_browser_failed)
         self.browser_worker.start()
+        self.browser_status_timer = QTimer(self)
+        self.browser_status_timer.setInterval(4000)
+        self.browser_status_timer.timeout.connect(self._refresh_browser_status_if_idle)
+        self.browser_status_timer.start()
         self._submit_browser("status")
         self._document_request_counter = 0
         self._document_requests = {}
@@ -2717,6 +2721,13 @@ class ViceMainWindow(QMainWindow):
         except Exception as exc:
             self._browser_requests.pop(request_id, None)
             self.browser_status_lbl.setText(f"Browser request failed: {safe_user_error(exc)}")
+
+    def _refresh_browser_status_if_idle(self):
+        # Refresh focused-tab identity and extension heartbeat without queueing
+        # status behind an active navigation, approval, or browser workflow.
+        if self._browser_requests or self._browser_workflow_requests:
+            return
+        self._submit_browser("status")
 
     def _propose_browser_navigate(self):
         url = self.browser_url_input.text().strip()
