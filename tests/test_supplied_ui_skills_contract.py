@@ -45,6 +45,17 @@ class SuppliedUISkillsIntegrationContractTests(unittest.TestCase):
         self.assertIn("page.submit", self.read("browser-extension/service_worker.js"))
         self.assertIn("optional_host_permissions", self.read("browser-extension/manifest.json"))
 
+    def test_browser_extension_privacy_and_optional_permission_contract(self):
+        extension = self.read("browser-extension/service_worker.js")
+        manifest = self.read("browser-extension/manifest.json")
+        options = self.read("browser-extension/options.js")
+        self.assertIn("mail\\.google\\.com|gmail\\.com", extension)
+        self.assertIn("[email redacted]", extension)
+        self.assertIn("[sensitive value redacted]", extension)
+        self.assertIn("optional_host_permissions", manifest)
+        self.assertIn("chrome.permissions.request", options)
+        self.assertIn("input[type=\\"password\\"]", extension)
+
     def test_browser_commands_share_chat_voice_and_native_browser_control_paths(self):
         source = self.read("vice/supplied_ui/main_window.py")
         self.assertIn('self._start_browser_workflow(text, "chat", c)', source)
