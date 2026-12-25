@@ -40,6 +40,7 @@ class SuppliedUISkillsIntegrationContractTests(unittest.TestCase):
         self.assertIn("def wait_for_page", self.read("vice/browser_bridge_adapter.py"))
         self.assertIn("select_allowed", self.read("browser-extension/service_worker.js"))
         self.assertIn("toggle_allowed", self.read("browser-extension/service_worker.js"))
+        self.assertIn("sensitive_type_allowed", self.read("browser-extension/service_worker.js"))
         self.assertIn("optional_host_permissions", self.read("browser-extension/manifest.json"))
 
     def test_browser_commands_share_chat_voice_and_native_browser_control_paths(self):
