@@ -117,14 +117,29 @@ class BrowserBridgeBrowser:
 
     def status(self):
         bridge_status = self.bridge.status()
+        connected = bool(bridge_status.get("connected"))
+        tabs = self.list_tabs() if connected else []
+        focused = next((
+            item for item in tabs
+            if item.get("active") and item.get("focused")
+        ), None)
+        if focused is not None:
+            self._active_tab_id = int(focused["id"])
+            self._current_url = str(focused.get("url") or "")
+            self._active_restricted = bool(focused.get("restricted"))
+        elif connected:
+            self._active_tab_id = None
+            self._current_url = ""
+            self._inventory.clear()
         return {
-            "open": bool(bridge_status.get("connected")),
+            "open": connected,
             "url": self._current_url,
+            "tabs": tabs,
             "persistent": False,
             "allowed_domains": sorted(self._allowed_domains),
             "navigations": self._navigation_count,
             "browser_mode": "real_browser",
-            "bridge_connected": bool(bridge_status.get("connected")),
+            "bridge_connected": connected,
             "connected_browser": str(bridge_status.get("browser") or ""),
             "bridge_port": self.bridge.port,
             "setup_token": self.bridge.token,
