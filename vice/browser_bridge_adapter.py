@@ -224,6 +224,15 @@ class BrowserBridgeBrowser:
                     entry["url"] = ""
                     entry["title"] = "Restricted tab"
                     entry["restricted"] = True
+            elif raw_url == "about:blank":
+                entry["url"] = "about:blank"
+                entry["title"] = "Blank tab"
+            else:
+                # Do not expose file:// paths, browser-internal URLs, extension
+                # pages, data URLs, or their document titles to VICE's planner/UI.
+                entry["url"] = ""
+                entry["title"] = "Restricted tab"
+                entry["restricted"] = True
             entry["vice_created"] = int(item.get("id", -1)) in getattr(self, "_vice_opened_tab_ids", set())
             safe_tabs.append(entry)
         return safe_tabs
@@ -348,7 +357,7 @@ class BrowserBridgeBrowser:
             self._inventory.clear()
             return {
                 "url": "", "title": str(active.get("title") or "")[:300],
-                "text": "This tab points to a private or local-network address. VICE will not inspect it.",
+                "text": "This tab is restricted, private, local, or browser-internal. VICE will not inspect it.",
                 "headings": [], "tables": [], "forms": [], "elements": [],
                 "tabs": self.list_tabs(), "truncated": False,
             }
