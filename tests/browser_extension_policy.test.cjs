@@ -200,6 +200,39 @@ test("form eligibility honors the document base URL and inherited target", () =>
   assert.equal(inheritedNewWindow.allowed, false);
 });
 
+test("submission eligibility includes controls associated through the form attribute", () => {
+  const context = loadWorker({});
+  const submitter = {disabled: false, getAttribute: () => null};
+  const base = {
+    method: "post",
+    getAttribute: name => name === "action" ? "/submit" : null
+  };
+  const associatedPassword = context.getFormSubmissionDetails(submitter, {
+    ...base,
+    elements: [{type: "password", name: "accountPassword"}]
+  });
+  assert.equal(associatedPassword.allowed, false);
+
+  const associatedApiKey = context.getFormSubmissionDetails(submitter, {
+    ...base,
+    elements: [{type: "text", name: "api_key"}]
+  });
+  assert.equal(associatedApiKey.allowed, false);
+
+  const associatedContactOnGet = context.getFormSubmissionDetails(submitter, {
+    ...base,
+    method: "get",
+    elements: [{type: "email", name: "contactEmail"}]
+  });
+  assert.equal(associatedContactOnGet.allowed, false);
+
+  const ordinaryPost = context.getFormSubmissionDetails(submitter, {
+    ...base,
+    elements: [{type: "text", name: "comment"}]
+  });
+  assert.equal(ordinaryPost.allowed, true);
+});
+
 test("tab and page titles hide webmail identity and redact common personal data", () => {
   const context = loadWorker({});
   assert.equal(
