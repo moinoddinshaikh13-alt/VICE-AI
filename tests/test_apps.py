@@ -454,6 +454,36 @@ class ApplicationRecordReconciliationTests(unittest.TestCase):
         self.assertEqual(records[0]["version"], "2.0")
 
 
+class CandidateLaunchArgumentIdentityTests(unittest.TestCase):
+    def setUp(self):
+        self.originals = {
+            name: getattr(apps, name) for name in (
+                "_APP_CANDIDATE_RECORDS", "_APP_CANDIDATE_BY_IDENTITY",
+                "_APP_CANDIDATE_METADATA_CONFLICTS",
+            )
+        }
+        apps._APP_CANDIDATE_RECORDS = []
+        apps._APP_CANDIDATE_BY_IDENTITY = {}
+        apps._APP_CANDIDATE_METADATA_CONFLICTS = set()
+
+    def tearDown(self):
+        for name, value in self.originals.items():
+            setattr(apps, name, value)
+
+    def test_same_executable_with_distinct_arguments_remains_two_candidates(self):
+        executable = "C:/Program Files/Vendor/client.exe"
+        apps._record_application_candidate("Client Standard", [executable, "--standard"])
+        apps._record_application_candidate("Client Unicode", [executable, "--unicode"])
+        self.assertEqual(len(apps._APP_CANDIDATE_RECORDS), 2)
+
+    def test_same_executable_without_arguments_merges_as_one_identity(self):
+        executable = "C:/Program Files/Vendor/client.exe"
+        apps._record_application_candidate("Client", [executable])
+        apps._record_application_candidate("Client Alias", [executable.lower()])
+        self.assertEqual(len(apps._APP_CANDIDATE_RECORDS), 1)
+        self.assertIn("Client Alias", apps._APP_CANDIDATE_RECORDS[0].get("aliases", []))
+
+
 class CandidateMetadataCollisionTests(unittest.TestCase):
     def test_same_target_candidate_metadata_conflicts_are_not_guessed(self):
         names = (
