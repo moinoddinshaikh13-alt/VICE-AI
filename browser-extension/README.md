@@ -51,7 +51,12 @@ and uses a bounded 40-action workflow budget.
 Supported interaction primitives include:
 - Open, list, activate, switch and close tabs; navigate and use browser history.
 - Inspect visible text, headings, tables, forms, links and common interactive controls.
-- Click eligible links and controls; fill eligible text fields without submitting.
+- Click eligible links and controls; fill eligible non-sensitive text fields without
+  submitting. Explicitly supplied contact details can be entered only after approval
+  and are never read back to the planner.
+- Submit eligible same-origin forms only after explicit approval. Password/file forms
+  and GET forms that could place contact details in the URL are excluded. VICE reports
+  success only when the resulting page displays a recognized confirmation.
 - Select enabled dropdown options; toggle eligible checkboxes, radio buttons and
   ARIA switches; scroll; use a restricted keyboard-navigation key set.
 - Wait briefly for dynamic pages, then reinspect.
