@@ -92,8 +92,8 @@ class SuppliedUISkillsIntegrationContractTests(unittest.TestCase):
             "self.browser_wait_btn.clicked.connect(self._propose_browser_wait)",
         ):
             self.assertIn(wiring, ui)
-        self.assertIn('self.browser_scroll_up_btn.clicked.connect(lambda: self._propose_browser_scroll("up"))', source)
-        self.assertIn('self.browser_scroll_down_btn.clicked.connect(lambda: self._propose_browser_scroll("down"))', source)
+        self.assertIn('self.browser_scroll_up_btn.clicked.connect(lambda: self._propose_browser_scroll("up"))', ui)
+        self.assertIn('self.browser_scroll_down_btn.clicked.connect(lambda: self._propose_browser_scroll("down"))', ui)
         for control in (
             "browser_switch_tab_btn", "browser_close_tab_btn",
             "browser_sensitive_type_btn", "browser_select_btn",
