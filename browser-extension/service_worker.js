@@ -160,8 +160,8 @@ async function runCommand(command) {
     }
     case "tabs.create": {
       const tab = await chrome.tabs.create({url: p.url || "about:blank", active: p.active !== false});
-      if (p.url) await waitForTab(tab.id);
-      return {tabId: tab.id, url: tab.url || p.url || "about:blank", title: tab.title || ""};
+      const loaded = p.url ? await waitForTab(tab.id) : tab;
+      return {tabId: tab.id, url: loaded.url || p.url || "about:blank", title: loaded.title || ""};
     }
     case "tabs.activate": {
       const tab = await chrome.tabs.get(Number(p.tabId));
