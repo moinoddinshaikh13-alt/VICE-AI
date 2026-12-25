@@ -104,7 +104,8 @@ class FakeBridge:
         if operation == "page.scroll":
             return {"scroll_y": 900, "scroll_height": 2400}
         if operation == "page.keypress":
-            return {"key_pressed": p["key"]}
+            return {"key_pressed": p["key"], "focus_changed": p["key"] == "Tab",
+                    "interaction_verified": p["key"] == "Tab"}
         if operation == "page.geolocate":
             return {"latitude": 18.52, "longitude": 73.85,
                     "accuracy_meters": 25, "location_verified": True}
@@ -224,6 +225,8 @@ class BrowserBridgeAdapterTests(unittest.TestCase):
     def test_keyboard_navigation_rejects_submission_keys(self):
         result = self.browser.press_key("Tab")
         self.assertEqual(result["key_pressed"], "Tab")
+        self.assertTrue(result["interaction_verified"])
+        self.assertTrue(result["focus_changed"])
         with self.assertRaisesRegex(Exception, "not permitted"):
             self.browser.press_key("Enter")
 
