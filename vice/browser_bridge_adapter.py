@@ -8,6 +8,7 @@ import time
 
 from .browser import validate_public_url
 from .browser_bridge import BrowserBridgeServer
+from .permission_policy import contains_sensitive_input
 from .browser_automation import (
     BrowserAutomationError, MAX_NAVIGATIONS, MAX_TYPED_CHARS,
     _HOST_REDIRECT_ALIASES, _SEARCH_ENGINE_QUERY_KEYS,
@@ -195,8 +196,13 @@ class BrowserBridgeBrowser:
     def _validate_navigation_url(url):
         safe = validate_public_url(url)
         parsed = urlparse(safe)
-        if any(re.search(r"token|auth|code|password|secret|session|state|key|credential|email|phone|mobile|address|username|account", key, re.I)
-               for key, _value in parse_qsl(parsed.query, keep_blank_values=True)):
+        query_items = parse_qsl(parsed.query, keep_blank_values=True)
+        if any(
+            re.search(r"token|auth|code|password|secret|session|state|key|credential|email|phone|mobile|address|username|account", key, re.I)
+            or contains_sensitive_input(value)
+            or re.search(r"\\b(?:\\d[ -]*?){13,19}\\b", value)
+            for key, value in query_items
+        ):
             raise BrowserAutomationError(
                 "This URL contains a sensitive query parameter. VICE will not copy it into browser task context."
             )
@@ -221,7 +227,7 @@ class BrowserBridgeBrowser:
         else:
             result = self._call("tabs.navigate", tabId=self._active_tab_id, url=safe)
         self._check_cancelled()
-        final_url = validate_public_url(str(result.get("url") or ""))
+        final_url = self._validate_navigation_url(str(result.get("url") or ""))
         final_host = (urlparse(final_url).hostname or "").lower().rstrip(".")
         if self._host_alias_group(final_host) != self._host_alias_group(host):
             raise BrowserAutomationError("The browser redirected outside the requested approved website.")
@@ -248,7 +254,7 @@ class BrowserBridgeBrowser:
             raw_url = str(entry.get("url") or "")
             if raw_url.startswith(("http://", "https://")):
                 try:
-                    entry["url"] = validate_public_url(raw_url)
+                    entry["url"] = self._validate_navigation_url(raw_url)
                 except Exception:
                     entry["url"] = ""
                     entry["title"] = "Restricted tab"
@@ -327,7 +333,7 @@ class BrowserBridgeBrowser:
         self._current_url = str(result.get("url") or target)
         self._inventory.clear()
         if target != "about:blank":
-            final_url = validate_public_url(self._current_url)
+            final_url = self._validate_navigation_url(self._current_url)
             final_host = (urlparse(final_url).hostname or "").lower().rstrip(".")
             requested_host = (urlparse(target).hostname or "").lower().rstrip(".")
             if self._host_alias_group(final_host) != self._host_alias_group(requested_host):
@@ -450,7 +456,7 @@ class BrowserBridgeBrowser:
         if item.get("label") != expected_label or item.get("href", "") != expected_href:
             raise BrowserAutomationError("The inspected element changed. Inspect and approve it again.")
         if expected_href:
-            safe = validate_public_url(expected_href)
+            safe = self._validate_navigation_url(expected_href)
             host = (urlparse(safe).hostname or "").lower().rstrip(".")
             if not self.is_domain_allowed(host):
                 raise BrowserAutomationError(f"{host} is not approved yet.")
@@ -462,7 +468,7 @@ class BrowserBridgeBrowser:
         if expected_href:
             self._current_url = str(result.get("url") or self._current_url)
             expected = urlparse(validate_public_url(expected_href))
-            actual = urlparse(validate_public_url(self._current_url))
+            actual = urlparse(self._validate_navigation_url(self._current_url))
             expected_group = self._host_alias_group(expected.hostname or "")
             actual_group = self._host_alias_group(actual.hostname or "")
             if result.get("navigation_observed") and expected_group != actual_group:
