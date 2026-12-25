@@ -85,10 +85,9 @@ class BrowserBridgeBrowser:
     def _active_tab(self):
         response = self._call("tabs.list", timeout=8)
         tabs = response.get("tabs") or []
-        active = next((
-            item for item in tabs
-            if item.get("active") and str(item.get("url", "")).startswith(("http://", "https://"))
-        ), None)
+        # Respect the actual active tab, including about:blank and restricted
+        # browser pages. Never silently switch VICE to a different user tab.
+        active = next((item for item in tabs if item.get("active")), None)
         if active is None:
             active = next((
                 item for item in tabs
@@ -278,7 +277,18 @@ class BrowserBridgeBrowser:
         active = self._active_tab()
         if active is None:
             return {
-                "url": "", "title": "", "text": "", "elements": [],
+                "url": "", "title": "", "text": "", "headings": [],
+                "tables": [], "forms": [], "elements": [],
+                "tabs": self.list_tabs(), "truncated": False,
+            }
+        if not str(active.get("url") or "").startswith(("http://", "https://")):
+            self._inventory.clear()
+            self._current_url = str(active.get("url") or "")
+            return {
+                "url": self._current_url,
+                "title": str(active.get("title") or "")[:300],
+                "text": "This browser page is restricted by Chrome or Edge and cannot be inspected by extensions.",
+                "headings": [], "tables": [], "forms": [], "elements": [],
                 "tabs": self.list_tabs(), "truncated": False,
             }
         snapshot = self._call("page.inspect", tabId=self._active_tab_id)
