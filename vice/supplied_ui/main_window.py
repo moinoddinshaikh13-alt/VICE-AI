@@ -2403,7 +2403,7 @@ class ViceMainWindow(QMainWindow):
         self.browser_allow_btn.clicked.connect(self._propose_browser_allow_domain)
         self.browser_stop_btn = QPushButton("Stop Operation")
         self.browser_stop_btn.clicked.connect(self._cancel_browser_operation)
-        self.browser_close_btn = QPushButton("Close Session")
+        self.browser_close_btn = QPushButton("Disconnect VICE")
         self.browser_close_btn.clicked.connect(self._propose_browser_close)
         for button in (self.browser_inspect_btn, self.browser_allow_btn, self.browser_stop_btn, self.browser_close_btn):
             controls.addWidget(button)
@@ -2433,8 +2433,10 @@ class ViceMainWindow(QMainWindow):
             "VICE does not copy, export, or delete your browser cookies or saved passwords."
         )
         self.browser_persistence_chk.setEnabled(False)
+        self.browser_persistence_chk.hide()
         self.browser_clear_profile_btn = QPushButton("Clear Stored Session Data")
         self.browser_clear_profile_btn.setEnabled(False)
+        self.browser_clear_profile_btn.hide()
         self.browser_clear_profile_btn.setToolTip(
             "Requires the browser closed and session persistence disabled. This permanently deletes stored cookies and site data."
         )
@@ -2446,6 +2448,7 @@ class ViceMainWindow(QMainWindow):
             "Your existing browser tabs and sign-in sessions stay in Chrome / Edge. VICE only controls tabs through the extension you enable."
         )
         self.browser_persistence_note.setWordWrap(True)
+        self.browser_persistence_note.hide()
         status_lay.addWidget(self.browser_persistence_note)
         lay.addWidget(status_card)
 
