@@ -171,6 +171,9 @@ class BrowserWorkflowPlanner:
                 elif not target.startswith(("http://", "https://")):
                     target = "https://" + target
                 parsed_target = urlparse(target)
+                if not parsed_target.path:
+                    target += "/"
+                    parsed_target = urlparse(target)
                 if (
                     parsed_target.scheme.lower() in {"http", "https"}
                     and parsed_target.hostname
