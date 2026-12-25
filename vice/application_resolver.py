@@ -452,15 +452,7 @@ def _record_texts(record, user_aliases):
     # descriptive metadata, never names a user means when asking to open an app.
     # Matching these fields caused "open Microsoft Store" to match every app
     # published by Microsoft Store and made metadata fragments accidental aliases.
-    parts = record.get("cmd", record.get("command", []))
-    if isinstance(parts, str):
-        parts = [parts]
-    for part in parts if isinstance(parts, (list, tuple)) else ():
-        value = str(part or "").strip()
-        if value:
-            texts.append((value, "command"))
-            base = re.split(r"[\\/]", value)[-1]
-            texts.append((re.sub(r"\.[^.]+$", "", base), "command"))
+    # Launch commands are execution data, not natural-language aliases.
     texts.extend((x, "saved_alias") for x in user_aliases.get(identity, ()))
     record_aliases = record.get("aliases", ())
     if isinstance(record_aliases, str):
@@ -524,7 +516,6 @@ def resolve_application(query, inventory, *, aliases=None, min_score=0.84, ambig
         "saved_alias": 5,
         "inventory_alias": 5,
         "default_alias": 4,
-        "command": 3,
     }
     scored, seen = [], set()
     for record in records:
