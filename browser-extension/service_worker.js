@@ -117,8 +117,40 @@ function inspectPage() {
       select_allowed: !!selectAllowed, toggle_allowed: !!toggleAllowed,
       checked: toggleAllowed ? !!el.checked : false, options, disabled: !!el.disabled};
   });
-  return {url: safePageUrl(), title: document.title.slice(0, 300),
-    text: (document.body?.innerText || "").slice(0, 12000), elements};
+  const headings = Array.from(document.querySelectorAll("h1,h2,h3,h4,h5,h6"))
+    .filter(visible).slice(0, 30).map(el => ({
+      level: Number(el.tagName.slice(1)),
+      text: (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 240)
+    })).filter(item => item.text);
+  const tables = Array.from(document.querySelectorAll("table")).filter(visible).slice(0, 8).map(table => ({
+    caption: (table.caption?.innerText || "").replace(/\s+/g, " ").trim().slice(0, 160),
+    rows: Array.from(table.rows).slice(0, 12).map(row =>
+      Array.from(row.cells).slice(0, 12).map(cell =>
+        (cell.innerText || cell.textContent || "").replace(/\s+/g, " ").trim().slice(0, 180)
+      )
+    )
+  }));
+  const forms = Array.from(document.forms).filter(visible).slice(0, 20).map(form => ({
+    label: (form.getAttribute("aria-label") || form.getAttribute("name") || form.innerText || "")
+      .replace(/\s+/g, " ").trim().slice(0, 180),
+    method: (form.method || "get").toLowerCase(),
+    fields: Array.from(form.querySelectorAll("input,textarea,select"))
+      .filter(visible).slice(0, 30).map(field => ({
+        name: (field.getAttribute("name") || "").slice(0, 80),
+        type: (field.getAttribute("type") || field.tagName).toLowerCase(),
+        label: (field.getAttribute("aria-label") ||
+          (field.labels ? Array.from(field.labels).map(label => label.innerText || label.textContent || "").join(" ") : "") ||
+          field.getAttribute("placeholder") || field.getAttribute("name") || "").replace(/\s+/g, " ").trim().slice(0, 120),
+        sensitive: /password|passcode|otp|secret|token|email|phone|mobile|card|cvv|ssn|bank|account/i
+          .test((field.getAttribute("name") || "") + " " + (field.getAttribute("type") || "") + " " +
+            (field.getAttribute("aria-label") || field.getAttribute("placeholder") || ""))
+      }))
+  }));
+  return {
+    url: safePageUrl(), title: document.title.slice(0, 300),
+    text: (document.body?.innerText || "").slice(0, 12000),
+    headings, tables, forms, elements
+  };
 }
 
 function actOnPage(action, params) {
