@@ -894,82 +894,104 @@ class WindowsActionBroker:
                     )
                 return True
 
-            if action == "activate" and _matches_app_reference(previous_app, require_same_window=False):
-                activated = dict(previous_app)
-                activated["title"] = window_title[:300]
+            def _proposal_window_key():
                 try:
-                    if len(parameters) > 2:
-                        activated["hwnd"] = int(parameters[2])
-                    if len(parameters) > 3:
-                        activated["pid"] = int(parameters[3])
-                    if len(parameters) > 4 and parameters[4]:
-                        activated["process_path"] = str(parameters[4])[:1000]
-                    if len(parameters) > 5 and parameters[5]:
-                        activated["app_user_model_id"] = str(parameters[5])[:1024]
+                    return int(parameters[2]), int(parameters[3])
+                except (IndexError, TypeError, ValueError):
+                    return None
+
+            proposal_key = _proposal_window_key()
+
+            def _same_proposal_window(reference):
+                if not isinstance(reference, dict) or reference.get("verified") is not True:
+                    return False
+                if proposal_key is None:
+                    return False
+                try:
+                    return (
+                        int(reference.get("hwnd", -1)) == proposal_key[0]
+                        and int(reference.get("pid", -1)) == proposal_key[1]
+                    )
                 except (TypeError, ValueError):
-                    pass
-                activated["verified"] = True
-                updates["last_app"] = activated
-                updates["previous_app"] = current_app if isinstance(current_app, dict) and current_app.get("verified") is True else None
+                    return False
+
+            if action == "activate":
+                # Activation can target any uniquely resolved visible window,
+                # not only the two most recently remembered applications.
+                # Rebuild the active reference from the exact approved HWND/PID
+                # so the next "close it"/"minimize it" follows the window just
+                # brought to the foreground.
                 recent = [
                     item for item in prior_state.get("recent_windows", [])
                     if isinstance(item, dict) and item.get("verified") is True
-                    and not (
-                        int(item.get("hwnd", -1)) == int(activated.get("hwnd", -2))
-                        and int(item.get("pid", -1)) == int(activated.get("pid", -2))
-                    )
                 ]
-                if isinstance(current_app, dict) and current_app.get("verified") is True:
-                    recent = [
-                        item for item in recent
-                        if not (int(item.get("hwnd", -1)) == int(current_app.get("hwnd", -2))
-                                and int(item.get("pid", -1)) == int(current_app.get("pid", -2)))
-                    ]
-                    recent.append(current_app)
+                existing = next((
+                    item for item in (current_app, previous_app, *recent)
+                    if _same_proposal_window(item)
+                ), {})
+                activated = dict(existing) if isinstance(existing, dict) else {}
+                activated.update({
+                    "name": str(activated.get("name") or window_title)[:100],
+                    "title": window_title[:300],
+                    "verified": True,
+                })
+                if proposal_key is not None:
+                    activated["hwnd"], activated["pid"] = proposal_key
+                if len(parameters) > 4 and parameters[4]:
+                    activated["process_path"] = str(parameters[4])[:1000]
+                    activated.setdefault("executable", str(parameters[4])[:500])
+                if len(parameters) > 5 and parameters[5]:
+                    activated["app_user_model_id"] = str(parameters[5])[:1024]
+                updates["last_app"] = activated
+                if _same_proposal_window(current_app):
+                    updates["previous_app"] = previous_app if (
+                        isinstance(previous_app, dict)
+                        and previous_app.get("verified") is True
+                        and not _same_proposal_window(previous_app)
+                    ) else None
+                elif isinstance(current_app, dict) and current_app.get("verified") is True:
+                    updates["previous_app"] = current_app
+                elif _same_proposal_window(previous_app):
+                    updates["previous_app"] = None
+                recent = [item for item in recent if not _same_proposal_window(item)]
                 recent.append(activated)
                 updates["recent_windows"] = recent[-20:]
             elif action == "close":
-                closed = None
-                if _matches_app_reference(current_app):
-                    closed = current_app
+                current_matches = _same_proposal_window(current_app)
+                previous_matches = _same_proposal_window(previous_app)
+                if current_matches:
                     updates["last_app"] = None
-                elif _matches_app_reference(previous_app):
-                    closed = previous_app
-                if _matches_app_reference(previous_app):
+                if previous_matches:
                     updates["previous_app"] = None
-                recent = list(prior_state.get("recent_windows", []))
-                if isinstance(closed, dict):
-                    recent = [
-                        item for item in recent
-                        if not (
-                            isinstance(item, dict)
-                            and int(item.get("hwnd", -1)) == int(closed.get("hwnd", -2))
-                            and int(item.get("pid", -1)) == int(closed.get("pid", -2))
-                        )
-                    ]
+                # Remove the exact approved HWND/PID even when it was not the
+                # current/previous pointer but was retained in recent history.
+                recent = [
+                    item for item in prior_state.get("recent_windows", [])
+                    if isinstance(item, dict) and item.get("verified") is True
+                    and not _same_proposal_window(item)
+                ]
                 updates["recent_windows"] = recent[-20:]
-                if updates.get("last_app") is None and recent:
-                    fallback = next((
-                        item for item in reversed(recent)
-                        if isinstance(item, dict) and item.get("verified") is True
-                    ), None)
-                    if fallback:
-                        updates["last_app"] = fallback
-            elif action in {"minimize", "maximize", "restore", "activate"}:
-                if _matches_app_reference(current_app):
-                    updated_app = dict(current_app)
-                    updated_app["last_window_action"] = action
-                    updated_app["verified"] = True
-                    updates["last_app"] = updated_app
-                    recent = [
-                        item for item in prior_state.get("recent_windows", [])
-                        if isinstance(item, dict) and item.get("verified") is True
-                        and not (
-                            int(item.get("hwnd", -1)) == int(updated_app.get("hwnd", -2))
-                            and int(item.get("pid", -1)) == int(updated_app.get("pid", -2))
-                        )
-                    ]
-                    recent.append(updated_app)
+                if current_matches and recent:
+                    updates["last_app"] = recent[-1]
+            elif action in {"minimize", "maximize", "restore"}:
+                def _updated_reference(reference):
+                    if not _same_proposal_window(reference):
+                        return reference
+                    updated = dict(reference)
+                    updated["last_window_action"] = action
+                    updated["verified"] = True
+                    return updated
+
+                if _same_proposal_window(current_app):
+                    updates["last_app"] = _updated_reference(current_app)
+                if _same_proposal_window(previous_app):
+                    updates["previous_app"] = _updated_reference(previous_app)
+                recent = [
+                    _updated_reference(item)
+                    for item in prior_state.get("recent_windows", [])
+                    if isinstance(item, dict) and item.get("verified") is True
+                ]
+                if any(_same_proposal_window(item) for item in recent):
                     updates["recent_windows"] = recent[-20:]
         elif operation == "search_files":
             items = []
