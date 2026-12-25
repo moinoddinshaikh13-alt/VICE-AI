@@ -871,29 +871,6 @@ class WindowsActionBroker:
             current_app = prior_state.get("last_app")
             previous_app = prior_state.get("previous_app")
 
-            def _matches_app_reference(reference, require_same_window=True):
-                if not isinstance(reference, dict) or reference.get("verified") is not True:
-                    return False
-                title_matches = window_title.casefold() in {
-                    str(reference.get("title") or "").casefold(),
-                    str(reference.get("name") or "").casefold(),
-                }
-                if not title_matches:
-                    return False
-                if not require_same_window:
-                    return True
-                try:
-                    action_hwnd = int(parameters[2]) if len(parameters) > 2 else None
-                    action_pid = int(parameters[3]) if len(parameters) > 3 else None
-                except (TypeError, ValueError):
-                    return False
-                if action_hwnd is not None and action_pid is not None:
-                    return (
-                        int(reference.get("hwnd", -1)) == action_hwnd
-                        and int(reference.get("pid", -1)) == action_pid
-                    )
-                return True
-
             def _proposal_window_key():
                 try:
                     return int(parameters[2]), int(parameters[3])
