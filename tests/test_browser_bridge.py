@@ -86,7 +86,7 @@ class BrowserBridgeServerTests(unittest.TestCase):
     def test_status_reports_loopback_port_and_connection_state(self):
         status = json.loads(self.request("/v1/status", token=self.bridge.token).read().decode("utf-8"))
         self.assertEqual(status["port"], self.bridge.port)
-        self.assertFalse(status["connected"])
+        self.assertTrue(status["connected"])
 
 
 if __name__ == "__main__":
