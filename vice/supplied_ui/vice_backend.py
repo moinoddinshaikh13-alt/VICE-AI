@@ -1111,7 +1111,7 @@ class WindowsActionBroker:
                 if normalize_catalog_name(resolution.application.get("name")) != normalize_catalog_name(name_or_id):
                     return False, build_action_failure(
                         "target_not_found",
-                        detail="The selected canonical application no longer matches the requested display name.",
+                        detail="The selected application identity no longer matches the requested display name.",
                         suggestion="Refresh the installed-app list and choose the intended application again.",
                     )
             if resolution.status == "ambiguous":
