@@ -314,6 +314,14 @@ class PolicyBroker:
             [direction, str(distance)],
         )
 
+    def propose_browser_wait(self, milliseconds, browser):
+        duration = max(250, min(10000, int(milliseconds)))
+        if not browser.current_url:
+            raise ValueError("No active browser page is available.")
+        return self._create(
+            "browser_wait", browser.current_url, [str(duration)]
+        )
+
     def propose_browser_keypress(self, key, browser):
         allowed = {"Tab", "Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"}
         if key not in allowed:
