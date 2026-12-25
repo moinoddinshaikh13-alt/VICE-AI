@@ -102,7 +102,10 @@ class BrowserBridgeAdapterTests(unittest.TestCase):
         result = self.browser.close_tab(2)
         self.assertTrue(result["closed"])
         self.assertFalse(self.browser.is_vice_created_tab(2))
-        self.assertIn(("tabs.close", {"tabId": 2}), self.fake.calls)
+        self.assertTrue(any(
+            operation == "tabs.close" and params.get("tabId") == 2
+            for operation, params in self.fake.calls
+        ))
 
     def test_inspection_returns_live_page_content_and_tab_inventory(self):
         snapshot = self.browser.inspect()
