@@ -215,6 +215,12 @@ class BrowserBridgeBrowser:
         self._current_url = str(result.get("url") or target)
         self._inventory.clear()
         if target != "about:blank":
+            final_url = validate_public_url(self._current_url)
+            final_host = (urlparse(final_url).hostname or "").lower().rstrip(".")
+            requested_host = (urlparse(target).hostname or "").lower().rstrip(".")
+            if self._host_alias_group(final_host) != self._host_alias_group(requested_host):
+                raise BrowserAutomationError("The new tab redirected outside the requested website.")
+            self._current_url = final_url
             self._navigation_count += 1
         evidence = self._search_evidence(self._current_url, target) if target != "about:blank" else {}
         return {"url": self._current_url, "title": str(result.get("title") or ""),
