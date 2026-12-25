@@ -143,9 +143,10 @@ class BrowserWorkflowPlanner:
             website_request, website_url = resolve_known_website_request(request)
             if website_request:
                 if website_url:
+                    operation = "new_tab" if (page_snapshot or {}).get("tabs") else "navigate"
                     return BrowserNextAction(
-                        "navigate", website_url,
-                        explanation="Open the exact curated or explicitly supplied website destination."
+                        operation, website_url,
+                        explanation="Open the exact curated or explicitly supplied website destination without replacing an existing user tab."
                     )
                 return BrowserNextAction(
                     "unsupported",
@@ -186,9 +187,10 @@ class BrowserWorkflowPlanner:
                     and has_safe_search_field
                 )
                 if not reuse_current_search:
+                    operation = "new_tab" if (page_snapshot or {}).get("tabs") else "navigate"
                     return BrowserNextAction(
-                        "navigate", search_url,
-                        explanation="Open results for the exact query on the explicitly requested search provider."
+                        operation, search_url,
+                        explanation="Open results for the exact query in a separate tab."
                     )
             direct_url = re.fullmatch(
                 r"^\s*(?:please\s+)?(?:open|visit|go\s+to|navigate\s+to)\s+"
@@ -199,9 +201,10 @@ class BrowserWorkflowPlanner:
                 target = direct_url.group("url")
                 parsed = urlparse(target)
                 if parsed.scheme.lower() in {"http", "https"} and parsed.hostname and not parsed.username and not parsed.password:
+                    operation = "new_tab" if (page_snapshot or {}).get("tabs") else "navigate"
                     return BrowserNextAction(
-                        "navigate", target,
-                        explanation="Open the exact URL explicitly supplied by the user."
+                        operation, target,
+                        explanation="Open the exact URL explicitly supplied by the user without replacing an existing tab."
                     )
         history_match = re.fullmatch(
             r"^\s*(?:please\s+)?(?:go\s+)?(?P<direction>back|forward|reload|refresh)\s*$",
