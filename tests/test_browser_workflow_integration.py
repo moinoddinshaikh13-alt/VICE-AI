@@ -86,6 +86,10 @@ class FakeBrowser:
     def press_key(self, key):
         return {"key_pressed": key, "interaction_verified": True}
 
+    def wait_for_page(self, milliseconds=1000):
+        return {"waited_ms": milliseconds, "wait_verified": True,
+                "interaction_verified": True}
+
     def inspect_optional(self):
         return self.inspect() if self.current_url and not self.closed else None
 
@@ -310,6 +314,24 @@ class BrowserWorkflowIntegrationTests(unittest.TestCase):
             self.assertEqual([item["operation"] for item in result["completed_actions"]],
                              ["scroll", "select"])
             self.assertTrue(result["completed_actions"][-1]["result"]["interaction_verified"])
+        finally:
+            service.shutdown()
+
+    def test_workflow_waits_for_dynamic_content_and_reinspects(self):
+        client = FakePlannerClient([
+            {"operation": "wait", "target": "1500", "element_id": "",
+             "text": "", "explanation": "Wait for dynamic content."},
+            {"operation": "done", "target": "", "element_id": "",
+             "text": "", "explanation": "The page has finished loading."},
+        ])
+        service = BrowserWorkspaceService(planner_client=client)
+        service.browser = FakeBrowser()
+        service.browser.navigate("https://example.com/")
+        try:
+            result = service.run_workflow("Wait for the page to load")
+            self.assertEqual(result["state"], "verified")
+            self.assertEqual(result["completed_actions"][0]["operation"], "wait")
+            self.assertEqual(result["completed_actions"][0]["result"]["waited_ms"], 1500)
         finally:
             service.shutdown()
 
