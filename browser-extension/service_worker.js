@@ -83,7 +83,7 @@ function getFormSubmissionDetails(submitter, form) {
   ).toLowerCase();
   const target = String(
     submitter.getAttribute("formtarget") || form.getAttribute("target") ||
-      document.querySelector("base[target]")?.getAttribute("target") || "_self"
+      document.querySelector?.("base[target]")?.getAttribute?.("target") || "_self"
   ).toLowerCase();
   const sensitiveAction = action && [...action.searchParams.keys()].some(key =>
     /token|auth|code|password|secret|session|state|key|credential|email|phone|mobile|address|username|account/i.test(key));
