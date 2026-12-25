@@ -28,7 +28,7 @@ The existing implementation was extended rather than replaced:
 
 ## Current implementation boundaries
 
-The Browser Agent is not yet universal. It does not currently automate arbitrary uploads/downloads, password/OTP entry, private Gmail content, CAPTCHA/anti-bot challenges, inaccessible browser-internal pages, or unsupported cross-origin iframe/custom controls. Form submission and other irreversible actions still need dedicated approval and verification paths. VICE must not claim these tasks succeeded.
+The Browser Agent is not yet universal. It does not currently automate arbitrary uploads/downloads, password/OTP entry, private Gmail content, CAPTCHA/anti-bot challenges, inaccessible browser-internal pages, or unsupported cross-origin iframe/custom controls. Eligible same-origin form submission now has a dedicated approval path and requires a recognizable confirmation before VICE reports success. Password/file forms, sensitive GET submissions and arbitrary external submissions remain blocked. VICE must not claim these tasks succeeded.
 
 ## Validation
 
