@@ -493,6 +493,7 @@ class BrowserWorkflowIntegrationTests(unittest.TestCase):
         ])
         service = BrowserWorkspaceService(planner_client=client)
         service.browser = FakeBrowser()
+        service.browser.navigate("https://example.com/")
         service.browser.elements = [{
             "id": "v2", "label": "Country", "tag": "select",
             "select_allowed": True, "options": [
@@ -535,6 +536,7 @@ class BrowserWorkflowIntegrationTests(unittest.TestCase):
         ])
         service = BrowserWorkspaceService(planner_client=client)
         service.browser = FakeBrowser()
+        service.browser.navigate("https://example.com/")
         service.browser.elements = [{
             "id": "v3", "label": "Dark mode", "tag": "input",
             "type": "checkbox", "toggle_allowed": True,
