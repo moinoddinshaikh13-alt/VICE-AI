@@ -129,9 +129,10 @@ function actOnPage(action, params) {
   const name = el.getAttribute("name") || "";
   const text = ["input", "textarea", "select"].includes(tag) ? "" :
     (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim();
-  const label = (el.getAttribute("aria-label") || text ||
+  const associated = el.labels ? Array.from(el.labels).map(item => item.innerText || item.textContent || "").join(" ") : "";
+  const label = (el.getAttribute("aria-label") || associated || text ||
     el.getAttribute("placeholder") || el.getAttribute("title") ||
-    name || "").slice(0, 160);
+    name || "").replace(/\s+/g, " ").trim().slice(0, 160);
   const rawHref = tag === "a" ? (el.href || "") : "";
   let sensitiveHref = false;
   try {
