@@ -201,6 +201,7 @@ class FakeBrowser:
     def status(self):
         return {
             "open": bool(self.current_url) and not self.closed,
+            "bridge_connected": bool(self.current_url) and not self.closed,
             "url": self.current_url if not self.closed else "",
             "persistent": False,
             "allowed_domains": sorted(self.allowed),
@@ -281,6 +282,26 @@ class BrowserWorkflowIntegrationTests(unittest.TestCase):
             )
             self.assertEqual(approved["workflow"]["state"], "verified")
             self.assertIn("https://outside.example/", service.browser.navigations)
+        finally:
+            service.shutdown()
+
+    def test_disconnect_can_be_reconnected_without_restarting_vice(self):
+        service = BrowserWorkspaceService(planner_client=FakePlannerClient([]))
+        service.browser = FakeBrowser()
+        service.browser.navigate("https://example.com/")
+        try:
+            disconnected = service.propose_close()
+            self.assertFalse(disconnected["status"]["bridge_connected"])
+            self.assertIsNone(service.browser)
+
+            replacement = FakeBrowser()
+            with patch(
+                "vice.supplied_ui.browser_ui_service.BrowserBridgeBrowser",
+                return_value=replacement,
+            ):
+                reconnected = service.status()
+            self.assertTrue(reconnected["bridge_connected"])
+            self.assertIs(service.browser, replacement)
         finally:
             service.shutdown()
 
