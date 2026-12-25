@@ -416,6 +416,8 @@ class BrowserWorkflowPlanner:
             found = next((item for item in safe_elements if item["id"] == element_id), None)
             if not found or not found.get("submit_allowed") or target or text:
                 raise ValueError("Browser planner selected a form that is not eligible for approved submission.")
+            if not re.search(r"\b(submit|send|place\s+the?\s+order|book|reserve|apply|confirm)\b", str(request), re.I):
+                raise ValueError("VICE requires an explicit submission instruction from the current user before proposing a form submission.")
         elif operation == "toggle":
             found = next((item for item in safe_elements if item["id"] == element_id), None)
             if not found or not found["toggle_allowed"] or target not in {"on", "off"} or text:
