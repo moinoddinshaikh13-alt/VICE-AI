@@ -59,11 +59,12 @@ class SuppliedUISkillsIntegrationContractTests(unittest.TestCase):
         self.assertIn("submitter.disabled", extension)
         self.assertIn("title: sanitizeTitle(document.title, location.href)", extension)
         self.assertNotIn('title: "Private mail tab"', extension)
-        self.assertIn("self._render_browser_tabs(status.get(\"tabs\") or [])", source)
-        self.assertIn("focused_row = -1", source)
-        self.assertIn("self.browser_tabs_list.setCurrentRow(focused_row)", source)
-        self.assertIn("self.browser_tabs_list = QListWidget()", source)
-        self.assertIn("self.browser_new_tab_btn", source)
+        ui = self.read("vice/supplied_ui/main_window.py")
+        self.assertIn("self._render_browser_tabs(status.get(\"tabs\") or [])", ui)
+        self.assertIn("focused_row = -1", ui)
+        self.assertIn("self.browser_tabs_list.setCurrentRow(focused_row)", ui)
+        self.assertIn("self.browser_tabs_list = QListWidget()", ui)
+        self.assertIn("self.browser_new_tab_btn", ui)
         for wiring in (
             "self.browser_new_tab_btn.clicked.connect(self._propose_browser_new_tab)",
             "self.browser_switch_tab_btn.clicked.connect(self._switch_browser_tab)",
@@ -74,7 +75,7 @@ class SuppliedUISkillsIntegrationContractTests(unittest.TestCase):
             "self.browser_submit_btn.clicked.connect(self._propose_browser_submit)",
             "self.browser_wait_btn.clicked.connect(self._propose_browser_wait)",
         ):
-            self.assertIn(wiring, source)
+            self.assertIn(wiring, ui)
         self.assertIn('self.browser_scroll_up_btn.clicked.connect(lambda: self._propose_browser_scroll("up"))', source)
         self.assertIn('self.browser_scroll_down_btn.clicked.connect(lambda: self._propose_browser_scroll("down"))', source)
         for control in (
