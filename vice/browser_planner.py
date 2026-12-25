@@ -393,6 +393,8 @@ class BrowserWorkflowPlanner:
             found = next((item for item in safe_elements if item["id"] == element_id), None)
             if not found or not found["sensitive_type_allowed"] or target or not text:
                 raise ValueError("Browser planner selected a contact field that is not eligible for approved text entry.")
+            if text.casefold() not in str(request).casefold():
+                raise ValueError("Sensitive contact values must be supplied verbatim in the current user request; VICE will not infer them from memory or prior messages.")
         elif operation == "search":
             found = next((item for item in safe_elements if item["id"] == element_id), None)
             if not found or not found["search_allowed"] or target or not text:
