@@ -59,6 +59,13 @@ The browser workspace was rechecked after the default-browser integration expose
 
 **Fast validation:** [Run #51769392256](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51769392256) passed on source commit `0143c71b8737109acdbd9b7a3d17e75c2494e223`: **2,271 tests passed, 19 skipped**. Python compilation, browser-extension JavaScript syntax/manifest validation and Sherpa real-model keyword/acoustic smoke passed. This run also covers the final reconnect-button correction: reconnect now re-enables idle extension-heartbeat polling instead of leaving the workspace disconnected.
 
-The comprehensive cross-platform run triggered earlier on commit `53fdebb2fe2c016c5a65a5b34551919d0c891f6f` is not sufficient to validate this final reconnect correction. A fresh comprehensive run must be triggered on the final source commit after the earlier run completes.
+**Comprehensive validation:** [Run #51770469942](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51770469942) completed successfully with **13/13 jobs passing**. The workflow was triggered from milestone commit `686d0e10fab3a01d721e4a6d8dc1582e7516320a`; the browser implementation source validated by the run is `0143c71b8737109acdbd9b7a3d17e75c2494e223`. The milestone commit only updates validation documentation after that source commit.
 
-**Still not accepted as complete:** physical Windows laptop acceptance, realistic multi-site browser acceptance, and any remaining unsupported website-specific controls. Do not advance to the next Phase 6 item until the comprehensive run and later target-device acceptance are complete.
+- Linux Python 3.11, 3.12, 3.13 and 3.14: each ran **2,271 tests**, 19 skipped, no failures.
+- Windows Python 3.11, 3.12 and 3.13 SQLCipher/DPAPI/ACL: each ran **2,271 tests**, 2 skipped, no failures.
+- Windows Python 3.14 SQLCipher/DPAPI/ACL: **2,271 tests**, 2 skipped, no failures.
+- Windows Python 3.14 core compatibility: **2,271 tests**, 10 skipped, no failures.
+- Windows clean-install/package smoke: **2,271 tests**, 2 skipped; installer, VICE workspace imports, voice runtime, PySide6 lifecycle, extension syntax, manifest and extension tests passed. Browser extension Node tests: **11/11 passed**.
+- Linux and Windows dependency audit/SBOM jobs passed; Android companion assembleDebug passed.
+
+**Still not accepted as complete:** physical Windows laptop acceptance and realistic multi-site browser acceptance remain outstanding. CI confirms automated regression and packaging health; it does not prove operation against the user's installed Chrome/Edge profile, actual sites, permissions and changing page content on the target laptop. Do not advance to the next Phase 6 item until the remaining browser acceptance evidence and later target-device acceptance are complete.
