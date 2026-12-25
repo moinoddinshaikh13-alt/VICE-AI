@@ -246,8 +246,10 @@ class BrowserBridgeBrowser:
             return {}
         from urllib.parse import parse_qs
         requested_values = parse_qs(requested.query, keep_blank_values=True).get(key, [])
+        if not requested_values:
+            return {}
         actual_values = parse_qs(urlparse(final_url).query, keep_blank_values=True).get(key, [])
-        if not requested_values or not actual_values or requested_values[0] != actual_values[0]:
+        if not actual_values or requested_values[0] != actual_values[0]:
             raise BrowserAutomationError("The browser did not preserve the exact requested search query.")
         snapshot = self.inspect()
         visible_results = sum(
