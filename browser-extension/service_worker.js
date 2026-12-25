@@ -65,6 +65,22 @@ function inspectPage() {
       el.getAttribute("placeholder") || el.getAttribute("title") ||
       el.getAttribute("name") || "").replace(/\s+/g, " ").trim().slice(0, 160);
   };
+  const sensitiveValues = Array.from(document.querySelectorAll(
+    "input,textarea,select,[contenteditable=true],[role=textbox]"
+  )).filter(el => /password|passcode|otp|secret|token|email|e-mail|phone|mobile|telephone|address|card|cvv|bank|account|ssn|message/i
+    .test(labelOf(el) + " " + (el.getAttribute("name") || "") + " " + (el.getAttribute("type") || "")))
+    .map(el => {
+      if (el.tagName.toLowerCase() === "select") return el.selectedOptions?.[0]?.textContent || "";
+      return el.value || el.innerText || el.textContent || "";
+    }).map(value => String(value).trim()).filter(value => value.length >= 3 && value.length <= 2000);
+  const redactText = value => {
+    let output = String(value || "");
+    for (const secret of sensitiveValues) output = output.split(secret).join("[sensitive value redacted]");
+    output = output.replace(/\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b/gi, "[email redacted]");
+    output = output.replace(/\\b(?:\\+?\\d[\\d ().-]{8,}\\d)\\b/g, "[phone or account number redacted]");
+    output = output.replace(/\\b(?:\\d[ -]*?){13,19}\\b/g, "[card number redacted]");
+    return output.replace(/\\s+/g, " ").trim();
+  };
   const nodes = Array.from(document.querySelectorAll(
     "a,button,input:not([type=file]):not([type=password]),textarea,select," +
     "[role=button],[role=checkbox],[role=radio],[role=switch],[role=combobox]," +
@@ -133,7 +149,7 @@ function inspectPage() {
       disabled: !!option.disabled
     })) : [];
     return {id, tag, type, role: (el.getAttribute("role") || "").slice(0, 40),
-      label, name: name.slice(0, 80), href: href.slice(0, 500),
+      label: redactText(label).slice(0, 160), name: name.slice(0, 80), href: href.slice(0, 500),
       click_allowed: !!clickAllowed, requires_approval: requiresApproval,
       type_allowed: !!typeAllowed, sensitive_type_allowed: !!sensitiveTypeAllowed,
       search_allowed: !!searchAllowed,
@@ -175,7 +191,7 @@ function inspectPage() {
   }));
   return {
     url: safePageUrl(), title: document.title.slice(0, 300),
-    text: (document.body?.innerText || "").slice(0, 12000),
+    text: redactText(document.body?.innerText || "").slice(0, 12000),
     headings, tables, forms, elements
   };
 }
