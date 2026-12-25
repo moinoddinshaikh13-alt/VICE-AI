@@ -300,6 +300,63 @@ class ApplicationLibraryTests(unittest.TestCase):
             [(303, 404)],
         )
 
+    def test_verified_activate_updates_last_app_even_for_an_untracked_window(self):
+        from types import SimpleNamespace
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        chrome = {
+            "name": "Google Chrome", "title": "Google Chrome",
+            "hwnd": 101, "pid": 202, "verified": True,
+        }
+        edge = {
+            "name": "Microsoft Edge", "title": "Microsoft Edge",
+            "hwnd": 303, "pid": 404, "verified": True,
+        }
+        state = {"last_app": chrome, "previous_app": edge, "recent_windows": [edge, chrome]}
+        saved = {}
+        broker._load_action_state = lambda _conversation_id: state
+        broker._save_action_state = lambda _conversation_id, updates: saved.update(updates) or True
+        proposal = SimpleNamespace(
+            target="Untitled - Notepad",
+            parameters=("activate", "Untitled - Notepad", "505", "606", "C:/Windows/notepad.exe", ""),
+        )
+        self.assertTrue(broker._persist_verified_action_result(
+            7, "window_action", proposal,
+            "Window action 'activate' verified for: Untitled - Notepad",
+        ))
+        self.assertEqual(saved["last_app"]["title"], "Untitled - Notepad")
+        self.assertEqual(saved["last_app"]["hwnd"], 505)
+        self.assertEqual(saved["last_app"]["pid"], 606)
+        self.assertEqual(saved["previous_app"]["name"], "Google Chrome")
+        self.assertEqual(saved["recent_windows"][-1]["title"], "Untitled - Notepad")
+
+    def test_verified_close_removes_exact_recent_window_even_if_not_current(self):
+        from types import SimpleNamespace
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        chrome = {
+            "name": "Google Chrome", "title": "Google Chrome",
+            "hwnd": 101, "pid": 202, "verified": True,
+        }
+        notepad = {
+            "name": "Notepad", "title": "Untitled - Notepad",
+            "hwnd": 505, "pid": 606, "verified": True,
+        }
+        state = {"last_app": chrome, "previous_app": None, "recent_windows": [chrome, notepad]}
+        saved = {}
+        broker._load_action_state = lambda _conversation_id: state
+        broker._save_action_state = lambda _conversation_id, updates: saved.update(updates) or True
+        proposal = SimpleNamespace(
+            target="Untitled - Notepad",
+            parameters=("close", "Untitled - Notepad", "505", "606", "", ""),
+        )
+        self.assertTrue(broker._persist_verified_action_result(
+            7, "window_action", proposal, "Window close verified for: Untitled - Notepad",
+        ))
+        self.assertNotIn("last_app", saved)
+        self.assertEqual(
+            [(item["hwnd"], item["pid"]) for item in saved["recent_windows"]],
+            [(101, 202)],
+        )
+
     def test_rescan_forces_a_fresh_application_inventory(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         with patch("vice.supplied_ui.vice_backend.discover_application_records", return_value=[{"id": "Example App", "name": "Example App", "cmd": ["C:/Apps/Example.exe"]}]) as scan:
