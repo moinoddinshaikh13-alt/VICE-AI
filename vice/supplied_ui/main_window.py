@@ -2824,6 +2824,12 @@ class ViceMainWindow(QMainWindow):
                     permissions.append("type")
                 if element.get("search_allowed"):
                     permissions.append("search")
+                if element.get("select_allowed"):
+                    permissions.append("select")
+                if element.get("toggle_allowed"):
+                    permissions.append("toggle")
+                if element.get("requires_approval"):
+                    permissions.append("approval required")
                 label = element.get("label") or "(unlabelled element)"
                 item = QListWidgetItem(f"{element.get('id')} · {label} · {', '.join(permissions) or 'read only'}")
                 item.setData(Qt.ItemDataRole.UserRole, element)
