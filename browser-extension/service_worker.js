@@ -66,7 +66,9 @@ function inspectPage() {
       el.getAttribute("name") || "").replace(/\s+/g, " ").trim().slice(0, 160);
   };
   const nodes = Array.from(document.querySelectorAll(
-    "a,button,input:not([type=file]):not([type=password]),textarea,select,[role=button]"
+    "a,button,input:not([type=file]):not([type=password]),textarea,select," +
+    "[role=button],[role=checkbox],[role=radio],[role=switch],[role=combobox]," +
+    "[role=option],[role=menuitem],[role=tab],[role=textbox],[contenteditable=true]"
   )).filter(visible).slice(0, 80);
   const elements = nodes.map((el, index) => {
     const id = "v" + (index + 1);
@@ -90,19 +92,24 @@ function inspectPage() {
     const form = el.closest("form");
     let action = null;
     try { action = form ? new URL(form.getAttribute("action") || location.href, location.href) : null; } catch (_) {}
+    const editable = el.isContentEditable || el.getAttribute("role") === "textbox";
     const typeAllowed = !risky && !sensitive && !el.disabled && !el.readOnly &&
-      ((tag === "input" && ["text", "search"].includes(type)) || tag === "textarea");
+      ((tag === "input" && ["text", "search"].includes(type)) || tag === "textarea" || editable);
     const searchAllowed = typeAllowed && tag === "input" && searchHost &&
       ["q", "query", "search_query"].includes(name.toLowerCase()) && form &&
       (form.method || "get").toLowerCase() === "get" && action && action.origin === location.origin;
     const targetBlank = tag === "a" && (el.target === "_blank" || el.hasAttribute("download"));
-    const isButton = tag === "button" || el.getAttribute("role") === "button" ||
+    const role = (el.getAttribute("role") || "").toLowerCase();
+    const isButton = tag === "button" ||
+      ["button", "menuitem", "tab", "option", "combobox"].includes(role) ||
       (tag === "input" && ["button", "submit"].includes(type));
     const clickAllowed = !sensitiveHref && !targetBlank && !el.disabled &&
       ((tag === "a" && /^https?:/i.test(href)) || isButton);
     const selectAllowed = tag === "select" && !risky && !sensitive && !el.disabled;
-    const toggleAllowed = tag === "input" && ["checkbox", "radio"].includes(type) &&
-      !risky && !sensitive && !el.disabled;
+    const toggleAllowed = (
+      (tag === "input" && ["checkbox", "radio"].includes(type)) ||
+      ["checkbox", "radio", "switch"].includes(role)
+    ) && !risky && !sensitive && !el.disabled;
     const requiresApproval = !!(risky || isButton || (tag === "a" && targetBlank));
     const options = selectAllowed ? Array.from(el.options).slice(0, 80).map(option => ({
       label: (option.label || option.textContent || "").replace(/\s+/g, " ").trim().slice(0, 120),
@@ -115,7 +122,8 @@ function inspectPage() {
       click_allowed: !!clickAllowed, requires_approval: requiresApproval,
       type_allowed: !!typeAllowed, search_allowed: !!searchAllowed,
       select_allowed: !!selectAllowed, toggle_allowed: !!toggleAllowed,
-      checked: toggleAllowed ? !!el.checked : false, options, disabled: !!el.disabled};
+      checked: toggleAllowed ? (typeof el.checked === "boolean" ? !!el.checked : el.getAttribute("aria-checked") === "true") : false,
+      editable, options, disabled: !!el.disabled};
   });
   const headings = Array.from(document.querySelectorAll("h1,h2,h3,h4,h5,h6"))
     .filter(visible).slice(0, 30).map(el => ({
@@ -180,13 +188,16 @@ function actOnPage(action, params) {
   const form = el.closest("form");
   let formAction = null;
   try { formAction = form ? new URL(form.getAttribute("action") || location.href, location.href) : null; } catch (_) {}
+  const role = (el.getAttribute("role") || "").toLowerCase();
+  const editable = el.isContentEditable || role === "textbox";
   const typeAllowed = !risky && !sensitive && !el.disabled && !el.readOnly &&
-    ((tag === "input" && ["text", "search"].includes(type)) || tag === "textarea");
+    ((tag === "input" && ["text", "search"].includes(type)) || tag === "textarea" || editable);
   const searchAllowed = typeAllowed && tag === "input" && searchHost &&
     ["q", "query", "search_query"].includes(name.toLowerCase()) && form &&
     (form.method || "get").toLowerCase() === "get" && formAction && formAction.origin === location.origin;
   const targetBlank = tag === "a" && (el.target === "_blank" || el.hasAttribute("download"));
-  const isButton = tag === "button" || el.getAttribute("role") === "button" ||
+  const isButton = tag === "button" ||
+    ["button", "menuitem", "tab", "option", "combobox"].includes(role) ||
     (tag === "input" && ["button", "submit"].includes(type));
   const clickAllowed = !sensitiveHref && !targetBlank && !el.disabled &&
     ((tag === "a" && /^https?:/i.test(href)) || isButton);
@@ -201,8 +212,13 @@ function actOnPage(action, params) {
     const allowed = action === "search" ? searchAllowed : typeAllowed;
     if (!allowed) throw new Error("The field is sensitive or no longer matches inspection.");
     el.focus();
-    el.value = String(params.text || "");
-    el.dispatchEvent(new Event("input", {bubbles: true}));
+    if (el.isContentEditable || el.getAttribute("role") === "textbox") {
+      el.textContent = String(params.text || "");
+    } else {
+      el.value = String(params.text || "");
+    }
+    el.dispatchEvent(new InputEvent("input", {bubbles: true, inputType: "insertText",
+      data: String(params.text || "")}));
     el.dispatchEvent(new Event("change", {bubbles: true}));
     if (action === "search") {
       if (!form || formAction.origin !== location.origin || (form.method || "get").toLowerCase() !== "get")
@@ -227,14 +243,17 @@ function actOnPage(action, params) {
   }
   if (action === "toggle") {
     const fresh = inspectPage().elements.find(item => item.id === params.elementId);
-    if (!fresh?.toggle_allowed || !["checkbox", "radio"].includes(type))
-      throw new Error("This checkbox or radio control is no longer eligible.");
+    const role = (el.getAttribute("role") || "").toLowerCase();
+    if (!fresh?.toggle_allowed || !(["checkbox", "radio"].includes(type) ||
+        ["checkbox", "radio", "switch"].includes(role)))
+      throw new Error("This checkbox, radio or switch is no longer eligible.");
     const desired = !!params.checked;
-    if (type === "radio" && !desired) throw new Error("A radio button cannot be unchecked independently.");
-    if (!!el.checked !== desired) {
-      el.click();
-    }
-    return {checked: !!el.checked, toggled: true};
+    if ((type === "radio" || role === "radio") && !desired)
+      throw new Error("A radio button cannot be unchecked independently.");
+    const current = typeof el.checked === "boolean" ? !!el.checked : el.getAttribute("aria-checked") === "true";
+    if (current !== desired) el.click();
+    const checked = typeof el.checked === "boolean" ? !!el.checked : el.getAttribute("aria-checked") === "true";
+    return {checked, toggled: checked === desired};
   }
   throw new Error("Unsupported page interaction.");
 }
