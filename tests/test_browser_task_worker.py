@@ -3,7 +3,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from PySide6.QtCore import QCoreApplication
+from PySide6.QtWidgets import QApplication
 
 from vice.supplied_ui.browser_ui_service import BrowserTaskWorker
 
@@ -11,7 +11,7 @@ from vice.supplied_ui.browser_ui_service import BrowserTaskWorker
 class BrowserTaskWorkerLifecycleTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls._app = QCoreApplication.instance() or QCoreApplication([])
+        cls._app = QApplication.instance() or QApplication([])
 
     def test_service_is_created_used_and_shutdown_on_the_browser_worker_thread(self):
         completed = threading.Event()
