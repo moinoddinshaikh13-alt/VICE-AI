@@ -765,7 +765,7 @@ def validate_task_plan_constraints(request, steps, application_inventory=()):
             if resolution.status == "matched" and resolution.application:
                 excluded_identities.add(str(resolution.application.get('id') or ''))
             elif resolution.status == "ambiguous":
-                excluded_identities.update(str(match.application.get('id') or '') for match in resolution.matches)
+                excluded_identities.update(str(match.get('id') or '') for match in resolution.matches)
 
     for step in step_list:
         operation = str(getattr(step, "operation", "") or "")
@@ -791,7 +791,7 @@ def validate_task_plan_constraints(request, steps, application_inventory=()):
             if resolution.status == "matched" and resolution.application:
                 proposed_identities.add(str(resolution.application.get('id') or ''))
             elif resolution.status == "ambiguous":
-                proposed_identities.update(str(match.application.get('id') or '') for match in resolution.matches)
+                proposed_identities.update(str(match.get('id') or '') for match in resolution.matches)
             if proposed_identities.intersection(excluded_identities):
                 raise ValueError(
                     f"The proposed plan includes an explicitly excluded application target '{target}'. "
