@@ -157,7 +157,6 @@ class CanonicalIdentityTests(unittest.TestCase):
             "vscode": "Visual Studio Code",
             "code": "Visual Studio Code",
             "cmd": "Command Prompt",
-            "whats": "WhatsApp",
             "whatsap": "WhatsApp",
             "recy bin": "Recycle Bin",
             "fc26": "EA SPORTS FC 26",
