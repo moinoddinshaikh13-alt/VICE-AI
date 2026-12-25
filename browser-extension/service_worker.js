@@ -267,7 +267,10 @@ function actOnPage(action, params) {
     if (el.isContentEditable || el.getAttribute("role") === "textbox") {
       el.textContent = String(params.text || "");
     } else {
-      el.value = String(params.text || "");
+      const prototype = tag === "textarea" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      const setter = Object.getOwnPropertyDescriptor(prototype, "value")?.set;
+      if (setter) setter.call(el, String(params.text || ""));
+      else el.value = String(params.text || "");
     }
     el.dispatchEvent(new InputEvent("input", {bubbles: true, inputType: "insertText",
       data: String(params.text || "")}));
@@ -288,7 +291,9 @@ function actOnPage(action, params) {
       !item.disabled && (String(item.value) === String(params.value) ||
         (item.label || item.textContent || "").trim() === String(params.value)));
     if (!option) throw new Error("The requested dropdown option is not available.");
-    el.value = option.value;
+    const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set;
+    if (setter) setter.call(el, option.value);
+    else el.value = option.value;
     el.dispatchEvent(new Event("input", {bubbles: true}));
     el.dispatchEvent(new Event("change", {bubbles: true}));
     return {selected: true, selected_label: (option.label || option.textContent || "").trim(),
@@ -324,10 +329,70 @@ function scrollPage(direction, amount) {
 function pressPageKey(key) {
   const allowed = new Set(["Tab", "Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"]);
   if (!allowed.has(key)) throw new Error("That keyboard key may submit or change data and is not available for automatic use.");
-  const target = document.activeElement || document.body;
-  target.dispatchEvent(new KeyboardEvent("keydown", {key, bubbles: true}));
-  target.dispatchEvent(new KeyboardEvent("keyup", {key, bubbles: true}));
-  return {key_pressed: key, active_element: (target.getAttribute("aria-label") || target.tagName || "").slice(0, 100)};
+  const active = document.activeElement || document.body;
+  const role = (active.getAttribute?.("role") || "").toLowerCase();
+  const tag = (active.tagName || "").toLowerCase();
+  const label = (active.getAttribute?.("aria-label") || active.name || active.tagName || "").slice(0, 100);
+  if (key === "Tab") {
+    const focusables = Array.from(document.querySelectorAll(
+      'a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),textarea:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"]),[contenteditable="true"]'
+    )).filter(el => el.tabIndex >= 0 && !!el.getClientRects().length);
+    const index = focusables.indexOf(active);
+    const next = focusables[index + 1] || focusables[0];
+    if (!next) return {key_pressed: key, active_element: label, interaction_verified: false};
+    next.focus();
+    return {key_pressed: key, active_element: (next.getAttribute("aria-label") || next.name || next.tagName || "").slice(0, 100),
+      focus_changed: document.activeElement === next, interaction_verified: document.activeElement === next};
+  }
+  if (key === "Escape") {
+    active.dispatchEvent(new KeyboardEvent("keydown", {key, bubbles: true, cancelable: true}));
+    active.dispatchEvent(new KeyboardEvent("keyup", {key, bubbles: true, cancelable: true}));
+    if (document.activeElement === active && typeof active.blur === "function") active.blur();
+    const changed = document.activeElement !== active;
+    return {key_pressed: key, active_element: label, focus_changed: changed, interaction_verified: changed};
+  }
+  if (tag === "select" && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"].includes(key)) {
+    const options = Array.from(active.options).map((option, index) => ({option, index}))
+      .filter(item => !item.option.disabled);
+    if (!options.length) return {key_pressed: key, active_element: label, interaction_verified: false};
+    const current = options.findIndex(item => item.index === active.selectedIndex);
+    let next = current < 0 ? 0 : current;
+    if (key === "ArrowDown" || key === "ArrowRight") next = Math.min(options.length - 1, next + 1);
+    else if (key === "ArrowUp" || key === "ArrowLeft") next = Math.max(0, next - 1);
+    else if (key === "Home") next = 0;
+    else if (key === "End") next = options.length - 1;
+    const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set;
+    if (setter) setter.call(active, options[next].option.value);
+    else active.value = options[next].option.value;
+    active.dispatchEvent(new Event("input", {bubbles: true}));
+    active.dispatchEvent(new Event("change", {bubbles: true}));
+    return {key_pressed: key, active_element: label, selected_index: options[next].index,
+      interaction_verified: true};
+  }
+  if (tag === "input" && (active.type || "").toLowerCase() === "range" &&
+      ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"].includes(key)) {
+    const min = Number.isFinite(Number(active.min)) ? Number(active.min) : 0;
+    const max = Number.isFinite(Number(active.max)) ? Number(active.max) : 100;
+    const step = active.step === "any" ? 1 : Math.max(0.000001, Number(active.step) || 1);
+    let value = Number(active.value) || min;
+    if (key === "ArrowRight" || key === "ArrowUp") value += step;
+    else if (key === "ArrowLeft" || key === "ArrowDown") value -= step;
+    else if (key === "Home") value = min;
+    else if (key === "End") value = max;
+    value = Math.max(min, Math.min(max, value));
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    if (setter) setter.call(active, String(value));
+    else active.value = String(value);
+    active.dispatchEvent(new Event("input", {bubbles: true}));
+    active.dispatchEvent(new Event("change", {bubbles: true}));
+    return {key_pressed: key, active_element: label, value, interaction_verified: true};
+  }
+  const before = active.getAttribute?.("aria-activedescendant") || "";
+  active.dispatchEvent(new KeyboardEvent("keydown", {key, bubbles: true, cancelable: true}));
+  active.dispatchEvent(new KeyboardEvent("keyup", {key, bubbles: true, cancelable: true}));
+  const after = active.getAttribute?.("aria-activedescendant") || "";
+  return {key_pressed: key, active_element: label,
+    interaction_verified: !!after && after !== before};
 }
 
 async function waitForTab(tabId, timeout = 15000) {
