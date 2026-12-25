@@ -196,13 +196,24 @@ class BrowserWorkspaceService:
                         or last_result.get("query_verified")
                         or last_result.get("media_playing")
                         or last_result.get("location_verified")
+                        or last_result.get("tab_closed")
                         or (read_only_request and not completed)
                     )
+                    completion_message = action.explanation
+                    if verified and last_result.get("location_verified"):
+                        completion_message += (
+                            f" Coordinates: {last_result.get('latitude')}, {last_result.get('longitude')} "
+                            f"(accuracy approximately {last_result.get('accuracy_meters')} metres)."
+                        )
+                    elif verified and last_result.get("media_playing"):
+                        completion_message += " Audio/video playback is active in your browser."
+                    elif verified and last_result.get("tab_closed"):
+                        completion_message += " The requested VICE-opened tab was closed."
                     return {
                         "state": "verified" if verified else "unverified",
                         "verified": verified,
                         "message": (
-                            action.explanation if verified else
+                            completion_message if verified else
                             "The planner believes the goal is complete, but VICE could not independently verify the final action."
                         ),
                         "url": page.get("url", ""),
@@ -298,6 +309,7 @@ class BrowserWorkspaceService:
                     "result_count", "destination_verified", "navigation_attempted",
                     "media_playing", "media_count",
                     "location_verified", "latitude", "longitude", "accuracy_meters",
+                    "tab_closed",
                 )
                 if isinstance(raw_result, dict) and key in raw_result
             }
