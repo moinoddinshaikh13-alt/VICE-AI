@@ -23,8 +23,19 @@ async function bridgeFetch(path, options = {}) {
 }
 
 function inspectPage() {
+  const safePageUrl = () => {
+    try {
+      const u = new URL(location.href);
+      for (const key of [...u.searchParams.keys()]) {
+        if (/token|auth|code|password|secret|session|state|key|credential/i.test(key))
+          u.searchParams.set(key, "[redacted]");
+      }
+      u.username = ""; u.password = "";
+      return u.href.slice(0, 1000);
+    } catch (_) { return location.origin + location.pathname; }
+  };
   if (/^(mail\\.google\\.com|gmail\\.com)$/.test(location.hostname.toLowerCase())) {
-    return {url: location.origin + location.pathname, title: document.title.slice(0, 300),
+    return {url: safePageUrl(), title: document.title.slice(0, 300),
       text: "Gmail content is hidden by VICE's browser privacy guard. Ask explicitly before inspecting email content.",
       elements: []};
   }
@@ -74,7 +85,7 @@ function inspectPage() {
       click_allowed: !!clickAllowed, type_allowed: !!typeAllowed,
       search_allowed: !!searchAllowed, disabled: !!el.disabled};
   });
-  return {url: location.href, title: document.title.slice(0, 300),
+  return {url: safePageUrl(), title: document.title.slice(0, 300),
     text: (document.body?.innerText || "").slice(0, 12000), elements};
 }
 
