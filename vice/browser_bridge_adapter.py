@@ -1,7 +1,8 @@
 """Browser adapter that controls the user's real Chrome/Edge tabs via the VICE extension."""
 from __future__ import annotations
 
-from urllib.parse import urlparse
+from urllib.parse import parse_qsl, urlparse
+import re
 import threading
 
 from .browser import validate_public_url
@@ -107,10 +108,21 @@ class BrowserBridgeBrowser:
             "setup_token": self.bridge.token,
         }
 
+    @staticmethod
+    def _validate_navigation_url(url):
+        safe = validate_public_url(url)
+        parsed = urlparse(safe)
+        if any(re.search(r"token|auth|code|password|secret|session|state|key|credential", key, re.I)
+               for key, _value in parse_qsl(parsed.query, keep_blank_values=True)):
+            raise BrowserAutomationError(
+                "This URL contains a sensitive query parameter. VICE will not copy it into browser task context."
+            )
+        return safe
+
     def navigate(self, url):
         self._assert_owner()
         self._check_cancelled()
-        safe = validate_public_url(url)
+        safe = self._validate_navigation_url(url)
         host = (urlparse(safe).hostname or "").lower().rstrip(".")
         if self._allowed_domains and not self.is_domain_allowed(host):
             raise BrowserAutomationError(
@@ -191,7 +203,7 @@ class BrowserBridgeBrowser:
         if target != "about:blank" and self._navigation_count >= MAX_NAVIGATIONS:
             raise BrowserAutomationError("Browser navigation limit reached.")
         if target != "about:blank":
-            target = validate_public_url(target)
+            target = self._validate_navigation_url(target)
             host = (urlparse(target).hostname or "").lower().rstrip(".")
             # The current user explicitly requested a new top-level destination.
             # validate_public_url rejects private/local targets; redirects remain host-bound.
@@ -292,7 +304,6 @@ class BrowserBridgeBrowser:
             host = (urlparse(safe).hostname or "").lower().rstrip(".")
             if not self.is_domain_allowed(host):
                 raise BrowserAutomationError(f"{host} is not approved yet.")
-        previous_url = self._current_url
         result = self._call("page.click", tabId=self._active_tab_id, elementId=str(element_id),
                             expectedLabel=expected_label, expectedHref=expected_href)
         self._check_cancelled()
