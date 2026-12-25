@@ -589,8 +589,16 @@ def _candidate_keys(candidate: dict) -> set[str]:
     return keys
 
 def _canonical_id(keys: set[str], candidate: dict) -> str:
-    preferred = sorted((k for k in keys if k.startswith(("aumid:", "product:", "name-publisher:"))))
-    seed = preferred[0] if preferred else sorted(keys)[0] if keys else "name:" + normalize_name(candidate.get("name"))
+    aumids = sorted(key for key in keys if key.startswith("aumid:"))
+    products = sorted(key for key in keys if key.startswith("product:"))
+    names = sorted(key for key in keys if key.startswith("name-publisher:"))
+    seed = (
+        aumids[0] if aumids else
+        products[0] if products else
+        names[0] if names else
+        sorted(keys)[0] if keys else
+        "name:" + normalize_name(candidate.get("name"))
+    )
     return hashlib.sha256(seed.encode("utf-8")).hexdigest()
 
 def _merge_candidates(candidates: list[dict]) -> list[dict]:
