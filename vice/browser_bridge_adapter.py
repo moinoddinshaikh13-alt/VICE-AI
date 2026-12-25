@@ -123,7 +123,14 @@ class BrowserBridgeBrowser:
     def status(self):
         bridge_status = self.bridge.status()
         connected = bool(bridge_status.get("connected"))
-        tabs = self.list_tabs() if connected else []
+        tabs = []
+        if connected:
+            try:
+                tabs = self.list_tabs()
+            except Exception:
+                # A heartbeat can expire between status and tab enumeration.
+                # Treat that race as a disconnect and clear all stale page state.
+                connected = False
         focused = next((
             item for item in tabs
             if item.get("active") and item.get("focused")
