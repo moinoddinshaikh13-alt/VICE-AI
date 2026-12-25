@@ -175,53 +175,6 @@ function inspectPage() {
       .slice(0, 200);
   };
   const isPrivateMailHost = host => privateMailHosts.has(String(host || "").toLowerCase());
-function inspectPage() {
-  // chrome.scripting.executeScript serializes this function into the page's
-  // isolated world. It cannot access service-worker lexical helpers, so keep
-  // every helper used by the injected function inside this function.
-  const privateMailHosts = new Set([
-    "mail.google.com", "gmail.com", "outlook.live.com", "outlook.office.com",
-    "outlook.office365.com", "mail.yahoo.com", "proton.me", "mail.proton.me",
-    "protonmail.com", "mail.protonmail.com"
-  ]);
-  const containsSensitiveQueryValue = value => {
-    const text = String(value || "");
-    return /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i.test(text) ||
-      /\b(?:\+?\d[\d ().-]{8,}\d)\b/.test(text) ||
-      /\b(?:\d[ -]*?){13,19}\b/.test(text);
-  };
-  const sanitizeUrl = raw => {
-    try {
-      const url = new URL(raw);
-      if (url.protocol === "about:" && url.href === "about:blank") return "about:blank";
-      if (url.protocol !== "http:" && url.protocol !== "https:") return "";
-      if (privateMailHosts.has(url.hostname.toLowerCase())) return url.origin + "/";
-      for (const [key, value] of [...url.searchParams.entries()]) {
-        if (/token|auth|code|password|secret|session|state|key|credential|email|phone|mobile|address|username|account/i.test(key) ||
-            containsSensitiveQueryValue(value)) url.searchParams.set(key, "[redacted]");
-      }
-      url.username = ""; url.password = "";
-      return url.href.slice(0, 1000);
-    } catch (_) { return ""; }
-  };
-  const sanitizeTitle = (raw, rawUrl) => {
-    let host = "";
-    let protocol = "";
-    try {
-      const url = new URL(rawUrl);
-      host = url.hostname.toLowerCase();
-      protocol = url.protocol;
-    } catch (_) {}
-    if (protocol === "about:" && String(rawUrl) === "about:blank") return "Blank tab";
-    if (protocol !== "http:" && protocol !== "https:") return "Restricted browser page";
-    if (privateMailHosts.has(host)) return "Mail site (content hidden)";
-    return String(raw || "")
-      .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[email redacted]")
-      .replace(/\b(?:\+?\d[\d ().-]{8,}\d)\b/g, "[phone or account number redacted]")
-      .replace(/\b(?:\d[ -]*?){13,19}\b/g, "[card number redacted]")
-      .slice(0, 200);
-  };
-  const isPrivateMailHost = host => privateMailHosts.has(String(host || "").toLowerCase());
   const safePageUrl = () => sanitizeUrl(location.href);
   if (isPrivateMailHost(location.hostname)) {
     return {url: safePageUrl(), title: sanitizeTitle(document.title, location.href),
