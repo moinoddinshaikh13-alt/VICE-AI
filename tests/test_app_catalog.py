@@ -165,6 +165,15 @@ class CanonicalIdentityTests(unittest.TestCase):
         ])
         self.assertEqual(catalog.resolve_application("Microsoft Store", records).status, "not_found")
 
+    def test_missing_ids_are_stabilized_before_ambiguity_resolution(self):
+        records = [
+            {"name": "Editor", "cmd": [r"C:\VendorA\editor.exe"], "publisher": "Vendor A"},
+            {"name": "Editor", "cmd": [r"C:\VendorB\editor.exe"], "publisher": "Vendor B"},
+        ]
+        result = catalog.resolve_application("Editor", records)
+        self.assertEqual(result.status, "ambiguous")
+        self.assertEqual(len({item["id"] for item in catalog._inventory_records(records)}), 2)
+
     def test_ambiguous_exact_name_is_only_between_distinct_canonical_apps(self):
         records = catalog._merge_candidates([
             self.candidate("Editor", r"C:\A\editor.exe", "Vendor A", "Editor A"),
