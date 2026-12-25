@@ -32,7 +32,7 @@ from vice.app_catalog import (
 
 def discover_application_records(refresh=False):
     """Compatibility name routed to the independent canonical catalogue."""
-    return discover_canonical_apps(refresh=bool(refresh))
+    return discover_applications(refresh=bool(refresh))
 
 
 def discover_applications(refresh=False):
