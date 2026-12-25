@@ -102,6 +102,10 @@ class BrowserWorkspaceService:
         browser = self._ensure_browser()
         return self._execute_direct(self.policy.propose_browser_switch_tab(tab_id, browser))
 
+    def propose_new_blank_tab(self):
+        browser = self._ensure_browser()
+        return self._execute_direct(self.policy.propose_browser_new_blank_tab())
+
     def propose_close_tab(self, tab_id):
         browser = self._ensure_browser()
         proposal = self.policy.propose_browser_close_tab(tab_id, browser)
@@ -231,7 +235,11 @@ class BrowserWorkspaceService:
                 if action.operation == "navigate":
                     result = self.propose_navigate(action.target)
                 elif action.operation == "new_tab":
-                    result = self.propose_new_tab(action.target)
+                    result = (
+                        self.propose_new_blank_tab()
+                        if action.target == "about:blank"
+                        else self.propose_new_tab(action.target)
+                    )
                 elif action.operation == "switch_tab":
                     result = self.propose_switch_tab(action.target)
                 elif action.operation == "close_tab":
@@ -340,6 +348,8 @@ class BrowserWorkspaceService:
 
         if operation == "browser_navigate":
             result = browser.open_new_tab(params[1]) if params[0] == "new_tab" else browser.navigate(params[1])
+        elif operation == "browser_tab_new":
+            result = browser.open_new_tab("about:blank")
         elif operation == "browser_tab_activate":
             result = browser.switch_tab(params[0])
         elif operation == "browser_tab_close":
