@@ -195,6 +195,26 @@ class BrowserBridgeAdapterTests(unittest.TestCase):
         with self.assertRaisesRegex(Exception, "not permitted"):
             self.browser.press_key("Enter")
 
+    def test_private_network_tabs_are_not_inspected_or_exposed_to_planner(self):
+        self.fake.tabs = [{
+            "id": 1, "title": "Router Admin", "url": "http://192.168.1.1/",
+            "active": True, "windowId": 1,
+        }]
+        self.url_patch.stop()
+        self.url_patch = patch(
+            "vice.browser_bridge_adapter.validate_public_url",
+            side_effect=ValueError("private address"),
+        )
+        self.url_patch.start()
+        self.addCleanup(self.url_patch.stop)
+        snapshot = self.browser.inspect()
+        self.assertEqual(snapshot["url"], "")
+        self.assertEqual(snapshot["elements"], [])
+        self.assertIn("private or local-network", snapshot["text"])
+        self.assertEqual(snapshot["tabs"][0]["url"], "")
+        self.assertTrue(snapshot["tabs"][0]["restricted"])
+        self.assertFalse(any(operation == "page.inspect" for operation, _ in self.fake.calls))
+
     def test_active_blank_tab_is_not_replaced_by_an_unrelated_existing_tab(self):
         self.fake.tabs = [
             {"id": 1, "title": "New Tab", "url": "about:blank",
