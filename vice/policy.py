@@ -276,6 +276,13 @@ class PolicyBroker:
             raise ValueError("No VICE browser page is open.")
         return self._create("browser_history", browser.current_url, [operation])
 
+    def propose_browser_geolocate(self, browser):
+        if not browser.current_url:
+            raise ValueError("Open a location-aware page before requesting coordinates.")
+        return self._create(
+            "browser_geolocate", "Current browser location", ["locate"]
+        )
+
     def propose_browser_allow_domain(self, domain):
         from .browser import validate_public_url
         from urllib.parse import urlparse
