@@ -278,7 +278,7 @@ class BrowserWorkflowIntegrationTests(unittest.TestCase):
         service.browser.allowed.add("example.com")
         try:
             paused = service.run_workflow("Open a new tab for outside.example")
-            self.assertEqual(paused["state"], "approval_required")
+            self.assertEqual(paused["state"], "approval_required", msg=str(paused))
             self.assertEqual(paused["proposal"]["operation"], "browser_allow_domain")
             approved = service.approve(
                 paused["proposal"]["action_id"], paused["proposal"]["fingerprint"]
@@ -431,7 +431,7 @@ class BrowserWorkflowIntegrationTests(unittest.TestCase):
             )
             self.assertEqual(
                 [item["operation"] for item in result["completed_actions"]],
-                ["navigate", "click"],
+                ["open_default_browser", "navigate", "click"],
             )
             self.assertEqual(len(client.calls), 2)
         finally:
