@@ -467,6 +467,8 @@ def _legacy_alias_keys(record: dict) -> set[str]:
             continue
         if len(parts) > 1 and str(parts[1]).casefold().startswith("shell:appsfolder\\"):
             keys.add("aumid:" + str(parts[1]).split("\\", 1)[-1].casefold())
+        elif ntpath.basename(parts[0]).casefold() in {"explorer.exe", "explorer"} and len(parts) > 1:
+            keys.add("explorer-target:" + " ".join(parts[1:]).strip().casefold())
         else:
             path = _path_key(parts[0])
             if path:
@@ -558,6 +560,13 @@ def _candidate_keys(candidate: dict) -> set[str]:
     for target in candidate.get("launch_targets", ()):
         command = target.get("cmd") if isinstance(target, dict) else None
         if not isinstance(command, (list, tuple)) or not command:
+            continue
+        first = ntpath.basename(str(command[0])).casefold()
+        if first in {"explorer.exe", "explorer"} and len(command) > 1:
+            destination = " ".join(str(value) for value in command[1:]).strip()
+            if destination.casefold().startswith("shell:appsfolder\\"):
+                continue
+            keys.add("explorer-target:" + destination.casefold())
             continue
         path = _path_key(command[0])
         if path:
