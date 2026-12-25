@@ -125,6 +125,22 @@ class CanonicalIdentityTests(unittest.TestCase):
         self.assertEqual(catalog.resolve_application("Microsoft Corporation", records).status, "not_found")
         self.assertEqual(catalog.resolve_application("Google LLC", records).status, "not_found")
 
+    def test_exact_installed_name_beats_another_app_alias(self):
+        records = [
+            {"id": "calculator", "name": "Calculator", "aliases": ["calc"], "cmd": ["calc.exe"]},
+            {"id": "calc", "name": "Calc", "aliases": [], "cmd": ["C:/Apps/Calc.exe"]},
+        ]
+        result = catalog.resolve_application("calc", records)
+        self.assertEqual(result.status, "matched")
+        self.assertEqual(result.application["name"], "Calc")
+
+    def test_same_exact_alias_on_two_canonical_apps_is_ambiguous(self):
+        records = [
+            {"id": "one", "name": "First Tool", "aliases": ["my tool"], "cmd": ["one.exe"]},
+            {"id": "two", "name": "Second Tool", "aliases": ["my tool"], "cmd": ["two.exe"]},
+        ]
+        self.assertEqual(catalog.resolve_application("my tool", records).status, "ambiguous")
+
     def test_microsoft_store_is_not_a_publisher_match_for_every_store_app(self):
         records = catalog._merge_candidates([
             self.candidate("Calculator", r"C:\Windows\calc.exe", "Microsoft Corporation", "Calculator"),
