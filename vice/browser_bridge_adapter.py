@@ -190,6 +190,7 @@ class BrowserBridgeBrowser:
                     entry["url"] = validate_public_url(raw_url)
                 except Exception:
                     entry["url"] = ""
+                    entry["title"] = "Restricted tab"
                     entry["restricted"] = True
             entry["vice_created"] = int(item.get("id", -1)) in getattr(self, "_vice_opened_tab_ids", set())
             safe_tabs.append(entry)
