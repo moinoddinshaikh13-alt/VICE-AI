@@ -59,7 +59,7 @@ jobs:
         run: |
           node --check browser-extension/service_worker.js
           node --check browser-extension/options.js
-          node --test tests/browser_extension_policy.test.cjs
+          node --test tests/browser_extension_policy.test.cjs tests/browser_extension_options.test.cjs
           python -c "import json; json.load(open('browser-extension/manifest.json', encoding='utf-8'))"
 
   windows-security-tests:
@@ -413,8 +413,8 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "Browser extension service worker syntax check failed." }
             node --check browser-extension/options.js
             if ($LASTEXITCODE -ne 0) { throw "Browser extension options syntax check failed." }
-            node --test tests/browser_extension_policy.test.cjs
-            if ($LASTEXITCODE -ne 0) { throw "Browser extension interaction policy tests failed." }
+            node --test tests/browser_extension_policy.test.cjs tests/browser_extension_options.test.cjs
+            if ($LASTEXITCODE -ne 0) { throw "Browser extension interaction and options tests failed." }
             & $py -c "import json; json.load(open('browser-extension/manifest.json', encoding='utf-8'))"
             if ($LASTEXITCODE -ne 0) { throw "Browser extension manifest validation failed." }
           }
