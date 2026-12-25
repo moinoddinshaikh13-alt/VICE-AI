@@ -464,6 +464,27 @@ class BrowserBridgeBrowser:
         return {"key_pressed": str(result.get("key_pressed") or key),
                 "interaction_verified": bool(result.get("key_pressed"))}
 
+    def wait_for_page(self, milliseconds=1000):
+        self._assert_owner()
+        self._check_cancelled()
+        duration = max(250, min(10000, int(milliseconds)))
+        active = self._active_tab()
+        if active is None:
+            raise BrowserAutomationError("No active browser tab is available.")
+        result = self._call(
+            "page.wait", tabId=self._active_tab_id,
+            milliseconds=duration, timeout=(duration / 1000) + 5,
+        )
+        self._check_cancelled()
+        self._inventory.clear()
+        return {
+            "waited_ms": int(result.get("waited_ms") or duration),
+            "wait_verified": bool(result.get("wait_verified")),
+            "url": str(result.get("url") or ""),
+            "title": str(result.get("title") or ""),
+            "interaction_verified": bool(result.get("wait_verified")),
+        }
+
     def geolocate(self):
         active = self._active_tab()
         if active is None:
