@@ -394,13 +394,30 @@ test("page inspection is self-contained in Chrome's injected isolated world and 
     hasAttribute: () => false,
     closest: selector => selector === "form" ? form : null
   };
+  const submitButton = {
+    tagName: "INPUT",
+    type: "submit",
+    name: "submit",
+    value: "Google Search",
+    labels: [],
+    disabled: false,
+    readOnly: false,
+    isContentEditable: false,
+    target: "",
+    getBoundingClientRect: () => ({width: 90, height: 32}),
+    setAttribute: () => {},
+    getAttribute: name => ({type: "submit", name: "submit"})[name] || null,
+    hasAttribute: () => false,
+    closest: selector => selector === "form" ? form : null
+  };
+  form.elements = [];
   const document = {
     title: "Google",
     baseURI: "https://www.google.com/",
     body: {innerText: "Google Search"},
     forms: [],
     querySelectorAll: selector => {
-      if (selector.startsWith("a,button,input")) return [searchInput];
+      if (selector.startsWith("a,button,input")) return [searchInput, submitButton];
       return [];
     }
   };
@@ -425,9 +442,11 @@ test("page inspection is self-contained in Chrome's injected isolated world and 
   assert.equal(snapshot.url, "https://www.google.com/");
   assert.equal(snapshot.title, "Google");
   assert.match(snapshot.text, /Google Search/);
-  assert.equal(snapshot.elements.length, 1);
+  assert.equal(snapshot.elements.length, 2);
   assert.equal(snapshot.elements[0].name, "q");
   assert.equal(snapshot.elements[0].type_allowed, true);
   assert.equal(snapshot.elements[0].search_allowed, true);
+  assert.equal(snapshot.elements[1].submit_allowed, true);
+  assert.equal(snapshot.elements[1].requires_approval, true);
 });
 
