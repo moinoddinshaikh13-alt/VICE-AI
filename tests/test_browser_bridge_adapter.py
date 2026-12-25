@@ -52,11 +52,32 @@ class FakeBridge:
                     "id": "v1", "tag": "a", "label": "Docs",
                     "href": "https://example.com/docs", "click_allowed": True,
                     "type_allowed": False, "search_allowed": False,
+                }, {
+                    "id": "v2", "tag": "select", "label": "Country",
+                    "href": "", "click_allowed": False, "type_allowed": False,
+                    "search_allowed": False, "select_allowed": True,
+                    "toggle_allowed": False, "options": [
+                        {"label": "India", "value": "IN", "disabled": False, "selected": False},
+                        {"label": "Other", "value": "OT", "disabled": True, "selected": False},
+                    ],
+                }, {
+                    "id": "v3", "tag": "input", "type": "checkbox", "label": "Dark mode",
+                    "href": "", "click_allowed": False, "type_allowed": False,
+                    "search_allowed": False, "select_allowed": False,
+                    "toggle_allowed": True, "checked": False,
                 }],
             }
         if operation == "page.click":
             return {"tabId": p["tabId"], "url": "https://example.com/docs",
                     "title": "Docs", "href": "https://example.com/docs"}
+        if operation == "page.select":
+            return {"selected": True, "selected_label": "India", "selected_value": "IN"}
+        if operation == "page.toggle":
+            return {"checked": p["checked"], "toggled": True}
+        if operation == "page.scroll":
+            return {"scroll_y": 900, "scroll_height": 2400}
+        if operation == "page.keypress":
+            return {"key_pressed": p["key"]}
         if operation == "page.geolocate":
             return {"latitude": 18.52, "longitude": 73.85,
                     "accuracy_meters": 25, "location_verified": True}
@@ -112,6 +133,31 @@ class BrowserBridgeAdapterTests(unittest.TestCase):
         self.assertEqual(snapshot["text"], "Visible text")
         self.assertEqual(snapshot["elements"][0]["id"], "v1")
         self.assertEqual(snapshot["tabs"][0]["id"], 1)
+
+    def test_dropdown_selection_uses_inspected_option(self):
+        self.browser.inspect()
+        result = self.browser.select_option("v2", "Country", "India")
+        self.assertTrue(result["selected"])
+        self.assertEqual(result["selected_value"], "IN")
+        self.assertEqual(self.fake.last_command[0], "page.select")
+
+    def test_checkbox_toggle_uses_inspected_control(self):
+        self.browser.inspect()
+        result = self.browser.toggle_control("v3", "Dark mode", True)
+        self.assertTrue(result["checked"])
+        self.assertEqual(self.fake.last_command[0], "page.toggle")
+
+    def test_scroll_is_bounded_and_returns_position(self):
+        result = self.browser.scroll("down", 5000)
+        self.assertEqual(result["scroll_y"], 900)
+        self.assertEqual(self.fake.last_command[0], "page.scroll")
+        self.assertEqual(self.fake.last_command[1]["amount"], 1200)
+
+    def test_keyboard_navigation_rejects_submission_keys(self):
+        result = self.browser.press_key("Tab")
+        self.assertEqual(result["key_pressed"], "Tab")
+        with self.assertRaisesRegex(Exception, "not permitted"):
+            self.browser.press_key("Enter")
 
     def test_geolocation_is_only_reported_when_browser_confirms_it(self):
         result = self.browser.geolocate()
