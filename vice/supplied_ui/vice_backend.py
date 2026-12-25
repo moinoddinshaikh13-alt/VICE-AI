@@ -2909,7 +2909,7 @@ class WindowsActionBroker:
             if app_resolution is not None and app_resolution.status == "ambiguous":
                 candidates = [
                     {
-                        "identity": str(candidate.application.get('id') or ''),
+                        "identity": str(candidate.get('id') or ''),
                         "label": str(label)[:240],
                     }
                     for candidate, label in zip(app_resolution.matches, app_resolution.candidate_labels)
