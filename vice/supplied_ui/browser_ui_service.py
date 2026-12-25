@@ -259,10 +259,9 @@ class BrowserWorkspaceService:
                         r"browser page is restricted by chrome or edge",
                         page_text, re.I,
                     ))
-                    read_only_intent = bool(re.match(
-                        r"^\s*(?:please\s+)?(?:read|summarize|describe|inspect)\s+"
-                        r"(?:this|the|current)\s+page\b|"
-                        r"^\s*(?:please\s+)?what(?:'s|\s+is)\s+on\s+this\s+page\b",
+                    read_only_intent = bool(re.search(
+                        r"\b(?:read|summarize|describe|inspect)\b|"
+                        r"\bwhat(?:'s|\s+is)\s+on\s+(?:this|the|current)\s+page\b",
                         request_text, re.I,
                     ))
                     private_mail_intent = bool(re.search(
