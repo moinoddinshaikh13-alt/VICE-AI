@@ -75,9 +75,15 @@ class BrowserBridgeBrowser:
     def _active_tab(self):
         response = self._call("tabs.list", timeout=8)
         tabs = response.get("tabs") or []
-        active = next((item for item in tabs if item.get("active")), None)
+        active = next((
+            item for item in tabs
+            if item.get("active") and str(item.get("url", "")).startswith(("http://", "https://"))
+        ), None)
         if active is None:
-            active = next((item for item in tabs if str(item.get("url", "")).startswith(("http://", "https://"))), None)
+            active = next((
+                item for item in tabs
+                if str(item.get("url", "")).startswith(("http://", "https://"))
+            ), None)
         if active is None:
             self._active_tab_id = None
             self._current_url = ""
@@ -223,16 +229,22 @@ class BrowserBridgeBrowser:
         if not self.bridge.status().get("connected"):
             return None
         active = self._active_tab()
-        if active is None or not str(active.get("url") or "").startswith(("http://", "https://")):
-            return None
+        if active is None:
+            return {
+                "url": "", "title": "", "text": "", "elements": [],
+                "tabs": self.list_tabs(), "truncated": False,
+            }
         return self.inspect()
 
     def inspect(self):
         self._assert_owner()
         self._check_cancelled()
         active = self._active_tab()
-        if active is None or not str(active.get("url") or "").startswith(("http://", "https://")):
-            raise BrowserAutomationError("No normal browser tab is available. Open a website in Chrome or Edge first.")
+        if active is None:
+            return {
+                "url": "", "title": "", "text": "", "elements": [],
+                "tabs": self.list_tabs(), "truncated": False,
+            }
         snapshot = self._call("page.inspect", tabId=self._active_tab_id)
         self._current_url = str(snapshot.get("url") or active.get("url") or "")
         self._inventory = {
