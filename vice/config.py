@@ -6,7 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG_PATH = ROOT / "config.json"
-CONFIG_SCHEMA_VERSION = 5
+CONFIG_SCHEMA_VERSION = 6
 PROMPT_SCHEMA_VERSION = 1
 _CONFIG_UPDATE_LOCK = threading.RLock()
 
@@ -203,6 +203,32 @@ def _migrate_config(current):
     port = current["freellmapi_port" ]
     if isinstance(port, bool) or not isinstance(port, int) or not 1024 <= port <= 65535:
         raise ValueError("freellmapi_port must be an integer between 1024 and 65535.")
+
+
+    # Explicit wake detector defaults; preserve custom selections and paths.
+    wake_defaults = {
+        "wake_word_engine": "sherpa",
+        "wake_word_candidate_model_path": "",
+        "wake_word_openwakeword_melspec_path": "",
+        "wake_word_openwakeword_embedding_path": "",
+        "wake_word_candidate_threshold": None,
+        "wake_word_candidate_patience": 2,
+    }
+    for key, default in wake_defaults.items():
+        if key not in current:
+            current[key] = default
+            changed = True
+    if current["wake_word_engine"] not in {"sherpa", "openwakeword", "microwakeword"}:
+        raise ValueError("wake_word_engine must be sherpa, openwakeword, or microwakeword.")
+    for key in ("wake_word_candidate_model_path", "wake_word_openwakeword_melspec_path", "wake_word_openwakeword_embedding_path"):
+        if not isinstance(current[key], str):
+            raise ValueError(f"{key} must be a string path.")
+    threshold = current["wake_word_candidate_threshold"]
+    if threshold is not None and (isinstance(threshold, bool) or not isinstance(threshold, (int, float)) or not 0.0 < threshold < 1.0):
+        raise ValueError("wake_word_candidate_threshold must be null or a number between 0 and 1.")
+    patience = current["wake_word_candidate_patience"]
+    if isinstance(patience, bool) or not isinstance(patience, int) or not 1 <= patience <= 30:
+        raise ValueError("wake_word_candidate_patience must be an integer between 1 and 30.")
 
     prompt_version = current.get("system_prompt_schema_version", 0)
     if isinstance(prompt_version, bool) or not isinstance(prompt_version, int) or prompt_version < 0:
