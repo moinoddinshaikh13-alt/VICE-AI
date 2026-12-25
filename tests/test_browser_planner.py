@@ -332,6 +332,10 @@ class BrowserIntentRoutingTests(unittest.TestCase):
             "Submit the form", page, []
         )
         self.assertEqual(action.operation, "submit")
+        with self.assertRaisesRegex(ValueError, "explicit submission instruction"):
+            BrowserWorkflowPlanner(FakeClient(response)).next_action(
+                "Fill the form", page, []
+            )
         page["elements"][0]["submit_allowed"] = False
         with self.assertRaisesRegex(ValueError, "not eligible"):
             BrowserWorkflowPlanner(FakeClient(response)).next_action(
