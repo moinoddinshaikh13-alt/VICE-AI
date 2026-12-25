@@ -14,6 +14,7 @@ from urllib.parse import urlparse
 import json
 import os
 import secrets
+import tempfile
 import uuid
 
 
@@ -43,25 +44,41 @@ class BrowserBridgeServer:
         self._stopped = Event()
 
     def _load_or_create_token(self):
+        self._token_path.parent.mkdir(parents=True, exist_ok=True)
         try:
+            if self._token_path.is_symlink():
+                self._token_path.unlink()
             token = self._token_path.read_text(encoding="ascii").strip()
             if len(token) >= 48:
                 return token
         except OSError:
             pass
-        self._token_path.parent.mkdir(parents=True, exist_ok=True)
         token = secrets.token_urlsafe(48)
-        temporary = self._token_path.with_suffix(".tmp")
-        temporary.write_text(token, encoding="ascii")
+        fd, temporary_name = tempfile.mkstemp(
+            prefix=".browser-bridge-", suffix=".tmp",
+            dir=str(self._token_path.parent),
+        )
+        temporary = Path(temporary_name)
         try:
-            os.chmod(temporary, 0o600)
-        except OSError:
-            pass
-        os.replace(temporary, self._token_path)
-        try:
-            os.chmod(self._token_path, 0o600)
-        except OSError:
-            pass
+            with os.fdopen(fd, "w", encoding="ascii") as stream:
+                stream.write(token)
+                stream.flush()
+                os.fsync(stream.fileno())
+            try:
+                os.chmod(temporary, 0o600)
+            except OSError:
+                pass
+            os.replace(temporary, self._token_path)
+            try:
+                os.chmod(self._token_path, 0o600)
+            except OSError:
+                pass
+        except BaseException:
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError:
+                pass
+            raise
         return token
 
     @property
@@ -86,6 +103,8 @@ class BrowserBridgeServer:
                     self.send_header("Access-Control-Allow-Origin", origin)
                     self.send_header("Vary", "Origin")
                     self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
+                    if self.headers.get("Access-Control-Request-Private-Network", "").lower() == "true":
+                        self.send_header("Access-Control-Allow-Private-Network", "true")
                     self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
                     self.send_header("Access-Control-Max-Age", "600")
 
@@ -121,15 +140,18 @@ class BrowserBridgeServer:
                 if path != "/v1/next":
                     self._send(404, {"error": "not_found"})
                     return
-                try:
-                    command = bridge._commands.get(timeout=5)
-                except Empty:
-                    self._send(204, {})
-                    return
-                if command is None:
-                    self._send(503, {"error": "stopped"})
-                    return
-                self._send(200, command)
+                while True:
+                    try:
+                        command = bridge._commands.get(timeout=5)
+                    except Empty:
+                        self._send(204, {})
+                        return
+                    if command is None:
+                        self._send(503, {"error": "stopped"})
+                        return
+                    if bridge._is_pending(command.get("id")):
+                        self._send(200, command)
+                        return
 
             def do_POST(self):
                 if not self._authorized():
@@ -151,6 +173,9 @@ class BrowserBridgeServer:
                 if path == "/v1/heartbeat":
                     bridge._last_heartbeat = monotonic()
                     self._send(200, {"ok": True})
+                elif path == "/v1/claim":
+                    claimed = bridge._claim_command(body)
+                    self._send(200 if claimed else 404, {"claimed": claimed})
                 elif path == "/v1/result":
                     accepted = bridge._deliver_result(body)
                     self._send(200 if accepted else 404, {"accepted": accepted})
@@ -169,6 +194,21 @@ class BrowserBridgeServer:
             "connected": bool(self._last_heartbeat and monotonic() - self._last_heartbeat < 15),
             "port": self.port,
         }
+
+    def _is_pending(self, request_id):
+        with self._lock:
+            return str(request_id or "") in self._pending
+
+    def _claim_command(self, payload):
+        if not isinstance(payload, dict):
+            return False
+        request_id = str(payload.get("id") or "")
+        with self._lock:
+            pending = self._pending.get(request_id)
+            if pending is None or pending["event"].is_set() or pending.get("claimed"):
+                return False
+            pending["claimed"] = True
+            return True
 
     def _deliver_result(self, payload):
         if not isinstance(payload, dict):
@@ -190,6 +230,9 @@ class BrowserBridgeServer:
         request_id = str(uuid.uuid4())
         pending = {"event": Event(), "result": None}
         with self._lock:
+            with self._lock:
+            if len(self._pending) >= 64:
+                raise RuntimeError("Too many browser actions are waiting for the extension.")
             self._pending[request_id] = pending
         self._commands.put({"id": request_id, "operation": str(operation), "params": params})
         deadline = monotonic() + max(0.1, float(timeout))
