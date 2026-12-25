@@ -64,7 +64,7 @@ class CanonicalIdentityTests(unittest.TestCase):
     def test_same_name_and_publisher_do_not_merge_conflicting_product_identities(self):
         records = catalog._merge_candidates([
             self.candidate("Photos", r"C:\Apps\Photos.exe", "Microsoft Corporation", "OneDrive"),
-            self.candidate("Photos", r"C:\Apps\OneDrive.exe", "Microsoft Corporation", "OneDrive"),
+            self.candidate("Photos", r"C:\Apps\OneDrive.exe", "Microsoft Corporation", "Microsoft Photos"),
         ])
         self.assertEqual(len(records), 2)
 
