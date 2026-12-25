@@ -27,8 +27,8 @@ website access is an optional permission requested only after you enable the
 connection and press Save in the extension options. Chrome/Edge displays the
 website-access permission prompt; if you deny it, VICE stays disconnected.
 Install it only in the browser profile that you explicitly want VICE to control.
-Disable it in extension settings to disconnect it, and revoke optional website
-access from the browser's extension settings when desired.
+Disable the connection in extension options to disconnect VICE; the extension
+also revokes its optional website access when you save the disabled state.
 
 The bridge listens only on loopback (127.0.0.1), uses a random bearer token
 stored under the VICE local application-data directory, and accepts browser
