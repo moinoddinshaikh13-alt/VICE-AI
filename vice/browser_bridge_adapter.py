@@ -292,6 +292,7 @@ class BrowserBridgeBrowser:
             host = (urlparse(safe).hostname or "").lower().rstrip(".")
             if not self.is_domain_allowed(host):
                 raise BrowserAutomationError(f"{host} is not approved yet.")
+        previous_url = self._current_url
         result = self._call("page.click", tabId=self._active_tab_id, elementId=str(element_id),
                             expectedLabel=expected_label, expectedHref=expected_href)
         self._check_cancelled()
@@ -300,8 +301,9 @@ class BrowserBridgeBrowser:
             self._current_url = str(result.get("url") or self._current_url)
             expected = urlparse(validate_public_url(expected_href))
             actual = urlparse(validate_public_url(self._current_url))
-            destination_verified = (
-                self._host_alias_group(expected.hostname or "")
+            destination_verified = bool(
+                result.get("navigation_observed")
+                and self._host_alias_group(expected.hostname or "")
                 == self._host_alias_group(actual.hostname or "")
                 and expected.path.rstrip("/") == actual.path.rstrip("/")
                 and expected.query == actual.query
@@ -374,7 +376,7 @@ class BrowserBridgeBrowser:
         self._current_url = str(result.get("url") or "")
         self._inventory.clear()
         return {"url": self._current_url, "title": str(result.get("title") or ""),
-                "destination_verified": True}
+                "destination_verified": bool(result.get("destination_verified"))}
 
     def set_persistence(self, enabled):
         raise BrowserAutomationError("VICE uses your existing browser profile; separate profile persistence does not apply.")
