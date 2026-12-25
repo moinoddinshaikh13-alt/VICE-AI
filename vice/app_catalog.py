@@ -1006,6 +1006,14 @@ def resolve_application(query: str, records: list[dict] | None = None) -> Catalo
         return CatalogResolution("ambiguous", matches=tuple(unique_aliases.values()))
     scored = []
     query_tokens = needle.split()
+    shared_exact_token = False
+    if len(query_tokens) == 1:
+        exact_token_ids = set()
+        for item in inventory:
+            names = [item.get("name"), *(item.get("aliases") or ())]
+            if any(query_tokens[0] in normalize_name(value).split() for value in names):
+                exact_token_ids.add(str(item.get("id") or ""))
+        shared_exact_token = len(exact_token_ids) > 1
     for item in inventory:
         names = [item.get("name"), *(item.get("aliases") or ())]
         score = 0.0
@@ -1020,6 +1028,7 @@ def resolve_application(query: str, records: list[dict] | None = None) -> Catalo
                 if (
                     len(token) >= 4 and len(candidate_tokens) > 1
                     and candidate_tokens[0] == token
+                    and not shared_exact_token
                     and not set(candidate_tokens[1:]).issubset(generic_suffixes)
                 ):
                     current = 0.0
