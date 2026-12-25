@@ -379,14 +379,18 @@ class BrowserBridgeBrowser:
                             expectedLabel=expected_label, expectedHref=expected_href)
         self._check_cancelled()
         self._inventory.clear()
+        external_redirect_host = ""
         if expected_href:
             self._current_url = str(result.get("url") or self._current_url)
             expected = urlparse(validate_public_url(expected_href))
             actual = urlparse(validate_public_url(self._current_url))
+            expected_group = self._host_alias_group(expected.hostname or "")
+            actual_group = self._host_alias_group(actual.hostname or "")
+            if result.get("navigation_observed") and expected_group != actual_group:
+                external_redirect_host = (actual.hostname or "").lower()
             destination_verified = bool(
                 result.get("navigation_observed")
-                and self._host_alias_group(expected.hostname or "")
-                == self._host_alias_group(actual.hostname or "")
+                and expected_group == actual_group
                 and expected.path.rstrip("/") == actual.path.rstrip("/")
                 and expected.query == actual.query
             )
@@ -397,6 +401,7 @@ class BrowserBridgeBrowser:
                 "interaction_verified": bool(result.get("clicked")),
                 "destination_verified": destination_verified,
                 "navigation_attempted": bool(expected_href),
+                "external_redirect_host": external_redirect_host,
                 "media_playing": bool(result.get("media_playing")),
                 "media_count": int(result.get("media_count") or 0)}
 
