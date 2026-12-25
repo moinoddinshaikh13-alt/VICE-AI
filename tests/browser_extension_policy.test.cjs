@@ -200,6 +200,24 @@ test("form eligibility honors the document base URL and inherited target", () =>
   assert.equal(inheritedNewWindow.allowed, false);
 });
 
+test("URL metadata redacts personal data inside generic query values", () => {
+  const context = loadWorker({});
+  const emailUrl = new URL(context.sanitizeUrl(
+    "https://example.com/search?q=person%40example.com"
+  ));
+  assert.equal(emailUrl.searchParams.get("q"), "[redacted]");
+
+  const phoneUrl = new URL(context.sanitizeUrl(
+    "https://example.com/lookup?ref=%2B14155550123"
+  ));
+  assert.equal(phoneUrl.searchParams.get("ref"), "[redacted]");
+
+  const ordinary = new URL(context.sanitizeUrl(
+    "https://example.com/search?q=Manchester%20United"
+  ));
+  assert.equal(ordinary.searchParams.get("q"), "Manchester United");
+});
+
 test("submission eligibility includes controls associated through the form attribute", () => {
   const context = loadWorker({});
   const submitter = {disabled: false, getAttribute: () => null};
