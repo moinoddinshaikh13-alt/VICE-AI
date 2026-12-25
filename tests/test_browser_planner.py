@@ -295,6 +295,26 @@ class BrowserIntentRoutingTests(unittest.TestCase):
             "Compare these three products", browser_open=True
         ))
 
+    def test_planner_uses_sensitive_contact_field_only_when_explicitly_allowed(self):
+        response = {
+            "operation": "type_sensitive", "target": "", "element_id": "v5",
+            "text": "user@example.com", "explanation": "Enter the user-provided email."
+        }
+        page = {"url": "https://example.com/form", "title": "Form", "text": "",
+                "elements": [{"id": "v5", "label": "Email address", "tag": "input",
+                              "type": "email", "type_allowed": False,
+                              "sensitive_type_allowed": True, "click_allowed": False,
+                              "search_allowed": False}]}
+        action = BrowserWorkflowPlanner(FakeClient(response)).next_action(
+            "Fill the email field with user@example.com", page, []
+        )
+        self.assertEqual(action.operation, "type_sensitive")
+        page["elements"][0]["sensitive_type_allowed"] = False
+        with self.assertRaisesRegex(ValueError, "not eligible"):
+            BrowserWorkflowPlanner(FakeClient(response)).next_action(
+                "Fill the email field with user@example.com", page, []
+            )
+
     def test_planner_selects_only_an_inspected_enabled_dropdown_option(self):
         response = {
             "operation": "select", "target": "", "element_id": "v2",
