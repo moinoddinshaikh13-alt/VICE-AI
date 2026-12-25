@@ -29,6 +29,26 @@ class FakeBrowser:
             "destination_verified": self.destination_verified,
         }
 
+    def open_new_tab(self, url="about:blank"):
+        self.current_url = url
+        self.closed = False
+        from urllib.parse import urlparse
+        if urlparse(url).hostname:
+            self.allowed.add(urlparse(url).hostname)
+        self.navigations.append(url)
+        return {"url": url, "title": "New tab", "destination_verified": True}
+
+    def list_tabs(self):
+        return [{"id": 10, "title": "Example", "url": self.current_url,
+                 "active": True, "vice_created": True}]
+
+    def switch_tab(self, tab_id):
+        return {"tab_id": int(tab_id), "url": self.current_url, "destination_verified": True}
+
+    def close_tab(self, tab_id):
+        self.closed = True
+        return {"tab_id": int(tab_id), "closed": True}
+
     def describe_element(self, element_id):
         return next((item for item in self.elements if item.get("id") == element_id), None)
 
