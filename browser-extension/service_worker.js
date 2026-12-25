@@ -12,14 +12,22 @@ async function settings() {
   return cfg;
 }
 
+function containsSensitiveQueryValue(value) {
+  const text = String(value || "");
+  return /\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b/i.test(text) ||
+    /\\b(?:\\+?\\d[\\d ().-]{8,}\\d)\\b/.test(text) ||
+    /\\b(?:\\d[ -]*?){13,19}\\b/.test(text);
+}
+
 function sanitizeUrl(raw) {
   try {
     const u = new URL(raw);
     if (u.protocol === "about:" && u.href === "about:blank") return "about:blank";
     if (u.protocol !== "http:" && u.protocol !== "https:") return "";
     if (MAIL_HOSTS.has(u.hostname.toLowerCase())) return u.origin + "/";
-    for (const key of [...u.searchParams.keys()]) {
-      if (/token|auth|code|password|secret|session|state|key|credential|email|phone|mobile|address|username|account/i.test(key))
+    for (const [key, value] of [...u.searchParams.entries()]) {
+      if (/token|auth|code|password|secret|session|state|key|credential|email|phone|mobile|address|username|account/i.test(key) ||
+          containsSensitiveQueryValue(value))
         u.searchParams.set(key, "[redacted]");
     }
     u.username = ""; u.password = "";
@@ -175,8 +183,9 @@ function inspectPage() {
     let sensitiveHref = false;
     try {
       const linkUrl = new URL(rawHref);
-      sensitiveHref = [...linkUrl.searchParams.keys()].some(key =>
-        /token|auth|code|password|secret|session|state|key|credential|email|phone|mobile|address|username|account/i.test(key));
+      sensitiveHref = [...linkUrl.searchParams.entries()].some(([key, value]) =>
+        /token|auth|code|password|secret|session|state|key|credential|email|phone|mobile|address|username|account/i.test(key) ||
+        containsSensitiveQueryValue(value));
     } catch (_) {}
     const href = sensitiveHref ? "" : rawHref;
     const risky = /password|passcode|otp|secret|token|payment|checkout|purchase|buy now|delete|remove|unsubscribe|sign in|log in|register|account|transfer|withdraw|bank|card|cvv|confirm|submit|save|update|edit|change|proceed|continue|accept|agree|authorize|enable|upload|download|subscribe|send message|post|publish|follow|unfollow|like|share|comment|invite|block|report|connect|disconnect|revoke|subscription|membership|plan|renewal/i.test(label + " " + name);
@@ -285,8 +294,9 @@ function actOnPage(action, params) {
   let sensitiveHref = false;
   try {
     const linkUrl = new URL(rawHref);
-    sensitiveHref = [...linkUrl.searchParams.keys()].some(key =>
-      /token|auth|code|password|secret|session|state|key|credential|email|phone|mobile|address|username|account/i.test(key));
+    sensitiveHref = [...linkUrl.searchParams.entries()].some(([key, value]) =>
+      /token|auth|code|password|secret|session|state|key|credential|email|phone|mobile|address|username|account/i.test(key) ||
+      containsSensitiveQueryValue(value));
   } catch (_) {}
   const href = sensitiveHref ? "" : rawHref;
   const risky = /password|passcode|otp|secret|token|payment|checkout|purchase|buy now|delete|remove|unsubscribe|sign in|log in|register|account|transfer|withdraw|bank|card|cvv|confirm|submit|save|update|edit|change|proceed|continue|accept|agree|authorize|enable|upload|download|subscribe|send message|post|publish|follow|unfollow|like|share|comment|invite|block|report|connect|disconnect|revoke|subscription|membership|plan|renewal/i.test(label + " " + name);
