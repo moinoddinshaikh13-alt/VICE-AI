@@ -17,7 +17,7 @@ from typing import Any
 from vice.config import load_config, save_config_updates
 from vice import database
 from vice.ai import OllamaClient
-from vice.apps import discover_installed_games
+from vice.apps import discover_installed_games, get_discovered_game_names
 from vice.application_resolver import resolve_application as resolve_game_application
 from vice.app_catalog import (
     add_application_alias as add_catalog_alias,
@@ -29,6 +29,16 @@ from vice.app_catalog import (
     resolve_application_choice as resolve_catalog_choice,
     resolve_application_identity as resolve_catalog_identity,
 )
+
+def discover_application_records(refresh=False):
+    """Compatibility name routed to the independent canonical catalogue."""
+    return discover_canonical_apps(refresh=bool(refresh))
+
+
+def discover_applications(refresh=False):
+    """Compatibility name routed to the independent canonical catalogue."""
+    return discover_canonical_apps(refresh=bool(refresh))
+
 from .game_library import game_launch_identity, merge_game_entries
 from vice.policy import PolicyBroker
 from vice.cancellation import EmergencyStopCoordinator
@@ -1012,8 +1022,17 @@ class WindowsActionBroker:
         return bool(self._save_action_state(conversation_id, updates))
 
     def discover_apps(self, refresh=False):
-        """Return the independent canonical app catalogue; games stay in Gaming Mode."""
-        return discover_canonical_apps(refresh=bool(refresh))
+        """Return the independent canonical app catalogue with legacy game labels retained."""
+        records = discover_application_records(refresh=bool(refresh))
+        game_names = get_discovered_game_names()
+        for record in records:
+            is_game = bool(
+                record.get("is_game")
+                or str(record.get("name") or "").casefold() in game_names
+            )
+            record["is_game"] = is_game
+            record["category"] = "Installed game" if is_game else "Installed application"
+        return records
 
     def add_application_alias(self, name_or_id, alias, *, game=False, candidate_identity=""):
         if game:
