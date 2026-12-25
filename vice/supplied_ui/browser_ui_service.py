@@ -36,7 +36,7 @@ _SENSITIVE_LINK_ACTION = re.compile(
 )
 
 from vice import database
-from vice.browser_automation import BrowserAutomation
+from vice.browser_bridge_adapter import BrowserBridgeBrowser
 from vice.policy import PolicyBroker
 from vice.cancellation import EmergencyStopCoordinator
 
@@ -52,7 +52,7 @@ class BrowserWorkspaceService:
 
     def _ensure_browser(self):
         if self.browser is None:
-            self.browser = BrowserAutomation(cancellation_event=self.coordinator.snapshot().event)
+            self.browser = BrowserBridgeBrowser(cancellation_event=self.coordinator.snapshot().event)
         return self.browser
 
     @staticmethod
@@ -133,8 +133,8 @@ class BrowserWorkspaceService:
         return self._remember(self.policy.propose_browser_clear_profile(browser))
 
     def propose_close(self):
-        if self.browser is None or not self.browser.status().get("open"):
-            raise RuntimeError("No VICE-managed browser session is open.")
+        if self.browser is None:
+            raise RuntimeError("The VICE browser bridge has not been started.")
         proposal = self.policy.propose_browser_close()
         return self._execute_direct(proposal)
 
