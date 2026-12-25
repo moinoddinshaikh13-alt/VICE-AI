@@ -84,7 +84,7 @@ function inspectPage() {
     const href = sensitiveHref ? "" : rawHref;
     const risky = /password|passcode|otp|secret|token|payment|checkout|purchase|buy now|delete|remove|unsubscribe|sign in|log in|register|account|transfer|withdraw|bank|card|cvv|confirm|submit|save|update|edit|change|proceed|continue|accept|agree|authorize|enable|upload|download|subscribe|send message/i.test(label + " " + name);
     const sensitive = /password|pass|secret|token|auth|otp|code|email|e-mail|phone|mobile|card|cvv|cvc|ssn|bank|account|address|payment|user.?name/i.test(label + " " + name);
-    const safeButton = /^(menu|search|show more|show less|expand|collapse|next|previous|prev|filter|sort|refresh|open menu|close menu|view details|play(?:\\s+video)?(?:\\s+\\([^)]+\\))?|pause(?:\\s+video)?(?:\\s+\\([^)]+\\))?|your location|current location|tab|tabs)$/i.test(label.trim());
+    const safeButton = /^(menu|search|show more|show less|expand|collapse|next|previous|prev|filter|sort|refresh|open menu|close menu|view details|play(?:\s+video)?(?:\s+\([^)]+\))?|pause(?:\s+video)?(?:\s+\([^)]+\))?|your location|current location|tab|tabs)$/i.test(label.trim());
     const searchHost = /(^|\.)(google\.[a-z.]+|youtube\.com|bing\.com|duckduckgo\.com)$/.test(location.hostname);
     const form = el.closest("form");
     let action = null;
@@ -128,7 +128,7 @@ function actOnPage(action, params) {
   const href = sensitiveHref ? "" : rawHref;
   const risky = /password|passcode|otp|secret|token|payment|checkout|purchase|buy now|delete|remove|unsubscribe|sign in|log in|register|account|transfer|withdraw|bank|card|cvv|confirm|submit|save|update|edit|change|proceed|continue|accept|agree|authorize|enable|upload|download|subscribe|send message/i.test(label + " " + name);
   const sensitive = /password|pass|secret|token|auth|otp|code|email|e-mail|phone|mobile|card|cvv|cvc|ssn|bank|account|address|payment|user.?name/i.test(label + " " + name);
-  const safeButton = /^(menu|search|show more|show less|expand|collapse|next|previous|prev|filter|sort|refresh|open menu|close menu|view details|play(?:\\s+video)?(?:\\s+\\([^)]+\\))?|pause(?:\\s+video)?(?:\\s+\\([^)]+\\))?|your location|current location|tab|tabs)$/i.test(label.trim());
+  const safeButton = /^(menu|search|show more|show less|expand|collapse|next|previous|prev|filter|sort|refresh|open menu|close menu|view details|play(?:\s+video)?(?:\s+\([^)]+\))?|pause(?:\s+video)?(?:\s+\([^)]+\))?|your location|current location|tab|tabs)$/i.test(label.trim());
   const searchHost = /(^|\.)(google\.[a-z.]+|youtube\.com|bing\.com|duckduckgo\.com)$/.test(location.hostname);
   const form = el.closest("form");
   let formAction = null;
