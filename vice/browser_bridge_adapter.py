@@ -202,12 +202,18 @@ class BrowserBridgeBrowser:
         known = next((item for item in self.list_tabs() if int(item["id"]) == target), None)
         if known is None:
             raise BrowserAutomationError("That browser tab is no longer open.")
-        result = self._call("tabs.activate", tabId=target)
+        self._call("tabs.activate", tabId=target)
         self._check_cancelled()
         self._active_tab_id = target
-        self._current_url = str(result.get("url") or known.get("url") or "")
+        self._current_url = ""
+        self._active_restricted = False
         self._inventory.clear()
-        return {"tab_id": target, "url": self._current_url, "destination_verified": True}
+        active = self._active_tab()
+        return {
+            "tab_id": target, "url": self._current_url,
+            "restricted": bool(self._active_restricted),
+            "destination_verified": bool(active and int(active.get("id", -1)) == target),
+        }
 
     def close_tab(self, tab_id):
         target = int(tab_id)
