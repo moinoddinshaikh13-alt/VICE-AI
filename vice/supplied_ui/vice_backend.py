@@ -2837,7 +2837,6 @@ class WindowsActionBroker:
                         "Compound app search needs clarification",
                     )
                 try:
-                    from vice.app_catalog import application_identity_token
                     from vice.task_planner import TaskStep
                     app_record, search_url = search_plan
                     prepared = self.prepare_task_plan((
@@ -2869,7 +2868,6 @@ class WindowsActionBroker:
                         "Application names need clarification",
                     )
                 try:
-                    from vice.app_catalog import application_identity_token
                     from vice.task_planner import TaskStep
                     prepared = self.prepare_task_plan(tuple(
                         TaskStep(
@@ -2901,7 +2899,6 @@ class WindowsActionBroker:
             except Exception:
                 app_resolution = None
             if app_resolution is not None and app_resolution.status == "matched" and app_resolution.application:
-                from vice.app_catalog import application_identity_token
                 selected = app_resolution.application
                 app_name = str(selected.get("name") or selected.get("id") or "")
                 identity = str(selected.get('id') or '')
@@ -2910,10 +2907,9 @@ class WindowsActionBroker:
                     f"APP_LAUNCH:{identity}:{app_name}",
                 )
             if app_resolution is not None and app_resolution.status == "ambiguous":
-                from vice.app_catalog import application_identity_token
                 candidates = [
                     {
-                        "identity": application_identity_token(candidate.application),
+                        "identity": str(candidate.application.get('id') or ''),
                         "label": str(label)[:240],
                     }
                     for candidate, label in zip(app_resolution.matches, app_resolution.candidate_labels)
