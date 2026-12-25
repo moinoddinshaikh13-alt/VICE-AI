@@ -472,7 +472,7 @@ class BrowserWorkspaceService:
                         "media_count", "interaction_verified", "selected", "selected_label",
                         "selected_value", "checked", "toggled", "scroll_y", "scroll_height",
                         "direction", "key_pressed", "waited_ms", "wait_verified",
-                        "entered", "location_verified", "latitude", "longitude",
+                        "entered", "sensitive_field", "location_verified", "latitude", "longitude",
                         "accuracy_meters", "tab_closed",
                     )
                     if isinstance(result, dict) and key in result
