@@ -417,6 +417,34 @@ class BrowserBridgeBrowser:
         return {"url": self._current_url, "title": str(result.get("title") or ""),
                 "query_verified": True, "result_count": count}
 
+    def submit_form(self, element_id, expected_label):
+        self._assert_owner()
+        self._check_cancelled()
+        item = self._inventory.get(str(element_id))
+        if not item or not item.get("submit_allowed") or item.get("label") != expected_label:
+            raise BrowserAutomationError("That form submit control is not in the latest eligible inventory.")
+        action_url = self._validate_navigation_url(item.get("form_action") or self._current_url)
+        if self._host_alias_group(urlparse(action_url).hostname or "") != self._host_alias_group(
+            urlparse(self._current_url).hostname or ""
+        ):
+            raise BrowserAutomationError("VICE only permits same-site form submission.")
+        result = self._call(
+            "page.submit", tabId=self._active_tab_id,
+            elementId=str(element_id), expectedLabel=expected_label, timeout=25,
+        )
+        self._check_cancelled()
+        self._current_url = str(result.get("url") or self._current_url)
+        self._inventory.clear()
+        return {
+            "submission_attempted": bool(result.get("submission_attempted")),
+            "navigation_observed": bool(result.get("navigation_observed")),
+            "url": self._current_url,
+            "title": str(result.get("title") or ""),
+            "form_method": str(result.get("form_method") or item.get("form_method") or ""),
+            "form_action": action_url,
+            "interaction_verified": False,
+        }
+
     def select_option(self, element_id, expected_label, value):
         self._assert_owner()
         self._check_cancelled()
