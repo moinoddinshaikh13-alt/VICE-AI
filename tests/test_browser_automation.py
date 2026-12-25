@@ -37,6 +37,9 @@ class FakeBrowser:
     def is_domain_allowed(self, domain):
         return domain in self.allowed
 
+    def status(self):
+        return {"allowed_domains": sorted(self.allowed)}
+
 
 class BrowserPolicyTests(unittest.TestCase):
     def setUp(self):
@@ -57,6 +60,13 @@ class BrowserPolicyTests(unittest.TestCase):
             proposal = self.broker.propose_browser_navigate("https://example.com/", self.browser)
         self.assertEqual(proposal.operation, "browser_navigate")
         self.assertEqual(proposal.parameters, ("navigate", "https://example.com/"))
+
+    def test_navigation_to_new_domain_requires_approval_even_with_blank_active_tab(self):
+        self.browser.current_url = ""
+        self.browser.allowed = {"example.com"}
+        with patch("vice.browser.validate_public_url", return_value="https://outside.example/"):
+            with self.assertRaises(PermissionError):
+                self.broker.propose_browser_navigate("https://outside.example/", self.browser)
 
     def test_click_requires_latest_safe_inventory_and_allowlisted_host(self):
         # This policy unit test must not depend on live DNS or internet access.
