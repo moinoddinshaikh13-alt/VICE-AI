@@ -227,7 +227,7 @@ class BrowserWorkspaceService:
                     result = self.propose_history(action.target)
                 elif action.operation == "locate":
                     result = self._execute_direct(
-                        self.policy._create("browser_geolocate", "Current browser location", ["locate"])
+                        self.policy.propose_browser_geolocate(self._ensure_browser())
                     )
                 elif action.operation == "click":
                     result = self.propose_click(action.element_id)
