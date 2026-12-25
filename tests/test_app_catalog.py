@@ -38,6 +38,13 @@ class CanonicalIdentityTests(unittest.TestCase):
         self.assertEqual(len(records), 1)
         self.assertEqual(len(records[0]["launch_targets"]), 2)
 
+    def test_same_name_and_publisher_do_not_merge_conflicting_product_identities(self):
+        records = catalog._merge_candidates([
+            self.candidate("Photos", r"C:\Apps\Photos.exe", "Microsoft Corporation", "Microsoft Photos"),
+            self.candidate("Photos", r"C:\Apps\OneDrive.exe", "Microsoft Corporation", "OneDrive"),
+        ])
+        self.assertEqual(len(records), 2)
+
     def test_same_display_name_from_different_publishers_stays_distinct(self):
         records = catalog._merge_candidates([
             self.candidate("Editor", r"C:\VendorA\editor.exe", "Vendor A", "Editor A"),
@@ -134,6 +141,28 @@ class CanonicalIdentityTests(unittest.TestCase):
         result = catalog.resolve_application("Editor", records)
         self.assertEqual(result.status, "ambiguous")
         self.assertEqual(len(result.matches), 2)
+
+    def test_publisher_disambiguation_is_scoped_to_pending_candidates(self):
+        records = catalog._merge_candidates([
+            self.candidate("Editor", r"C:\A\editor.exe", "Vendor A", "Editor A"),
+            self.candidate("Editor", r"C:\B\editor.exe", "Vendor B", "Editor B"),
+        ])
+        pending = {"candidates": [{"identity": item["id"]} for item in records]}
+        chosen = catalog.resolve_application_choice("Vendor B", pending, records)
+        self.assertEqual(chosen.status, "matched")
+        self.assertEqual(chosen.application["publisher"], "Vendor B")
+        self.assertEqual(catalog.resolve_application("Vendor B", records).status, "not_found")
+
+    def test_canonical_id_remains_compatible_with_existing_approval_handoff(self):
+        record = catalog._merge_candidates([
+            self.candidate("Notepad", r"C:\Windows\notepad.exe", "Microsoft Corporation", "Notepad")
+        ])[0]
+        from vice.action_feedback import _app_launch_details
+        self.assertRegex(record["id"], r"^[a-f0-9]{64}$")
+        self.assertEqual(
+            _app_launch_details("APP_LAUNCH:" + record["id"] + ":Notepad"),
+            ("Notepad", record["id"]),
+        )
 
     def test_numbered_choice_is_bound_to_canonical_identity(self):
         records = catalog._merge_candidates([
