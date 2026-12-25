@@ -162,6 +162,25 @@ class BrowserBridgeAdapterTests(unittest.TestCase):
         self.assertEqual(active["id"], 2)
         self.assertEqual(self.browser.current_url, "https://two.example/")
 
+    def test_external_tab_switch_invalidates_old_page_element_ids(self):
+        self.browser.inspect()
+        self.assertIsNotNone(self.browser.describe_element("v1"))
+        self.fake.tabs = [
+            {"id": 2, "title": "Other page", "url": "https://other.example/",
+             "active": True, "focused": True, "windowId": 2},
+        ]
+        self.browser._active_tab()
+        self.assertIsNone(self.browser.describe_element("v1"))
+        self.assertEqual(self.browser.current_url, "https://other.example/")
+
+    def test_external_navigation_invalidates_old_page_element_ids(self):
+        self.browser.inspect()
+        self.assertIsNotNone(self.browser.describe_element("v1"))
+        self.fake.tabs[0]["url"] = "https://changed.example/"
+        self.browser._active_tab()
+        self.assertIsNone(self.browser.describe_element("v1"))
+        self.assertEqual(self.browser.current_url, "https://changed.example/")
+
     def test_no_focused_window_tab_fails_closed_without_falling_back(self):
         self.fake.tabs = [
             {"id": 1, "title": "Other Window", "url": "https://one.example/",
