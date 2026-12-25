@@ -60,9 +60,10 @@ function inspectPage() {
     const tag = el.tagName.toLowerCase();
     const text = ["input", "textarea", "select"].includes(tag) ? "" :
       (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim();
-    return (el.getAttribute("aria-label") || text ||
+    const associated = el.labels ? Array.from(el.labels).map(item => item.innerText || item.textContent || "").join(" ") : "";
+    return (el.getAttribute("aria-label") || associated || text ||
       el.getAttribute("placeholder") || el.getAttribute("title") ||
-      el.getAttribute("name") || "").slice(0, 160);
+      el.getAttribute("name") || "").replace(/\s+/g, " ").trim().slice(0, 160);
   };
   const nodes = Array.from(document.querySelectorAll(
     "a,button,input:not([type=file]):not([type=password]),textarea,select,[role=button]"
@@ -82,7 +83,7 @@ function inspectPage() {
         /token|auth|code|password|secret|session|state|key|credential/i.test(key));
     } catch (_) {}
     const href = sensitiveHref ? "" : rawHref;
-    const risky = /password|passcode|otp|secret|token|payment|checkout|purchase|buy now|delete|remove|unsubscribe|sign in|log in|register|account|transfer|withdraw|bank|card|cvv|confirm|submit|save|update|edit|change|proceed|continue|accept|agree|authorize|enable|upload|download|subscribe|send message/i.test(label + " " + name);
+    const risky = /password|passcode|otp|secret|token|payment|checkout|purchase|buy now|delete|remove|unsubscribe|sign in|log in|register|account|transfer|withdraw|bank|card|cvv|confirm|submit|save|update|edit|change|proceed|continue|accept|agree|authorize|enable|upload|download|subscribe|send message|post|publish|follow|unfollow|like|share|comment|invite|block|report|connect|disconnect|revoke/i.test(label + " " + name);
     const sensitive = /password|pass|secret|token|auth|otp|code|email|e-mail|phone|mobile|card|cvv|cvc|ssn|bank|account|address|payment|user.?name/i.test(label + " " + name);
     const safeButton = /^(menu|search|show more|show less|expand|collapse|next|previous|prev|filter|sort|refresh|open menu|close menu|view details|play(?:\s+video)?(?:\s+\([^)]+\))?|pause(?:\s+video)?(?:\s+\([^)]+\))?|your location|current location|tab|tabs)$/i.test(label.trim());
     const searchHost = /(^|\.)(google\.[a-z.]+|youtube\.com|bing\.com|duckduckgo\.com)$/.test(location.hostname);
@@ -95,13 +96,26 @@ function inspectPage() {
       ["q", "query", "search_query"].includes(name.toLowerCase()) && form &&
       (form.method || "get").toLowerCase() === "get" && action && action.origin === location.origin;
     const targetBlank = tag === "a" && (el.target === "_blank" || el.hasAttribute("download"));
-    const clickAllowed = !risky && !sensitiveHref && !targetBlank && !el.disabled &&
-      ((tag === "a" && /^https?:/i.test(href)) ||
-       ((tag === "button" && type === "button" && safeButton) ||
-        (el.getAttribute("role") === "button" && safeButton && !el.closest("form"))));
-    return {id, tag, type, label, name: name.slice(0, 80), href: href.slice(0, 500),
-      click_allowed: !!clickAllowed, type_allowed: !!typeAllowed,
-      search_allowed: !!searchAllowed, disabled: !!el.disabled};
+    const isButton = tag === "button" || el.getAttribute("role") === "button" ||
+      (tag === "input" && ["button", "submit"].includes(type));
+    const clickAllowed = !sensitiveHref && !targetBlank && !el.disabled &&
+      ((tag === "a" && /^https?:/i.test(href)) || isButton);
+    const selectAllowed = tag === "select" && !risky && !sensitive && !el.disabled;
+    const toggleAllowed = tag === "input" && ["checkbox", "radio"].includes(type) &&
+      !risky && !sensitive && !el.disabled;
+    const requiresApproval = !!(risky || isButton || (tag === "a" && targetBlank));
+    const options = selectAllowed ? Array.from(el.options).slice(0, 80).map(option => ({
+      label: (option.label || option.textContent || "").replace(/\s+/g, " ").trim().slice(0, 120),
+      value: String(option.value).slice(0, 120),
+      selected: !!option.selected,
+      disabled: !!option.disabled
+    })) : [];
+    return {id, tag, type, role: (el.getAttribute("role") || "").slice(0, 40),
+      label, name: name.slice(0, 80), href: href.slice(0, 500),
+      click_allowed: !!clickAllowed, requires_approval: requiresApproval,
+      type_allowed: !!typeAllowed, search_allowed: !!searchAllowed,
+      select_allowed: !!selectAllowed, toggle_allowed: !!toggleAllowed,
+      checked: toggleAllowed ? !!el.checked : false, options, disabled: !!el.disabled};
   });
   return {url: safePageUrl(), title: document.title.slice(0, 300),
     text: (document.body?.innerText || "").slice(0, 12000), elements};
@@ -164,7 +178,51 @@ function actOnPage(action, params) {
     }
     return {entered: true, submitted: action === "search"};
   }
+  if (action === "select") {
+    const fresh = inspectPage().elements.find(item => item.id === params.elementId);
+    if (!fresh?.select_allowed || tag !== "select" || !el.options)
+      throw new Error("This dropdown is no longer eligible for selection.");
+    const option = Array.from(el.options).find(item =>
+      !item.disabled && (String(item.value) === String(params.value) ||
+        (item.label || item.textContent || "").trim() === String(params.value)));
+    if (!option) throw new Error("The requested dropdown option is not available.");
+    el.value = option.value;
+    el.dispatchEvent(new Event("input", {bubbles: true}));
+    el.dispatchEvent(new Event("change", {bubbles: true}));
+    return {selected: true, selected_label: (option.label || option.textContent || "").trim(),
+      selected_value: String(option.value)};
+  }
+  if (action === "toggle") {
+    const fresh = inspectPage().elements.find(item => item.id === params.elementId);
+    if (!fresh?.toggle_allowed || !["checkbox", "radio"].includes(type))
+      throw new Error("This checkbox or radio control is no longer eligible.");
+    const desired = !!params.checked;
+    if (type === "radio" && !desired) throw new Error("A radio button cannot be unchecked independently.");
+    if (!!el.checked !== desired) {
+      el.click();
+    }
+    return {checked: !!el.checked, toggled: true};
+  }
   throw new Error("Unsupported page interaction.");
+}
+
+function scrollPage(direction, amount) {
+  const distance = Math.max(100, Math.min(1200, Number(amount) || 600));
+  if (direction === "top") window.scrollTo({top: 0, behavior: "instant"});
+  else if (direction === "bottom") window.scrollTo({top: document.documentElement.scrollHeight, behavior: "instant"});
+  else if (direction === "up") window.scrollBy({top: -distance, behavior: "instant"});
+  else if (direction === "down") window.scrollBy({top: distance, behavior: "instant"});
+  else throw new Error("Unsupported scroll direction.");
+  return {scroll_y: window.scrollY, scroll_height: document.documentElement.scrollHeight};
+}
+
+function pressPageKey(key) {
+  const allowed = new Set(["Tab", "Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"]);
+  if (!allowed.has(key)) throw new Error("That keyboard key may submit or change data and is not available for automatic use.");
+  const target = document.activeElement || document.body;
+  target.dispatchEvent(new KeyboardEvent("keydown", {key, bubbles: true}));
+  target.dispatchEvent(new KeyboardEvent("keyup", {key, bubbles: true}));
+  return {key_pressed: key, active_element: (target.getAttribute("aria-label") || target.tagName || "").slice(0, 100)};
 }
 
 async function waitForTab(tabId, timeout = 15000) {
@@ -294,6 +352,29 @@ async function runCommand(command) {
       return {tabId, url: sanitizeUrl(currentTab.url || ""), title: currentTab.title || "",
         navigation_observed: !!(navigation?.observed || navigation?.changed),
         ...media, ...(result.result || {})};
+    }
+    case "page.select":
+    case "page.toggle": {
+      const tabId = Number(p.tabId);
+      const action = command.operation.split(".")[1];
+      const [result] = await chrome.scripting.executeScript({
+        target: {tabId}, func: actOnPage, args: [action, p]
+      });
+      return {tabId, ...(result.result || {})};
+    }
+    case "page.scroll": {
+      const tabId = Number(p.tabId);
+      const [result] = await chrome.scripting.executeScript({
+        target: {tabId}, func: scrollPage, args: [p.direction, p.amount]
+      });
+      return {tabId, ...(result.result || {})};
+    }
+    case "page.keypress": {
+      const tabId = Number(p.tabId);
+      const [result] = await chrome.scripting.executeScript({
+        target: {tabId}, func: pressPageKey, args: [p.key]
+      });
+      return {tabId, ...(result.result || {})};
     }
     case "page.geolocate": {
       const tabId = Number(p.tabId);
