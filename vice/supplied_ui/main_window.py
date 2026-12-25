@@ -1062,6 +1062,7 @@ class ViceMainWindow(QMainWindow):
         self.browser_worker.completed.connect(self._on_browser_completed)
         self.browser_worker.failed.connect(self._on_browser_failed)
         self.browser_worker.start()
+        self._browser_poll_enabled = True
         self.browser_status_timer = QTimer(self)
         self.browser_status_timer.setInterval(4000)
         self.browser_status_timer.timeout.connect(self._refresh_browser_status_if_idle)
@@ -2423,7 +2424,7 @@ class ViceMainWindow(QMainWindow):
         self.browser_close_btn.clicked.connect(self._propose_browser_close)
         self.browser_reconnect_btn = QPushButton("Reconnect Extension")
         self.browser_reconnect_btn.setEnabled(False)
-        self.browser_reconnect_btn.clicked.connect(lambda: self._submit_browser("status"))
+        self.browser_reconnect_btn.clicked.connect(self._reconnect_browser_extension)
         for button in (
             self.browser_inspect_btn, self.browser_allow_btn, self.browser_stop_btn,
             self.browser_close_btn, self.browser_reconnect_btn,
@@ -2725,8 +2726,14 @@ class ViceMainWindow(QMainWindow):
     def _refresh_browser_status_if_idle(self):
         # Refresh focused-tab identity and extension heartbeat without queueing
         # status behind an active navigation, approval, or browser workflow.
+        if not self._browser_poll_enabled:
+            return
         if self._browser_requests or self._browser_workflow_requests:
             return
+        self._submit_browser("status")
+
+    def _reconnect_browser_extension(self):
+        self._browser_poll_enabled = True
         self._submit_browser("status")
 
     def _propose_browser_navigate(self):
@@ -3110,6 +3117,8 @@ class ViceMainWindow(QMainWindow):
             self._on_browser_element_selected(self.browser_elements_list.currentItem(), None)
             return
         if operation == "approve":
+            if result.get("operation") == "browser_close":
+                self._browser_poll_enabled = False
             self._browser_proposal = None
             self.browser_proposal_lbl.setText("No pending browser action.")
             workflow = result.get("workflow") if isinstance(result, dict) else None
