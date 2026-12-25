@@ -237,6 +237,8 @@ class BrowserWorkflowIntegrationTests(unittest.TestCase):
         client = FakePlannerClient([
             {"operation": "new_tab", "target": "https://outside.example/",
              "element_id": "", "text": "", "explanation": "Open a separate research tab."},
+            {"operation": "new_tab", "target": "https://outside.example/",
+             "element_id": "", "text": "", "explanation": "Open a separate research tab after approval."},
             {"operation": "done", "target": "", "element_id": "",
              "text": "", "explanation": "The new tab is open."},
         ])
