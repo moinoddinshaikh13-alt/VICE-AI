@@ -30,6 +30,7 @@ VICE must use the user's selected Chrome or Edge profile through the VICE extens
 - Click eligible links and controls; external domains require approval when not already allowed.
 - Fill eligible non-sensitive text fields without submitting.
 - Enter explicitly supplied contact details into eligible email/phone/address/name fields only after approval. Values must appear verbatim in the current user request; VICE does not infer them from memory or prior messages.
+- Submit eligible same-origin forms only after explicit approval; password/file forms and GET forms that could place contact details in the URL are excluded. Completion requires a recognized confirmation on the resulting page.
 - Select enabled native dropdown options.
 - Toggle eligible checkboxes, radio buttons and ARIA switches.
 - Scroll, use a restricted keyboard-navigation key set, and wait for dynamic content before reinspecting.
@@ -45,7 +46,7 @@ The following must not be silently automated or falsely reported as successful:
 - Passwords, one-time codes, API keys, session tokens, payment/card/bank credentials.
 - Private Gmail/email content (currently hidden by the privacy guard).
 - Arbitrary file upload/download and local-file access.
-- Form submission or other irreversible/state-changing operations that do not have a dedicated approval and verification path.
+- Arbitrary form submission outside the dedicated same-origin approval path; forms containing password or file inputs; submissions whose result has no recognizable confirmation.
 - CAPTCHA, anti-bot challenges, browser-internal pages, extension pages, and pages Chrome/Edge does not permit extensions to inspect.
 - Cross-origin embedded frames and custom/shadow-DOM controls that are not exposed through the current inspection path.
 - Actions whose target is stale, ambiguous, sensitive, or outside the approved public destination policy.
