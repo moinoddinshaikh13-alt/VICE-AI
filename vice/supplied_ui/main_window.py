@@ -4826,7 +4826,7 @@ class ViceMainWindow(QMainWindow):
         )
         if category == "browser-profile":
             warning = (
-                "This permanently deletes VICE's isolated browser profile, including stored cookies and site data. "
+                "This permanently deletes stored VICE browser-session data. "
                 "It does not affect your personal browser profile."
             )
         answer = QMessageBox.warning(
