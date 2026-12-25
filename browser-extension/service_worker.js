@@ -14,9 +14,9 @@ async function settings() {
 
 function containsSensitiveQueryValue(value) {
   const text = String(value || "");
-  return /\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b/i.test(text) ||
-    /\\b(?:\\+?\\d[\\d ().-]{8,}\\d)\\b/.test(text) ||
-    /\\b(?:\\d[ -]*?){13,19}\\b/.test(text);
+  return /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i.test(text) ||
+    /\b(?:\+?\d[\d ().-]{8,}\d)\b/.test(text) ||
+    /\b(?:\d[ -]*?){13,19}\b/.test(text);
 }
 
 function sanitizeUrl(raw) {
