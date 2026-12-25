@@ -379,7 +379,7 @@ def resolve_compound_app_search(request: str, available_applications):
             )
             if not website_request or not website_url:
                 return True, None
-            from vice.application_resolver import resolve_application
+            from vice.app_catalog import resolve_application
             resolution = resolve_application(app, available_applications)
             if resolution.status != "matched" or not resolution.application:
                 return True, None
@@ -409,7 +409,7 @@ def resolve_compound_app_search(request: str, available_applications):
     if site and site not in {"google", "youtube", "bing", "duckduckgo"}:
         return True, None
     site = site or "google"
-    from vice.application_resolver import resolve_application
+    from vice.app_catalog import resolve_application
     resolution = resolve_application(app, available_applications)
     if resolution.status != "matched" or not resolution.application:
         return True, None
@@ -433,7 +433,7 @@ def resolve_explicit_app_launch_result(request: str, available_applications, *, 
         "", target, flags=re.I,
     ).strip()
     target = re.sub(r"\s+for me$", "", target, flags=re.I).strip()
-    from vice.application_resolver import resolve_application
+    from vice.app_catalog import resolve_application
     return resolve_application(target, available_applications)
 
 
