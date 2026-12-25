@@ -650,6 +650,14 @@ def get_application_aliases(record: dict) -> tuple[str, ...]:
     fresh = apply_saved_aliases([dict(record)])[0]
     return tuple(fresh.get("aliases", ()))
 
+_APP_VARIANT_SUFFIXES = {"beta", "canary", "dev", "nightly", "preview", "insider", "legacy", "old"}
+
+
+def _variant_key(name: object) -> str:
+    tokens = normalize_name(name).split()
+    return next((token for token in reversed(tokens) if token in _APP_VARIANT_SUFFIXES), "stable")
+
+
 def _candidate_keys(candidate: dict) -> set[str]:
     keys = set()
     aumid = _safe_aumid(candidate.get("aumid") or candidate.get("package_id"))
@@ -675,7 +683,7 @@ def _candidate_keys(candidate: dict) -> set[str]:
             keys.add("path:" + path)
     product = normalize_name(candidate.get("product_name"))
     if product and publisher:
-        keys.add("product:" + product + "|" + publisher)
+        keys.add("product:" + product + "|" + publisher + "|" + _variant_key(candidate.get("name")))
     return keys
 
 def _canonical_id(keys: set[str], candidate: dict) -> str:
