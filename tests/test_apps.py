@@ -478,5 +478,24 @@ class CandidateMetadataCollisionTests(unittest.TestCase):
                 setattr(apps, name, value)
 
 
+class RegisteredHelperFilteringTests(unittest.TestCase):
+    def test_known_registered_helper_executables_are_not_discovered_as_apps(self):
+        helpers = (
+            "claude-ssh-askpass.exe", "WindowsPackageManagerServer.exe", "winget.exe",
+            "msoadfsb.exe", "msoasb.exe", "msoxmled.exe", "SDXHelper.exe",
+            "skypeserver.exe", "XboxPcAppAdminServer.exe",
+        )
+        for executable in helpers:
+            with self.subTest(executable=executable):
+                self.assertFalse(apps._is_safe_registered_app(
+                    "Ordinary Display Label", "C:/Program Files/Support/" + executable
+                ))
+
+    def test_redistributable_entries_are_not_safe_user_app_labels(self):
+        for label in ("Steamworks Common Redistributables", "Microsoft Visual C++ Redistributable"):
+            with self.subTest(label=label):
+                self.assertFalse(apps._is_safe_app_label(label))
+
+
 if __name__ == "__main__":
     unittest.main()
