@@ -267,6 +267,11 @@ class CanonicalIdentityTests(unittest.TestCase):
         self.assertIn("old notepad alias", applied["aliases"])
         self.assertIn("legacy packaged alias", applied["aliases"])
 
+    def test_legacy_name_to_command_mapping_is_adapted_without_old_resolver(self):
+        result = catalog.resolve_application("calc", {"Calculator": ["C:/Windows/calc.exe"]})
+        self.assertEqual(result.status, "matched")
+        self.assertEqual(result.application["name"], "Calculator")
+
     def test_known_aliases_are_preloaded_for_windows_apps(self):
         rows = [{
             "name": "Microsoft Store",
