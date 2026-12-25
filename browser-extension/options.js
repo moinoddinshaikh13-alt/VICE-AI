@@ -11,11 +11,14 @@ chrome.storage.local.get({token:"",enabled:false}).then(value => {
 document.getElementById("save").addEventListener("click", async () => {
   const value = token.value.trim();
   if (!enabled.checked) {
-    const removed = await chrome.permissions.remove(websiteAccess);
     await chrome.storage.local.set({token:value,enabled:false});
+    let removed = false;
+    try {
+      removed = await chrome.permissions.remove(websiteAccess);
+    } catch (_) {}
     status.textContent = removed
       ? "Browser connection disabled and optional website access revoked."
-      : "Browser connection disabled. No optional website access remained to revoke.";
+      : "Browser connection disabled. Optional website access was not present or could not be revoked.";
     return;
   }
   if (enabled.checked && value.length < 48) {
@@ -24,7 +27,10 @@ document.getElementById("save").addEventListener("click", async () => {
   }
   if (enabled.checked) {
     status.textContent = "Chrome or Edge may ask you to grant website access.";
-    const granted = await chrome.permissions.request(websiteAccess);
+    let granted = false;
+    try {
+      granted = await chrome.permissions.request(websiteAccess);
+    } catch (_) {}
     if (!granted) {
       status.textContent = "Website access was not granted. VICE remains disconnected.";
       await chrome.storage.local.set({token:value,enabled:false});
