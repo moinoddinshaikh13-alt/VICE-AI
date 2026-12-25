@@ -411,7 +411,12 @@ class BrowserBridgeBrowser:
                    expectedLabel=expected_label, text=value)
         self._check_cancelled()
         self._inventory.clear()
-        return f"Text entered into '{expected_label}'. VICE did not submit the form."
+        return {
+            "entered": True,
+            "interaction_verified": True,
+            "submitted": False,
+            "message": f"Text entered into '{expected_label}'. VICE did not submit the form.",
+        }
 
     def type_sensitive_text(self, element_id, expected_label, text):
         self._assert_owner()
