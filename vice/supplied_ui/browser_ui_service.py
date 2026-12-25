@@ -15,7 +15,7 @@ from PySide6.QtCore import QThread, Signal
 
 _ALLOWED_BROWSER_OPERATIONS = frozenset({
     "status", "propose_navigate", "propose_allow_domain", "propose_click",
-    "propose_type", "propose_search", "propose_history", "propose_select",
+    "propose_type", "propose_sensitive_type", "propose_search", "propose_history", "propose_select",
     "propose_toggle", "propose_scroll", "propose_keypress", "propose_wait", "propose_close",
     "propose_persistence", "propose_clear_profile", "inspect", "run_workflow",
     "approve", "reject", "emergency_stop", "resume",
@@ -135,6 +135,11 @@ class BrowserWorkspaceService:
         browser = self._ensure_browser()
         proposal = self.policy.propose_browser_type(str(element_id), str(text), browser)
         return self._execute_direct(proposal)
+
+    def propose_sensitive_type(self, element_id, text):
+        browser = self._ensure_browser()
+        proposal = self.policy.propose_browser_sensitive_type(str(element_id), str(text), browser)
+        return self._remember(proposal)
 
     def propose_search(self, element_id, text):
         browser = self._ensure_browser()
@@ -288,6 +293,8 @@ class BrowserWorkspaceService:
                     result = self.propose_search(action.element_id, action.text)
                 elif action.operation == "type":
                     result = self.propose_type(action.element_id, action.text)
+                elif action.operation == "type_sensitive":
+                    result = self.propose_sensitive_type(action.element_id, action.text)
                 elif action.operation == "select":
                     result = self.propose_select(action.element_id, action.text)
                 elif action.operation == "toggle":
@@ -380,7 +387,7 @@ class BrowserWorkspaceService:
                     "selected", "selected_label", "selected_value", "checked", "toggled",
                     "scroll_y", "scroll_height", "direction", "key_pressed",
                     "waited_ms", "wait_verified",
-                    "entered", "location_verified", "latitude", "longitude", "accuracy_meters",
+                    "entered", "sensitive_field", "location_verified", "latitude", "longitude", "accuracy_meters",
                     "tab_closed",
                 )
                 if isinstance(raw_result, dict) and key in raw_result
@@ -424,6 +431,8 @@ class BrowserWorkspaceService:
             result = browser.click(params[1], params[2], params[3])
         elif operation == "browser_type":
             result = browser.type_text(params[1], params[2], params[3])
+        elif operation == "browser_sensitive_type":
+            result = browser.type_sensitive_text(params[1], params[2], params[3])
         elif operation == "browser_search":
             result = browser.search(params[1], params[2], params[3])
         elif operation == "browser_select":
