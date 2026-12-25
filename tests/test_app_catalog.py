@@ -253,6 +253,7 @@ class CanonicalIdentityTests(unittest.TestCase):
         record = {
             "id": "app:new-canonical-id",
             "name": "Notepad",
+            "shortcut_paths": [r"C:\Users\Test\Start Menu\Programs\Notepad.lnk"],
             "launch_targets": [
                 {"cmd": [r"C:\Windows\System32\notepad.exe"], "priority": 1},
                 {"cmd": ["explorer.exe", r"shell:AppsFolder\Microsoft.WindowsNotepad_8wekyb3d8bbwe!App"], "priority": 20},
@@ -262,10 +263,12 @@ class CanonicalIdentityTests(unittest.TestCase):
         saved = {
             r"path:c:\windows\system32\notepad.exe": ["old notepad alias"],
             "aumid:microsoft.windowsnotepad_8wekyb3d8bbwe!app": ["legacy packaged alias"],
+            r"path:c:\users\test\start menu\programs\notepad.lnk": ["legacy shortcut alias"],
         }
         applied = catalog.apply_saved_aliases([record], saved)[0]
         self.assertIn("old notepad alias", applied["aliases"])
         self.assertIn("legacy packaged alias", applied["aliases"])
+        self.assertIn("legacy shortcut alias", applied["aliases"])
 
     def test_legacy_name_to_command_mapping_is_adapted_without_old_resolver(self):
         result = catalog.resolve_application("calc", {"Calculator": ["C:/Windows/calc.exe"]})
