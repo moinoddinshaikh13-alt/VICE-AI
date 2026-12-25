@@ -115,6 +115,8 @@ function inspectPage() {
     const formMethod = form ? (form.method || "get").toLowerCase() : "";
     const submitAllowed = !!(submitControl && form && action &&
       action.origin === location.origin && ["get", "post"].includes(formMethod) &&
+      !Array.from(action.searchParams.keys()).some(key =>
+        /token|auth|code|password|secret|session|state|key|credential|email|phone|mobile|address|username|account/i.test(key)) &&
       !form.querySelector('input[type="password"],input[type="file"]') &&
       !(formMethod === "get" && form.querySelector(
         'input[type="email"],input[type="tel"],input[name*="email" i],input[name*="phone" i],input[name*="address" i]'
