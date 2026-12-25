@@ -11,13 +11,17 @@ class BrowserBridgeServerTests(unittest.TestCase):
     def setUp(self):
         self.bridge = BrowserBridgeServer(port=0, token="test-token-" + ("x" * 48)).start()
         self.base = f"http://127.0.0.1:{self.bridge.port}"
+        self.client_id = "a" * 32
         self.addCleanup(self.bridge.shutdown)
+        self.request("/v1/heartbeat", method="POST", payload={}, token=self.bridge.token)
 
-    def request(self, path, *, method="GET", payload=None, token=None):
+    def request(self, path, *, method="GET", payload=None, token=None, client_id=None):
         data = None if payload is None else json.dumps(payload).encode("utf-8")
         headers = {}
         if token is not None:
             headers["Authorization"] = "Bearer " + token
+            headers["X-VICE-Client"] = client_id or self.client_id
+            headers["X-VICE-Browser"] = "Chrome"
         if data is not None:
             headers["Content-Type"] = "application/json"
         req = Request(self.base + path, data=data, headers=headers, method=method)
@@ -70,6 +74,14 @@ class BrowserBridgeServerTests(unittest.TestCase):
         command = self.bridge._commands.get_nowait()
         self.assertFalse(self.bridge._is_pending(command["id"]))
         self.assertFalse(self.bridge._claim_command({"id": command["id"]}))
+
+    def test_second_browser_profile_cannot_take_over_an_active_connection(self):
+        with self.assertRaises(HTTPError) as caught:
+            self.request(
+                "/v1/heartbeat", method="POST", payload={}, token=self.bridge.token,
+                client_id="b" * 32,
+            )
+        self.assertEqual(caught.exception.code, 409)
 
     def test_status_reports_loopback_port_and_connection_state(self):
         status = json.loads(self.request("/v1/status", token=self.bridge.token).read().decode("utf-8"))
