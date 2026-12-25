@@ -13,6 +13,7 @@ class FakeBridge:
         self.closed = False
         self.port = 47831
         self.submit_url = "https://example.com/thanks"
+        self.click_url = "https://example.com/docs"
 
     def start(self):
         return self
@@ -87,8 +88,9 @@ class FakeBridge:
                 }],
             }
         if operation == "page.click":
-            return {"tabId": p["tabId"], "url": "https://example.com/docs",
-                    "title": "Docs", "href": "https://example.com/docs"}
+            return {"tabId": p["tabId"], "url": self.click_url,
+                    "title": "Docs", "href": "https://example.com/docs",
+                    "navigation_observed": True, "clicked": True}
         if operation == "page.select":
             return {"selected": True, "selected_label": "India", "selected_value": "IN"}
         if operation == "page.toggle":
@@ -161,6 +163,13 @@ class BrowserBridgeAdapterTests(unittest.TestCase):
         self.assertEqual(snapshot["tables"][0]["caption"], "Data")
         self.assertEqual(snapshot["forms"][0]["label"], "Search")
         self.assertEqual(snapshot["tabs"][0]["id"], 1)
+
+    def test_external_link_redirect_is_reported_for_domain_approval(self):
+        self.browser.inspect()
+        self.fake.click_url = "https://outside.example.net/docs"
+        result = self.browser.click("v1", "Docs", "https://example.com/docs")
+        self.assertFalse(result["destination_verified"])
+        self.assertEqual(result["external_redirect_host"], "outside.example.net")
 
     def test_external_form_redirect_is_reported_for_domain_approval(self):
         self.browser.inspect()
