@@ -5,7 +5,7 @@ from urllib.parse import urlparse, quote_plus
 from .task_planner import resolve_known_website_request
 import re
 
-MAX_BROWSER_WORKFLOW_STEPS = 8
+MAX_BROWSER_WORKFLOW_STEPS = 12
 
 _SEARCH_DESTINATIONS = {
     "google": "https://www.google.com/search?q=",
@@ -144,7 +144,7 @@ class BrowserWorkflowPlanner:
 
     def next_action(self, request, page_snapshot, completed_actions, conversation_context=None):
         if len(completed_actions) >= MAX_BROWSER_WORKFLOW_STEPS:
-            return BrowserNextAction("unsupported", explanation="The browser workflow reached its eight-action safety limit before VICE could confirm the goal was complete.")
+            return BrowserNextAction("unsupported", explanation="The browser workflow reached its twelve-action safety limit before VICE could confirm the goal was complete.")
         if not completed_actions:
             website_request, website_url = resolve_known_website_request(request)
             if website_request:
