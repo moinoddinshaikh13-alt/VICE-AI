@@ -233,6 +233,21 @@ class BrowserWorkflowIntegrationTests(unittest.TestCase):
         self.addCleanup(self.db_log.stop)
         self.addCleanup(self.db_init.stop)
 
+    def test_workflow_fails_fast_with_clear_message_when_extension_is_disconnected(self):
+        client = FakePlannerClient({
+            "operation": "done", "target": "", "element_id": "",
+            "text": "", "explanation": "Nothing should run.",
+        })
+        service = BrowserWorkspaceService(planner_client=client)
+        service.browser = FakeBrowser()
+        service.browser.status = lambda: {"bridge_connected": False, "tabs": []}
+        try:
+            with self.assertRaisesRegex(RuntimeError, "browser extension is not connected"):
+                service.run_workflow("Open Google")
+            self.assertEqual(client.calls, [])
+        finally:
+            service.shutdown()
+
     def test_natural_website_request_runs_and_requires_inspected_completion(self):
         client = FakePlannerClient({
             "operation": "done",
