@@ -53,6 +53,8 @@ class SuppliedUISkillsIntegrationContractTests(unittest.TestCase):
         self.assertIn("title: sanitizeTitle(document.title, location.href)", extension)
         self.assertNotIn('title: "Private mail tab"', extension)
         self.assertIn("self._render_browser_tabs(status.get(\"tabs\") or [])", source)
+        self.assertIn("focused_row = -1", source)
+        self.assertIn("self.browser_tabs_list.setCurrentRow(focused_row)", source)
         self.assertIn("self.browser_tabs_list = QListWidget()", source)
         self.assertIn("self.browser_new_tab_btn", source)
         for control in (
@@ -88,7 +90,7 @@ class SuppliedUISkillsIntegrationContractTests(unittest.TestCase):
         extension = self.read("browser-extension/service_worker.js")
         manifest = self.read("browser-extension/manifest.json")
         options = self.read("browser-extension/options.js")
-        self.assertIn("mail\\.google\\.com|gmail\\.com", extension)
+        self.assertIn('"mail.google.com", "gmail.com"', extension)
         self.assertIn("[email redacted]", extension)
         self.assertIn("[sensitive value redacted]", extension)
         self.assertIn("optional_host_permissions", manifest)
