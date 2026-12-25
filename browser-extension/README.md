@@ -13,7 +13,12 @@ does not launch another Chromium instance and does not read browser profile file
 6. Open the extension's **Details → Extension options**, paste the token, enable
    the connection, and save.
 7. Return to VICE. The Browser workspace should show that the normal browser is
-   connected. The same extension package can be loaded in Chrome and Edge.
+   connected.
+
+Install and enable the extension in **one browser profile at a time**. Choose
+your Windows default browser (Chrome or Edge). If you want to switch browsers,
+disable the extension in the first browser before enabling it in the other;
+both browser instances must not poll the same VICE command queue concurrently.
 
 ## What the extension can access
 
