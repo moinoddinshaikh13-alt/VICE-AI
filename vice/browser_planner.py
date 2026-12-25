@@ -93,6 +93,13 @@ def is_browser_workflow_request(request, *, browser_open=False):
     text = str(request or "").strip()
     if not text or len(text) > 2000:
         return False
+    if re.fullmatch(
+        r"^\s*(?:please\s+)?open\s+(?:a\s+)?new\s+tab\s+(?:to|for)\s+"
+        r"(?:https?://[^\s]+|www\.[^\s]+|[A-Za-z0-9.-]+\.[A-Za-z]{2,}(?:/[^\s]*)?)"
+        r"\s*[.!?]*\s*$",
+        text, re.I,
+    ):
+        return True
     website_request, _website_url = resolve_known_website_request(text)
     if website_request or resolve_browser_search_url(text):
         return True
