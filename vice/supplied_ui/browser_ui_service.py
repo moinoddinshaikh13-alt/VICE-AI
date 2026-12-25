@@ -49,6 +49,7 @@ class BrowserWorkspaceService:
         self.browser = None
         self.policy = PolicyBroker(coordinator=self.coordinator)
         self._pending = {}
+        self._paused_workflow = None
         self._planner_client = planner_client
 
     def _ensure_browser(self):
@@ -85,7 +86,7 @@ class BrowserWorkspaceService:
     def _execute_direct(self, proposal):
         """Consume a validated proposal when the user directly invoked a safe browser control."""
         payload = self._remember(proposal)
-        result = self.approve(payload["action_id"], payload["fingerprint"])
+        result = self.approve(payload["action_id"], payload["fingerprint"], resume_workflow=False)
         result["auto_executed"] = True
         return result
 
@@ -193,7 +194,7 @@ class BrowserWorkspaceService:
             raise RuntimeError("Connect the VICE extension and open a website in your normal browser first.")
         return self.browser.inspect()
 
-    def run_workflow(self, request, context_messages=None):
+    def run_workflow(self, request, context_messages=None, _completed_actions=None, _page=None):
         """Execute a bounded, inspect-after-each-step browser workflow."""
         if self._planner_client is None:
             raise RuntimeError("Natural-language browser planning is unavailable in this session.")
@@ -204,8 +205,8 @@ class BrowserWorkspaceService:
         )
 
         planner = BrowserWorkflowPlanner(self._planner_client)
-        page = self._ensure_browser().inspect_optional()
-        completed = []
+        page = _page if _page is not None else self._ensure_browser().inspect_optional()
+        completed = list(_completed_actions or [])
         for _index in range(MAX_BROWSER_WORKFLOW_STEPS):
             self.coordinator.require_running()
             action = planner.next_action(
@@ -313,6 +314,13 @@ class BrowserWorkspaceService:
                     target_host = urlparse(str(item.get("href") or "")).hostname or ""
                 if target_host:
                     proposal = self.propose_allow_domain(target_host)
+                    self._paused_workflow = {
+                        "request": str(request),
+                        "context_messages": context_messages,
+                        "completed": list(completed),
+                        "resume_mode": "replan",
+                        "pending_action": None,
+                    }
                     return {
                         "state": "approval_required",
                         "verified": False,
@@ -323,6 +331,18 @@ class BrowserWorkspaceService:
                 raise
 
             if not result.get("auto_executed"):
+                self._paused_workflow = {
+                    "request": str(request),
+                    "context_messages": context_messages,
+                    "completed": list(completed),
+                    "resume_mode": "after_action",
+                    "pending_action": {
+                        "operation": action.operation,
+                        "target": action.target,
+                        "element_id": action.element_id,
+                        "explanation": action.explanation,
+                    },
+                }
                 return {
                     "state": "approval_required",
                     "verified": False,
@@ -381,7 +401,7 @@ class BrowserWorkspaceService:
             "url": page.get("url", "") if page else "",
         }
 
-    def approve(self, action_id, fingerprint):
+    def approve(self, action_id, fingerprint, resume_workflow=True):
         proposal = self._pending.pop(str(action_id), None)
         if proposal is None:
             raise PermissionError("This browser proposal is missing, expired, or already used.")
@@ -429,16 +449,44 @@ class BrowserWorkspaceService:
             result = {"message": "VICE disconnected. Your Chrome/Edge browser and tabs remain open."}
         else:
             raise PermissionError("Unsupported browser operation.")
-        return {"operation": operation, "result": result, "status": self.status()}
+        response = {"operation": operation, "result": result, "status": self.status()}
+        paused = self._paused_workflow if resume_workflow else None
+        if paused is not None:
+            self._paused_workflow = None
+            completed = list(paused.get("completed") or [])
+            if paused.get("resume_mode") == "after_action":
+                evidence = {
+                    key: result[key]
+                    for key in (
+                        "url", "title", "status", "query_verified", "result_count",
+                        "destination_verified", "navigation_attempted", "media_playing",
+                        "media_count", "interaction_verified", "selected", "selected_label",
+                        "selected_value", "checked", "toggled", "scroll_y", "scroll_height",
+                        "direction", "key_pressed", "waited_ms", "wait_verified",
+                        "entered", "location_verified", "latitude", "longitude",
+                        "accuracy_meters", "tab_closed",
+                    )
+                    if isinstance(result, dict) and key in result
+                }
+                pending_action = dict(paused.get("pending_action") or {})
+                completed.append({**pending_action, "result": evidence})
+            page = self.inspect()
+            response["workflow"] = self.run_workflow(
+                paused["request"], paused.get("context_messages"),
+                _completed_actions=completed, _page=page,
+            )
+        return response
 
     def reject(self, action_id):
         self._pending.pop(str(action_id), None)
+        self._paused_workflow = None
         self.policy.reject(str(action_id))
         return {"message": "Browser action rejected. No browser action was executed."}
 
     def emergency_stop(self):
         self.policy.stop()
         self._pending.clear()
+        self._paused_workflow = None
         if self.browser is not None:
             self.browser.cancel()
         return {"message": "Browser actions stopped by VICE Emergency Stop."}
@@ -458,6 +506,7 @@ class BrowserWorkspaceService:
             finally:
                 self.browser = None
                 self._pending.clear()
+                self._paused_workflow = None
 
 
 class BrowserTaskWorker(QThread):
