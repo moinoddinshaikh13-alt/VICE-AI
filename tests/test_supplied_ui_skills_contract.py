@@ -43,6 +43,8 @@ class SuppliedUISkillsIntegrationContractTests(unittest.TestCase):
         self.assertIn("sensitive_type_allowed", self.read("browser-extension/service_worker.js"))
         self.assertIn("submit_allowed", self.read("browser-extension/service_worker.js"))
         self.assertIn("page.submit", self.read("browser-extension/service_worker.js"))
+        self.assertIn("focus_changed", self.read("browser-extension/service_worker.js"))
+        self.assertIn("Object.getOwnPropertyDescriptor", self.read("browser-extension/service_worker.js"))
         self.assertIn("optional_host_permissions", self.read("browser-extension/manifest.json"))
 
     def test_browser_extension_privacy_and_optional_permission_contract(self):
