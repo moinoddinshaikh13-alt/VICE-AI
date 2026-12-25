@@ -261,6 +261,18 @@ class PolicyBroker:
             ["type", str(element_id), item.get("label", ""), value]
         )
 
+    def propose_browser_sensitive_type(self, element_id, text, browser):
+        value = str(text)
+        if not value or len(value) > 500:
+            raise ValueError("Text must contain 1–500 characters.")
+        item = browser.describe_element(element_id)
+        if not item or not item.get("sensitive_type_allowed"):
+            raise PermissionError("This contact field is not eligible for approved text entry.")
+        return self._create(
+            "browser_sensitive_type", browser.current_url,
+            ["type_sensitive", str(element_id), item.get("label", ""), value],
+        )
+
     def propose_browser_search(self, element_id, text, browser):
         value = str(text).strip()
         if not value or len(value) > 300:
