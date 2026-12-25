@@ -1079,7 +1079,6 @@ class ViceMainWindow(QMainWindow):
         self.mic_analyzer.levelsChanged.connect(self.orb.set_audio_levels)
         self.tts.amplitudeChanged.connect(self.orb.set_tts_amplitude)
         self._refresh_models()
-        self._refresh_apps()
         self._render_recent_chats()
         self._load_active_chat()
         self._render_reminders()
@@ -1179,7 +1178,6 @@ class ViceMainWindow(QMainWindow):
         nav_specs = [
             ("voice", "Voice"),
             ("chats", "Chats"),
-            ("applications", "Applications"),
             ("connectors", "Connectors"),
             ("skills", "Skills"),
             ("reminders", "Reminders"),
@@ -1212,7 +1210,7 @@ class ViceMainWindow(QMainWindow):
                 sub_lay.setSpacing(8)
 
                 # Match the primary navigation row geometry; do not make New Chat
-                # visually heavier than Applications, Connectors or Reminders.
+                # Keep the New Chat row visually consistent with other navigation items.
                 self.new_chat_btn = QPushButton("+ New Chat")
                 self.new_chat_btn.setObjectName("NavBtn")
                 self.new_chat_btn.setFixedHeight(42)
@@ -1294,7 +1292,6 @@ class ViceMainWindow(QMainWindow):
         self.stack.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
         self._build_voice_page()
         self._build_chats_page()
-        self._build_applications_page()
         self._build_connectors_page()
         self._build_skills_page()
         self._build_reminders_page()
