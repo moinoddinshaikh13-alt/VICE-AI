@@ -377,6 +377,13 @@ async function runCommand(command) {
       });
       return {tabId, ...(result.result || {})};
     }
+    case "page.wait": {
+      const milliseconds = Math.max(250, Math.min(10000, Number(p.milliseconds) || 1000));
+      await new Promise(resolve => setTimeout(resolve, milliseconds));
+      const tab = await chrome.tabs.get(Number(p.tabId));
+      return {waited_ms: milliseconds, url: sanitizeUrl(tab.url || ""), title: tab.title || "",
+        wait_verified: true};
+    }
     case "page.geolocate": {
       const tabId = Number(p.tabId);
       const [result] = await chrome.scripting.executeScript({
