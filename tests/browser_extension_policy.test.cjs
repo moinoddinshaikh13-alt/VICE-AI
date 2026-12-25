@@ -262,3 +262,108 @@ test("tab and page titles hide webmail identity and redact common personal data"
     "Mail site (content hidden)"
   );
 });
+
+test("multi-tab commands create, activate, navigate and close the exact Chrome tab", async () => {
+  const tabState = new Map([
+    [7, {id: 7, windowId: 1, url: "https://example.com/start", title: "Start", status: "complete"}],
+    [8, {id: 8, windowId: 1, url: "https://youtube.com/", title: "YouTube", status: "complete"}]
+  ]);
+  let nextId = 9;
+  const calls = [];
+  const context = loadWorker({});
+  context.chrome.tabs = {
+    query: async () => Array.from(tabState.values()),
+    get: async id => {
+      const tab = tabState.get(Number(id));
+      if (!tab) throw new Error("No such tab");
+      return {...tab};
+    },
+    create: async options => {
+      const tab = {
+        id: nextId++, windowId: 1, url: options.url || "about:blank",
+        title: "Created tab", status: "complete", active: options.active !== false
+      };
+      tabState.set(tab.id, tab);
+      calls.push(["create", tab.id, options.url]);
+      return {...tab};
+    },
+    update: async (id, changes) => {
+      const tab = tabState.get(Number(id));
+      if (!tab) throw new Error("No such tab");
+      Object.assign(tab, changes);
+      if (changes.url) tab.status = "complete";
+      calls.push(["update", Number(id), changes]);
+      return {...tab};
+    },
+    remove: async id => {
+      if (!tabState.has(Number(id))) throw new Error("No such tab");
+      tabState.delete(Number(id));
+      calls.push(["remove", Number(id)]);
+    },
+    onUpdated: {addListener() {}, removeListener() {}}
+  };
+  context.chrome.windows = {
+    update: async (id, changes) => {
+      calls.push(["focus-window", id, changes]);
+      return {id, ...changes};
+    }
+  };
+
+  const created = await context.runCommand({
+    operation: "tabs.create", params: {url: "https://www.google.com/", active: true}
+  });
+  assert.equal(created.tabId, 9);
+  assert.equal(created.url, "https://www.google.com/");
+
+  const activated = await context.runCommand({
+    operation: "tabs.activate", params: {tabId: 8}
+  });
+  assert.equal(activated.activated, true);
+  assert.equal(activated.tabId, 8);
+  assert.ok(calls.some(call => call[0] === "focus-window" && call[1] === 1));
+
+  const navigated = await context.runCommand({
+    operation: "tabs.navigate", params: {tabId: 9, url: "https://www.google.com/search?q=nature"}
+  });
+  assert.equal(navigated.tabId, 9);
+  assert.equal(navigated.url, "https://www.google.com/search?q=nature");
+  assert.equal(navigated.status, "complete");
+
+  const closed = await context.runCommand({
+    operation: "tabs.close", params: {tabId: 9}
+  });
+  assert.equal(closed.closed, true);
+  assert.equal(tabState.has(9), false);
+  assert.equal(tabState.has(7), true);
+  assert.equal(tabState.has(8), true);
+  assert.deepEqual(
+    calls.filter(call => call[0] === "remove"),
+    [["remove", 9]]
+  );
+});
+
+test("multi-tab navigation rejects non-HTTP destinations before changing the tab", async () => {
+  const tabState = new Map([
+    [4, {id: 4, windowId: 1, url: "https://example.com/", title: "Example", status: "complete"}]
+  ]);
+  let updates = 0;
+  const context = loadWorker({});
+  context.chrome.tabs = {
+    get: async id => ({...tabState.get(Number(id))}),
+    update: async (id, changes) => {
+      updates += 1;
+      Object.assign(tabState.get(Number(id)), changes);
+      return {...tabState.get(Number(id))};
+    },
+    onUpdated: {addListener() {}, removeListener() {}}
+  };
+  await assert.rejects(
+    context.runCommand({
+      operation: "tabs.navigate", params: {tabId: 4, url: "file:///C:/private.txt"}
+    }),
+    /Only HTTP and HTTPS/
+  );
+  assert.equal(updates, 0);
+  assert.equal(tabState.get(4).url, "https://example.com/");
+});
+
