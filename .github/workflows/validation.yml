@@ -55,6 +55,11 @@ jobs:
         run: python -c "import faulthandler, sys, unittest; faulthandler.dump_traceback_later(300, repeat=True); suite=unittest.defaultTestLoader.discover('tests'); result=unittest.TextTestRunner(verbosity=2).run(suite); sys.exit(not result.wasSuccessful())"
       - name: Compile Python source
         run: python -m compileall -q main.py setup_model.py setup_wakeword_model.py setup_asr_models.py setup_vad_model.py scripts/voice_acceptance.py vice tests
+      - name: Validate browser extension scripts and manifest
+        run: |
+          node --check browser-extension/service_worker.js
+          node --check browser-extension/options.js
+          python -c "import json; json.load(open('browser-extension/manifest.json', encoding='utf-8'))"
 
   windows-security-tests:
     name: Windows Python ${{ matrix.python-version }} — SQLCipher, DPAPI and ACL
@@ -403,6 +408,12 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "Isolated PySide6 neural-orb lifecycle test failed." }
             & $py -X faulthandler -m unittest discover -s tests -v
             if ($LASTEXITCODE -ne 0) { throw "Packaged-source regression tests failed." }
+            node --check browser-extension/service_worker.js
+            if ($LASTEXITCODE -ne 0) { throw "Browser extension service worker syntax check failed." }
+            node --check browser-extension/options.js
+            if ($LASTEXITCODE -ne 0) { throw "Browser extension options syntax check failed." }
+            & $py -c "import json; json.load(open('browser-extension/manifest.json', encoding='utf-8'))"
+            if ($LASTEXITCODE -ne 0) { throw "Browser extension manifest validation failed." }
           }
           finally {
             Pop-Location
