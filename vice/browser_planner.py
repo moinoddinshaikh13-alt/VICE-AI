@@ -89,7 +89,7 @@ def is_explicit_browser_app_request(request):
 
 
 def is_browser_workflow_request(request, *, browser_open=False):
-    """Route explicit browser commands and general web tasks only with a live browser."""
+    """Route explicit browser tasks; website requests may bootstrap the default browser."""
     text = str(request or "").strip()
     if not text or len(text) > 2000:
         return False
@@ -99,6 +99,11 @@ def is_browser_workflow_request(request, *, browser_open=False):
     if re.fullmatch(
         r"^\s*(?:please\s+)?(?:open|visit|go\s+to|navigate\s+to)\s+"
         r"(?:https?://|www\.)[^\s]+\s*[.!?]*\s*$",
+        text, re.I,
+    ):
+        return True
+    if re.fullmatch(
+        r"^\s*(?:please\s+)?open\s+(?:a\s+)?new\s+tab\s*[.!?]*\s*$",
         text, re.I,
     ):
         return True
@@ -156,7 +161,9 @@ class BrowserWorkflowPlanner:
             website_request, website_url = resolve_known_website_request(request)
             if website_request:
                 if website_url:
-                    operation = "new_tab" if (page_snapshot or {}).get("tabs") else "navigate"
+                    active_url = str((page_snapshot or {}).get("url") or "")
+                    has_tabs = bool((page_snapshot or {}).get("tabs"))
+                    operation = "navigate" if active_url == "about:blank" or not has_tabs else "new_tab"
                     return BrowserNextAction(
                         operation, website_url,
                         explanation="Open the exact curated or explicitly supplied website destination without replacing an existing user tab."
@@ -200,7 +207,9 @@ class BrowserWorkflowPlanner:
                     and has_safe_search_field
                 )
                 if not reuse_current_search:
-                    operation = "new_tab" if (page_snapshot or {}).get("tabs") else "navigate"
+                    active_url = str((page_snapshot or {}).get("url") or "")
+                    has_tabs = bool((page_snapshot or {}).get("tabs"))
+                    operation = "navigate" if active_url == "about:blank" or not has_tabs else "new_tab"
                     return BrowserNextAction(
                         operation, search_url,
                         explanation="Open results for the exact query in a separate tab."
@@ -214,7 +223,9 @@ class BrowserWorkflowPlanner:
                 target = direct_url.group("url")
                 parsed = urlparse(target)
                 if parsed.scheme.lower() in {"http", "https"} and parsed.hostname and not parsed.username and not parsed.password:
-                    operation = "new_tab" if (page_snapshot or {}).get("tabs") else "navigate"
+                    active_url = str((page_snapshot or {}).get("url") or "")
+                    has_tabs = bool((page_snapshot or {}).get("tabs"))
+                    operation = "navigate" if active_url == "about:blank" or not has_tabs else "new_tab"
                     return BrowserNextAction(
                         operation, target,
                         explanation="Open the exact URL explicitly supplied by the user without replacing an existing tab."
