@@ -43,6 +43,11 @@ class BrowserBridgeServerTests(unittest.TestCase):
         ).read().decode("utf-8"))
         self.assertEqual(command["operation"], "tabs.list")
         self.assertEqual(command["params"], {"include_private": False})
+        claim = self.request(
+            "/v1/claim", method="POST", token=self.bridge.token,
+            payload={"id": command["id"]},
+        )
+        self.assertEqual(json.loads(claim.read().decode("utf-8")), {"claimed": True})
         response = self.request(
             "/v1/result", method="POST", token=self.bridge.token,
             payload={"id": command["id"], "result": {"tabs": [{"id": 3}]}},
@@ -58,6 +63,13 @@ class BrowserBridgeServerTests(unittest.TestCase):
             payload={"id": "not-pending", "result": {"ok": True}},
         )
         self.assertEqual(json.loads(response.read().decode("utf-8")), {"accepted": False})
+
+    def test_expired_command_cannot_be_claimed(self):
+        with self.assertRaises(TimeoutError):
+            self.bridge.execute("tabs.list", timeout=0.1)
+        command = self.bridge._commands.get_nowait()
+        self.assertFalse(self.bridge._is_pending(command["id"]))
+        self.assertFalse(self.bridge._claim_command({"id": command["id"]}))
 
     def test_status_reports_loopback_port_and_connection_state(self):
         status = json.loads(self.request("/v1/status", token=self.bridge.token).read().decode("utf-8"))
