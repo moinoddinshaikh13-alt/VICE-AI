@@ -626,9 +626,16 @@ def _merge_candidates(candidates: list[dict]) -> list[dict]:
         sources = set()
         package_ids = []
         for candidate in group:
-            label = _safe_label(candidate.get("name"))
-            if label and label.casefold() not in {x.casefold() for x in names}:
-                names.append(label)
+            candidate_labels = [candidate.get("name")]
+            raw_aliases = candidate.get("aliases", ())
+            if isinstance(raw_aliases, str):
+                raw_aliases = (raw_aliases,)
+            if isinstance(raw_aliases, (list, tuple, set)):
+                candidate_labels.extend(raw_aliases)
+            for raw_label in candidate_labels:
+                label = _safe_label(raw_label)
+                if label and label.casefold() not in {x.casefold() for x in names}:
+                    names.append(label)
             publisher = str(candidate.get("publisher") or "").strip()
             if publisher and publisher.casefold() not in {x.casefold() for x in publishers}:
                 publishers.append(publisher)
