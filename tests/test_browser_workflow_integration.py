@@ -72,6 +72,20 @@ class FakeBrowser:
             "destination_verified": self.destination_verified,
         }
 
+    def select_option(self, element_id, expected_label, value):
+        return {"selected": True, "selected_label": value, "selected_value": value,
+                "interaction_verified": True}
+
+    def toggle_control(self, element_id, expected_label, checked):
+        return {"checked": bool(checked), "toggled": True, "interaction_verified": True}
+
+    def scroll(self, direction, amount=600):
+        return {"scroll_y": 900, "scroll_height": 2400, "direction": direction,
+                "interaction_verified": True}
+
+    def press_key(self, key):
+        return {"key_pressed": key, "interaction_verified": True}
+
     def inspect_optional(self):
         return self.inspect() if self.current_url and not self.closed else None
 
@@ -270,6 +284,52 @@ class BrowserWorkflowIntegrationTests(unittest.TestCase):
             self.assertEqual(result["state"], "verified")
             self.assertTrue(result["verified"])
             self.assertEqual(service.browser.current_url, "https://www.youtube.com/")
+        finally:
+            service.shutdown()
+
+    def test_workflow_can_scroll_then_select_a_dropdown_option(self):
+        client = FakePlannerClient([
+            {"operation": "scroll", "target": "down", "element_id": "",
+             "text": "600", "explanation": "Scroll to the form."},
+            {"operation": "select", "target": "", "element_id": "v2",
+             "text": "India", "explanation": "Choose India."},
+            {"operation": "done", "target": "", "element_id": "",
+             "text": "", "explanation": "The country was selected."},
+        ])
+        service = BrowserWorkspaceService(planner_client=client)
+        service.browser = FakeBrowser()
+        service.browser.elements = [{
+            "id": "v2", "label": "Country", "tag": "select",
+            "select_allowed": True, "options": [
+                {"label": "India", "value": "IN", "disabled": False},
+            ],
+        }]
+        try:
+            result = service.run_workflow("Select India in the country dropdown")
+            self.assertEqual(result["state"], "verified")
+            self.assertEqual([item["operation"] for item in result["completed_actions"]],
+                             ["scroll", "select"])
+            self.assertTrue(result["completed_actions"][-1]["result"]["interaction_verified"])
+        finally:
+            service.shutdown()
+
+    def test_workflow_can_toggle_a_safe_checkbox(self):
+        client = FakePlannerClient([
+            {"operation": "toggle", "target": "on", "element_id": "v3",
+             "text": "", "explanation": "Enable dark mode."},
+            {"operation": "done", "target": "", "element_id": "",
+             "text": "", "explanation": "Dark mode was enabled."},
+        ])
+        service = BrowserWorkspaceService(planner_client=client)
+        service.browser = FakeBrowser()
+        service.browser.elements = [{
+            "id": "v3", "label": "Dark mode", "tag": "input",
+            "type": "checkbox", "toggle_allowed": True,
+        }]
+        try:
+            result = service.run_workflow("Enable dark mode")
+            self.assertEqual(result["state"], "verified")
+            self.assertTrue(result["completed_actions"][-1]["result"]["checked"])
         finally:
             service.shutdown()
 
