@@ -187,6 +187,8 @@ class BrowserBridgeBrowser:
         if not hasattr(self, "_vice_opened_tab_ids"):
             self._vice_opened_tab_ids = set()
         target = str(url or "about:blank")
+        if target != "about:blank" and self._navigation_count >= MAX_NAVIGATIONS:
+            raise BrowserAutomationError("Browser navigation limit reached.")
         if target != "about:blank":
             target = validate_public_url(target)
             host = (urlparse(target).hostname or "").lower().rstrip(".")
