@@ -74,7 +74,7 @@ class SuppliedUISkillsIntegrationContractTests(unittest.TestCase):
         self.assertIn("destination = f\" · {element.get('href')}\"", ui)
         self.assertIn("VISIBLE FORMS (field values are not shown)", ui)
         self.assertIn('QPushButton("Reconnect Extension")', ui)
-        self.assertIn("self.browser_reconnect_btn.clicked.connect(self._reconnect_browser_extension)", ui)
+        self.assertIn('self.browser_reconnect_btn.clicked.connect(lambda: self._submit_browser("reconnect"))', ui)
         self.assertIn("self._browser_poll_enabled = False", ui)
         self.assertIn("self._browser_poll_enabled = True", ui)
         self.assertIn("self.browser_status_timer.setInterval(4000)", ui)
