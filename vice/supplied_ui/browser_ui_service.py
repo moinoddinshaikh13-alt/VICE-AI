@@ -659,6 +659,53 @@ class BrowserWorkspaceService:
             raise PermissionError("Unsupported browser operation.")
         response = {"operation": operation, "result": result, "status": self.status()}
         paused = self._paused_workflow if resume_workflow else None
+        if operation == "browser_submit" and paused is None:
+            if isinstance(result, dict) and result.get("external_redirect_host"):
+                redirect_host = str(result["external_redirect_host"])
+                proposal = self.propose_allow_domain(redirect_host)
+                response["result"]["message"] = (
+                    f"The approved form submission redirected to {redirect_host}. "
+                    "VICE paused before inspecting that destination."
+                )
+                response["workflow"] = {
+                    "state": "approval_required",
+                    "verified": False,
+                    "message": response["result"]["message"],
+                    "proposal": proposal,
+                    "completed_actions": [],
+                }
+                return response
+            browser.wait_for_page(1000)
+            page = self.inspect()
+            confirmation = bool(re.search(
+                r"thank you|successfully submitted|submission received|response has been recorded|"
+                r"order confirmed|booking confirmed|application submitted|message sent|changes saved|"
+                r"your order has been placed|your message was sent|successfully sent",
+                str(page.get("text") or ""), re.I,
+            ))
+            response["result"]["submission_confirmed"] = confirmation
+            response["result"]["message"] = (
+                "VICE submitted the form and verified the page's confirmation."
+                if confirmation else
+                "VICE attempted the form submission but could not find a recognizable confirmation. "
+                "It did not claim the submission succeeded."
+            )
+            response["status"] = self.status()
+            response["workflow"] = {
+                "state": "verified" if confirmation else "unverified",
+                "verified": confirmation,
+                "message": response["result"]["message"],
+                "url": page.get("url", ""),
+                "title": page.get("title", ""),
+                "completed_actions": [{
+                    "operation": "submit",
+                    "result": {
+                        "submission_attempted": bool(result.get("submission_attempted")),
+                        "submission_confirmed": confirmation,
+                    },
+                }],
+            }
+            return response
         if paused is not None:
             self._paused_workflow = None
             completed = list(paused.get("completed") or [])
