@@ -285,6 +285,19 @@ class PolicyBroker:
             ["search", str(element_id), item.get("label", ""), value]
         )
 
+    def propose_browser_submit(self, element_id, browser):
+        item = browser.describe_element(element_id)
+        if not item or not item.get("submit_allowed"):
+            raise PermissionError("This form submit control is not eligible for approved submission.")
+        action_url = str(item.get("form_action") or "")
+        if not action_url:
+            raise PermissionError("The form destination could not be verified.")
+        return self._create(
+            "browser_submit", action_url,
+            ["submit", str(element_id), item.get("label", ""),
+             action_url, str(item.get("form_method") or "get")],
+        )
+
     def propose_browser_select(self, element_id, value, browser):
         selected = str(value)
         if not selected or len(selected) > 160:
