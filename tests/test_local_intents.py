@@ -170,10 +170,10 @@ class LocalIntentTests(unittest.TestCase):
                     self.assertEqual(resolve_local_query(question), expected)
 
     def test_routes_installed_apps_request(self):
-        with patch("vice.local_intents.discover_applications", return_value={"notepad": ["notepad.exe"], "calculator": ["calc.exe"]}):
+        with patch("vice.local_intents.discover_applications", return_value=[{"name": "Notepad"}, {"name": "Calculator"}]):
             result = resolve_local_query("List installed apps")
-        self.assertIn("- notepad", result)
-        self.assertIn("- calculator", result)
+        self.assertIn("- Notepad", result)
+        self.assertIn("- Calculator", result)
         self.assertIn("launch requires approval", result)
 
     def test_routes_running_apps_to_open_window_inventory(self):
@@ -191,7 +191,7 @@ class LocalIntentTests(unittest.TestCase):
                 installed.assert_not_called()
 
     def test_installed_apps_request_still_uses_application_inventory(self):
-        with patch("vice.local_intents.discover_applications", return_value={"notepad": ["notepad.exe"]}):
+        with patch("vice.local_intents.discover_applications", return_value=[{"name": "Notepad"}]):
             with patch("vice.local_intents.list_windows") as windows:
                 result = resolve_local_query("List installed apps")
         self.assertIn("- notepad", result)
