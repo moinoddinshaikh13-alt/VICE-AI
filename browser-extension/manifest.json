@@ -5,6 +5,7 @@
   "description": "Connects VICE to explicitly approved tabs in your existing Chrome or Edge profile.",
   "permissions": [
     "tabs",
+    "windows",
     "scripting",
     "storage",
     "alarms"
