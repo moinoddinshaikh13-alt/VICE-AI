@@ -39,7 +39,7 @@ VICE receives tab IDs, titles and URLs (with sensitive query parameters
 redacted), visible page text, headings, table rows, form metadata and inspected
 interactive controls. It does not send field values, password fields or saved
 credentials to the planner. Sensitive controls are excluded from automatic
-typing. Gmail page content remains hidden by default. The extension does not
+typing. Common webmail page content (Gmail, Outlook, Yahoo Mail and Proton Mail) remains hidden by default. The extension does not
 access saved passwords, export cookies, or read the browser profile database.
 
 ## Browser Agent capabilities and boundaries
