@@ -55,7 +55,7 @@ class SuppliedUISkillsIntegrationContractTests(unittest.TestCase):
         self.assertIn("[...action.searchParams.values()].some(value", extension)
         self.assertIn("redactText(option.label", extension)
         self.assertIn("document.baseURI || location.href", extension)
-        self.assertIn('form.getAttribute("formtarget")', extension)
+        self.assertIn('submitter.getAttribute("formtarget")', extension)
         self.assertIn("submitter.disabled", extension)
         self.assertIn("title: sanitizeTitle(document.title, location.href)", extension)
         self.assertNotIn('title: "Private mail tab"', extension)
