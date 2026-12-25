@@ -93,6 +93,22 @@ class BrowserWorkspaceService:
         proposal = self.policy.propose_browser_navigate(str(url), browser)
         return self._execute_direct(proposal)
 
+    def propose_new_tab(self, url):
+        browser = self._ensure_browser()
+        proposal = self.policy.propose_browser_navigate(str(url), browser, new_tab=True)
+        return self._execute_direct(proposal)
+
+    def propose_switch_tab(self, tab_id):
+        browser = self._ensure_browser()
+        return self._execute_direct(self.policy.propose_browser_switch_tab(tab_id, browser))
+
+    def propose_close_tab(self, tab_id):
+        browser = self._ensure_browser()
+        proposal = self.policy.propose_browser_close_tab(tab_id, browser)
+        if len(proposal.parameters) > 1 and proposal.parameters[1] == "vice_created":
+            return self._execute_direct(proposal)
+        return self._remember(proposal)
+
     def propose_allow_domain(self, domain):
         self._ensure_browser()
         return self._remember(self.policy.propose_browser_allow_domain(str(domain)))
@@ -201,6 +217,12 @@ class BrowserWorkspaceService:
             try:
                 if action.operation == "navigate":
                     result = self.propose_navigate(action.target)
+                elif action.operation == "new_tab":
+                    result = self.propose_new_tab(action.target)
+                elif action.operation == "switch_tab":
+                    result = self.propose_switch_tab(action.target)
+                elif action.operation == "close_tab":
+                    result = self.propose_close_tab(action.target)
                 elif action.operation == "history":
                     result = self.propose_history(action.target)
                 elif action.operation == "click":
@@ -249,7 +271,7 @@ class BrowserWorkspaceService:
                 else result
             )
             navigation_needs_verification = (
-                action.operation in {"navigate", "history"}
+                action.operation in {"navigate", "new_tab", "switch_tab", "history"}
                 or (
                     action.operation == "click"
                     and bool(raw_result.get("navigation_attempted"))
@@ -297,7 +319,11 @@ class BrowserWorkspaceService:
         browser = self._ensure_browser()
 
         if operation == "browser_navigate":
-            result = browser.navigate(params[1])
+            result = browser.open_new_tab(params[1]) if params[0] == "new_tab" else browser.navigate(params[1])
+        elif operation == "browser_tab_activate":
+            result = browser.switch_tab(params[0])
+        elif operation == "browser_tab_close":
+            result = browser.close_tab(params[0])
         elif operation == "browser_click":
             result = browser.click(params[1], params[2], params[3])
         elif operation == "browser_type":
