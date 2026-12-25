@@ -2417,7 +2417,12 @@ class ViceMainWindow(QMainWindow):
         self.browser_stop_btn.clicked.connect(self._cancel_browser_operation)
         self.browser_close_btn = QPushButton("Disconnect VICE")
         self.browser_close_btn.clicked.connect(self._propose_browser_close)
-        for button in (self.browser_inspect_btn, self.browser_allow_btn, self.browser_stop_btn, self.browser_close_btn):
+        self.browser_reconnect_btn = QPushButton("Reconnect Extension")
+        self.browser_reconnect_btn.clicked.connect(lambda: self._submit_browser("status"))
+        for button in (
+            self.browser_inspect_btn, self.browser_allow_btn, self.browser_stop_btn,
+            self.browser_close_btn, self.browser_reconnect_btn,
+        ):
             controls.addWidget(button)
         status_lay.addLayout(controls)
 
@@ -2821,6 +2826,7 @@ class ViceMainWindow(QMainWindow):
             self.browser_allow_btn, self.browser_close_btn,
         ):
             button.setEnabled(opened)
+        self.browser_reconnect_btn.setEnabled(not opened)
         for button in (self.browser_back_btn, self.browser_forward_btn, self.browser_reload_btn):
             button.setEnabled(opened)
         self.browser_clear_profile_btn.setEnabled(not opened and not self._browser_persistent)
