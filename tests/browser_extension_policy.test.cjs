@@ -367,3 +367,66 @@ test("multi-tab navigation rejects non-HTTP destinations before changing the tab
   assert.equal(tabState.get(4).url, "https://example.com/");
 });
 
+test("page inspection is self-contained in Chrome's injected isolated world and inventories Google search", () => {
+  const worker = loadWorker({});
+  const form = {
+    method: "get",
+    getAttribute: () => null
+  };
+  const searchInput = {
+    tagName: "INPUT",
+    type: "text",
+    name: "q",
+    value: "",
+    labels: [],
+    disabled: false,
+    readOnly: false,
+    isContentEditable: false,
+    target: "",
+    getBoundingClientRect: () => ({width: 420, height: 40}),
+    getAttribute: name => ({
+      type: "text",
+      name: "q",
+      placeholder: "Search",
+      "aria-label": "Search"
+    })[name] || null,
+    hasAttribute: () => false,
+    closest: selector => selector === "form" ? form : null
+  };
+  const document = {
+    title: "Google",
+    baseURI: "https://www.google.com/",
+    body: {innerText: "Google Search"},
+    forms: [],
+    querySelectorAll: selector => {
+      if (selector.startsWith("a,button,input")) return [searchInput];
+      return [];
+    }
+  };
+  const isolatedWorld = {
+    document,
+    location: {
+      href: "https://www.google.com/",
+      hostname: "www.google.com",
+      origin: "https://www.google.com"
+    },
+    URL,
+    getComputedStyle: () => ({display: "block", visibility: "visible"})
+  };
+
+  // Chrome serializes the injected function; deliberately do not copy any
+  // service-worker helper functions into this isolated execution context.
+  const snapshot = vm.runInNewContext(
+    "(" + worker.inspectPage.toString() + ")()",
+    isolatedWorld
+  );
+
+  assert.equal(snapshot.url, "https://www.google.com/");
+  assert.equal(snapshot.title, "Google");
+  assert.match(snapshot.text, /Google Search/);
+  assert.equal(snapshot.elements.length, 1);
+  assert.equal(snapshot.elements[0].name, "q");
+  assert.equal(snapshot.elements[0].type_allowed, true);
+  assert.equal(snapshot.elements[0].search_allowed, true);
+});
+
