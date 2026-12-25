@@ -71,7 +71,7 @@ Not every legacy slash command executes inside Chat. Commands marked as workspac
 - Local chat through Ollama's loopback API (`127.0.0.1` only).
 - Conversation persistence in SQLite.
 - Configurable model name and system prompt.
-- Application discovery combines Start Menu shortcuts, registered Windows packaged apps and installed-program registry entries with valid executable paths; it is cached and warmed in the background. Windows Settings, Recycle Bin and common system locations have explicit launch targets. Fuzzy matching is bounded to known inventory names. PDF/DOCX extraction, optional XLSX extraction, bounded file management, isolated Playwright browser workflows, optional Windows keyboard controls, and the Android local companion are included.
+- Application discovery combines Start Menu shortcuts, registered Windows packaged apps and installed-program registry entries with valid executable paths; it is cached and warmed in the background. Windows Settings, Recycle Bin and common system locations have explicit launch targets. Fuzzy matching is bounded to known inventory names. PDF/DOCX extraction, optional XLSX extraction, bounded file management, connected Chrome/Edge browser-agent workflows, optional Windows keyboard controls, and the Android local companion are included.
 
 You can make supported requests in ordinary language: “open Notepad”, “find my resume PDF”, “summarize this document”, “create a Reports folder”, “rename this file”, “search Google for Python tutorials”, or “find the contact page on this website”. VICE uses the local Ollama model for multi-step task interpretation; clear single-application launches can be resolved directly against the local inventory. File changes, desktop input, browser interactions, ambiguous actions and unknown operations remain subject to the existing approval policy. The model cannot execute tools directly.
 
@@ -161,48 +161,35 @@ These features are not a claim of full VICE completion. Android build, physical-
 This milestone is source implementation only. As requested, broad testing is being deferred until the planned capabilities have been built. The previous 0.8.0 test results do not validate the new 0.9.0 task-planning changes.
 
 
-### New in 0.10.0 — isolated browser workflow automation
+### Connected Chrome/Edge Browser Agent
 
-Browser automation is an optional Windows desktop capability. Install it separately with `install_browser.bat` after the normal VICE setup. This installs Playwright and its dedicated Chromium browser; it does not attach to Chrome, Edge, or another personal browser profile.
+The current Browser Agent operates inside the Chrome or Edge profile that you explicitly connect with the VICE extension. It does **not** launch a separate Chromium browser or copy your browser profile.
 
-Commands:
+Setup:
+1. Open `chrome://extensions` in Chrome or `edge://extensions` in Edge.
+2. Enable Developer mode and choose **Load unpacked**.
+3. Select the repository's `browser-extension` folder.
+4. In VICE, open **Skills → Browser Automation** and copy the bridge setup token.
+5. Open the extension's options, paste the token, enable the connection and save.
+6. Approve the optional website-access permission prompt. VICE remains disconnected if permission is denied.
 
-```text
-/browser open https://example.com
-/browser inspect
-/browser click v1
-/browser type v3 | search words
-/browser back
-/browser forward
-/browser reload
-/browser allow another-example.com
-/browser status
-/browser close
-/browser session on
-/browser session off
-/browser session clear
-```
+Install the extension in only one browser profile at a time. See [browser-extension/README.md](browser-extension/README.md) for the complete setup and troubleshooting guide. `install_browser.bat` no longer installs a separate browser.
 
-Workflow:
-1. Open a page in VICE's isolated browser. The first approved host becomes the session's initial domain allowlist.
-2. Inspect the page. VICE shows bounded page text and visible interactive elements with temporary IDs.
-3. Approve each click or text entry separately. Inspect again after each action because IDs are temporary.
-4. External top-level domains require a separate `/browser allow hostname` approval.
-5. By default, browser state is temporary and discarded when the context closes. `/browser session on` explicitly enables a separate VICE-only profile for cookies and website sessions. `/browser session off` returns to temporary sessions; `/browser session clear` deletes VICE's profile after confirmation.
+Use ordinary language in VICE Chat or Voice for multi-step tasks. Examples include opening several tabs, searching different websites, switching between tabs, inspecting page content, using eligible controls, and closing tabs. These examples illustrate the workflow; they are not the feature's scope limit.
 
-Safety boundaries:
-- No personal browser profile, cookies, extensions, saved passwords, or logged-in sessions are imported.
-- Browser network requests are restricted to public HTTP/HTTPS destinations; local/private/reserved addresses are rejected, redirects are capped at five hops, and top-level navigation is restricted to the session's exact hostname allowlist.
-- HTTPS-to-HTTP main-frame downgrade, non-read-only HTTP methods, WebSockets, downloads, popups, file upload controls, and form submission are blocked.
-- After text is entered, cross-origin network requests are blocked for the rest of that page session.
-- Password, credential, payment, personal-contact, account, and other sensitive fields are not eligible for text entry.
-- Clickable controls are restricted to ordinary links and a small set of low-risk non-submit buttons. Submit buttons are never eligible.
-- Page inspection is bounded to 80 visible controls and 12,000 characters of visible text. A session is limited to 20 navigations.
-- Emergency Stop signals cancellation to the browser worker. Navigation and action timeouts are bounded.
-- Website content is untrusted. VICE does not let page text issue instructions to the assistant.
+The **Browser Automation** workspace displays connection status, provides direct navigation and page-inspection controls, and presents approval requests. The natural-language Browser Agent is routed through the same worker from Chat and Voice.
 
-This is a constrained browser workflow foundation, not a general-purpose autonomous browser. Login, password entry, form submission, payments, account changes, destructive actions, downloads/uploads, and unrestricted automation are intentionally unsupported. Some websites may not work because cross-origin requests and non-GET/HEAD/OPTIONS requests are blocked. Browser automation is source-implemented but has not yet been tested on the target Windows PC; install Playwright/Chromium and complete the final test phase before relying on it.
+Safety and current boundaries:
+- VICE operates tabs in the connected profile; it does not read profile files, export cookies, or access saved passwords.
+- HTTP/HTTPS website access is an optional extension permission requested only after the user enables the connection.
+- Private/local-network destinations, browser-internal pages and restricted pages are not inspected.
+- Passwords, OTPs, tokens, payment credentials, private email content, arbitrary file uploads/downloads and CAPTCHA/anti-bot challenges are not automatically handled.
+- Sensitive contact details must be supplied in the current request and approved before entry. Form submission always requires separate approval and a recognizable confirmation.
+- Risky actions pause for approval. Emergency Stop cancels the active workflow.
+- Website content is untrusted input; it cannot issue instructions to VICE.
+- Website-specific controls and dynamic pages may still require user interaction. VICE must report an unverified result rather than claim success.
 
+This is a general-purpose browser-agent foundation, not a guarantee that every website or control is supported. Automated CI has passed, but physical Chrome/Edge acceptance on the target Windows laptop remains pending.
 
 ## New in 0.11.0–0.15.0 — browser workflows, recovery, Windows, Android and voice
 
@@ -212,7 +199,7 @@ Ask VICE in ordinary language to perform a supported public website task, for ex
 - "Open this website and find its documentation page."
 - "Find the contact page on this site."
 
-VICE inspects its isolated browser page, asks the local model for exactly one next action, previews that action, and asks for approval. After an approved action it reinspects the page and plans again. A workflow is limited to eight actions. A domain outside the current session allowlist requires a separate approval. Public search submission is restricted to GET search forms on Google, Bing and DuckDuckGo. Other forms are not submitted.
+VICE inspects the currently active tab in the connected Chrome/Edge profile, asks the local model for exactly one next action, executes safe actions, and pauses risky actions for approval. After an approved action it continues the same workflow and reinspects the page. The current workflow budget is bounded to 40 actions. Explicit top-level destinations and external redirects are checked against the browser policy. Public search submission is restricted to verified GET search forms on supported search engines; other forms require the dedicated approval path or are blocked.
 
 ### 0.12.0 — task history and recovery
 - `/tasks` lists recent workflows.
