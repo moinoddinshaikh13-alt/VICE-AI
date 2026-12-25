@@ -270,6 +270,24 @@ class CanonicalIdentityTests(unittest.TestCase):
         self.assertIn("legacy packaged alias", applied["aliases"])
         self.assertIn("legacy shortcut alias", applied["aliases"])
 
+    def test_user_aliases_persist_under_canonical_id(self):
+        record = {
+            "id": "a" * 64,
+            "name": "Example App",
+            "aliases": [],
+            "cmd": ["C:/Apps/Example.exe"],
+        }
+        saved = {}
+        def save(updates):
+            saved.clear()
+            saved.update(updates["vice_app_aliases"])
+        with patch("vice.config.load_config", return_value={"vice_app_aliases": {}}), patch(
+            "vice.config.save_config_updates", side_effect=save
+        ):
+            self.assertTrue(catalog.add_application_alias(record, "my example", [record]))
+        self.assertEqual(saved[record["id"]], ["my example"])
+        self.assertIn("my example", catalog.apply_saved_aliases([record], saved)[0]["aliases"])
+
     def test_legacy_name_to_command_mapping_is_adapted_without_old_resolver(self):
         result = catalog.resolve_application("calc", {"Calculator": ["C:/Windows/calc.exe"]})
         self.assertEqual(result.status, "matched")
