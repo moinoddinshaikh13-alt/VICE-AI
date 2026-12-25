@@ -2993,7 +2993,7 @@ class ViceMainWindow(QMainWindow):
             if operation_name == "browser_session_persistence":
                 explanation = "\nChanging this setting closes the current browser session and controls local cookie/site-data retention."
             elif operation_name == "browser_session_clear":
-                explanation = "\nThis permanently deletes the stored VICE browser profile, including saved cookies and site data."
+                explanation = "\nThis permanently deletes stored VICE browser-session data."
             self.browser_proposal_lbl.setText(
                 f"Pending: {operation_name}\nTarget: {result.get('target')}\nDetails: {details}"
                 f"{explanation}\nThis approval is one-use and expires automatically."
