@@ -2686,7 +2686,8 @@ class ViceMainWindow(QMainWindow):
         setup_token = str(status.get("setup_token") or "")
         if setup_token:
             self.browser_bridge_setup_lbl.setText("Extension setup token (copy this into the extension options):\n" + setup_token)
-        connection_text = "Connected to your normal browser" if opened else "Extension not connected · install it and enable the connection"
+        browser_name = str(status.get("connected_browser") or "browser")
+        connection_text = f"Connected to your {browser_name}" if opened else "Extension not connected · install it and enable the connection"
         for button in (self.browser_back_btn, self.browser_forward_btn, self.browser_reload_btn):
             button.setEnabled(opened)
         self.browser_clear_profile_btn.setEnabled(not opened and not self._browser_persistent)
