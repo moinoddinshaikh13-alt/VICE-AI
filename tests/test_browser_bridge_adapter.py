@@ -202,6 +202,38 @@ class BrowserBridgeAdapterTests(unittest.TestCase):
         self.assertIsNone(self.browser._active_tab_id)
         self.assertEqual(self.browser.current_url, "")
 
+    def test_all_element_interactions_reject_inventory_after_user_switches_tabs(self):
+        operations = [
+            (self.browser.type_text, ("v7", "Search term", "hello")),
+            (self.browser.type_sensitive_text, ("v4", "Email address", "person@example.com")),
+            (self.browser.search, ("v7", "Search term", "hello")),
+            (self.browser.submit_form, ("v6", "Submit application")),
+            (self.browser.select_option, ("v2", "Country", "India")),
+            (self.browser.toggle_control, ("v3", "Dark mode", True)),
+        ]
+        page_operations = {
+            "page.type", "page.type_sensitive", "page.search", "page.submit",
+            "page.select", "page.toggle",
+        }
+        for method, args in operations:
+            with self.subTest(method=method.__name__):
+                self.fake.tabs = [{
+                    "id": 1, "title": "Original", "url": "https://example.com/",
+                    "active": True, "focused": True, "windowId": 1,
+                }]
+                self.browser.inspect()
+                self.fake.tabs = [
+                    {"id": 1, "title": "Original", "url": "https://example.com/",
+                     "active": False, "focused": False, "windowId": 1},
+                    {"id": 3, "title": "User selected", "url": "https://other.example/",
+                     "active": True, "focused": True, "windowId": 2},
+                ]
+                before = len(self.fake.calls)
+                with self.assertRaises(Exception):
+                    method(*args)
+                new_calls = self.fake.calls[before:]
+                self.assertFalse(any(operation in page_operations for operation, _ in new_calls))
+
     def test_switch_tab_uses_existing_browser_tab(self):
         result = self.browser.switch_tab(1)
         self.assertTrue(result["destination_verified"])
