@@ -3050,9 +3050,48 @@ class ViceMainWindow(QMainWindow):
                 item = QListWidgetItem(f"{element.get('id')} · {label} · {', '.join(permissions) or 'read only'}")
                 item.setData(Qt.ItemDataRole.UserRole, element)
                 self.browser_elements_list.addItem(item)
-            self.browser_page_preview.setPlainText(
-                f"{result.get('title', '')}\n{result.get('url', '')}\n\n{result.get('text', '')}"
-            )
+            preview_parts = [
+                str(result.get("title") or ""),
+                str(result.get("url") or ""),
+            ]
+            headings = result.get("headings") or []
+            if headings:
+                preview_parts.extend(["", "PAGE HEADINGS"])
+                preview_parts.extend(
+                    f"{'#' * max(1, min(6, int(item.get('level') or 1)))} {item.get('text', '')}"
+                    for item in headings if isinstance(item, dict) and item.get("text")
+                )
+            tables = result.get("tables") or []
+            if tables:
+                preview_parts.extend(["", "VISIBLE TABLES"])
+                for index, table in enumerate(tables, 1):
+                    if not isinstance(table, dict):
+                        continue
+                    preview_parts.append(
+                        f"Table {index}: {table.get('caption') or 'Uncaptioned table'}"
+                    )
+                    for row in table.get("rows") or []:
+                        if isinstance(row, (list, tuple)):
+                            preview_parts.append(" | ".join(str(cell) for cell in row))
+            forms = result.get("forms") or []
+            if forms:
+                preview_parts.extend(["", "VISIBLE FORMS (field values are not shown)"])
+                for index, form in enumerate(forms, 1):
+                    if not isinstance(form, dict):
+                        continue
+                    preview_parts.append(
+                        f"Form {index}: {form.get('label') or 'Unlabelled form'} · "
+                        f"{str(form.get('method') or 'get').upper()}"
+                    )
+                    for field in form.get("fields") or []:
+                        if isinstance(field, dict):
+                            privacy = " · sensitive" if field.get("sensitive") else ""
+                            preview_parts.append(
+                                f"  {field.get('label') or field.get('name') or 'Field'} "
+                                f"({field.get('type') or 'field'}){privacy}"
+                            )
+            preview_parts.extend(["", "VISIBLE PAGE TEXT", str(result.get("text") or "")])
+            self.browser_page_preview.setPlainText("\n".join(preview_parts)[:20000])
             self.browser_status_lbl.setText(f"Inspected {result.get('url', '')} · {len(result.get('elements', []))} safe element(s)")
             self._on_browser_element_selected(self.browser_elements_list.currentItem(), None)
             return
