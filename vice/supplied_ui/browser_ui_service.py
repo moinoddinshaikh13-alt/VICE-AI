@@ -384,6 +384,41 @@ class BrowserWorkspaceService:
                 if isinstance(result, dict) and isinstance(result.get("result"), dict)
                 else result
             )
+            if action.operation == "click" and raw_result.get("external_redirect_host"):
+                evidence = {
+                    key: raw_result[key]
+                    for key in (
+                        "url", "title", "navigation_attempted", "destination_verified",
+                        "external_redirect_host",
+                    )
+                    if key in raw_result
+                }
+                completed.append({
+                    "operation": action.operation,
+                    "target": action.target,
+                    "element_id": action.element_id,
+                    "explanation": action.explanation,
+                    "result": evidence,
+                })
+                redirect_host = str(raw_result["external_redirect_host"])
+                proposal = self.propose_allow_domain(redirect_host)
+                self._paused_workflow = {
+                    "request": str(request),
+                    "context_messages": context_messages,
+                    "completed": list(completed),
+                    "resume_mode": "replan",
+                    "pending_action": None,
+                }
+                return {
+                    "state": "approval_required",
+                    "verified": False,
+                    "message": (
+                        "The clicked link redirected to another website. "
+                        "VICE paused before inspecting that destination."
+                    ),
+                    "proposal": proposal,
+                    "completed_actions": completed,
+                }
             if action.operation == "submit" and raw_result.get("external_redirect_host"):
                 evidence = {
                     key: raw_result[key]
