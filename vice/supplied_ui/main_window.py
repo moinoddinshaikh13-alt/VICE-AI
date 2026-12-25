@@ -2828,6 +2828,8 @@ class ViceMainWindow(QMainWindow):
                     permissions.append("search")
                 if element.get("select_allowed"):
                     permissions.append("select")
+                if element.get("submit_allowed"):
+                    permissions.append("submit (approval)")
                 if element.get("toggle_allowed"):
                     permissions.append("toggle")
                 if element.get("requires_approval"):
