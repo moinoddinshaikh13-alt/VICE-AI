@@ -10,6 +10,7 @@ class FakeBridge:
                       "active": True, "windowId": 1}]
         self.last_command = None
         self.closed = False
+        self.port = 47831
 
     def start(self):
         return self
