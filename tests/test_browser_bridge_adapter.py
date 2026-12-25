@@ -12,6 +12,7 @@ class FakeBridge:
         self.calls = []
         self.closed = False
         self.port = 47831
+        self.submit_url = "https://example.com/thanks"
 
     def start(self):
         return self
@@ -91,7 +92,7 @@ class FakeBridge:
             return {"entered": True, "sensitive_field": True}
         if operation == "page.submit":
             return {"submission_attempted": True, "navigation_observed": True,
-                    "url": "https://example.com/thanks", "title": "Thanks",
+                    "url": self.submit_url, "title": "Thanks",
                     "form_method": "post"}
         if operation == "page.scroll":
             return {"scroll_y": 900, "scroll_height": 2400}
@@ -155,6 +156,14 @@ class BrowserBridgeAdapterTests(unittest.TestCase):
         self.assertEqual(snapshot["tables"][0]["caption"], "Data")
         self.assertEqual(snapshot["forms"][0]["label"], "Search")
         self.assertEqual(snapshot["tabs"][0]["id"], 1)
+
+    def test_external_form_redirect_is_reported_for_domain_approval(self):
+        self.browser.inspect()
+        self.fake.submit_url = "https://payments.example.net/checkout"
+        result = self.browser.submit_form("v6", "Submit application")
+        self.assertTrue(result["submission_attempted"])
+        self.assertEqual(result["external_redirect_host"], "payments.example.net")
+        self.assertFalse(result["destination_verified"])
 
     def test_form_submission_requires_an_inspected_eligible_submit_control(self):
         self.browser.inspect()
