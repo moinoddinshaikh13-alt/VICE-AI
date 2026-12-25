@@ -273,7 +273,35 @@ class BrowserWorkflowPlanner:
             "recent_conversation_context": recent_context,
             "current_url": str(page.get("url", ""))[:500],
             "page_title": str(page.get("title", ""))[:200],
-            "visible_text": str(page.get("text", ""))[:5000],
+            "visible_text": str(page.get("text", ""))[:7000],
+            "headings": [
+                {"level": int(item.get("level", 0)), "text": str(item.get("text", ""))[:240]}
+                for item in (page.get("headings") or [])[:30] if isinstance(item, dict)
+            ],
+            "tables": [
+                {
+                    "caption": str(item.get("caption", ""))[:160],
+                    "rows": [
+                        [str(cell)[:180] for cell in row[:12]]
+                        for row in item.get("rows", [])[:12]
+                    ],
+                }
+                for item in (page.get("tables") or [])[:8] if isinstance(item, dict)
+            ],
+            "forms": [
+                {
+                    "label": str(item.get("label", ""))[:180],
+                    "method": str(item.get("method", ""))[:8],
+                    "fields": [
+                        {"name": str(field.get("name", ""))[:80],
+                         "type": str(field.get("type", ""))[:24],
+                         "label": str(field.get("label", ""))[:120],
+                         "sensitive": bool(field.get("sensitive"))}
+                        for field in item.get("fields", [])[:30] if isinstance(field, dict)
+                    ],
+                }
+                for item in (page.get("forms") or [])[:20] if isinstance(item, dict)
+            ],
             "safe_elements": safe_elements,
             "open_tabs": [
                 {
@@ -295,6 +323,7 @@ class BrowserWorkflowPlanner:
             "Use only element IDs from safe_elements. click requires click_allowed=true. "
             "type requires type_allowed=true and text up to 300 chars; it only fills a field and never submits. "
             "search requires search_allowed=true and is limited to GET search forms on Google, YouTube, Bing or DuckDuckGo. "
+            "Use headings and table rows to locate information and use scroll/wait followed by a fresh inspection when content is missing or still loading. "
             "select requires select_allowed=true and text must exactly match an enabled option label or value. "
             "toggle requires toggle_allowed=true and target must be on or off; never toggle sensitive controls. "
             "scroll target must be up, down, top or bottom; text may be a distance from 100 to 1200. "
