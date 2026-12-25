@@ -69,3 +69,18 @@ The browser workspace was rechecked after the default-browser integration expose
 - Browser extension direct multi-tab tests and worker lifecycle/startup-failure tests are included in the 2,274-test regression suite.
 
 **Still not accepted as complete:** physical Windows laptop acceptance and realistic multi-site browser acceptance remain outstanding. CI confirms automated regression and packaging health; it does not prove operation against the user's installed Chrome/Edge profile, actual sites, permissions and changing page content on the target laptop. The Browser Agent also retains documented boundaries for password/OTP entry, arbitrary file upload/download, CAPTCHA/anti-bot challenges, private Gmail content, browser-internal pages and unsupported cross-origin/custom controls. Do not advance to the next Phase 6 item until the remaining browser acceptance evidence and later target-device acceptance are complete.
+## Browser inspection defect correction — 2026-12-25
+
+During physical Chrome testing, VICE could connect, list the active Google tab and navigate, but the Inspect Page command returned an invalid extension result. The service-worker console also showed a transient local bridge fetch failure; explicit reconnect cleared that transport error, but inspection still returned zero safe elements / invalid result.
+
+Root cause found in the extension: chrome.scripting.executeScript serializes the injected inspection function into the page's isolated world. The inspection function referenced helper functions declared only in the extension service worker, which are not available in that isolated world. The injected function has now been made self-contained, including its URL/title privacy sanitizers, private-mail host guard and form-submission eligibility helper. The command handler now validates the returned snapshot and returns a specific actionable error if Chrome supplies no valid frame result, instead of allowing an undefined response to become a generic invalid-result error.
+
+Regression coverage added:
+- Execute the injected inspection function in a separate isolated VM context with no service-worker helpers.
+- Verify Google page title, URL, visible text and the q search field are inventoried.
+- Verify submit controls remain separately approval-gated and form eligibility still runs in the isolated context.
+- Run browser extension policy and options Node tests in fast CI (14 tests total).
+
+**Fast validation:** [Run #51803445427](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51803445427) passed on source commit 21871629bcf5396cc2d696e50aa04538711addda. Browser extension syntax/manifest checks passed; **14/14 Node extension tests passed**; the complete Python suite ran **2,274 tests, 19 skipped, zero failures**; Sherpa real-model keyword/acoustic smoke passed.
+
+**Remaining target-device check:** the fixed extension has not yet been reloaded into the user's Chrome and verified on the physical laptop. The current Chrome connection may still be using the previously downloaded extension code. Re-extract the latest branch ZIP and reload the unpacked browser-extension folder before repeating Google inspection. This physical test remains outstanding; do not mark Item 5 complete based on CI alone.
