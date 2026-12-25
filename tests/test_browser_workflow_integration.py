@@ -630,6 +630,43 @@ class BrowserWorkflowIntegrationTests(unittest.TestCase):
         finally:
             service.shutdown()
 
+    def test_manual_ui_form_submission_is_verified_before_reporting_success(self):
+        service = BrowserWorkspaceService(planner_client=FakePlannerClient([]))
+        service.browser = FakeBrowser()
+        service.browser.navigate("https://example.com/form")
+        service.browser.elements = [{
+            "id": "v6", "label": "Submit application", "tag": "button",
+            "type": "submit", "submit_allowed": True,
+            "form_action": "https://example.com/form", "form_method": "post",
+        }]
+        try:
+            proposal = service.propose_submit("v6")
+            result = service.approve(proposal["action_id"], proposal["fingerprint"])
+            self.assertEqual(result["workflow"]["state"], "verified")
+            self.assertTrue(result["result"]["submission_confirmed"])
+            self.assertIn("verified", result["result"]["message"])
+        finally:
+            service.shutdown()
+
+    def test_manual_ui_submission_pauses_before_inspecting_external_redirect(self):
+        service = BrowserWorkspaceService(planner_client=FakePlannerClient([]))
+        service.browser = FakeBrowser()
+        service.browser.navigate("https://example.com/form")
+        service.browser.external_redirect_host = "payments.example.net"
+        service.browser.elements = [{
+            "id": "v6", "label": "Submit application", "tag": "button",
+            "type": "submit", "submit_allowed": True,
+            "form_action": "https://example.com/form", "form_method": "post",
+        }]
+        try:
+            proposal = service.propose_submit("v6")
+            result = service.approve(proposal["action_id"], proposal["fingerprint"])
+            self.assertEqual(result["workflow"]["state"], "approval_required")
+            self.assertEqual(result["workflow"]["proposal"]["operation"], "browser_allow_domain")
+            self.assertEqual(service.browser.inspect_count, 0)
+        finally:
+            service.shutdown()
+
     def test_sensitive_contact_entry_cannot_reuse_values_from_prior_messages(self):
         client = FakePlannerClient([
             {"operation": "type_sensitive", "target": "", "element_id": "v5",
