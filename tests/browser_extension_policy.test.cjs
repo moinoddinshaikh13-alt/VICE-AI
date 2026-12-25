@@ -9,9 +9,14 @@ const source = fs.readFileSync(
   "utf8"
 );
 
-function loadWorker(document) {
+function loadWorker(document, {tabs = [], focusedTabId = null} = {}) {
   const noOpEvent = {addListener() {}};
   const chrome = {
+    tabs: {
+      query: async query => query.lastFocusedWindow
+        ? tabs.filter(tab => tab.id === focusedTabId)
+        : tabs
+    },
     storage: {
       local: {
         get: async defaults => ({...defaults}),
@@ -112,6 +117,28 @@ test("approved form submission rejects submitter-level external destinations and
   const sameOrigin = context.getFormSubmissionDetails(submitter({}), form);
   assert.equal(sameOrigin.allowed, true);
   assert.equal(sameOrigin.action.href, "https://example.com/submit");
+});
+
+
+test("tab inventory selects the active tab in the last-focused window and redacts webmail identity", async () => {
+  const tabs = [
+    {
+      id: 1, title: "Inbox person@example.com",
+      url: "https://mail.google.com/mail/u/0/#inbox/private-subject",
+      active: true, windowId: 1
+    },
+    {
+      id: 2, title: "Search for person@example.com",
+      url: "https://example.com/search", active: true, windowId: 2
+    }
+  ];
+  const context = loadWorker({}, {tabs, focusedTabId: 2});
+  const result = await context.runCommand({operation: "tabs.list"});
+  assert.equal(result.tabs[0].focused, false);
+  assert.equal(result.tabs[1].focused, true);
+  assert.equal(result.tabs[0].title, "Mail site (content hidden)");
+  assert.equal(result.tabs[0].url, "https://mail.google.com/");
+  assert.equal(result.tabs[1].title, "Search for [email redacted]");
 });
 
 test("tab and page titles hide webmail identity and redact common personal data", () => {
