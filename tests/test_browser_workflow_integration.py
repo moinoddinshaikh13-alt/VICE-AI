@@ -681,8 +681,10 @@ class BrowserWorkflowIntegrationTests(unittest.TestCase):
             "type": "email", "sensitive_type_allowed": True,
         }]
         try:
-            with self.assertRaisesRegex(PermissionError, "verbatim in the current user request"):
-                service.run_workflow("Fill the email field with the address I gave you earlier")
+            result = service.run_workflow("Fill the email field with the address I gave you earlier")
+            self.assertEqual(result["state"], "stopped")
+            self.assertFalse(result["verified"])
+            self.assertIn("verbatim in the current user request", result["message"])
         finally:
             service.shutdown()
 
