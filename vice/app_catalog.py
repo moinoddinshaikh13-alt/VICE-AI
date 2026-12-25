@@ -36,7 +36,9 @@ _BAD_LABEL = re.compile(
     r"maintenance|readme|documentation|release notes|crash reporter)\b", re.I
 )
 _BAD_EXE = re.compile(
-    r"^(?:unins\d*|uninstall(?:er)?|setup|installer|repair|.*updater|"
+    r"^(?:cmd|powershell|pwsh|wscript|cscript|mshta|rundll32|regsvr32|"
+    r"msiexec|installutil|reg|schtasks|taskkill|sc|net|net1|certutil|"
+    r"bitsadmin|unins\d*|uninstall(?:er)?|setup|installer|repair|.*updater|"
     r"maintenance(?:tool)?|crashpad_handler|crashreporter|werfault|wermgr|"
     r"winget|windowspackagemanagerserver)\.exe$", re.I
 )
@@ -102,7 +104,7 @@ def _path_key(value: object) -> str:
 
 def _valid_executable(value: object) -> str:
     raw = os.path.expandvars(str(value or "").strip().strip('"'))
-    if not raw or len(raw) > 2048:
+    if not raw or len(raw) > 2048 or raw.startswith(("\\\\", "//")):
         return ""
     if _BAD_EXE.fullmatch(ntpath.basename(raw)):
         return ""
