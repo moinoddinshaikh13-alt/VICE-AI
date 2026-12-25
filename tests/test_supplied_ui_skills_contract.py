@@ -20,7 +20,8 @@ class SuppliedUISkillsIntegrationContractTests(unittest.TestCase):
 
     def test_browser_workspace_reuses_isolated_browser_and_policy_approval(self):
         source = self.read("vice/supplied_ui/browser_ui_service.py")
-        self.assertIn("from vice.browser_automation import BrowserAutomation", source)
+        self.assertIn("from vice.browser_bridge_adapter import BrowserBridgeBrowser", source)
+        self.assertIn("self.browser = BrowserBridgeBrowser(", source)
         self.assertIn("from vice.policy import PolicyBroker", source)
         for operation in (
             "propose_browser_navigate", "propose_browser_click",
