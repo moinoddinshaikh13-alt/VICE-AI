@@ -142,7 +142,7 @@ function inspectPage() {
       (tag === "input" && ["checkbox", "radio"].includes(type)) ||
       ["checkbox", "radio", "switch"].includes(role)
     ) && !sensitive && !el.disabled;
-    const requiresApproval = !!(risky || isButton || (tag === "a" && targetBlank));
+    const requiresApproval = !!(risky || (isButton && !safeButton) || submitControl || (tag === "a" && targetBlank));
     const options = selectAllowed ? Array.from(el.options).slice(0, 80).map(option => ({
       label: (option.label || option.textContent || "").replace(/\s+/g, " ").trim().slice(0, 120),
       value: String(option.value).slice(0, 120),
