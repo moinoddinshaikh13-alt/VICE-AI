@@ -11,10 +11,10 @@ small{color:#aab5c8}#status{margin-top:16px}
 <body>
 <h1>VICE Real Browser Control</h1>
 <p>This extension lets VICE work in your existing Chrome or Edge profile. When you enable it, Chrome or Edge will ask for optional access to websites so VICE can inspect and operate pages. You can deny access to keep VICE disconnected.</p>
-<label for="token">Bridge token from VICE Settings → Browser</label>
+<label for="token">Bridge token from VICE Skills → Browser Automation</label>
 <input id="token" type="password" autocomplete="off" placeholder="Paste the VICE browser bridge token">
 <label><input id="enabled" type="checkbox" style="width:auto"> Enable VICE browser control</label>
-<p><small>Do not share this token. Website access is requested only after you press Save with the connection enabled. Disable the connection here to stop VICE from controlling browser tabs; remove the optional website permission in your browser's extension settings whenever you want.</small></p>
+<p><small>Do not share this token. Website access is requested only after you press Save with the connection enabled. Disabling the connection here also revokes the optional website permission.</small></p>
 <button id="save">Save connection</button><div id="status" role="status"></div>
 <script src="options.js"></script>
 </body></html>
