@@ -45,7 +45,7 @@ async function bridgeFetch(path, options = {}) {
 
 function inspectPage() {
   const safePageUrl = () => sanitizeUrl(location.href) || (location.origin + location.pathname);
-  if (/^(mail\\.google\\.com|gmail\\.com)$/.test(location.hostname.toLowerCase())) {
+  if (/^(mail\.google\.com|gmail\\.com)$/.test(location.hostname.toLowerCase())) {
     return {url: safePageUrl(), title: document.title.slice(0, 300),
       text: "Gmail content is hidden by VICE's browser privacy guard. Ask explicitly before inspecting email content.",
       elements: []};
@@ -76,10 +76,10 @@ function inspectPage() {
   const redactText = value => {
     let output = String(value || "");
     for (const secret of sensitiveValues) output = output.split(secret).join("[sensitive value redacted]");
-    output = output.replace(/\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b/gi, "[email redacted]");
-    output = output.replace(/\\b(?:\\+?\\d[\\d ().-]{8,}\\d)\\b/g, "[phone or account number redacted]");
-    output = output.replace(/\\b(?:\\d[ -]*?){13,19}\\b/g, "[card number redacted]");
-    return output.replace(/\\s+/g, " ").trim();
+    output = output.replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[email redacted]");
+    output = output.replace(/\b(?:\+?\d[\d ().-]{8,}\d)\b/g, "[phone or account number redacted]");
+    output = output.replace(/\b(?:\d[ -]*?){13,19}\b/g, "[card number redacted]");
+    return output.replace(/\s+/g, " ").trim();
   };
   const nodes = Array.from(document.querySelectorAll(
     "a,button,input:not([type=file]):not([type=password]),textarea,select," +
