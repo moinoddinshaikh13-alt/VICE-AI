@@ -71,6 +71,7 @@ class SuppliedUISkillsIntegrationContractTests(unittest.TestCase):
         self.assertIn('tables = result.get("tables") or []', ui)
         self.assertIn('forms = result.get("forms") or []', ui)
         self.assertIn("VISIBLE TABLES", ui)
+        self.assertIn('destination = f" · {element.get(\"href\")}"', ui)
         self.assertIn("VISIBLE FORMS (field values are not shown)", ui)
         self.assertIn('QPushButton("Reconnect Extension")', ui)
         self.assertIn('self.browser_reconnect_btn.clicked.connect(lambda: self._submit_browser("status"))', ui)
