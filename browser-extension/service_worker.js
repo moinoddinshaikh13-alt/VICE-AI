@@ -80,7 +80,7 @@ function inspectPage() {
     output = output.replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[email redacted]");
     output = output.replace(/\b(?:\+?\d[\d ().-]{8,}\d)\b/g, "[phone or account number redacted]");
     output = output.replace(/\b(?:\d[ -]*?){13,19}\b/g, "[card number redacted]");
-    return output.replace(/\s+/g, " ").trim();
+    return output.replace(/[ \t]+/g, " ").trim();
   };
   const nodes = Array.from(document.querySelectorAll(
     "a,button,input:not([type=file]):not([type=password]),textarea,select," +
