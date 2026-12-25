@@ -104,8 +104,6 @@ def _valid_executable(value: object) -> str:
     raw = os.path.expandvars(str(value or "").strip().strip('"'))
     if not raw or len(raw) > 2048:
         return ""
-    if ntpath.basename(raw).casefold() in {"explorer.exe"}:
-        return ""
     if _BAD_EXE.fullmatch(ntpath.basename(raw)):
         return ""
     if ntpath.splitext(raw)[1].casefold() not in {".exe", ".com"}:
@@ -153,6 +151,36 @@ def _run_powershell(script: str, *, timeout: int = 12, input_text: str | None = 
         return payload if isinstance(payload, list) else None
     except (OSError, subprocess.SubprocessError, TypeError, ValueError):
         return None
+
+def _file_metadata(paths: list[str]) -> dict[str, dict]:
+    """Read executable product identity in one bounded PowerShell batch."""
+    unique = list(dict.fromkeys(str(path) for path in paths if path))[:_MAX_CANDIDATES]
+    if not unique or sys.platform != "win32":
+        return {}
+    script = (
+        "$paths = ConvertFrom-Json -InputObject ([Console]::In.ReadToEnd()); "
+        "$out = foreach ($path in $paths) { try { "
+        "$item = Get-Item -LiteralPath ([string]$path) -ErrorAction Stop; "
+        "$v = $item.VersionInfo; "
+        "[pscustomobject]@{ path=[string]$path; product=[string]$v.ProductName; "
+        "company=[string]$v.CompanyName; description=[string]$v.FileDescription; "
+        "version=[string]$v.ProductVersion } "
+        "} catch { } }; $out | ConvertTo-Json -Compress"
+    )
+    rows = _run_powershell(script, timeout=20, input_text=json.dumps(unique))
+    result = {}
+    for row in rows or ():
+        if not isinstance(row, dict):
+            continue
+        key = _path_key(row.get("path"))
+        if not key:
+            continue
+        result[key] = {
+            "product_name": str(row.get("product") or row.get("description") or "").strip(),
+            "publisher": str(row.get("company") or "").strip(),
+            "version": str(row.get("version") or "").strip(),
+        }
+    return result
 
 def _package_metadata():
     script = (
@@ -372,6 +400,97 @@ def _discover_system_apps() -> list[dict]:
             })
     return rows
 
+def _legacy_alias_keys(record: dict) -> set[str]:
+    """Read old VICE alias keys without consulting the old resolver."""
+    keys = set()
+    for target in record.get("launch_targets", ()):
+        command = target.get("cmd") if isinstance(target, dict) else None
+        if not isinstance(command, (list, tuple)) or not command:
+            continue
+        parts = [str(value).strip() for value in command if str(value).strip()]
+        if not parts:
+            continue
+        if len(parts) > 1 and str(parts[1]).casefold().startswith("shell:appsfolder\\"):
+            keys.add("aumid:" + str(parts[1]).split("\\", 1)[-1].casefold())
+        else:
+            path = _path_key(parts[0])
+            if path:
+                keys.add("path:" + path + ((" args:" + " ".join(parts[1:]).strip()) if len(parts) > 1 else ""))
+    return keys
+
+def _config_aliases() -> dict:
+    try:
+        from vice.config import load_config
+        value = load_config().get("vice_app_aliases", {})
+    except Exception:
+        return {}
+    return value if isinstance(value, dict) else {}
+
+def _validated_alias(value: object) -> str:
+    alias = str(value or "").strip()
+    if not re.fullmatch(r"[\w][\w .+'()&-]{0,63}", alias, re.UNICODE):
+        raise ValueError("Use a short application alias containing letters, numbers, spaces or . + ' ( ) & -.")
+    return alias
+
+def apply_saved_aliases(records: list[dict], saved: dict | None = None) -> list[dict]:
+    aliases = saved if isinstance(saved, dict) else _config_aliases()
+    for record in records:
+        values = list(record.get("aliases") or ())
+        keys = {str(record.get("id") or ""), *_legacy_alias_keys(record)}
+        for key in keys:
+            raw = aliases.get(key, ())
+            if isinstance(raw, str):
+                raw = (raw,)
+            if isinstance(raw, (list, tuple, set)):
+                values.extend(str(item).strip() for item in raw if str(item).strip())
+        record["aliases"] = sorted(set(values), key=str.casefold)
+    return records
+
+def add_application_alias(record: dict, alias: str, records: list[dict]) -> bool:
+    value = _validated_alias(alias)
+    collision = resolve_application(value, records)
+    if collision.status == "ambiguous":
+        raise ValueError("That alias already matches multiple installed applications.")
+    if collision.status == "matched" and collision.application and collision.application.get("id") != record.get("id"):
+        raise ValueError("That alias already identifies a different installed application.")
+    from vice.config import load_config, save_config_updates
+    current = load_config().get("vice_app_aliases", {})
+    updated = dict(current) if isinstance(current, dict) else {}
+    key = str(record.get("id") or "")
+    values = list(updated.get(key, ())) if isinstance(updated.get(key, ()), (list, tuple)) else []
+    if value.casefold() not in {str(item).casefold() for item in values}:
+        values.append(value)
+    updated[key] = values
+    save_config_updates({"vice_app_aliases": updated})
+    return True
+
+def remove_application_alias(record: dict, alias: str) -> bool:
+    value = _validated_alias(alias)
+    from vice.config import load_config, save_config_updates
+    current = load_config().get("vice_app_aliases", {})
+    if not isinstance(current, dict):
+        return False
+    updated = dict(current)
+    changed = False
+    for key in {str(record.get("id") or ""), *_legacy_alias_keys(record)}:
+        values = updated.get(key)
+        if not isinstance(values, (list, tuple)):
+            continue
+        kept = [item for item in values if str(item).casefold() != value.casefold()]
+        if len(kept) != len(values):
+            changed = True
+            if kept:
+                updated[key] = kept
+            else:
+                updated.pop(key, None)
+    if changed:
+        save_config_updates({"vice_app_aliases": updated})
+    return changed
+
+def get_application_aliases(record: dict) -> tuple[str, ...]:
+    fresh = apply_saved_aliases([dict(record)])[0]
+    return tuple(fresh.get("aliases", ()))
+
 def _candidate_keys(candidate: dict) -> set[str]:
     keys = set()
     aumid = _safe_aumid(candidate.get("aumid") or candidate.get("package_id"))
@@ -503,7 +622,28 @@ def discover_applications(refresh: bool = False, progress_callback=None) -> list
         candidates.extend(_discover_system_apps())
         if len(candidates) > _MAX_CANDIDATES:
             candidates = candidates[:_MAX_CANDIDATES]
-        _CACHE = _merge_candidates(candidates)
+        executable_paths = []
+        for candidate in candidates:
+            for target in candidate.get("launch_targets", ()):
+                command = target.get("cmd") if isinstance(target, dict) else None
+                if isinstance(command, (list, tuple)) and command:
+                    path = _valid_executable(command[0])
+                    if path:
+                        executable_paths.append(path)
+        file_metadata = _file_metadata(executable_paths)
+        for candidate in candidates:
+            for target in candidate.get("launch_targets", ()):
+                command = target.get("cmd") if isinstance(target, dict) else None
+                if not isinstance(command, (list, tuple)) or not command:
+                    continue
+                metadata = file_metadata.get(_path_key(command[0]), {})
+                if metadata.get("product_name"):
+                    candidate.setdefault("product_name", metadata["product_name"])
+                if metadata.get("publisher"):
+                    candidate.setdefault("publisher", metadata["publisher"])
+                if metadata.get("version"):
+                    candidate.setdefault("version", metadata["version"])
+        _CACHE = apply_saved_aliases(_merge_candidates(candidates))
         _CACHE_AT = time.monotonic()
         if progress_callback:
             try:
