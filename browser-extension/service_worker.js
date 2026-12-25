@@ -45,7 +45,7 @@ async function bridgeFetch(path, options = {}) {
 
 function inspectPage() {
   const safePageUrl = () => sanitizeUrl(location.href) || (location.origin + location.pathname);
-  if (/^(mail\.google\.com|gmail\\.com)$/.test(location.hostname.toLowerCase())) {
+  if (/^(mail\.google\.com|gmail\.com)$/.test(location.hostname.toLowerCase())) {
     return {url: safePageUrl(), title: document.title.slice(0, 300),
       text: "Gmail content is hidden by VICE's browser privacy guard. Ask explicitly before inspecting email content.",
       elements: []};
