@@ -179,7 +179,8 @@ class BrowserBridgeBrowser:
                 self._active_tab()
             except Exception:
                 pass
-        return {"tab_id": target, "closed": bool(result.get("closed"))}
+        return {"tab_id": target, "closed": bool(result.get("closed")),
+                "tab_closed": bool(result.get("closed"))}
 
     def open_new_tab(self, url="about:blank"):
         self._assert_owner()
