@@ -284,6 +284,78 @@ class BrowserIntentRoutingTests(unittest.TestCase):
         self.assertEqual(action.operation, "new_tab")
         self.assertEqual(action.target, "about:blank")
 
+    def test_general_browser_research_requests_route_only_with_connected_browser(self):
+        from vice.browser_planner import is_browser_workflow_request
+        self.assertFalse(is_browser_workflow_request("Research the best laptops under 70000"))
+        self.assertTrue(is_browser_workflow_request(
+            "Research the best laptops under 70000", browser_open=True
+        ))
+        self.assertTrue(is_browser_workflow_request(
+            "Compare these three products", browser_open=True
+        ))
+
+    def test_planner_selects_only_an_inspected_enabled_dropdown_option(self):
+        response = {
+            "operation": "select", "target": "", "element_id": "v2",
+            "text": "India", "explanation": "Choose India."
+        }
+        page = {"url": "https://example.com/form", "title": "Form", "text": "",
+                "elements": [{"id": "v2", "label": "Country", "tag": "select",
+                              "click_allowed": False, "type_allowed": False,
+                              "search_allowed": False, "select_allowed": True,
+                              "toggle_allowed": False, "options": [
+                                  {"label": "India", "value": "IN", "disabled": False},
+                                  {"label": "Other", "value": "OT", "disabled": True},
+                              ]}]}
+        action = BrowserWorkflowPlanner(FakeClient(response)).next_action(
+            "Select India in the country dropdown", page, []
+        )
+        self.assertEqual(action.operation, "select")
+        self.assertEqual(action.text, "India")
+        page["elements"][0]["options"][0]["disabled"] = True
+        with self.assertRaisesRegex(ValueError, "not present"):
+            BrowserWorkflowPlanner(FakeClient(response)).next_action(
+                "Select India in the country dropdown", page, []
+            )
+
+    def test_planner_toggles_only_safe_inspected_checkbox_or_radio(self):
+        response = {
+            "operation": "toggle", "target": "on", "element_id": "v3",
+            "text": "", "explanation": "Enable the preference."
+        }
+        page = {"url": "https://example.com", "title": "Example", "text": "",
+                "elements": [{"id": "v3", "label": "Dark mode", "tag": "input",
+                              "type": "checkbox", "toggle_allowed": True,
+                              "click_allowed": False, "type_allowed": False,
+                              "search_allowed": False}]}
+        action = BrowserWorkflowPlanner(FakeClient(response)).next_action(
+            "Enable dark mode", page, []
+        )
+        self.assertEqual(action.operation, "toggle")
+        page["elements"][0]["toggle_allowed"] = False
+        with self.assertRaisesRegex(ValueError, "not eligible"):
+            BrowserWorkflowPlanner(FakeClient(response)).next_action(
+                "Enable dark mode", page, []
+            )
+
+    def test_planner_validates_scroll_direction_and_keyboard_allowlist(self):
+        page = {"url": "https://example.com", "title": "Example", "text": "", "elements": []}
+        scroll = BrowserWorkflowPlanner(FakeClient({
+            "operation": "scroll", "target": "bottom", "element_id": "",
+            "text": "600", "explanation": "Scroll to the bottom."
+        })).next_action("Scroll to the bottom", page, [])
+        self.assertEqual(scroll.operation, "scroll")
+        key = BrowserWorkflowPlanner(FakeClient({
+            "operation": "keypress", "target": "Tab", "element_id": "",
+            "text": "", "explanation": "Move to the next control."
+        })).next_action("Press Tab", page, [])
+        self.assertEqual(key.target, "Tab")
+        with self.assertRaisesRegex(ValueError, "disallowed keyboard"):
+            BrowserWorkflowPlanner(FakeClient({
+                "operation": "keypress", "target": "Enter", "element_id": "",
+                "text": "", "explanation": "Submit."
+            })).next_action("Press Enter", page, [])
+
     def test_planner_can_create_a_new_tab_without_replacing_existing_tabs(self):
         response = {
             "operation": "new_tab", "target": "https://www.youtube.com/",
