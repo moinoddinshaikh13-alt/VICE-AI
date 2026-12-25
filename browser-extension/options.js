@@ -15,11 +15,8 @@ document.getElementById("save").addEventListener("click", async () => {
     return;
   }
   if (enabled.checked) {
-    let granted = await chrome.permissions.contains(websiteAccess);
-    if (!granted) {
-      status.textContent = "Chrome or Edge will ask you to grant website access.";
-      granted = await chrome.permissions.request(websiteAccess);
-    }
+    status.textContent = "Chrome or Edge may ask you to grant website access.";
+    const granted = await chrome.permissions.request(websiteAccess);
     if (!granted) {
       status.textContent = "Website access was not granted. VICE remains disconnected.";
       await chrome.storage.local.set({token:value,enabled:false});
