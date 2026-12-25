@@ -15,6 +15,8 @@ class FakeBrowser:
         self.navigations = []
         self.elements = []
         self.page_text = "Visible page content"
+        self.external_redirect_host = ""
+        self.inspect_count = 0
 
     def is_domain_allowed(self, domain):
         return domain in self.allowed
@@ -50,6 +52,10 @@ class FakeBrowser:
         self.closed = True
         return {"tab_id": int(tab_id), "closed": True}
 
+    def allow_domain(self, domain):
+        self.allowed.add(domain)
+        return domain
+
     def describe_element(self, element_id):
         return next((item for item in self.elements if item.get("id") == element_id), None)
 
@@ -77,10 +83,13 @@ class FakeBrowser:
 
     def submit_form(self, element_id, expected_label):
         self.page_text = "Thank you. Your response has been recorded."
+        if self.external_redirect_host:
+            self.current_url = "https://" + self.external_redirect_host + "/checkout"
         return {
             "submission_attempted": True, "navigation_observed": True,
             "url": self.current_url, "title": "Submission complete",
-            "form_method": "post", "form_action": self.current_url,
+            "form_method": "post", "form_action": "https://example.com/form",
+            "external_redirect_host": self.external_redirect_host,
             "interaction_verified": False,
         }
 
@@ -111,6 +120,7 @@ class FakeBrowser:
         return self.inspect() if self.current_url and not self.closed else None
 
     def inspect(self):
+        self.inspect_count += 1
         return {
             "url": self.current_url,
             "title": "Example",
@@ -305,6 +315,37 @@ class BrowserWorkflowIntegrationTests(unittest.TestCase):
             self.assertEqual(result["state"], "verified")
             self.assertTrue(result["verified"])
             self.assertEqual(service.browser.current_url, "https://www.youtube.com/")
+        finally:
+            service.shutdown()
+
+    def test_external_form_redirect_requires_domain_approval_before_inspection(self):
+        client = FakePlannerClient([
+            {"operation": "submit", "target": "", "element_id": "v6",
+             "text": "", "explanation": "Submit the reviewed form."},
+            {"operation": "done", "target": "", "element_id": "",
+             "text": "", "explanation": "The destination confirms completion."},
+        ])
+        service = BrowserWorkspaceService(planner_client=client)
+        service.browser = FakeBrowser()
+        service.browser.navigate("https://example.com/form")
+        service.browser.external_redirect_host = "payments.example.net"
+        service.browser.elements = [{
+            "id": "v6", "label": "Submit application", "tag": "button",
+            "type": "submit", "submit_allowed": True,
+            "form_action": "https://example.com/form", "form_method": "post",
+        }]
+        try:
+            paused = service.run_workflow("Submit the form")
+            first = service.approve(paused["proposal"]["action_id"], paused["proposal"]["fingerprint"])
+            self.assertEqual(first["workflow"]["state"], "approval_required")
+            self.assertEqual(first["workflow"]["proposal"]["operation"], "browser_allow_domain")
+            self.assertEqual(service.browser.inspect_count, 1)
+            second_proposal = first["workflow"]["proposal"]
+            second = service.approve(
+                second_proposal["action_id"], second_proposal["fingerprint"]
+            )
+            self.assertEqual(second["workflow"]["state"], "verified")
+            self.assertEqual(service.browser.inspect_count, 2)
         finally:
             service.shutdown()
 
