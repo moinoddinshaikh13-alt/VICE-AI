@@ -81,3 +81,29 @@ test("submit controls cannot bypass the separately approved form-submit path", (
   assert.equal(clicked, false);
   assert.equal(submitted, false);
 });
+
+test("approved form submission rejects submitter-level external destinations and new-window targets", () => {
+  const context = loadWorker({});
+  const form = {
+    method: "post",
+    getAttribute: name => name === "action" ? "/submit" : null,
+    querySelector: () => null
+  };
+  const submitter = overrides => ({
+    getAttribute: name => overrides[name] ?? null
+  });
+
+  const external = context.getFormSubmissionDetails(
+    submitter({"formaction": "https://outside.example/collect"}), form
+  );
+  assert.equal(external.allowed, false);
+
+  const newWindow = context.getFormSubmissionDetails(
+    submitter({"formtarget": "_blank"}), form
+  );
+  assert.equal(newWindow.allowed, false);
+
+  const sameOrigin = context.getFormSubmissionDetails(submitter({}), form);
+  assert.equal(sameOrigin.allowed, true);
+  assert.equal(sameOrigin.action.href, "https://example.com/submit");
+});
