@@ -769,16 +769,24 @@ def resolve_application(query: str, records: list[dict] | None = None) -> Catalo
     if not needle:
         return CatalogResolution("not_found")
     inventory = records if records is not None else discover_applications()
-    exact = []
-    for item in inventory:
-        names = [item.get("name"), *(item.get("aliases") or ())]
-        if any(normalize_name(value) == needle for value in names):
-            exact.append(item)
-    unique = {str(item.get("id")): item for item in exact}
-    if len(unique) == 1:
-        return CatalogResolution("matched", next(iter(unique.values())))
-    if len(unique) > 1:
-        return CatalogResolution("ambiguous", matches=tuple(unique.values()))
+    exact_names = [
+        item for item in inventory
+        if normalize_name(item.get("name")) == needle
+    ]
+    unique_names = {str(item.get("id")): item for item in exact_names}
+    if len(unique_names) == 1:
+        return CatalogResolution("matched", next(iter(unique_names.values())))
+    if len(unique_names) > 1:
+        return CatalogResolution("ambiguous", matches=tuple(unique_names.values()))
+    exact_aliases = [
+        item for item in inventory
+        if any(normalize_name(value) == needle for value in (item.get("aliases") or ()))
+    ]
+    unique_aliases = {str(item.get("id")): item for item in exact_aliases}
+    if len(unique_aliases) == 1:
+        return CatalogResolution("matched", next(iter(unique_aliases.values())))
+    if len(unique_aliases) > 1:
+        return CatalogResolution("ambiguous", matches=tuple(unique_aliases.values()))
     scored = []
     for item in inventory:
         names = [item.get("name"), *(item.get("aliases") or ())]
