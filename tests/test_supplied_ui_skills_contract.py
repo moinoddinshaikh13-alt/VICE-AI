@@ -50,6 +50,10 @@ class SuppliedUISkillsIntegrationContractTests(unittest.TestCase):
         self.assertIn("focused: !!focusedTab", extension)
         self.assertIn("redactText(cell.innerText || cell.textContent || \"\")", extension)
         self.assertIn("redactText(form.getAttribute", extension)
+        self.assertIn("redactText(option.label", extension)
+        self.assertIn("document.baseURI || location.href", extension)
+        self.assertIn('form.getAttribute("formtarget")', extension)
+        self.assertIn("submitter.disabled", extension)
         self.assertIn("title: sanitizeTitle(document.title, location.href)", extension)
         self.assertNotIn('title: "Private mail tab"', extension)
         self.assertIn("self._render_browser_tabs(status.get(\"tabs\") or [])", source)
@@ -112,6 +116,8 @@ class SuppliedUISkillsIntegrationContractTests(unittest.TestCase):
         self.assertIn("[sensitive value redacted]", extension)
         self.assertIn("optional_host_permissions", manifest)
         self.assertIn("chrome.permissions.request", options)
+        self.assertIn("chrome.permissions.remove", options)
+        self.assertIn("tests/browser_extension_options.test.cjs", self.read(".github/workflows/validation.yml"))
         self.assertIn('input[type="password"]', extension)
 
     def test_browser_commands_share_chat_voice_and_native_browser_control_paths(self):
