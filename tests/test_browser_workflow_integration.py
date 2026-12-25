@@ -233,6 +233,29 @@ class BrowserWorkflowIntegrationTests(unittest.TestCase):
         self.addCleanup(self.db_log.stop)
         self.addCleanup(self.db_init.stop)
 
+    def test_unapproved_new_tab_domain_pauses_and_resumes_after_approval(self):
+        client = FakePlannerClient([
+            {"operation": "new_tab", "target": "https://outside.example/",
+             "element_id": "", "text": "", "explanation": "Open a separate research tab."},
+            {"operation": "done", "target": "", "element_id": "",
+             "text": "", "explanation": "The new tab is open."},
+        ])
+        service = BrowserWorkspaceService(planner_client=client)
+        service.browser = FakeBrowser()
+        service.browser.current_url = "https://example.com/"
+        service.browser.allowed.add("example.com")
+        try:
+            paused = service.run_workflow("Open a new tab for outside.example")
+            self.assertEqual(paused["state"], "approval_required")
+            self.assertEqual(paused["proposal"]["operation"], "browser_allow_domain")
+            approved = service.approve(
+                paused["proposal"]["action_id"], paused["proposal"]["fingerprint"]
+            )
+            self.assertEqual(approved["workflow"]["state"], "verified")
+            self.assertIn("https://outside.example/", service.browser.navigations)
+        finally:
+            service.shutdown()
+
     def test_workflow_fails_fast_with_clear_message_when_extension_is_disconnected(self):
         client = FakePlannerClient({
             "operation": "done", "target": "", "element_id": "",
