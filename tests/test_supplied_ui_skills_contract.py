@@ -50,7 +50,8 @@ class SuppliedUISkillsIntegrationContractTests(unittest.TestCase):
         self.assertIn("focused: !!focusedTab", extension)
         self.assertIn("redactText(cell.innerText || cell.textContent || \"\")", extension)
         self.assertIn("redactText(form.getAttribute", extension)
-        self.assertIn("title: \"Private mail tab\"", extension)
+        self.assertIn("title: sanitizeTitle(document.title, location.href)", extension)
+        self.assertNotIn('title: "Private mail tab"', extension)
         self.assertIn("self._render_browser_tabs(status.get(\"tabs\") or [])", source)
         self.assertIn("self.browser_tabs_list = QListWidget()", source)
         self.assertIn("self.browser_new_tab_btn", source)
@@ -68,6 +69,11 @@ class SuppliedUISkillsIntegrationContractTests(unittest.TestCase):
         self.assertIn("redactText(table.caption?.innerText", extension)
         adapter = self.read("vice/browser_bridge_adapter.py")
         self.assertIn('item.get("active") and item.get("focused")', adapter)
+        self.assertIn('"tabs": tabs', adapter)
+        self.assertIn('self._render_browser_tabs(status.get("tabs") or [])', self.read("vice/supplied_ui/main_window.py"))
+        self.assertIn('self._submit_browser("propose_new_tab", url=url)', self.read("vice/supplied_ui/main_window.py"))
+        self.assertIn('self._submit_browser("propose_switch_tab"', self.read("vice/supplied_ui/main_window.py"))
+        self.assertIn('self._submit_browser("propose_close_tab"', self.read("vice/supplied_ui/main_window.py"))
         self.assertNotIn('next((item for item in tabs if item.get("active")), None)', adapter)
 
     def test_browser_extension_privacy_and_optional_permission_contract(self):
