@@ -116,6 +116,51 @@ class ApplicationLibraryTests(unittest.TestCase):
         )
         self.assertEqual(len(merge_application_entries([standard, unicode])), 2)
 
+    def test_launch_argument_values_are_not_case_folded(self):
+        upper = {"name": "Browser Shortcut", "cmd": ["C:/Apps/browser.exe", "https://example.test/Case"]}
+        lower = {"name": "Browser Shortcut", "cmd": ["c:/apps/browser.exe", "https://example.test/case"]}
+        self.assertNotEqual(
+            application_launch_identity(upper),
+            application_launch_identity(lower),
+        )
+        self.assertEqual(len(merge_application_entries([upper, lower])), 2)
+
+    def test_shortcut_and_executable_merge_only_when_arguments_match(self):
+        shortcut = {
+            "name": "Google Chrome",
+            "cmd": ["C:/Start Menu/Chrome.lnk"],
+            "shortcut_target": "C:/Apps/Chrome/chrome.exe",
+            "shortcut_arguments": "--profile-directory=Default",
+        }
+        executable = {
+            "name": "Chrome",
+            "cmd": ["c:/apps/chrome/chrome.exe", "--profile-directory=Default"],
+        }
+        different_profile = {
+            "name": "Chrome Work",
+            "cmd": ["C:/Apps/Chrome/chrome.exe", "--profile-directory=Work"],
+        }
+        self.assertEqual(application_launch_identity(shortcut), application_launch_identity(executable))
+        self.assertEqual(len(merge_application_entries([shortcut, executable, different_profile])), 2)
+
+    def test_chrome_and_calculator_spoken_names_resolve_after_duplicate_route_merge(self):
+        from vice.application_resolver import resolve_application
+        entries = merge_application_entries([
+            {
+                "name": "Google Chrome", "cmd": ["C:/Apps/Chrome/chrome.exe"],
+                "aliases": ["Chrome Browser"],
+            },
+            {"name": "Chrome", "cmd": ["c:/apps/chrome/chrome.exe"]},
+            {"name": "Calculator", "cmd": ["C:/Windows/System32/calc.exe"]},
+            {"name": "Calc", "cmd": ["c:/windows/system32/calc.exe"]},
+        ])
+        self.assertEqual(len(entries), 2)
+        for query, expected in (("chrome", "Google Chrome"), ("Google Chrome", "Google Chrome"),
+                                ("calc", "Calculator"), ("Calculator", "Calculator")):
+            result = resolve_application(query, entries, aliases={})
+            self.assertEqual(result.status, "matched", query)
+            self.assertEqual(result.application["name"], expected)
+
     def test_same_executable_without_arguments_still_deduplicates(self):
         first = {"name": "Google Chrome", "cmd": ["C:/Apps/Chrome/chrome.exe"]}
         second = {"name": "Chrome", "cmd": ["c:/apps/chrome/chrome.exe"]}
