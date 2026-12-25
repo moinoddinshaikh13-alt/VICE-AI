@@ -87,6 +87,12 @@ class BrowserPolicyTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             self.broker.propose_browser_type("v3", "secret", self.browser)
 
+    def test_generic_browser_typing_rejects_credentials_and_personal_data(self):
+        for value in ("user@example.com", "password123", "4111 1111 1111 1111", "1234567890"):
+            with self.subTest(value=value):
+                with self.assertRaises(PermissionError):
+                    self.broker.propose_browser_type("v2", value, self.browser)
+
     def test_text_length_is_bounded(self):
         with self.assertRaises(ValueError):
             self.broker.propose_browser_type("v2", "x" * 501, self.browser)
