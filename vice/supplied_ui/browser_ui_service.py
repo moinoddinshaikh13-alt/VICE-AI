@@ -486,7 +486,7 @@ class BrowserWorkspaceService:
                     "scroll_y", "scroll_height", "direction", "key_pressed",
                     "waited_ms", "wait_verified", "submission_attempted",
                     "navigation_observed", "form_method", "form_action", "external_redirect_host",
-                    "entered", "sensitive_field", "location_verified", "latitude", "longitude", "accuracy_meters",
+                    "entered", "submitted", "sensitive_field", "location_verified", "latitude", "longitude", "accuracy_meters",
                     "tab_closed",
                 )
                 if isinstance(raw_result, dict) and key in raw_result
