@@ -11,8 +11,8 @@ chrome.storage.local.get({token:"",enabled:false}).then(value => {
 document.getElementById("save").addEventListener("click", async () => {
   const value = token.value.trim();
   if (!enabled.checked) {
-    await chrome.storage.local.set({token:value,enabled:false});
     const removed = await chrome.permissions.remove(websiteAccess);
+    await chrome.storage.local.set({token:value,enabled:false});
     status.textContent = removed
       ? "Browser connection disabled and optional website access revoked."
       : "Browser connection disabled. No optional website access remained to revoke.";
