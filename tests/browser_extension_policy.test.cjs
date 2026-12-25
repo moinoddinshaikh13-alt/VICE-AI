@@ -103,7 +103,25 @@ test("approved form submission rejects submitter-level external destinations and
   );
   assert.equal(newWindow.allowed, false);
 
+  const disabled = context.getFormSubmissionDetails({
+    disabled: true,
+    getAttribute: () => null
+  }, form);
+  assert.equal(disabled.allowed, false);
+
   const sameOrigin = context.getFormSubmissionDetails(submitter({}), form);
   assert.equal(sameOrigin.allowed, true);
   assert.equal(sameOrigin.action.href, "https://example.com/submit");
+});
+
+test("tab and page titles hide webmail identity and redact common personal data", () => {
+  const context = loadWorker({});
+  assert.equal(
+    context.sanitizeTitle("Receipt for person@example.com", "https://example.com/"),
+    "Receipt for [email redacted]"
+  );
+  assert.equal(
+    context.sanitizeTitle("Private message subject", "https://mail.google.com/mail/u/0/"),
+    "Mail site (content hidden)"
+  );
 });
