@@ -194,7 +194,7 @@ class LocalIntentTests(unittest.TestCase):
         with patch("vice.local_intents.discover_applications", return_value=[{"name": "Notepad"}]):
             with patch("vice.local_intents.list_windows") as windows:
                 result = resolve_local_query("List installed apps")
-        self.assertIn("- notepad", result)
+        self.assertIn("- Notepad", result)
         self.assertIn("launch requires approval", result)
         windows.assert_not_called()
 
