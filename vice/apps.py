@@ -78,7 +78,13 @@ def _record_application_candidate(name, command, **metadata):
         else:
             identity = "shortcut-target:" + target.casefold() + (" args:" + arguments.casefold() if arguments else "")
     elif ntpath.splitext(first)[1].casefold() in {".exe", ".lnk"}:
+        # The executable identifies the application, but its launch arguments
+        # can select a different mode/document/profile. Keep those actions
+        # distinct instead of merging them into one candidate.
+        arguments = " ".join(parts[1:]).strip()
         identity = "path:" + ntpath.normcase(ntpath.normpath(first))
+        if arguments:
+            identity += " args:" + arguments.casefold()
     else:
         identity = "command:" + " ".join(parts).casefold()
     existing = _APP_CANDIDATE_BY_IDENTITY.get(identity)
