@@ -2353,7 +2353,7 @@ class ViceMainWindow(QMainWindow):
 
         heading = QLabel("Skills")
         heading.setStyleSheet("font-size: 22px; font-weight: 600;")
-        subtitle = QLabel("Real VICE capabilities, connected to the existing isolated browser, policy broker, document reader and local model.")
+        subtitle = QLabel("Real VICE capabilities, connected to your explicitly enabled Chrome or Edge profile, policy broker, document reader and local model.")
         subtitle.setWordWrap(True)
         subtitle.setStyleSheet("color: #94A3B8;")
         lay.addWidget(heading)
@@ -2381,6 +2381,14 @@ class ViceMainWindow(QMainWindow):
         status_card.setObjectName("Card")
         status_lay = QVBoxLayout(status_card)
         status_lay.addWidget(QLabel("VICE real browser · your Chrome / Edge tabs"))
+        agent_help = QLabel(
+            "Use Chat or Voice for multi-step browser tasks: open and switch tabs, search websites, "
+            "inspect pages, interact with safe controls, and close tabs. This workspace shows the "
+            "connection, page inspection and approval controls."
+        )
+        agent_help.setWordWrap(True)
+        agent_help.setStyleSheet("color: #94A3B8; font-size: 11px;")
+        status_lay.addWidget(agent_help)
         self.browser_status_lbl = QLabel("Waiting for your connected Chrome or Edge browser")
         self.browser_status_lbl.setWordWrap(True)
         status_lay.addWidget(self.browser_status_lbl)
