@@ -2786,12 +2786,31 @@ class ViceMainWindow(QMainWindow):
 
     def _sync_browser_controls(self, status):
         status = dict(status or {})
+        previous = dict(self._browser_status or {})
+        previous_active = next(
+            (tab for tab in previous.get("tabs", []) if tab.get("focused")), {}
+        )
+        current_active = next(
+            (tab for tab in status.get("tabs", []) if tab.get("focused")), {}
+        )
+        opened = bool(status.get("bridge_connected"))
+        active_page_changed = bool(
+            previous.get("bridge_connected") and (
+                not opened
+                or previous_active.get("id") != current_active.get("id")
+                or previous.get("url", "") != status.get("url", "")
+            )
+        )
+        if active_page_changed:
+            self.browser_elements_list.clear()
+            self.browser_page_preview.setPlainText(
+                "The active browser tab changed or disconnected. Inspect the page again before interacting."
+            )
         self._browser_status = status
         self._browser_persistent = bool(status.get("persistent"))
         self.browser_persistence_chk.blockSignals(True)
         self.browser_persistence_chk.setChecked(self._browser_persistent)
         self.browser_persistence_chk.blockSignals(False)
-        opened = bool(status.get("bridge_connected"))
         setup_token = str(status.get("setup_token") or "")
         if setup_token:
             self.browser_bridge_setup_lbl.setText("Extension setup token (copy this into the extension options):\n" + setup_token)
