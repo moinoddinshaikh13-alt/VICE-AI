@@ -406,6 +406,11 @@ class BrowserWorkspaceService:
                 elif action.operation == "type":
                     result = self.propose_type(action.element_id, action.text)
                 elif action.operation == "type_sensitive":
+                    if action.text not in str(request):
+                        raise PermissionError(
+                            "Sensitive contact details must appear verbatim in the current user request. "
+                            "VICE will not reuse them from earlier messages or memory."
+                        )
                     result = self.propose_sensitive_type(action.element_id, action.text)
                 elif action.operation == "select":
                     result = self.propose_select(action.element_id, action.text)
