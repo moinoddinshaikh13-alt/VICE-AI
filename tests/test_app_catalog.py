@@ -141,6 +141,32 @@ class CanonicalIdentityTests(unittest.TestCase):
         self.assertEqual(catalog.resolve_application("Microsoft Corporation", records).status, "not_found")
         self.assertEqual(catalog.resolve_application("Google LLC", records).status, "not_found")
 
+    def test_legacy_voice_aliases_and_fuzzy_names_are_supported(self):
+        records = [
+            "Visual Studio Code", "Command Prompt", "WhatsApp",
+            "Recycle Bin", "EA SPORTS FC 26",
+        ]
+        expected = {
+            "vscode": "Visual Studio Code",
+            "code": "Visual Studio Code",
+            "cmd": "Command Prompt",
+            "whats": "WhatsApp",
+            "whatsap": "WhatsApp",
+            "recy bin": "Recycle Bin",
+            "fc26": "EA SPORTS FC 26",
+        }
+        for query, name in expected.items():
+            with self.subTest(query=query):
+                result = catalog.resolve_application(query, records)
+                self.assertEqual(result.status, "matched")
+                self.assertEqual(result.application["name"], name)
+
+    def test_notepad_does_not_collapse_into_notepad_plus_plus(self):
+        records = ["Notepad", "Notepad++"]
+        result = catalog.resolve_application("notepad", records)
+        self.assertEqual(result.status, "matched")
+        self.assertEqual(result.application["name"], "Notepad")
+
     def test_exact_installed_name_beats_another_app_alias(self):
         records = [
             {"id": "calculator", "name": "Calculator", "aliases": ["calc"], "cmd": ["calc.exe"]},
