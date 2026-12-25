@@ -470,11 +470,21 @@ class BrowserBridgeBrowser:
             elementId=str(element_id), expectedLabel=expected_label, timeout=25,
         )
         self._check_cancelled()
-        self._current_url = str(result.get("url") or self._current_url)
+        raw_final_url = str(result.get("url") or self._current_url)
+        final_url = self._validate_navigation_url(raw_final_url) if raw_final_url.startswith(("http://", "https://")) else ""
+        action_host = urlparse(action_url).hostname or ""
+        final_host = urlparse(final_url).hostname or ""
+        external_redirect_host = (
+            final_host if final_url and self._host_alias_group(final_host) != self._host_alias_group(action_host)
+            else ""
+        )
+        self._current_url = final_url or self._current_url
         self._inventory.clear()
         return {
             "submission_attempted": bool(result.get("submission_attempted")),
             "navigation_observed": bool(result.get("navigation_observed")),
+            "destination_verified": bool(final_url and not external_redirect_host),
+            "external_redirect_host": external_redirect_host,
             "url": self._current_url,
             "title": str(result.get("title") or ""),
             "form_method": str(result.get("form_method") or item.get("form_method") or ""),
