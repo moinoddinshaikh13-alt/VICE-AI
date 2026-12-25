@@ -161,6 +161,10 @@ class CanonicalIdentityTests(unittest.TestCase):
                 self.assertEqual(result.status, "matched")
                 self.assertEqual(result.application["name"], name)
 
+    def test_chrome_does_not_match_chromebook_as_a_prefix(self):
+        result = catalog.resolve_application("chrome", ["Chromebook"])
+        self.assertEqual(result.status, "not_found")
+
     def test_notepad_does_not_collapse_into_notepad_plus_plus(self):
         records = ["Notepad", "Notepad++"]
         result = catalog.resolve_application("notepad", records)
