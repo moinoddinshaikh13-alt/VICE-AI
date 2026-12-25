@@ -241,9 +241,10 @@ def resolve_local_query(request: str) -> str | None:
                 return list_windows()
             if intent == "apps":
                 apps = discover_applications()
+                names = [str(item.get("name") or "") for item in apps if isinstance(item, dict)]
                 return ("Discovered applications (launch requires approval):\n"
-                        + "\n".join(f"- {name}" for name in apps)
-                        if apps else "No applications discovered.")
+                        + "\n".join(f"- {name}" for name in names)
+                        if names else "No applications discovered.")
             if intent == "diagnostics":
                 return format_diagnostics(run_diagnostics())
             return system_report()
