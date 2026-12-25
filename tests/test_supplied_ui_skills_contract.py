@@ -75,6 +75,9 @@ class SuppliedUISkillsIntegrationContractTests(unittest.TestCase):
         self.assertIn("VISIBLE FORMS (field values are not shown)", ui)
         self.assertIn('QPushButton("Reconnect Extension")', ui)
         self.assertIn('self.browser_reconnect_btn.clicked.connect(lambda: self._submit_browser("status"))', ui)
+        self.assertIn("self.browser_status_timer.setInterval(4000)", ui)
+        self.assertIn("self.browser_status_timer.timeout.connect(self._refresh_browser_status_if_idle)", ui)
+        self.assertIn("if self._browser_requests or self._browser_workflow_requests:", ui)
         self.assertIn("self.browser_reconnect_btn.setEnabled(not opened)", ui)
         for wiring in (
             "self.browser_new_tab_btn.clicked.connect(self._propose_browser_new_tab)",
