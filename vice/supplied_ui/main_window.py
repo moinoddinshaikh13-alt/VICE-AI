@@ -2722,8 +2722,9 @@ class ViceMainWindow(QMainWindow):
             tab_id = tab_data.get("id", "")
             title = str(tab_data.get("title") or "Untitled tab")
             url = str(tab_data.get("url") or "Restricted or blank page")
-            active = bool(tab_data.get("focused") or tab_data.get("active"))
-            marker = "● ACTIVE" if active else "○"
+            focused = bool(tab_data.get("focused"))
+            active_elsewhere = bool(tab_data.get("active")) and not focused
+            marker = "● ACTIVE WINDOW" if focused else ("◉ Active in another window" if active_elsewhere else "○")
             item = QListWidgetItem(f"{marker}  {tab_id} · {title} · {url}")
             item.setData(Qt.ItemDataRole.UserRole, tab_data)
             self.browser_tabs_list.addItem(item)
