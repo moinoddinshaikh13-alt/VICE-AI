@@ -626,6 +626,8 @@ def _merge_candidates(candidates: list[dict]) -> list[dict]:
         targets = {}
         sources = set()
         package_ids = []
+        product_names = []
+        versions = []
         for candidate in group:
             label = _safe_label(candidate.get("name"))
             if label and label.casefold() not in {x.casefold() for x in names}:
@@ -649,6 +651,10 @@ def _merge_candidates(candidates: list[dict]) -> list[dict]:
                 sources.add(str(candidate["source"]))
             if candidate.get("package_id"):
                 package_ids.append(str(candidate["package_id"]))
+            if candidate.get("product_name"):
+                product_names.append(str(candidate["product_name"]).strip())
+            if candidate.get("version"):
+                versions.append(str(candidate["version"]).strip())
             for target in candidate.get("launch_targets", ()):
                 if not isinstance(target, dict):
                     continue
@@ -682,6 +688,8 @@ def _merge_candidates(candidates: list[dict]) -> list[dict]:
             "publisher": publishers[0] if len(publishers) == 1 else "",
             "publishers": sorted(publishers, key=str.casefold),
             "package_id": package_ids[0] if len(set(package_ids)) == 1 and package_ids else "",
+            "product_name": product_names[0] if len(set(product_names)) == 1 and product_names else "",
+            "version": versions[0] if len(set(versions)) == 1 and versions else "",
             "launch_targets": launch_targets,
             "cmd": list(selected["cmd"]),
             "source": ",".join(sorted(sources)),
@@ -763,11 +771,20 @@ class CatalogResolution:
 
     @property
     def candidate_labels(self):
-        return tuple(
-            str(item.get("name") or "Installed application")
-            + ((" — " + str(item.get("publisher"))) if item.get("publisher") else "")
-            for item in self.matches
-        )
+        labels = []
+        for item in self.matches:
+            label = str(item.get("name") or "Installed application")
+            details = []
+            if item.get("publisher"):
+                details.append(str(item["publisher"]))
+            if item.get("product_name") and normalize_name(item["product_name"]) != normalize_name(label):
+                details.append(str(item["product_name"]))
+            if item.get("version"):
+                details.append("v" + str(item["version"]))
+            if not details and item.get("package_id"):
+                details.append("package " + str(item["package_id"]).split("!")[-1])
+            labels.append(label + ((" — " + " · ".join(details)) if details else ""))
+        return tuple(labels)
 
 def resolve_application(query: str, records: list[dict] | None = None) -> CatalogResolution:
     needle = normalize_name(query)
