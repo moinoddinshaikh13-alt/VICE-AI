@@ -1005,6 +1005,7 @@ class BrowserTaskWorker(QThread):
         self._cancel_requested = threading.Event()
         self._busy = threading.Event()
         self._emergency_stop_requested = threading.Event()
+        self._lifecycle_lock = threading.Lock()
 
     @property
     def busy(self):
@@ -1019,7 +1020,10 @@ class BrowserTaskWorker(QThread):
             raise ValueError("Unsupported browser worker operation.")
         if selected not in {"emergency_stop", "resume"}:
             self._coordinator.require_running()
-        self._queue.put((str(request_id), selected, kwargs, self._coordinator.generation))
+        with self._lifecycle_lock:
+            if self._stopping.is_set():
+                raise RuntimeError("Browser worker is stopping.")
+            self._queue.put((str(request_id), selected, kwargs, self._coordinator.generation))
 
     def cancel_current(self):
         if not self._busy.is_set():
@@ -1042,9 +1046,31 @@ class BrowserTaskWorker(QThread):
         self.submit("browser-resume", "resume")
 
     def run(self):
-        self._service = BrowserWorkspaceService(
-            self._coordinator, planner_client=self._planner_client
-        )
+        try:
+            self._service = BrowserWorkspaceService(
+                self._coordinator, planner_client=self._planner_client
+            )
+        except Exception as exc:
+            # Startup can fail before the worker enters its normal request loop
+            # (for example, when database initialization is unavailable). Close
+            # submission atomically and fail every request already queued.
+            with self._lifecycle_lock:
+                self._stopping.set()
+                queued = []
+                while True:
+                    try:
+                        item = self._queue.get_nowait()
+                    except queue.Empty:
+                        break
+                    if item is not None:
+                        queued.append(item)
+            message = (
+                "Browser service could not start: "
+                f"{type(exc).__name__}: {str(exc)[:400]}"
+            )
+            for request_id, _operation, _kwargs, _generation in queued:
+                self.failed.emit(request_id, message)
+            return
         try:
             while not self._stopping.is_set():
                 try:
@@ -1096,6 +1122,7 @@ class BrowserTaskWorker(QThread):
                 self._service = None
 
     def stop(self):
-        self._stopping.set()
+        with self._lifecycle_lock:
+            self._stopping.set()
+            self._queue.put(None)
         self.cancel_current()
-        self._queue.put(None)
