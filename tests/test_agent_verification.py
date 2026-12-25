@@ -247,6 +247,9 @@ class WindowCloseApprovalTests(unittest.TestCase):
             "close", "Untitled - Notepad", expected_hwnd="5678", expected_pid="1234",
             expected_process_path=r"C:\Apps\notepad.exe", expected_app_user_model_id="",
         )
+        self.assertIsInstance(result, ActionExecutionResult)
+        self.assertEqual(result.status, ActionExecutionResult.COMPLETED_VERIFIED)
+        self.assertTrue(result.verified)
         self.assertIn("Window close verified", result)
         log.assert_called_once_with("window-close", "executed", result)
 
