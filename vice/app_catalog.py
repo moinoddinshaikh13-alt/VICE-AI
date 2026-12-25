@@ -108,6 +108,7 @@ _SPOKEN_UNITS = {
 
 def normalize_name(value: object) -> str:
     text = unicodedata.normalize("NFKC", str(value or "")).casefold()
+    text = text.replace("+", " plus ")
     text = re.sub(r"(?<=[a-z])(?=\d)|(?<=\d)(?=[a-z])", " ", text)
     raw_tokens = re.findall(r"[^\W_]+", text, flags=re.UNICODE)
     tokens = []
