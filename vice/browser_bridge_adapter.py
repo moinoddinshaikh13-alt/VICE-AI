@@ -181,6 +181,7 @@ class BrowserBridgeBrowser:
         if known is None:
             raise BrowserAutomationError("That browser tab is no longer open.")
         result = self._call("tabs.activate", tabId=target)
+        self._check_cancelled()
         self._active_tab_id = target
         self._current_url = str(result.get("url") or known.get("url") or "")
         self._inventory.clear()
@@ -192,6 +193,7 @@ class BrowserBridgeBrowser:
         if known is None:
             raise BrowserAutomationError("That browser tab is no longer open.")
         result = self._call("tabs.close", tabId=target)
+        self._check_cancelled()
         getattr(self, "_vice_opened_tab_ids", set()).discard(target)
         if self._active_tab_id == target:
             self._active_tab_id = None
@@ -219,6 +221,7 @@ class BrowserBridgeBrowser:
             # validate_public_url rejects private/local targets; redirects remain host-bound.
             self._allowed_domains.add(host)
         result = self._call("tabs.create", url=target, active=True)
+        self._check_cancelled()
         self._active_tab_id = int(result["tabId"])
         self._vice_opened_tab_ids.add(self._active_tab_id)
         self._current_url = str(result.get("url") or target)
@@ -353,6 +356,7 @@ class BrowserBridgeBrowser:
             raise BrowserAutomationError("That field is not in the latest safe text-field inventory.")
         self._call("page.type", tabId=self._active_tab_id, elementId=str(element_id),
                    expectedLabel=expected_label, text=value)
+        self._check_cancelled()
         self._inventory.clear()
         return f"Text entered into '{expected_label}'. VICE did not submit the form."
 
@@ -363,6 +367,7 @@ class BrowserBridgeBrowser:
             raise BrowserAutomationError("Only a verified public search field may be submitted.")
         result = self._call("page.search", tabId=self._active_tab_id, elementId=str(element_id),
                             expectedLabel=expected_label, text=value, timeout=25)
+        self._check_cancelled()
         self._current_url = str(result.get("url") or self._current_url)
         self._inventory.clear()
         from urllib.parse import parse_qs
@@ -383,6 +388,7 @@ class BrowserBridgeBrowser:
         if active is None:
             raise BrowserAutomationError("Open Google Maps or another location-aware page first.")
         result = self._call("page.geolocate", tabId=self._active_tab_id, timeout=20)
+        self._check_cancelled()
         if not result.get("location_verified"):
             raise BrowserAutomationError("The browser did not verify your location.")
         return {
@@ -400,6 +406,7 @@ class BrowserBridgeBrowser:
         if active is None:
             raise BrowserAutomationError("No active browser tab is available.")
         result = self._call("page.history", tabId=self._active_tab_id, direction=operation)
+        self._check_cancelled()
         self._current_url = str(result.get("url") or "")
         self._inventory.clear()
         return {"url": self._current_url, "title": str(result.get("title") or ""),
