@@ -32,8 +32,8 @@ The Browser Agent is not yet universal. It does not currently automate arbitrary
 
 ## Validation
 
-- Previous fast validation run [#51743744203](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51743744203) passed on commit `25449e20df3b880c5ab6de47925fc91b5f791567`. This predates the current Browser Agent expansion and does **not** validate the new code.
-- Current expansion is being validated on the latest `vice-reset` head. The current exact-head workflow must pass before this report can be updated to a completion status.
+- Fast validation [#51749452005](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51749452005) passed on exact source commit `32f680011db0584277e63df92da90c8c4fcc99e8`: **2,245 tests passed, 19 skipped**. Browser extension JavaScript syntax and manifest validation passed. Sherpa real-model keyword/acoustic smoke passed.
+- Comprehensive cross-platform validation has been triggered through `validation-milestones/phase6-item5-browser-agent.md` and is pending. It must pass on the same source commit before this report can be updated to a completion status.
 - Comprehensive Windows/Linux CI has not yet been established for the current expansion.
 - Physical Windows laptop acceptance remains deferred until the remaining Phase 6 items are implemented, as previously requested.
 
