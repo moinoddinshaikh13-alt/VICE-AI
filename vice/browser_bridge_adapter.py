@@ -221,6 +221,7 @@ class BrowserBridgeBrowser:
             "title": str(snapshot.get("title") or "")[:300],
             "text": str(snapshot.get("text") or "")[:12000],
             "elements": list(self._inventory.values()),
+            "tabs": self.list_tabs(),
             "truncated": len(self._inventory) >= 80,
         }
 
