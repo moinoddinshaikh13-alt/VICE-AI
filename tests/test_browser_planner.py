@@ -304,7 +304,7 @@ class BrowserIntentRoutingTests(unittest.TestCase):
         self.assertEqual(action.target, "https://www.youtube.com/")
         self.assertIn("open_tabs", client.calls[0][0][0]["content"])
 
-    def test_planner_rejects_closing_a_preexisting_user_tab(self):
+    def test_planner_routes_preexisting_tab_closure_to_policy_approval(self):
         response = {
             "operation": "close_tab", "target": "10",
             "element_id": "", "text": "", "explanation": "Close selected tab."
@@ -315,10 +315,11 @@ class BrowserIntentRoutingTests(unittest.TestCase):
             "tabs": [{"id": 10, "title": "Google", "url": "https://www.google.com/",
                       "active": True, "vice_created": False}],
         }
-        with self.assertRaisesRegex(ValueError, "pre-existing user tab"):
-            BrowserWorkflowPlanner(FakeClient(response)).next_action(
-                "Close that tab", page, []
-            )
+        action = BrowserWorkflowPlanner(FakeClient(response)).next_action(
+            "Close that tab", page, []
+        )
+        self.assertEqual(action.operation, "close_tab")
+        self.assertEqual(action.target, "10")
 
     def test_planner_allows_closing_a_vice_created_tab(self):
         response = {
