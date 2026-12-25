@@ -13,6 +13,7 @@ from time import monotonic
 from urllib.parse import urlparse
 import json
 import os
+import re
 import secrets
 import tempfile
 import uuid
@@ -39,6 +40,8 @@ class BrowserBridgeServer:
         self._pending = {}
         self._lock = RLock()
         self._last_heartbeat = 0.0
+        self._active_client_id = ""
+        self._active_browser = ""
         self._server = None
         self._thread = None
         self._stopped = Event()
@@ -102,7 +105,7 @@ class BrowserBridgeServer:
                 if origin.startswith("chrome-extension://") and len(origin) < 256:
                     self.send_header("Access-Control-Allow-Origin", origin)
                     self.send_header("Vary", "Origin")
-                    self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
+                    self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type, X-VICE-Client, X-VICE-Browser")
                     if self.headers.get("Access-Control-Request-Private-Network", "").lower() == "true":
                         self.send_header("Access-Control-Allow-Private-Network", "true")
                     self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
@@ -132,6 +135,9 @@ class BrowserBridgeServer:
             def do_GET(self):
                 if not self._authorized():
                     self._send(401, {"error": "unauthorized"})
+                    return
+                if not bridge._is_active_client(self.headers):
+                    self._send(409, {"error": "another browser profile is already connected to VICE"})
                     return
                 path = urlparse(self.path).path
                 if path == "/v1/status":
@@ -171,8 +177,10 @@ class BrowserBridgeServer:
                     self._send(400, {"error": "invalid_json"})
                     return
                 if path == "/v1/heartbeat":
-                    bridge._last_heartbeat = monotonic()
-                    self._send(200, {"ok": True})
+                    accepted = bridge._register_client(self.headers)
+                    self._send(200 if accepted else 409, {"ok": accepted})
+                elif not bridge._is_active_client(self.headers):
+                    self._send(409, {"error": "another browser profile is already connected to VICE"})
                 elif path == "/v1/claim":
                     claimed = bridge._claim_command(body)
                     self._send(200 if claimed else 404, {"claimed": claimed})
@@ -189,11 +197,45 @@ class BrowserBridgeServer:
         self._thread.start()
         return self
 
+    def _client_values(self, headers):
+        client_id = str(headers.get("X-VICE-Client", "")).strip()
+        browser = str(headers.get("X-VICE-Browser", "")).strip()[:24]
+        if not re.fullmatch(r"[a-f0-9-]{32,36}", client_id):
+            return "", ""
+        if browser not in {"Chrome", "Edge", "Chromium"}:
+            browser = "Browser"
+        return client_id, browser
+
+    def _register_client(self, headers):
+        client_id, browser = self._client_values(headers)
+        if not client_id:
+            return False
+        now = monotonic()
+        with self._lock:
+            connected = bool(self._last_heartbeat and now - self._last_heartbeat < 15)
+            if connected and self._active_client_id != client_id:
+                return False
+            self._active_client_id = client_id
+            self._active_browser = browser
+            self._last_heartbeat = now
+            return True
+
+    def _is_active_client(self, headers):
+        client_id, _browser = self._client_values(headers)
+        if not client_id:
+            return False
+        with self._lock:
+            return bool(
+                client_id == self._active_client_id
+                and self._last_heartbeat
+                and monotonic() - self._last_heartbeat < 15
+            )
+
     def status(self):
-        return {
-            "connected": bool(self._last_heartbeat and monotonic() - self._last_heartbeat < 15),
-            "port": self.port,
-        }
+        with self._lock:
+            connected = bool(self._last_heartbeat and monotonic() - self._last_heartbeat < 15)
+            browser = self._active_browser if connected else ""
+        return {"connected": connected, "browser": browser, "port": self.port}
 
     def _is_pending(self, request_id):
         with self._lock:
