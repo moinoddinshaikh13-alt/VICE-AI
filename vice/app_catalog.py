@@ -550,6 +550,16 @@ def _legacy_alias_keys(record: dict) -> set[str]:
     package_id = _safe_aumid(record.get("package_id"))
     if package_id:
         keys.add("aumid:" + package_id.casefold())
+    shortcut_target = str(record.get("shortcut_target") or "").strip()
+    if shortcut_target:
+        shortcut_arguments = str(record.get("shortcut_arguments") or "").strip()
+        if ntpath.splitext(shortcut_target)[1].casefold() in {".exe", ".com"}:
+            shortcut_key = "path:" + ntpath.normcase(ntpath.normpath(shortcut_target)).casefold()
+        else:
+            shortcut_key = "shortcut-target:" + shortcut_target.casefold()
+        if shortcut_arguments:
+            shortcut_key += " args:" + shortcut_arguments
+        keys.add(shortcut_key)
     for target in targets:
         command = target.get("cmd") if isinstance(target, dict) else None
         if not isinstance(command, (list, tuple)) or not command:
