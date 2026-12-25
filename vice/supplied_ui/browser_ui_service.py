@@ -162,11 +162,15 @@ class BrowserWorkspaceService:
     def propose_select(self, element_id, value):
         browser = self._ensure_browser()
         proposal = self.policy.propose_browser_select(str(element_id), str(value), browser)
+        if len(proposal.parameters) > 4 and proposal.parameters[4] == "approval":
+            return self._remember(proposal)
         return self._execute_direct(proposal)
 
     def propose_toggle(self, element_id, checked):
         browser = self._ensure_browser()
         proposal = self.policy.propose_browser_toggle(str(element_id), bool(checked), browser)
+        if len(proposal.parameters) > 4 and proposal.parameters[4] == "approval":
+            return self._remember(proposal)
         return self._execute_direct(proposal)
 
     def propose_scroll(self, direction, amount=600):
