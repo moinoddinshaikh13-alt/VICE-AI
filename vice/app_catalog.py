@@ -886,9 +886,10 @@ def _record_with_identity(record: dict) -> dict:
             if path:
                 seed = "path:" + path + ((" args:" + " ".join(parts[1:]).strip()) if len(parts) > 1 else "")
     if not seed:
+        raw_name = unicodedata.normalize("NFKC", str(item.get("name") or "")).casefold().strip()
         name = normalize_name(item.get("name"))
         publisher = _publisher_key(item.get("publisher"))
-        seed = ("name-publisher:" + name + "|" + publisher) if publisher else ("name:" + name)
+        seed = ("name-publisher:" + name + "|" + publisher) if publisher else ("name:" + raw_name)
     item["id"] = hashlib.sha256(seed.encode("utf-8")).hexdigest()
     return item
 
