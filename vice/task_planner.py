@@ -379,7 +379,7 @@ def resolve_compound_app_search(request: str, available_applications):
             )
             if not website_request or not website_url:
                 return True, None
-            from vice.application_resolver import resolve_application
+            from vice.app_catalog import resolve_application
             resolution = resolve_application(app, available_applications)
             if resolution.status != "matched" or not resolution.application:
                 return True, None
@@ -409,7 +409,7 @@ def resolve_compound_app_search(request: str, available_applications):
     if site and site not in {"google", "youtube", "bing", "duckduckgo"}:
         return True, None
     site = site or "google"
-    from vice.application_resolver import resolve_application
+    from vice.app_catalog import resolve_application
     resolution = resolve_application(app, available_applications)
     if resolution.status != "matched" or not resolution.application:
         return True, None
@@ -433,7 +433,7 @@ def resolve_explicit_app_launch_result(request: str, available_applications, *, 
         "", target, flags=re.I,
     ).strip()
     target = re.sub(r"\s+for me$", "", target, flags=re.I).strip()
-    from vice.application_resolver import resolve_application
+    from vice.app_catalog import resolve_application
     return resolve_application(target, available_applications)
 
 
@@ -732,9 +732,7 @@ def validate_task_plan_constraints(request, steps, application_inventory=()):
     if not text or not step_list:
         return True
 
-    from vice.application_resolver import (
-        application_identity_token, normalize_application_query, resolve_application,
-    )
+    from vice.app_catalog import normalize_name as normalize_application_query, resolve_application
     inventory = application_inventory if isinstance(application_inventory, (dict, list, tuple)) else ()
     negated_operations = set()
     operation_map = {
@@ -765,9 +763,9 @@ def validate_task_plan_constraints(request, steps, application_inventory=()):
         for item in excluded_targets:
             resolution = resolve_application(item, inventory)
             if resolution.status == "matched" and resolution.application:
-                excluded_identities.add(application_identity_token(resolution.application))
+                excluded_identities.add(str(resolution.application.get('id') or ''))
             elif resolution.status == "ambiguous":
-                excluded_identities.update(application_identity_token(match.application) for match in resolution.matches)
+                excluded_identities.update(str(match.get('id') or '') for match in resolution.matches)
 
     for step in step_list:
         operation = str(getattr(step, "operation", "") or "")
@@ -791,9 +789,9 @@ def validate_task_plan_constraints(request, steps, application_inventory=()):
             resolution = resolve_application(target, inventory)
             proposed_identities = set()
             if resolution.status == "matched" and resolution.application:
-                proposed_identities.add(application_identity_token(resolution.application))
+                proposed_identities.add(str(resolution.application.get('id') or ''))
             elif resolution.status == "ambiguous":
-                proposed_identities.update(application_identity_token(match.application) for match in resolution.matches)
+                proposed_identities.update(str(match.get('id') or '') for match in resolution.matches)
             if proposed_identities.intersection(excluded_identities):
                 raise ValueError(
                     f"The proposed plan includes an explicitly excluded application target '{target}'. "

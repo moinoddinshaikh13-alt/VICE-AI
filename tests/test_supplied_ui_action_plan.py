@@ -224,7 +224,7 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
              patch("vice.natural_reminders.is_reminder_request", return_value=False), \
              patch("vice.task_planner.looks_like_action_request", return_value=True), \
              patch("vice.task_planner.resolve_explicit_app_launch", return_value=None), \
-             patch("vice.supplied_ui.vice_backend.discover_application_records", return_value=[]), \
+             patch("vice.supplied_ui.vice_backend.discover_canonical_apps", return_value=[]), \
              patch("vice.task_planner.NaturalLanguageTaskPlanner", return_value=planner), \
              patch.object(broker, "prepare_task_plan", return_value=prepared):
             reply, note = broker.process_request(
@@ -282,7 +282,7 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
              patch("vice.natural_reminders.is_reminder_request", return_value=False), \
              patch("vice.task_planner.looks_like_action_request", return_value=True), \
              patch("vice.task_planner.resolve_explicit_app_launch", return_value=None), \
-             patch("vice.supplied_ui.vice_backend.discover_application_records", return_value=[]), \
+             patch("vice.supplied_ui.vice_backend.discover_canonical_apps", return_value=[]), \
              patch("vice.task_planner.NaturalLanguageTaskPlanner", return_value=planner), \
              patch.object(broker, "prepare_task_plan") as prepare:
             reply, note = broker.process_request(
@@ -337,8 +337,8 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
         self.assertIn("authorization_request, operation, target, action=action", supplied)
 
     def test_direct_app_launch_is_blocked_without_explicit_ui_approval(self):
-        with patch("vice.supplied_ui.vice_backend.discover_application_records", return_value=[
-            {"id": "Notepad", "name": "Notepad", "cmd": ["notepad.exe"]},
+        with patch("vice.supplied_ui.vice_backend.discover_canonical_apps", return_value=[
+            {"id": "legacy-test-notepad", "name": "Notepad", "aliases": ["windows notepad"], "cmd": ["notepad.exe"], "launch_targets": [{"cmd": ["notepad.exe"], "priority": 1}]},
         ]), patch("vice.supplied_ui.vice_backend.execute_approved") as execute:
             ok, message = self.broker.launch_app("notepad", approved=False)
 
@@ -348,8 +348,8 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
         self.assertEqual(self.broker._policy.pending_actions(), [])
 
     def test_approved_direct_app_launch_consumes_policy_proposal_and_records_verified_result(self):
-        with patch("vice.supplied_ui.vice_backend.discover_application_records", return_value=[
-            {"id": "Notepad", "name": "Notepad", "cmd": ["notepad.exe"]},
+        with patch("vice.supplied_ui.vice_backend.discover_canonical_apps", return_value=[
+            {"id": "legacy-test-notepad", "name": "Notepad", "aliases": ["windows notepad"], "cmd": ["notepad.exe"], "launch_targets": [{"cmd": ["notepad.exe"], "priority": 1}]},
         ]), patch(
             "vice.supplied_ui.vice_backend.execute_approved",
             return_value=ActionExecutionResult(
@@ -377,8 +377,8 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
             self.broker._policy.resume()
             return approved
 
-        with patch("vice.supplied_ui.vice_backend.discover_application_records", return_value=[
-            {"id": "Notepad", "name": "Notepad", "cmd": ["notepad.exe"]},
+        with patch("vice.supplied_ui.vice_backend.discover_canonical_apps", return_value=[
+            {"id": "legacy-test-notepad", "name": "Notepad", "aliases": ["windows notepad"], "cmd": ["notepad.exe"], "launch_targets": [{"cmd": ["notepad.exe"], "priority": 1}]},
         ]), patch.object(
             self.broker._policy, "approve", side_effect=approve_then_stop_and_resume
         ), patch("vice.supplied_ui.vice_backend.execute_approved") as execute:
@@ -394,8 +394,8 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
             ActionExecutionResult.ACCEPTED_UNVERIFIED,
             "Windows accepted the launch request for Notepad, but no matching window was detected.",
         )
-        with patch("vice.supplied_ui.vice_backend.discover_application_records", return_value=[
-            {"id": "Notepad", "name": "Notepad", "cmd": ["notepad.exe"]},
+        with patch("vice.supplied_ui.vice_backend.discover_canonical_apps", return_value=[
+            {"id": "legacy-test-notepad", "name": "Notepad", "aliases": ["windows notepad"], "cmd": ["notepad.exe"], "launch_targets": [{"cmd": ["notepad.exe"], "priority": 1}]},
         ]), patch(
             "vice.supplied_ui.vice_backend.execute_approved", return_value=execution
         ), patch.object(self.broker, "_persist_verified_action_result") as persist:
@@ -426,8 +426,8 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
         self.assertFalse((self.root / "unverified-folder").exists())
 
     def test_unverified_app_launch_in_plan_is_uncertain_and_stops_remaining_steps(self):
-        with patch("vice.supplied_ui.vice_backend.discover_application_records", return_value=[
-            {"id": "Notepad", "name": "Notepad", "cmd": ["notepad.exe"]},
+        with patch("vice.supplied_ui.vice_backend.discover_canonical_apps", return_value=[
+            {"id": "legacy-test-notepad", "name": "Notepad", "aliases": ["windows notepad"], "cmd": ["notepad.exe"], "launch_targets": [{"cmd": ["notepad.exe"], "priority": 1}]},
         ]):
             prepared = self.broker.prepare_task_plan((
                 TaskStep("open_app", "Notepad"),
@@ -474,8 +474,8 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
         self.assertIn("Plan step {index + 1} could not be completed.", backend)
 
     def test_approved_app_launch_preserves_detail_when_user_explicitly_requests_it(self):
-        with patch("vice.supplied_ui.vice_backend.discover_application_records", return_value=[
-            {"id": "Notepad", "name": "Notepad", "cmd": ["notepad.exe"]},
+        with patch("vice.supplied_ui.vice_backend.discover_canonical_apps", return_value=[
+            {"id": "legacy-test-notepad", "name": "Notepad", "aliases": ["windows notepad"], "cmd": ["notepad.exe"], "launch_targets": [{"cmd": ["notepad.exe"], "priority": 1}]},
         ]), patch(
             "vice.supplied_ui.vice_backend.execute_approved",
             return_value=ActionExecutionResult(
@@ -542,7 +542,7 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
              patch("vice.task_planner.resolve_explicit_app_launch", return_value=None), \
              patch("vice.task_planner.resolve_explicit_app_launch_result", return_value=None), \
              patch("vice.task_planner.resolve_action_reference", return_value=("close Untitled - Notepad", True)), \
-             patch("vice.supplied_ui.vice_backend.discover_application_records", return_value=[]), \
+             patch("vice.supplied_ui.vice_backend.discover_canonical_apps", return_value=[]), \
              patch("vice.task_planner.NaturalLanguageTaskPlanner", return_value=planner), \
              patch.object(broker, "prepare_task_plan", return_value=prepared) as prepare:
             reply, note = broker.process_request(
@@ -573,7 +573,7 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
              patch("vice.task_planner.resolve_explicit_app_launch", return_value=None), \
              patch("vice.task_planner.resolve_explicit_app_launch_result", return_value=None), \
              patch("vice.task_planner.resolve_action_reference", side_effect=lambda request, *_args, **_kwargs: (request, False)), \
-             patch("vice.supplied_ui.vice_backend.discover_application_records", return_value=[]), \
+             patch("vice.supplied_ui.vice_backend.discover_canonical_apps", return_value=[]), \
              patch("vice.task_planner.NaturalLanguageTaskPlanner", return_value=planner), \
              patch.object(broker, "prepare_task_plan") as prepare:
             reply, note = broker.process_request(

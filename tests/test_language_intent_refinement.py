@@ -357,8 +357,8 @@ class ClarificationAndApplicationSelectionFlowTests(unittest.TestCase):
         saved = {_stable_identity(selected): ["finance calc"]}
 
         with patch(
-            "vice.supplied_ui.vice_backend.get_application_aliases",
-            return_value=saved,
+            "vice.supplied_ui.vice_backend.get_catalog_aliases",
+            return_value=("finance calc",),
         ):
             self.assertEqual(
                 broker.get_application_aliases(
@@ -368,10 +368,10 @@ class ClarificationAndApplicationSelectionFlowTests(unittest.TestCase):
             )
 
         with patch(
-            "vice.supplied_ui.vice_backend.get_application_aliases",
-            return_value={},
+            "vice.supplied_ui.vice_backend.get_catalog_aliases",
+            return_value=(),
         ), patch(
-            "vice.supplied_ui.vice_backend.persist_application_alias"
+            "vice.supplied_ui.vice_backend.add_catalog_alias"
         ) as persist:
             ok, _message = broker.add_application_alias(
                 "Calculator", "finance tool", candidate_identity=identity
