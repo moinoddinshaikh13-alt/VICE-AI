@@ -18,6 +18,7 @@ class FakeBrowser:
         self.external_redirect_host = ""
         self.inspect_count = 0
         self.media_playing = False
+        self.submit_confirmation = True
         self._tabs = [{"id": 10, "title": "Starting page", "url": "",
                        "active": True, "vice_created": False}]
         self._active_tab_id = 10
@@ -116,6 +117,14 @@ class FakeBrowser:
             "media_count": 1,
         }
 
+    def geolocate(self):
+        return {
+            "location_verified": True,
+            "latitude": 18.5204,
+            "longitude": 73.8567,
+            "accuracy_meters": 20,
+        }
+
     def history(self, operation):
         return {
             "url": self.current_url,
@@ -124,7 +133,10 @@ class FakeBrowser:
         }
 
     def submit_form(self, element_id, expected_label):
-        self.page_text = "Thank you. Your response has been recorded."
+        self.page_text = (
+            "Thank you. Your response has been recorded."
+            if self.submit_confirmation else "The request was sent. No confirmation was displayed."
+        )
         if self.external_redirect_host:
             self.current_url = "https://" + self.external_redirect_host + "/checkout"
         return {
@@ -485,6 +497,84 @@ class BrowserWorkflowIntegrationTests(unittest.TestCase):
             result = service.run_workflow("Open YouTube and play a song")
             self.assertEqual(result["state"], "unverified")
             self.assertFalse(result["verified"])
+        finally:
+            service.shutdown()
+
+    def test_compound_playback_and_location_goals_require_both_results(self):
+        client = FakePlannerClient([
+            {"operation": "click", "target": "", "element_id": "v1",
+             "text": "", "explanation": "Start the song."},
+            {"operation": "locate", "target": "", "element_id": "",
+             "text": "", "explanation": "Find the current coordinates."},
+            {"operation": "done", "target": "", "element_id": "",
+             "text": "", "explanation": "Both goals are complete."},
+        ])
+        service = BrowserWorkspaceService(planner_client=client)
+        service.browser = FakeBrowser()
+        service.browser.current_url = "https://www.youtube.com/watch?v=example"
+        service.browser.allowed.add("youtube.com")
+        service.browser.media_playing = True
+        service.browser.elements = [{
+            "id": "v1", "label": "Play", "href": "",
+            "click_allowed": True, "requires_approval": False,
+        }]
+        try:
+            result = service.run_workflow("Play a song and find my coordinates")
+            self.assertEqual(result["state"], "verified")
+            self.assertTrue(result["verified"])
+            self.assertTrue(any(
+                item["result"].get("media_playing")
+                for item in result["completed_actions"]
+            ))
+            self.assertTrue(any(
+                item["result"].get("location_verified")
+                for item in result["completed_actions"]
+            ))
+        finally:
+            service.shutdown()
+
+    def test_private_webmail_content_is_not_reported_as_summarized(self):
+        client = FakePlannerClient([
+            {"operation": "done", "target": "", "element_id": "",
+             "text": "", "explanation": "Here is the summary."},
+        ])
+        service = BrowserWorkspaceService(planner_client=client)
+        service.browser = FakeBrowser()
+        service.browser.current_url = "https://mail.google.com/"
+        service.browser.page_text = "Private email content is hidden by VICE's browser privacy guard."
+        try:
+            result = service.run_workflow("Open Gmail and summarize this page")
+            self.assertEqual(result["state"], "unsupported")
+            self.assertFalse(result["verified"])
+            self.assertIn("privacy guard", result["message"])
+        finally:
+            service.shutdown()
+
+    def test_approved_submission_without_confirmation_stops_before_next_action(self):
+        client = FakePlannerClient([
+            {"operation": "submit", "target": "", "element_id": "v6",
+             "text": "", "explanation": "Submit the reviewed form."},
+            {"operation": "done", "target": "", "element_id": "",
+             "text": "", "explanation": "Continue after the submission."},
+        ])
+        service = BrowserWorkspaceService(planner_client=client)
+        service.browser = FakeBrowser()
+        service.browser.navigate("https://example.com/form")
+        service.browser.submit_confirmation = False
+        service.browser.elements = [{
+            "id": "v6", "label": "Submit application", "tag": "button",
+            "type": "submit", "submit_allowed": True,
+            "form_action": "https://example.com/form", "form_method": "post",
+        }]
+        try:
+            paused = service.run_workflow("Submit the form")
+            result = service.approve(
+                paused["proposal"]["action_id"], paused["proposal"]["fingerprint"]
+            )
+            self.assertEqual(result["workflow"]["state"], "unverified")
+            self.assertFalse(result["workflow"]["verified"])
+            self.assertIn("confirmation", result["workflow"]["message"])
+            self.assertEqual(len(client.calls), 1)
         finally:
             service.shutdown()
 
