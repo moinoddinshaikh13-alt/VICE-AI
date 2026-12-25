@@ -1,0 +1,30 @@
+VICE RESET — BYOK-01 credential vault and Settings checkpoint
+Date: 2026-12-22
+Branch: vice-reset
+
+Scope:
+- Windows current-user Credential Manager Generic Credentials wrapper.
+- Fixed provider ID allowlist and deterministic namespaced targets.
+- 2,048-byte UTF-8 secret validation; reject empty, NUL-containing and malformed values.
+- Native add/read/replace/delete and presence check; CredFree is called for native reads.
+- Fail closed outside Windows; no config, SQLite, environment, filesystem or plaintext fallback.
+- Supplied desktop Settings card supports password-masked add/replace/delete/status only.
+- UI states cloud inference remains disabled and local deletion does not revoke provider-side credentials.
+- Release package required-file checks include vault module and tests.
+
+Tests:
+- tests/test_credential_vault.py: fake-backend lifecycle/validation tests plus Windows-only real Credential Manager round-trip.
+- tests/test_supplied_ui_byok_contract.py: UI secret-storage and local-only behavior contract.
+- tests/test_package_release.py: archive inclusion assertions.
+
+Security boundary:
+- This milestone does NOT enable a cloud provider, model routing, API request, provider endpoint, or external data egress.
+- No user API key was requested, stored, read, or transmitted by this work.
+- No cost ledger, per-request payload preview/consent, provider transport or adapter is implemented.
+- Windows native API tests skip if the target provider credential already exists; the test will not overwrite an existing credential.
+
+Required next work:
+BYOK-02 provider endpoint registry and DNS-pinned HTTPS transport; BYOK-03 payload preview/consent and context minimization; BYOK-04 budget engine/usage ledger; BYOK-05 one text-only provider adapter behind an explicit feature flag; BYOK-06 red-team/security and cross-platform validation.
+
+Validation status at milestone creation:
+Fast Validation run 51100400128 is still running for the source/test snapshot. Comprehensive Validation is not yet run on this BYOK implementation. Do not claim BYOK-01 CI validated until the exact relevant source/test SHA passes.

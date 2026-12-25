@@ -9,6 +9,43 @@ from vice.apps import (launch_application, launch_result_is_process_verified,
                        launch_result_is_shell_handoff, verify_process_launch)
 
 
+class ShortcutMetadataResolutionTests(unittest.TestCase):
+    def test_resolves_shortcut_target_arguments_and_working_directory(self):
+        shortcut = r"C:\\Users\\Test\\Start Menu\\Example.lnk"
+        payload = [{
+            "path": shortcut,
+            "target": r"C:\\Program Files\\Example\\Example.exe",
+            "arguments": "--profile work",
+            "working_directory": r"C:\\Program Files\\Example",
+        }]
+        result = type("Result", (), {
+            "returncode": 0, "stdout": json.dumps(payload),
+        })()
+        with patch("vice.apps.sys.platform", "win32"), patch(
+            "vice.apps.shutil.which", return_value="powershell.exe"
+        ), patch("vice.apps.subprocess.run", return_value=result) as run:
+            resolved = apps._resolve_shortcut_metadata([shortcut])
+        run.assert_called_once()
+        metadata = resolved[apps.ntpath.normcase(apps.ntpath.normpath(shortcut))]
+        self.assertEqual(metadata["shortcut_target"], payload[0]["target"])
+        self.assertEqual(metadata["shortcut_arguments"], "--profile work")
+        self.assertEqual(metadata["shortcut_working_directory"], payload[0]["working_directory"])
+
+    def test_rejects_shortcuts_pointing_to_support_files(self):
+        shortcut = r"C:\\Users\\Test\\Start Menu\\Bad.lnk"
+        payload = [{
+            "path": shortcut, "target": r"C:\\Apps\\support.dll",
+            "arguments": "", "working_directory": "",
+        }]
+        result = type("Result", (), {
+            "returncode": 0, "stdout": json.dumps(payload),
+        })()
+        with patch("vice.apps.sys.platform", "win32"), patch(
+            "vice.apps.shutil.which", return_value="powershell.exe"
+        ), patch("vice.apps.subprocess.run", return_value=result):
+            self.assertEqual(apps._resolve_shortcut_metadata([shortcut]), {})
+
+
 class ApplicationMetadataDiscoveryTests(unittest.TestCase):
     def test_registry_discovery_exposes_publisher_version_and_executable(self):
         class FakeKey:
@@ -51,6 +88,34 @@ class ApplicationMetadataDiscoveryTests(unittest.TestCase):
         self.assertEqual(metadata["publisher"], "Example Publisher")
         self.assertEqual(metadata["version"], "4.2.1")
         self.assertEqual(metadata["executable"], "C:/Apps/Example.exe")
+
+
+    def test_same_display_name_metadata_conflicts_are_not_cross_assigned(self):
+        from vice import apps
+
+        original_cache = apps._APP_METADATA_CACHE
+        original_conflicts = apps._APP_METADATA_CONFLICTS
+        try:
+            apps._APP_METADATA_CACHE = {}
+            apps._APP_METADATA_CONFLICTS = set()
+            apps._record_application_metadata(
+                "Shared Name", source="uninstall_registry",
+                publisher="Vendor A", version="1.0",
+                executable=r"C:\\VendorA\\Shared.exe",
+            )
+            apps._record_application_metadata(
+                "Shared Name", source="uninstall_registry",
+                publisher="Vendor B", version="2.0",
+                executable=r"C:\\VendorB\\Shared.exe",
+            )
+            metadata = apps.get_application_metadata("Shared Name")
+            self.assertNotIn("publisher", metadata)
+            self.assertNotIn("version", metadata)
+            self.assertNotIn("executable", metadata)
+            self.assertEqual(metadata["source"], "uninstall_registry")
+        finally:
+            apps._APP_METADATA_CACHE = original_cache
+            apps._APP_METADATA_CONFLICTS = original_conflicts
 
 
 class VerifyProcessLaunchTests(unittest.TestCase):
@@ -121,6 +186,63 @@ class ApplicationDiscoveryTests(unittest.TestCase):
             found = apps._discover_applications_uncached(messages.append)
         self.assertEqual(set(found), {"notepad", "calc", "explorer", "taskmgr"})
         self.assertTrue(any("Checking available desktop applications" in item for item in messages))
+
+    def test_merged_calculator_display_label_keeps_calc_alias_for_shared_executable(self):
+        from vice.application_resolver import resolve_application
+
+        executable = r"C:\Windows\System32\calc.exe"
+        with patch.object(apps, "_APP_CANDIDATE_RECORDS", []), patch.object(
+            apps, "_APP_CANDIDATE_BY_IDENTITY", {}
+        ):
+            apps._record_application_candidate("Calc Mathematics", executable)
+            apps._record_application_candidate("Calculator", executable)
+            records = [dict(item) for item in apps._APP_CANDIDATE_RECORDS]
+
+        self.assertEqual(records[0]["name"], "Calc Mathematics")
+        self.assertIn("Calculator", records[0]["aliases"])
+        resolution = resolve_application("calc", records, aliases={})
+        self.assertEqual(resolution.status, "matched")
+        self.assertEqual(resolution.application["name"], "Calc Mathematics")
+        self.assertEqual(resolution.matches[0].matched_on, "default_alias")
+
+
+class PackagedApplicationDiscoveryTests(unittest.TestCase):
+    def test_same_display_name_preserves_distinct_valid_aumids_and_rejects_invalid_sibling(self):
+        payload = [
+            {"Name": "Example App", "AppID": "Vendor.Example!Main"},
+            {"Name": "Example App", "AppID": "Vendor.Example!Secondary"},
+            {"Name": "Example App", "AppID": "Vendor.Example!Bad\\\\Unsafe"},
+        ]
+        output = json.dumps(payload)
+        with patch("vice.apps.sys.platform", "win32"), patch(
+            "vice.apps.shutil.which", return_value="powershell.exe"
+        ), patch("vice.apps.subprocess.run", return_value=type(
+            "Result", (), {"returncode": 0, "stdout": output}
+        )()), patch.object(apps, "_APP_CANDIDATE_RECORDS", []), patch.object(
+            apps, "_APP_CANDIDATE_BY_IDENTITY", {}
+        ), patch.object(apps, "_APP_CANDIDATE_METADATA_CONFLICTS", set()), patch.object(
+            apps, "_APP_METADATA_CACHE", {}
+        ), patch.object(apps, "_APP_METADATA_CONFLICTS", set()):
+            found = apps._discover_packaged_apps()
+            candidates = [dict(item) for item in apps._APP_CANDIDATE_RECORDS]
+
+        self.assertEqual(found["example app"], [
+            "explorer.exe", "shell:AppsFolder\\Vendor.Example!Main"
+        ])
+        self.assertEqual(len(candidates), 2)
+        self.assertEqual(
+            {item["package_id"] for item in candidates},
+            {"Vendor.Example!Main", "Vendor.Example!Secondary"},
+        )
+        self.assertTrue(all("Bad" not in item["package_id"] for item in candidates))
+
+    def test_start_app_identity_rejects_malformed_id_even_when_name_is_valid(self):
+        self.assertFalse(apps._is_safe_start_app_identity(
+            "Example App", r"Vendor.Example!Bad\\Unsafe"
+        ))
+        self.assertTrue(apps._is_safe_start_app_identity(
+            "Example App", "Vendor.Example!Main"
+        ))
 
 
 class InstalledGameDiscoveryTests(unittest.TestCase):
@@ -284,6 +406,176 @@ class LaunchResultEvidenceTests(unittest.TestCase):
         self.assertFalse(launch_result_is_process_verified(""))
         self.assertFalse(launch_result_is_process_verified(None))
         self.assertFalse(launch_result_is_process_verified("Opened successfully"))
+
+
+class ApplicationRecordReconciliationTests(unittest.TestCase):
+    def _discover(self, candidate_records, legacy_inventory, metadata=None):
+        with (
+            patch("vice.apps.discover_applications", return_value=legacy_inventory),
+            patch.object(apps, "_APP_CANDIDATE_RECORDS", candidate_records),
+            patch.object(apps, "_APP_METADATA_CACHE", metadata or {}),
+            patch.object(apps, "_APP_DISCOVERED_GAME_NAMES", set()),
+        ):
+            return apps.discover_application_records(refresh=False)
+
+    def test_duplicate_candidate_and_legacy_record_preserve_both_labels(self):
+        executable = r"C:\\Apps\\Chrome\\chrome.exe"
+        records = self._discover(
+            [{"id": "candidate:chrome", "candidate_id": "candidate:chrome",
+              "name": "Google Chrome", "cmd": [executable], "source": "start_menu"}],
+            {"chrome": [executable]},
+        )
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0]["name"], "Google Chrome")
+        self.assertIn("chrome", [value.casefold() for value in records[0]["aliases"]])
+
+    def test_shortcut_and_registry_route_reconcile_by_target_and_exact_arguments(self):
+        shortcut = "C:/Start Menu/Google Chrome.lnk"
+        executable = "C:/Apps/Chrome/chrome.exe"
+        records = self._discover(
+            [{
+                "id": "candidate:google-chrome",
+                "candidate_id": "candidate:google-chrome",
+                "name": "Google Chrome",
+                "cmd": [shortcut],
+                "shortcut_target": executable,
+                "shortcut_arguments": "--profile-directory=Default",
+                "source": "start_menu",
+            }],
+            {"chrome": [executable, "--profile-directory=Default"]},
+        )
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0]["name"], "Google Chrome")
+        self.assertIn("chrome", [value.casefold() for value in records[0]["aliases"]])
+
+    def test_shortcut_and_registry_routes_with_different_arguments_stay_distinct(self):
+        shortcut = "C:/Start Menu/Chrome Work.lnk"
+        executable = "C:/Apps/Chrome/chrome.exe"
+        records = self._discover(
+            [{
+                "id": "candidate:chrome-default",
+                "candidate_id": "candidate:chrome-default",
+                "name": "Chrome",
+                "cmd": [shortcut],
+                "shortcut_target": executable,
+                "shortcut_arguments": "--profile-directory=Default",
+            }],
+            {"Google Chrome": [executable, "--profile-directory=Work"]},
+        )
+        self.assertEqual(len(records), 2)
+
+    def test_duplicate_candidate_metadata_conflicts_are_removed_not_guessed(self):
+        executable = r"C:\\Apps\\Example\\example.exe"
+        records = self._discover(
+            [{"id": "candidate:example", "candidate_id": "candidate:example",
+              "name": "Example", "cmd": [executable], "publisher": "Vendor A"}],
+            {"Example": [executable]},
+            {"example": {"publisher": "Vendor B", "version": "2.0"}},
+        )
+        self.assertEqual(len(records), 1)
+        self.assertNotIn("publisher", records[0])
+        self.assertEqual(records[0]["version"], "2.0")
+
+    def test_duplicate_candidate_records_merge_nonconflicting_metadata(self):
+        executable = r"C:\\Apps\\Example\\example.exe"
+        records = self._discover(
+            [{"id": "candidate:example", "candidate_id": "candidate:example",
+              "name": "Example", "cmd": [executable], "publisher": "Vendor A"}],
+            {"Example": [executable]},
+            {"example": {"publisher": "Vendor A", "version": "2.0"}},
+        )
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0]["publisher"], "Vendor A")
+        self.assertEqual(records[0]["version"], "2.0")
+
+
+class CandidateLaunchArgumentIdentityTests(unittest.TestCase):
+    def setUp(self):
+        self.originals = {
+            name: getattr(apps, name) for name in (
+                "_APP_CANDIDATE_RECORDS", "_APP_CANDIDATE_BY_IDENTITY",
+                "_APP_CANDIDATE_METADATA_CONFLICTS",
+            )
+        }
+        apps._APP_CANDIDATE_RECORDS = []
+        apps._APP_CANDIDATE_BY_IDENTITY = {}
+        apps._APP_CANDIDATE_METADATA_CONFLICTS = set()
+
+    def tearDown(self):
+        for name, value in self.originals.items():
+            setattr(apps, name, value)
+
+    def test_same_executable_with_distinct_arguments_remains_two_candidates(self):
+        executable = "C:/Program Files/Vendor/client.exe"
+        apps._record_application_candidate("Client Standard", [executable, "--standard"])
+        apps._record_application_candidate("Client Unicode", [executable, "--unicode"])
+        self.assertEqual(len(apps._APP_CANDIDATE_RECORDS), 2)
+
+    def test_shortcut_and_executable_candidates_merge_only_for_matching_arguments(self):
+        shortcut = "C:/Start Menu/Chrome.lnk"
+        target = "C:/Apps/Chrome/chrome.exe"
+        apps._record_application_candidate(
+            "Google Chrome", [shortcut], shortcut_target=target,
+            shortcut_arguments="--profile-directory=Default",
+        )
+        apps._record_application_candidate(
+            "Chrome", [target, "--profile-directory=Default"],
+        )
+        apps._record_application_candidate(
+            "Chrome Work", [target, "--profile-directory=Work"],
+        )
+        self.assertEqual(len(apps._APP_CANDIDATE_RECORDS), 2)
+        self.assertIn("Chrome", apps._APP_CANDIDATE_RECORDS[0].get("aliases", []))
+
+    def test_same_executable_without_arguments_merges_as_one_identity(self):
+        executable = "C:/Program Files/Vendor/client.exe"
+        apps._record_application_candidate("Client", [executable])
+        apps._record_application_candidate("Client Alias", [executable.lower()])
+        self.assertEqual(len(apps._APP_CANDIDATE_RECORDS), 1)
+        self.assertIn("Client Alias", apps._APP_CANDIDATE_RECORDS[0].get("aliases", []))
+
+
+class CandidateMetadataCollisionTests(unittest.TestCase):
+    def test_same_target_candidate_metadata_conflicts_are_not_guessed(self):
+        names = (
+            "_APP_CANDIDATE_RECORDS", "_APP_CANDIDATE_BY_IDENTITY",
+            "_APP_CANDIDATE_METADATA_CONFLICTS",
+        )
+        originals = {name: getattr(apps, name) for name in names}
+        try:
+            apps._APP_CANDIDATE_RECORDS = []
+            apps._APP_CANDIDATE_BY_IDENTITY = {}
+            apps._APP_CANDIDATE_METADATA_CONFLICTS = set()
+            executable = r"C:\\Apps\\Shared\\shared.exe"
+            apps._record_application_candidate("Shared App", [executable], publisher="Vendor A")
+            apps._record_application_candidate("Shared Alias", [executable], publisher="Vendor B")
+            apps._record_application_candidate("Shared Third Alias", [executable], publisher="Vendor C")
+            record = apps._APP_CANDIDATE_RECORDS[0]
+            self.assertNotIn("publisher", record)
+            self.assertIn("Shared Alias", record["aliases"])
+            self.assertIn("Shared Third Alias", record["aliases"])
+        finally:
+            for name, value in originals.items():
+                setattr(apps, name, value)
+
+
+class RegisteredHelperFilteringTests(unittest.TestCase):
+    def test_known_registered_helper_executables_are_not_discovered_as_apps(self):
+        helpers = (
+            "claude-ssh-askpass.exe", "WindowsPackageManagerServer.exe", "winget.exe",
+            "msoadfsb.exe", "msoasb.exe", "msoxmled.exe", "SDXHelper.exe",
+            "skypeserver.exe", "XboxPcAppAdminServer.exe",
+        )
+        for executable in helpers:
+            with self.subTest(executable=executable):
+                self.assertFalse(apps._is_safe_registered_app(
+                    "Ordinary Display Label", "C:/Program Files/Support/" + executable
+                ))
+
+    def test_redistributable_entries_are_not_safe_user_app_labels(self):
+        for label in ("Steamworks Common Redistributables", "Microsoft Visual C++ Redistributable"):
+            with self.subTest(label=label):
+                self.assertFalse(apps._is_safe_app_label(label))
 
 
 if __name__ == "__main__":

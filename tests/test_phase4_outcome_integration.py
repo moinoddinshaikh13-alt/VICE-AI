@@ -1,0 +1,56 @@
+import unittest
+
+from vice.action_outcome import ActionOutcomeStatus
+from vice.agent import ActionExecutionResult
+from vice.request_outcome import RequestOutcome
+
+
+class PhaseFourOutcomeIntegrationTests(unittest.TestCase):
+    def test_request_classification_maps_to_action_lifecycle_without_changing_legacy_tuple(self):
+        cases = (
+            (RequestOutcome("action_plan", "Approval required.", "TASK_PLAN:[...]"), ActionOutcomeStatus.PENDING_APPROVAL),
+            (RequestOutcome("unsupported_capability", "Not supported.", "Unknown command"), ActionOutcomeStatus.NOT_SUPPORTED),
+            (RequestOutcome("policy_blocked", "Blocked.", "Action not executed"), ActionOutcomeStatus.FAILED),
+            (RequestOutcome("unavailable_service", "Service offline.", "Unavailable"), ActionOutcomeStatus.FAILED),
+            (RequestOutcome("error", "Failed.", "REQUEST_ERROR"), ActionOutcomeStatus.FAILED),
+            (RequestOutcome("chat", "Hello."), None),
+            (RequestOutcome("answer", "Volume is 40%."), None),
+        )
+        for outcome, expected in cases:
+            with self.subTest(kind=outcome.kind):
+                self.assertEqual(outcome.action_status, expected)
+                self.assertEqual(len(outcome), 2)
+
+    def test_execution_status_maps_only_verified_postconditions_to_success(self):
+        verified = ActionExecutionResult(ActionExecutionResult.COMPLETED_VERIFIED, "Done and checked.")
+        unverified = ActionExecutionResult(ActionExecutionResult.ACCEPTED_UNVERIFIED, "Accepted, not checked.")
+        self.assertEqual(verified.outcome_status, ActionOutcomeStatus.VERIFIED_SUCCESS)
+        self.assertEqual(unverified.outcome_status, ActionOutcomeStatus.UNVERIFIED)
+        self.assertTrue(verified.verified)
+        self.assertFalse(unverified.verified)
+
+    def test_postcondition_verification_error_surfaces_as_unverified_not_success(self):
+        class ActionVerificationError(RuntimeError):
+            pass
+        outcome = RequestOutcome.from_exception(ActionVerificationError("Action could not be verified."))
+        self.assertEqual(outcome.action_status, ActionOutcomeStatus.UNVERIFIED)
+        self.assertEqual(outcome.kind, "error")
+
+    def test_ui_surfaces_canonical_lifecycle_states(self):
+        from pathlib import Path
+        source = (Path(__file__).resolve().parents[1] / "vice/supplied_ui/main_window.py").read_text(encoding="utf-8")
+        for state in ("PENDING_APPROVAL", "FAILED", "NOT_SUPPORTED", "UNVERIFIED", "VERIFIED_SUCCESS"):
+            with self.subTest(state=state):
+                self.assertIn(f'"{state}":', source)
+        self.assertIn('action_status = getattr(outcome, "action_status", None)', source)
+
+    def test_plain_or_missing_executor_result_cannot_be_promoted_to_verified_success(self):
+        self.assertEqual(
+            ActionOutcomeStatus.UNVERIFIED,
+            __import__("vice.action_outcome", fromlist=["ActionOutcome"]).ActionOutcome
+                .from_execution_result("Windows accepted request without verification").status,
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

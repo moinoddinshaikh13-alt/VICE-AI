@@ -1,4 +1,3 @@
-import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -6,7 +5,6 @@ from unittest.mock import patch
 from vice.supplied_ui.vice_backend import WindowsActionBroker
 
 from vice.supplied_ui.application_library import (
-    application_icon_source,
     application_launch_identity,
     filter_application_entries,
     merge_application_entries,
@@ -14,6 +12,22 @@ from vice.supplied_ui.application_library import (
 
 
 class ApplicationLibraryTests(unittest.TestCase):
+    def test_same_aumid_collapses_different_windows_launch_commands(self):
+        entries = [
+            {"name": "Calculator", "cmd": ["explorer.exe", r"shell:AppsFolder\\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"], "package_id": "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"},
+            {"name": "Calculator", "cmd": ["C:/WindowsApps/Calculator/calc.exe"], "package_id": "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"},
+        ]
+        merged = merge_application_entries(entries)
+        self.assertEqual(len(merged), 1)
+        self.assertEqual(application_launch_identity(merged[0]), "aumid:microsoft.windowscalculator_8wekyb3d8bbwe!app")
+
+    def test_distinct_aumids_in_one_package_remain_distinct(self):
+        entries = [
+            {"name": "Example App", "cmd": ["explorer.exe", r"shell:AppsFolder\\Vendor.Example!Main"], "package_id": "Vendor.Example!Main"},
+            {"name": "Example App", "cmd": ["explorer.exe", r"shell:AppsFolder\\Vendor.Example!Settings"], "package_id": "Vendor.Example!Settings"},
+        ]
+        self.assertEqual(len(merge_application_entries(entries)), 2)
+
     def test_deduplicates_start_menu_registry_aliases_by_executable_identity(self):
         entries = [
             {"id": "Google Chrome", "name": "Google Chrome", "cmd": [r"C:\Apps\Chrome\chrome.exe"]},
@@ -25,6 +39,26 @@ class ApplicationLibraryTests(unittest.TestCase):
             application_launch_identity(merged[0]),
             application_launch_identity(entries[1]),
         )
+
+    def test_same_launch_target_preserves_secondary_display_labels_as_aliases(self):
+        merged = merge_application_entries([
+            {"id": "Google Chrome", "name": "Google Chrome", "cmd": [r"C:\\Apps\\Chrome\\chrome.exe"]},
+            {"id": "Chrome", "name": "Chrome", "cmd": [r"C:\\Apps\\Chrome\\chrome.exe"]},
+        ])
+        self.assertEqual(len(merged), 1)
+        self.assertIn("Chrome", merged[0]["aliases"])
+        from vice.application_resolver import resolve_application
+        resolution = resolve_application("Chrome", merged, aliases={})
+        self.assertEqual(resolution.status, "matched")
+        self.assertEqual(resolution.application["name"], "Google Chrome")
+
+    def test_conflicting_metadata_for_same_launch_target_is_not_guessed(self):
+        merged = merge_application_entries([
+            {"id": "Example", "name": "Example", "cmd": [r"C:\\Apps\\Example.exe"], "publisher": "Vendor A"},
+            {"id": "Example Alias", "name": "Example Alias", "cmd": [r"C:\\Apps\\Example.exe"], "publisher": "Vendor B"},
+        ])
+        self.assertEqual(len(merged), 1)
+        self.assertNotIn("publisher", merged[0])
 
     def test_prefers_normal_app_alias_over_help_alias_for_same_executable(self):
         entries = [
@@ -69,6 +103,85 @@ class ApplicationLibraryTests(unittest.TestCase):
             ["Notepad"],
         )
 
+    def test_shortcut_and_executable_reconcile_by_resolved_target(self):
+        shortcut = {
+            "id": "Example Shortcut", "name": "Example Shortcut",
+            "cmd": [r"C:\Start Menu\Example.lnk"],
+            "shortcut_target": r"C:\Apps\Example.exe",
+        }
+        executable = {
+            "id": "Example", "name": "Example",
+            "cmd": [r"c:\apps\example.exe"],
+        }
+        self.assertEqual(
+            application_launch_identity(shortcut),
+            application_launch_identity(executable),
+        )
+        merged = merge_application_entries([shortcut, executable])
+        self.assertEqual(len(merged), 1)
+        self.assertIn("Example", merged[0].get("aliases", []))
+
+    def test_same_executable_with_distinct_arguments_keeps_distinct_launch_identities(self):
+        standard = {"name": "MySQL Client", "cmd": ["C:/MySQL/mysql.exe", "--defaults-file=standard.ini"]}
+        unicode = {"name": "MySQL Client Unicode", "cmd": ["c:/mysql/mysql.exe", "--defaults-file=unicode.ini"]}
+        self.assertNotEqual(
+            application_launch_identity(standard),
+            application_launch_identity(unicode),
+        )
+        self.assertEqual(len(merge_application_entries([standard, unicode])), 2)
+
+    def test_launch_argument_values_are_not_case_folded(self):
+        upper = {"name": "Browser Shortcut", "cmd": ["C:/Apps/browser.exe", "https://example.test/Case"]}
+        lower = {"name": "Browser Shortcut", "cmd": ["c:/apps/browser.exe", "https://example.test/case"]}
+        self.assertNotEqual(
+            application_launch_identity(upper),
+            application_launch_identity(lower),
+        )
+        self.assertEqual(len(merge_application_entries([upper, lower])), 2)
+
+    def test_shortcut_and_executable_merge_only_when_arguments_match(self):
+        shortcut = {
+            "name": "Google Chrome",
+            "cmd": ["C:/Start Menu/Chrome.lnk"],
+            "shortcut_target": "C:/Apps/Chrome/chrome.exe",
+            "shortcut_arguments": "--profile-directory=Default",
+        }
+        executable = {
+            "name": "Chrome",
+            "cmd": ["c:/apps/chrome/chrome.exe", "--profile-directory=Default"],
+        }
+        different_profile = {
+            "name": "Chrome Work",
+            "cmd": ["C:/Apps/Chrome/chrome.exe", "--profile-directory=Work"],
+        }
+        self.assertEqual(application_launch_identity(shortcut), application_launch_identity(executable))
+        self.assertEqual(len(merge_application_entries([shortcut, executable, different_profile])), 2)
+
+    def test_chrome_and_calculator_spoken_names_resolve_after_duplicate_route_merge(self):
+        from vice.application_resolver import resolve_application
+        entries = merge_application_entries([
+            {
+                "name": "Google Chrome", "cmd": ["C:/Apps/Chrome/chrome.exe"],
+                "aliases": ["Chrome Browser"],
+            },
+            {"name": "Chrome", "cmd": ["c:/apps/chrome/chrome.exe"]},
+            {"name": "Calculator", "cmd": ["C:/Windows/System32/calc.exe"]},
+            {"name": "Calc", "cmd": ["c:/windows/system32/calc.exe"]},
+        ])
+        self.assertEqual(len(entries), 2)
+        for query, expected in (("chrome", "Google Chrome"), ("Google Chrome", "Google Chrome"),
+                                ("calc", "Calculator"), ("Calculator", "Calculator")):
+            result = resolve_application(query, entries, aliases={})
+            self.assertEqual(result.status, "matched", query)
+            self.assertEqual(result.application["name"], expected)
+
+    def test_same_executable_without_arguments_still_deduplicates(self):
+        first = {"name": "Google Chrome", "cmd": ["C:/Apps/Chrome/chrome.exe"]}
+        second = {"name": "Chrome", "cmd": ["c:/apps/chrome/chrome.exe"]}
+        self.assertEqual(application_launch_identity(first), application_launch_identity(second))
+        self.assertEqual(len(merge_application_entries([first, second])), 1)
+
+
     def test_packaged_application_identity_uses_aumid(self):
         app = {"name": "Example", "cmd": ["explorer.exe", "shell:AppsFolder\\Publisher.App!Main"]}
         self.assertEqual(application_launch_identity(app), "aumid:publisher.app!main")
@@ -81,22 +194,16 @@ class ApplicationLibraryTests(unittest.TestCase):
             application_launch_identity(documents),
         )
 
-    def test_icon_source_returns_existing_executable_and_falls_back_when_missing(self):
-        with tempfile.TemporaryDirectory() as directory:
-            executable = Path(directory) / "Example.exe"
-            executable.write_bytes(b"icon source placeholder")
-            self.assertEqual(
-                application_icon_source({"cmd": [str(executable)]}),
-                str(executable),
-            )
-        self.assertEqual(
-            application_icon_source({"cmd": [r"C:\Missing\Example.exe"]}),
-            "",
-        )
-        self.assertEqual(
-            application_icon_source({"cmd": ["explorer.exe", "shell:AppsFolder\\Publisher.App!Main"]}),
-            "",
-        )
+    def test_removed_application_catalog_has_no_icon_loader_but_gaming_icons_remain(self):
+        source = (Path(__file__).resolve().parents[1] / "vice" / "supplied_ui" / "main_window.py").read_text(encoding="utf-8")
+        library = (Path(__file__).resolve().parents[1] / "vice" / "supplied_ui" / "application_library.py").read_text(encoding="utf-8")
+        self.assertNotIn("def _application_icon(", source)
+        self.assertNotIn("_apps_icon_provider", source)
+        self.assertNotIn("_apps_icon_cache", source)
+        self.assertNotIn("application_icon_source", source)
+        self.assertNotIn("application_icon_source", library)
+        self.assertIn("self._game_icon_provider = QFileIconProvider()", source)
+        self.assertIn("def _game_icon(self, game):", source)
 
 
     def test_backend_marks_discovered_games_for_the_separate_gaming_presentation(self):
@@ -151,6 +258,112 @@ class ApplicationLibraryTests(unittest.TestCase):
         self.assertIn("Add spoken alias", source)
         self.assertIn("self.broker.add_application_alias", source)
         self.assertIn("self.broker.remove_application_alias", source)
+
+    def test_verified_minimize_updates_last_app_and_recent_window_state(self):
+        from types import SimpleNamespace
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        app = {
+            "name": "Google Chrome", "title": "Google Chrome",
+            "hwnd": 101, "pid": 202, "verified": True,
+        }
+        state = {"last_app": app, "previous_app": None, "recent_windows": [app]}
+        saved = {}
+        broker._load_action_state = lambda _conversation_id: state
+        broker._save_action_state = lambda _conversation_id, updates: saved.update(updates) or True
+        proposal = SimpleNamespace(
+            target="Google Chrome",
+            parameters=("minimize", "Google Chrome", "101", "202", "", ""),
+        )
+        self.assertTrue(broker._persist_verified_action_result(
+            7, "window_action", proposal, "Window action 'minimize' verified for: Google Chrome",
+        ))
+        self.assertEqual(saved["last_app"]["last_window_action"], "minimize")
+        self.assertEqual(saved["recent_windows"][-1]["hwnd"], 101)
+
+    def test_verified_close_removes_closed_window_and_restores_recent_fallback(self):
+        from types import SimpleNamespace
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        chrome = {
+            "name": "Google Chrome", "title": "Google Chrome",
+            "hwnd": 101, "pid": 202, "verified": True,
+        }
+        edge = {
+            "name": "Microsoft Edge", "title": "Microsoft Edge",
+            "hwnd": 303, "pid": 404, "verified": True,
+        }
+        state = {"last_app": chrome, "previous_app": None, "recent_windows": [edge, chrome]}
+        saved = {}
+        broker._load_action_state = lambda _conversation_id: state
+        broker._save_action_state = lambda _conversation_id, updates: saved.update(updates) or True
+        proposal = SimpleNamespace(
+            target="Google Chrome",
+            parameters=("close", "Google Chrome", "101", "202", "", ""),
+        )
+        self.assertTrue(broker._persist_verified_action_result(
+            7, "window_action", proposal, "Window close verified for: Google Chrome",
+        ))
+        self.assertEqual(saved["last_app"]["name"], "Microsoft Edge")
+        self.assertEqual(
+            [(item["hwnd"], item["pid"]) for item in saved["recent_windows"]],
+            [(303, 404)],
+        )
+
+    def test_verified_activate_updates_last_app_even_for_an_untracked_window(self):
+        from types import SimpleNamespace
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        chrome = {
+            "name": "Google Chrome", "title": "Google Chrome",
+            "hwnd": 101, "pid": 202, "verified": True,
+        }
+        edge = {
+            "name": "Microsoft Edge", "title": "Microsoft Edge",
+            "hwnd": 303, "pid": 404, "verified": True,
+        }
+        state = {"last_app": chrome, "previous_app": edge, "recent_windows": [edge, chrome]}
+        saved = {}
+        broker._load_action_state = lambda _conversation_id: state
+        broker._save_action_state = lambda _conversation_id, updates: saved.update(updates) or True
+        proposal = SimpleNamespace(
+            target="Untitled - Notepad",
+            parameters=("activate", "Untitled - Notepad", "505", "606", "C:/Windows/notepad.exe", ""),
+        )
+        self.assertTrue(broker._persist_verified_action_result(
+            7, "window_action", proposal,
+            "Window action 'activate' verified for: Untitled - Notepad",
+        ))
+        self.assertEqual(saved["last_app"]["title"], "Untitled - Notepad")
+        self.assertEqual(saved["last_app"]["hwnd"], 505)
+        self.assertEqual(saved["last_app"]["pid"], 606)
+        self.assertEqual(saved["previous_app"]["name"], "Google Chrome")
+        self.assertEqual(saved["recent_windows"][-1]["title"], "Untitled - Notepad")
+
+    def test_verified_close_removes_exact_recent_window_even_if_not_current(self):
+        from types import SimpleNamespace
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        chrome = {
+            "name": "Google Chrome", "title": "Google Chrome",
+            "hwnd": 101, "pid": 202, "verified": True,
+        }
+        notepad = {
+            "name": "Notepad", "title": "Untitled - Notepad",
+            "hwnd": 505, "pid": 606, "verified": True,
+        }
+        state = {"last_app": chrome, "previous_app": None, "recent_windows": [chrome, notepad]}
+        saved = {}
+        broker._load_action_state = lambda _conversation_id: state
+        broker._save_action_state = lambda _conversation_id, updates: saved.update(updates) or True
+        proposal = SimpleNamespace(
+            target="Untitled - Notepad",
+            parameters=("close", "Untitled - Notepad", "505", "606", "", ""),
+        )
+        self.assertTrue(broker._persist_verified_action_result(
+            7, "window_action", proposal, "Window close verified for: Untitled - Notepad",
+        ))
+        self.assertNotIn("last_app", saved)
+        self.assertEqual(
+            [(item["hwnd"], item["pid"]) for item in saved["recent_windows"]],
+            [(101, 202)],
+        )
 
     def test_rescan_forces_a_fresh_application_inventory(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
@@ -229,6 +442,58 @@ class ApplicationLibraryTests(unittest.TestCase):
         ]
         self.assertEqual(len(merge_application_entries(entries)), 1)
 
+
+    def test_updater_and_crash_reporter_binaries_are_hidden_from_normal_launcher(self):
+        entries = merge_application_entries([
+            {"id": "Example App", "name": "Example App", "cmd": ["C:/Apps/Example.exe"]},
+            {"id": "Example Updater", "name": "Example Updater", "cmd": ["C:/Apps/ExampleUpdater.exe"]},
+            {"id": "Google Update", "name": "Google Update", "cmd": ["C:/Apps/GoogleUpdate.exe"]},
+            {"id": "Crash Reporter", "name": "Crash Reporter", "cmd": ["C:/Apps/crashpad_handler.exe"]},
+        ])
+        self.assertEqual(
+            [item["name"] for item in filter_application_entries(entries)],
+            ["Example App"],
+        )
+        self.assertEqual(
+            {item["name"] for item in filter_application_entries(entries, include_support=True)},
+            {"Example App"},
+        )
+
+
+
+    def test_uninstaller_setup_repair_and_runtime_installers_are_never_launchable(self):
+        base = {"id": "Example App", "name": "Example App", "cmd": ["C:/Apps/Example.exe"]}
+        support_names = (
+            "uninstall.exe", "unins000.exe", "ExampleUninstaller.exe",
+            "setup.exe", "ExampleInstaller.exe", "repair.exe",
+            "maintenance.exe", "vcredist_x64.exe", "dxsetup.exe",
+        )
+        for executable in support_names:
+            with self.subTest(executable=executable):
+                entries = merge_application_entries([
+                    base,
+                    {"id": "Ordinary label", "name": "Ordinary label",
+                     "cmd": ["C:/Apps/" + executable]},
+                ])
+                self.assertEqual(
+                    [item["name"] for item in filter_application_entries(
+                        entries, include_support=True
+                    )],
+                    ["Example App"],
+                )
+
+    def test_library_driver_and_installer_files_are_never_launcher_entries(self):
+        base = {"id": "Example App", "name": "Example App", "cmd": ["C:/Apps/Example.exe"]}
+        for suffix in (".dll", ".sys", ".ocx", ".mui", ".cpl", ".msi", ".msp", ".manifest"):
+            with self.subTest(suffix=suffix):
+                entries = merge_application_entries([
+                    base,
+                    {"id": "Support File", "name": "Support File", "cmd": ["C:/Apps/Support" + suffix]},
+                ])
+                self.assertEqual(
+                    [item["name"] for item in filter_application_entries(entries, include_support=True)],
+                    ["Example App"],
+                )
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,400 @@
+import unittest
+from unittest.mock import patch
+
+from vice import app_catalog as catalog
+
+
+class CanonicalIdentityTests(unittest.TestCase):
+    def candidate(self, name, path, publisher="", product="", **extra):
+        return {
+            "name": name,
+            "publisher": publisher,
+            "product_name": product,
+            "source": extra.pop("source", "test"),
+            "launch_targets": [{
+                "cmd": [path],
+                "kind": "executable",
+                "priority": extra.pop("priority", 10),
+            }],
+            **extra,
+        }
+
+    def test_start_menu_packaged_shortcut_uses_aumid_identity(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as directory:
+            executable = Path(directory) / "explorer.exe"
+            executable.write_text("test", encoding="utf-8")
+            with patch("vice.app_catalog._run_powershell", return_value=[{
+                "path": r"C:\Users\Test\Start Menu\Programs\Photos.lnk",
+                "target": str(executable),
+                "arguments": r"shell:AppsFolder\Microsoft.Photos_8wekyb3d8bbwe!App",
+            }]):
+                records = catalog._resolve_shortcuts([r"C:\Users\Test\Start Menu\Programs\Photos.lnk"])
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0]["aumid"], "Microsoft.Photos_8wekyb3d8bbwe!App")
+        self.assertEqual(records[0]["launch_targets"][0]["kind"], "aumid")
+
+    def test_same_executable_from_different_sources_becomes_one_application(self):
+        records = catalog._merge_candidates([
+            self.candidate("Chrome", r"C:\Program Files\Google\Chrome\Application\chrome.exe", "Google LLC", "Google Chrome", source="start_menu"),
+            self.candidate("Google Chrome", r"C:\Program Files\Google\Chrome\Application\chrome.exe", "Google LLC", "Google Chrome", source="registry"),
+        ])
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0]["name"], "Google Chrome")
+        self.assertIn("Chrome", records[0]["aliases"])
+        self.assertEqual(len(records[0]["launch_targets"]), 1)
+
+    def test_same_product_from_different_paths_becomes_one_application(self):
+        records = catalog._merge_candidates([
+            self.candidate("chrome", r"C:\ChromeA\chrome.exe", "Google LLC", "Google Chrome"),
+            self.candidate("Chrome", r"D:\ChromeB\chrome.exe", "Google LLC", "Google Chrome"),
+            self.candidate("Google Chrome", r"C:\Program Files\Google\Chrome\Application\chrome.exe", "Google LLC", "Google Chrome"),
+        ])
+        self.assertEqual(len(records), 1)
+        self.assertEqual(len(records[0]["launch_targets"]), 3)
+
+    def test_distinct_browser_channels_remain_separate_products(self):
+        records = catalog._merge_candidates([
+            self.candidate("Google Chrome", r"C:\Chrome\chrome.exe", "Google LLC", "Google Chrome"),
+            self.candidate("Google Chrome Beta", r"C:\Chrome Beta\chrome.exe", "Google LLC", "Google Chrome"),
+        ])
+        self.assertEqual(len(records), 2)
+
+    def test_same_name_and_publisher_do_not_merge_conflicting_product_identities(self):
+        records = catalog._merge_candidates([
+            self.candidate("Photos", r"C:\Apps\Photos.exe", "Microsoft Corporation", "OneDrive"),
+            self.candidate("Photos", r"C:\Apps\OneDrive.exe", "Microsoft Corporation", "Microsoft Photos"),
+        ])
+        self.assertEqual(len(records), 2)
+
+    def test_same_display_name_from_different_publishers_stays_distinct(self):
+        records = catalog._merge_candidates([
+            self.candidate("Editor", r"C:\VendorA\editor.exe", "Vendor A", "Editor A"),
+            self.candidate("Editor", r"C:\VendorB\editor.exe", "Vendor B", "Editor B"),
+        ])
+        self.assertEqual(len(records), 2)
+
+    def test_aumid_and_desktop_record_merge_by_canonical_name_and_publisher(self):
+        records = catalog._merge_candidates([
+            {
+                "name": "Notepad",
+                "publisher": "Microsoft Corporation",
+                "aumid": "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App",
+                "package_id": "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App",
+                "launch_targets": [{
+                    "cmd": ["explorer.exe", r"shell:AppsFolder\Microsoft.WindowsNotepad_8wekyb3d8bbwe!App"],
+                    "kind": "aumid", "priority": 20,
+                }],
+            },
+            self.candidate("Notepad", r"C:\Windows\System32\notepad.exe", "Microsoft Corporation", "Notepad"),
+        ])
+        self.assertEqual(len(records), 1)
+        self.assertEqual(len(records[0]["launch_targets"]), 2)
+
+    def test_shared_explorer_host_does_not_merge_different_packaged_apps(self):
+        records = catalog._merge_candidates([
+            {
+                "name": "Photos", "publisher": "Microsoft Corporation",
+                "aumid": "Microsoft.Photos_8wekyb3d8bbwe!App",
+                "launch_targets": [{"cmd": ["explorer.exe", r"shell:AppsFolder\Microsoft.Photos_8wekyb3d8bbwe!App"], "priority": 1}],
+            },
+            {
+                "name": "Microsoft Store", "publisher": "Microsoft Corporation",
+                "aumid": "Microsoft.WindowsStore_8wekyb3d8bbwe!App",
+                "launch_targets": [{"cmd": ["explorer.exe", r"shell:AppsFolder\Microsoft.WindowsStore_8wekyb3d8bbwe!App"], "priority": 1}],
+            },
+        ])
+        self.assertEqual(len(records), 2)
+
+    def test_explorer_folder_destinations_remain_distinct(self):
+        records = catalog._merge_candidates([
+            {
+                "name": "Downloads", "publisher": "Microsoft Windows",
+                "launch_targets": [{"cmd": ["explorer.exe", r"C:\Users\Test\Downloads"], "priority": 1}],
+            },
+            {
+                "name": "Documents", "publisher": "Microsoft Windows",
+                "launch_targets": [{"cmd": ["explorer.exe", r"C:\Users\Test\Documents"], "priority": 1}],
+            },
+        ])
+        self.assertEqual(len(records), 2)
+
+    def test_distinct_aumids_remain_distinct_when_app_names_differ(self):
+        records = catalog._merge_candidates([
+            {
+                "name": "Photos",
+                "publisher": "Microsoft Corporation",
+                "aumid": "Microsoft.Photos_8wekyb3d8bbwe!App",
+                "launch_targets": [{"cmd": ["explorer.exe", r"shell:AppsFolder\Microsoft.Photos_8wekyb3d8bbwe!App"], "kind": "aumid", "priority": 20}],
+            },
+            {
+                "name": "Photos Legacy",
+                "publisher": "Microsoft Corporation",
+                "aumid": "Microsoft.Photos_8wekyb3d8bbwe!Legacy",
+                "launch_targets": [{"cmd": ["explorer.exe", r"shell:AppsFolder\Microsoft.Photos_8wekyb3d8bbwe!Legacy"], "kind": "aumid", "priority": 20}],
+            },
+        ])
+        self.assertEqual(len(records), 2)
+
+    def test_exact_aliases_resolve_and_publisher_metadata_does_not(self):
+        records = catalog._merge_candidates([
+            self.candidate("Google Chrome", r"C:\Chrome\chrome.exe", "Google LLC", "Google Chrome"),
+            self.candidate("Calculator", r"C:\Windows\calc.exe", "Microsoft Corporation", "Calculator"),
+            self.candidate("Camera", r"C:\Windows\camera.exe", "Microsoft Corporation", "Camera"),
+        ])
+        self.assertEqual(catalog.resolve_application("chrome", records).application["name"], "Google Chrome")
+        self.assertEqual(catalog.resolve_application("calc", records).application["name"], "Calculator")
+        self.assertEqual(catalog.resolve_application("Microsoft Corporation", records).status, "not_found")
+        self.assertEqual(catalog.resolve_application("Google LLC", records).status, "not_found")
+
+    def test_legacy_voice_aliases_and_fuzzy_names_are_supported(self):
+        records = [
+            "Visual Studio Code", "Command Prompt", "WhatsApp",
+            "Recycle Bin", "EA SPORTS FC 26",
+        ]
+        expected = {
+            "vscode": "Visual Studio Code",
+            "code": "Visual Studio Code",
+            "cmd": "Command Prompt",
+            "whatsap": "WhatsApp",
+            "recy bin": "Recycle Bin",
+            "fc26": "EA SPORTS FC 26",
+        }
+        for query, name in expected.items():
+            with self.subTest(query=query):
+                result = catalog.resolve_application(query, records)
+                self.assertEqual(result.status, "matched")
+                self.assertEqual(result.application["name"], name)
+
+    def test_chrome_does_not_match_chromebook_as_a_prefix(self):
+        result = catalog.resolve_application("chrome", ["Chromebook"])
+        self.assertEqual(result.status, "not_found")
+
+    def test_notepad_does_not_collapse_into_notepad_plus_plus(self):
+        records = ["Notepad", "Notepad++"]
+        result = catalog.resolve_application("notepad", records)
+        self.assertEqual(result.status, "matched")
+        self.assertEqual(result.application["name"], "Notepad")
+
+    def test_exact_installed_name_beats_another_app_alias(self):
+        records = [
+            {"id": "calculator", "name": "Calculator", "aliases": ["calc"], "cmd": ["calc.exe"]},
+            {"id": "calc", "name": "Calc", "aliases": [], "cmd": ["C:/Apps/Calc.exe"]},
+        ]
+        result = catalog.resolve_application("calc", records)
+        self.assertEqual(result.status, "matched")
+        self.assertEqual(result.application["name"], "Calc")
+
+    def test_same_exact_alias_on_two_canonical_apps_is_ambiguous(self):
+        records = [
+            {"id": "one", "name": "First Tool", "aliases": ["my tool"], "cmd": ["one.exe"]},
+            {"id": "two", "name": "Second Tool", "aliases": ["my tool"], "cmd": ["two.exe"]},
+        ]
+        self.assertEqual(catalog.resolve_application("my tool", records).status, "ambiguous")
+
+    def test_microsoft_store_is_not_a_publisher_match_for_every_store_app(self):
+        records = catalog._merge_candidates([
+            self.candidate("Calculator", r"C:\Windows\calc.exe", "Microsoft Corporation", "Calculator"),
+            self.candidate("Camera", r"C:\Windows\camera.exe", "Microsoft Corporation", "Camera"),
+            self.candidate("ChatGPT", r"C:\Apps\chatgpt.exe", "Microsoft Store", "ChatGPT"),
+        ])
+        self.assertEqual(catalog.resolve_application("Microsoft Store", records).status, "not_found")
+
+    def test_missing_ids_are_stabilized_before_ambiguity_resolution(self):
+        records = [
+            {"name": "Editor", "cmd": [r"C:\VendorA\editor.exe"], "publisher": "Vendor A"},
+            {"name": "Editor", "cmd": [r"C:\VendorB\editor.exe"], "publisher": "Vendor B"},
+        ]
+        result = catalog.resolve_application("Editor", records)
+        self.assertEqual(result.status, "ambiguous")
+        self.assertEqual(len({item["id"] for item in catalog._inventory_records(records)}), 2)
+
+    def test_shared_omen_token_stays_ambiguous_across_different_products(self):
+        records = [
+            {"name": "HP OMEN Gaming Hub", "cmd": ["C:/HP/OmenHub.exe"]},
+            {"name": "OMEN Command Center", "cmd": ["C:/HP/CommandCenter.exe"]},
+        ]
+        result = catalog.resolve_application("omen", records)
+        self.assertEqual(result.status, "ambiguous")
+        self.assertEqual(len(result.matches), 2)
+
+    def test_shared_fc_token_stays_ambiguous_across_game_versions(self):
+        records = ["EA SPORTS FC 26", "EA SPORTS FC 25"]
+        result = catalog.resolve_application("fc", records)
+        self.assertEqual(result.status, "ambiguous")
+        self.assertEqual(len(result.matches), 2)
+
+    def test_ambiguous_exact_name_is_only_between_distinct_canonical_apps(self):
+        records = catalog._merge_candidates([
+            self.candidate("Editor", r"C:\A\editor.exe", "Vendor A", "Editor A"),
+            self.candidate("Editor", r"C:\B\editor.exe", "Vendor B", "Editor B"),
+        ])
+        result = catalog.resolve_application("Editor", records)
+        self.assertEqual(result.status, "ambiguous")
+        self.assertEqual(len(result.matches), 2)
+
+    def test_publisher_disambiguation_is_scoped_to_pending_candidates(self):
+        records = catalog._merge_candidates([
+            self.candidate("Editor", r"C:\A\editor.exe", "Vendor A", "Editor A"),
+            self.candidate("Editor", r"C:\B\editor.exe", "Vendor B", "Editor B"),
+        ])
+        pending = {"candidates": [{"identity": item["id"]} for item in records]}
+        chosen = catalog.resolve_application_choice("Vendor B", pending, records)
+        self.assertEqual(chosen.status, "matched")
+        self.assertEqual(chosen.application["publisher"], "Vendor B")
+        self.assertEqual(catalog.resolve_application("Vendor B", records).status, "not_found")
+
+    def test_canonical_id_remains_compatible_with_existing_approval_handoff(self):
+        record = catalog._merge_candidates([
+            self.candidate("Notepad", r"C:\Windows\notepad.exe", "Microsoft Corporation", "Notepad")
+        ])[0]
+        from vice.action_feedback import _app_launch_details
+        self.assertRegex(record["id"], r"^[a-f0-9]{64}$")
+        self.assertEqual(
+            _app_launch_details("APP_LAUNCH:" + record["id"] + ":Notepad"),
+            ("Notepad", record["id"]),
+        )
+
+    def test_numbered_choice_is_bound_to_canonical_identity(self):
+        records = catalog._merge_candidates([
+            self.candidate("Editor", r"C:\A\editor.exe", "Vendor A", "Editor A"),
+            self.candidate("Editor", r"C:\B\editor.exe", "Vendor B", "Editor B"),
+        ])
+        pending = {"candidates": [{"identity": item["id"]} for item in records]}
+        chosen = catalog.resolve_application_choice("2", pending, records)
+        self.assertEqual(chosen.status, "matched")
+        self.assertEqual(chosen.application["id"], records[1]["id"])
+
+    def test_eight_reported_windows_apps_each_collapse_to_one_canonical_record(self):
+        candidates = [
+            self.candidate("chrome", r"C:\ChromeA\chrome.exe", "Google LLC", "Google Chrome"),
+            self.candidate("Chrome", r"D:\ChromeB\chrome.exe", "Google LLC", "Google Chrome"),
+            {
+                "name": "Notepad", "publisher": "CN=Microsoft Corporation, O=Microsoft Corporation",
+                "aumid": "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App",
+                "launch_targets": [{"cmd": ["explorer.exe", r"shell:AppsFolder\Microsoft.WindowsNotepad_8wekyb3d8bbwe!App"], "priority": 20}],
+            },
+            self.candidate("notepad", r"C:\Windows\System32\notepad.exe", "Microsoft Corporation", "Notepad"),
+            self.candidate("Control Panel", r"C:\Windows\System32\control.exe", "Microsoft Corporation", "Control Panel"),
+            self.candidate("File Explorer", r"C:\Windows\explorer.exe", "Microsoft Corporation", "Windows Explorer"),
+            {
+                "name": "Calculator", "publisher": "CN=Microsoft Corporation",
+                "aumid": "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App",
+                "launch_targets": [{"cmd": ["explorer.exe", r"shell:AppsFolder\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"], "priority": 20}],
+            },
+            self.candidate("Calculator", r"C:\Windows\System32\calc.exe", "Microsoft Corporation", "Calculator"),
+            {
+                "name": "Photos", "publisher": "CN=Microsoft Corporation",
+                "aumid": "Microsoft.Photos_8wekyb3d8bbwe!App",
+                "launch_targets": [{"cmd": ["explorer.exe", r"shell:AppsFolder\Microsoft.Photos_8wekyb3d8bbwe!App"], "priority": 20}],
+            },
+            self.candidate("Photos", r"C:\Apps\OneDrive.App.exe", "Microsoft Corporation", "Microsoft Photos"),
+            {
+                "name": "Microsoft Store", "publisher": "CN=Microsoft Corporation",
+                "aumid": "Microsoft.WindowsStore_8wekyb3d8bbwe!App",
+                "launch_targets": [{"cmd": ["explorer.exe", r"shell:AppsFolder\Microsoft.WindowsStore_8wekyb3d8bbwe!App"], "priority": 20}],
+            },
+            {
+                "name": "Microsoft Store", "publisher": "Microsoft Corporation",
+                "aumid": "Microsoft.WindowsStore_8wekyb3d8bbwe!App",
+                "launch_targets": [{"cmd": ["explorer.exe", r"shell:AppsFolder\Microsoft.WindowsStore_8wekyb3d8bbwe!App"], "priority": 20}],
+            },
+            {
+                "name": "Paint", "publisher": "CN=Microsoft Corporation",
+                "aumid": "Microsoft.Paint_8wekyb3d8bbwe!App",
+                "launch_targets": [{"cmd": ["explorer.exe", r"shell:AppsFolder\Microsoft.Paint_8wekyb3d8bbwe!App"], "priority": 20}],
+            },
+            self.candidate("Paint", r"C:\Windows\System32\mspaint.exe", "Microsoft Corporation", "Paint"),
+        ]
+        records = catalog._merge_candidates(candidates)
+        self.assertEqual(len(records), 8)
+        expected = {
+            "chrome": "Google Chrome",
+            "notepad": "Notepad",
+            "control panel": "Control Panel",
+            "file explorer": "File Explorer",
+            "calc": "Calculator",
+            "photos": "Photos",
+            "microsoft store": "Microsoft Store",
+            "paint": "Paint",
+        }
+        for query, name in expected.items():
+            with self.subTest(query=query):
+                result = catalog.resolve_application(query, records)
+                self.assertEqual(result.status, "matched")
+                self.assertEqual(result.application["name"], name)
+
+    def test_old_application_identity_token_resolves_after_catalogue_replacement(self):
+        from vice.supplied_ui.application_library import application_launch_identity
+        import hashlib
+        record = {
+            "id": "Notepad",
+            "name": "Notepad",
+            "cmd": [r"C:\Windows\System32\notepad.exe"],
+        }
+        legacy_token = hashlib.sha256(
+            application_launch_identity(record).encode("utf-8")
+        ).hexdigest()
+        resolved = catalog.resolve_application_identity(legacy_token, [record])
+        self.assertEqual(resolved.status, "matched")
+        self.assertEqual(resolved.application["name"], "Notepad")
+
+    def test_old_path_and_aumid_alias_keys_are_migrated_into_new_catalogue(self):
+        record = {
+            "id": "app:new-canonical-id",
+            "name": "Notepad",
+            "shortcut_paths": [r"C:\Users\Test\Start Menu\Programs\Notepad.lnk"],
+            "launch_targets": [
+                {"cmd": [r"C:\Windows\System32\notepad.exe"], "priority": 1},
+                {"cmd": ["explorer.exe", r"shell:AppsFolder\Microsoft.WindowsNotepad_8wekyb3d8bbwe!App"], "priority": 20},
+            ],
+            "aliases": [],
+        }
+        saved = {
+            r"path:c:\windows\system32\notepad.exe": ["old notepad alias"],
+            "aumid:microsoft.windowsnotepad_8wekyb3d8bbwe!app": ["legacy packaged alias"],
+            r"path:c:\users\test\start menu\programs\notepad.lnk": ["legacy shortcut alias"],
+        }
+        applied = catalog.apply_saved_aliases([record], saved)[0]
+        self.assertIn("old notepad alias", applied["aliases"])
+        self.assertIn("legacy packaged alias", applied["aliases"])
+        self.assertIn("legacy shortcut alias", applied["aliases"])
+
+    def test_user_aliases_persist_under_canonical_id(self):
+        record = {
+            "id": "a" * 64,
+            "name": "Example App",
+            "aliases": [],
+            "cmd": ["C:/Apps/Example.exe"],
+        }
+        saved = {}
+        def save(updates):
+            saved.clear()
+            saved.update(updates["vice_app_aliases"])
+        with patch("vice.config.load_config", return_value={"vice_app_aliases": {}}), patch(
+            "vice.config.save_config_updates", side_effect=save
+        ):
+            self.assertTrue(catalog.add_application_alias(record, "my example", [record]))
+        self.assertEqual(saved[record["id"]], ["my example"])
+        self.assertIn("my example", catalog.apply_saved_aliases([record], saved)[0]["aliases"])
+
+    def test_legacy_name_to_command_mapping_is_adapted_without_old_resolver(self):
+        result = catalog.resolve_application("calc", {"Calculator": ["C:/Windows/calc.exe"]})
+        self.assertEqual(result.status, "matched")
+        self.assertEqual(result.application["name"], "Calculator")
+
+    def test_known_aliases_are_preloaded_for_windows_apps(self):
+        rows = [{
+            "name": "Microsoft Store",
+            "publisher": "Microsoft Corporation",
+            "aumid": "Microsoft.WindowsStore_8wekyb3d8bbwe!App",
+            "launch_targets": [{"cmd": ["explorer.exe", r"shell:AppsFolder\Microsoft.WindowsStore_8wekyb3d8bbwe!App"], "priority": 20}],
+        }]
+        record = catalog._merge_candidates(rows)[0]
+        self.assertIn("store", record["aliases"])
+        self.assertEqual(catalog.resolve_application("store", [record]).application["name"], "Microsoft Store")
+
+
+if __name__ == "__main__":
+    unittest.main()

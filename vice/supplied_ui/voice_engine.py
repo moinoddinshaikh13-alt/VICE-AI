@@ -76,11 +76,14 @@ class SpeechCaptureWorker(QThread):
     finished_listening = Signal()
 
     def __init__(self, device_index=None, parent=None, *, max_capture_seconds=None,
-                 start_timeout_seconds=None):
+                 start_timeout_seconds=None, romanize_hindi=True):
         super().__init__(parent)
         self.device_index = device_index
         self.max_capture_seconds = max_capture_seconds
         self.start_timeout_seconds = start_timeout_seconds
+        # Conversational voice uses Romanized Hindi/Hinglish; dictation opts out
+        # so text inserted into the composer remains the verbatim ASR result.
+        self.romanize_hindi = bool(romanize_hindi)
         self._cancel = threading.Event()
 
     @property
@@ -143,6 +146,13 @@ class SpeechCaptureWorker(QThread):
                 on_audio_spectrum=lambda rms, bass, mid, treble: MicrophoneAnalyzer.publish((rms, bass, mid, treble)),
             )
             if not self._cancel.is_set() and text:
+                if self.romanize_hindi:
+                    try:
+                        from vice.transliteration import romanize_hindi_text
+                        text = romanize_hindi_text(str(text))
+                    except Exception:
+                        # Preserve the raw recognizer output if normalization fails.
+                        pass
                 self.transcribed.emit(str(text))
         except Exception as exc:
             _lifecycle_transition("ERROR")

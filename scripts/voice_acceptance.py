@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import csv
+import io
 import json
 import os
 import platform
 import subprocess
 import sys
+import threading
 import time
 import unicodedata
 import wave
@@ -86,6 +89,121 @@ def _environment_snapshot() -> dict:
         ]),
         "ollama_ps": _command_output(["ollama", "ps"]),
     }
+
+
+def _read_gpu_sample() -> str | None:
+    return _command_output([
+        "nvidia-smi",
+        "--query-gpu=uuid,name,memory.total,memory.used,memory.free,utilization.gpu",
+        "--format=csv,noheader,nounits",
+    ], timeout=2.0)
+
+
+def _parse_gpu_sample(output: str | None) -> list[dict]:
+    if not output:
+        return []
+
+    def number(value: str):
+        value = value.strip()
+        if not value or value.casefold() in {"n/a", "[not supported]"}:
+            return None
+        try:
+            return int(value)
+        except ValueError:
+            return None
+
+    parsed = []
+    for index, row in enumerate(csv.reader(io.StringIO(output))):
+        if len(row) < 6:
+            continue
+        uuid, name, total, used, free, utilization = (item.strip() for item in row[:6])
+        if not name:
+            continue
+        parsed.append({
+            "gpu_index": index,
+            "uuid": uuid or None,
+            "name": name,
+            "memory_total_mib": number(total),
+            "memory_used_mib": number(used),
+            "memory_free_mib": number(free),
+            "utilization_percent": number(utilization),
+        })
+    return parsed
+
+
+class _GpuTelemetrySampler:
+    """Sample observed NVIDIA GPU usage during an ASR operation."""
+
+    def __init__(self, interval_seconds: float = 0.5, reader=None):
+        self.interval_seconds = interval_seconds
+        self._reader = reader or _read_gpu_sample
+        self._stop = threading.Event()
+        self._thread = None
+        self._lock = threading.Lock()
+        self._gpus = {}
+        self._sample_count = 0
+        self._failed_samples = 0
+
+    def sample_once(self) -> None:
+        try:
+            rows = _parse_gpu_sample(self._reader())
+        except Exception:
+            rows = []
+        with self._lock:
+            if not rows:
+                self._failed_samples += 1
+                return
+            self._sample_count += 1
+            for row in rows:
+                key = row["uuid"] or f"gpu-{row['gpu_index']}"
+                stats = self._gpus.setdefault(key, {
+                    "gpu_index": row["gpu_index"],
+                    "uuid": row["uuid"],
+                    "name": row["name"],
+                    "memory_total_mib": row["memory_total_mib"],
+                    "peak_memory_used_mib": None,
+                    "minimum_memory_free_mib": None,
+                    "peak_utilization_percent": None,
+                    "sample_count": 0,
+                })
+                stats["sample_count"] += 1
+                for source, target, reducer in (
+                    ("memory_used_mib", "peak_memory_used_mib", max),
+                    ("memory_free_mib", "minimum_memory_free_mib", min),
+                    ("utilization_percent", "peak_utilization_percent", max),
+                ):
+                    value = row[source]
+                    if value is not None:
+                        previous = stats[target]
+                        stats[target] = value if previous is None else reducer(previous, value)
+
+    def _run(self) -> None:
+        while not self._stop.wait(self.interval_seconds):
+            self.sample_once()
+
+    def start(self) -> None:
+        self.sample_once()
+        self._thread = threading.Thread(
+            target=self._run, name="vice-gpu-telemetry", daemon=True
+        )
+        self._thread.start()
+
+    def stop(self) -> dict:
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout=max(3.0, self.interval_seconds * 2))
+        with self._lock:
+            return {
+                "available": self._sample_count > 0,
+                "sample_interval_seconds": self.interval_seconds,
+                "sample_count": self._sample_count,
+                "failed_sample_count": self._failed_samples,
+                "gpus": [dict(item) for item in self._gpus.values()],
+                "measurement_note": (
+                    "Peak values are maxima/minima observed by periodic nvidia-smi samples; "
+                    "shorter spikes may be missed and these are not hardware peak counters."
+                ),
+            }
 
 
 def _write_wav(path: Path, audio) -> None:
@@ -211,6 +329,11 @@ def run_benchmark(args) -> dict:
     results = []
     for engine in engines:
         for repeat_index in range(args.repeat):
+            environment_before = _environment_snapshot()
+            gpu_sampler = _GpuTelemetrySampler(
+                getattr(args, "sample_interval", 0.5)
+            )
+            gpu_sampler.start()
             started = time.perf_counter()
             try:
                 result = transcribe_audio(
@@ -222,7 +345,12 @@ def run_benchmark(args) -> dict:
                 )
                 elapsed = time.perf_counter() - started
                 text = result.text
+                gpu_telemetry = gpu_sampler.stop()
+                environment_after = _environment_snapshot()
                 results.append({
+                    "environment_before": environment_before,
+                    "environment_after": environment_after,
+                    "gpu_telemetry": gpu_telemetry,
                     "requested_engine": engine,
                     "repeat": repeat_index + 1,
                     "engine_used": result.engine,
@@ -247,7 +375,12 @@ def run_benchmark(args) -> dict:
                     )
             except Exception as exc:
                 elapsed = time.perf_counter() - started
+                gpu_telemetry = gpu_sampler.stop()
+                environment_after = _environment_snapshot()
                 results.append({
+                    "environment_before": environment_before,
+                    "environment_after": environment_after,
+                    "gpu_telemetry": gpu_telemetry,
                     "requested_engine": engine,
                     "repeat": repeat_index + 1,
                     "engine_used": None,
@@ -277,6 +410,13 @@ def run_benchmark(args) -> dict:
         "audio_saved_to": str(audio_path) if audio_path else None,
         "results": results,
         "environment_after_benchmark": _environment_snapshot(),
+        "gpu_sampling_interval_seconds": getattr(args, "sample_interval", 0.5),
+        "resource_measurement_note": (
+            "Each ASR run includes periodic nvidia-smi samples and observed per-GPU maximum used "
+            "memory, minimum free memory and maximum utilization. These are sampled observations, "
+            "not hardware peak counters; spikes shorter than the sampling interval may be missed. "
+            "Before/after Ollama snapshots remain point-in-time observations."
+        ),
     }
     output_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"\nBenchmark report saved: {output_path}")
@@ -295,6 +435,7 @@ def main(argv=None) -> int:
     parser.add_argument("--reference", help="exact words spoken; enables WER/CER scoring")
     parser.add_argument("--initial-prompt", default="", help="optional vocabulary/context prompt for supported engines")
     parser.add_argument("--repeat", type=int, default=1, help="repeat each engine to compare cold and warm latency")
+    parser.add_argument("--sample-interval", type=float, default=0.5, help="GPU telemetry sampling interval in seconds (0.1-5)")
     parser.add_argument("--save-audio", action="store_true", help="save the local recording beside the JSON report")
     parser.add_argument("--output", help="optional JSON report path")
     args = parser.parse_args(argv)
@@ -303,6 +444,8 @@ def main(argv=None) -> int:
         parser.error("--duration must be between 1 and 60 seconds")
     if not 1 <= args.repeat <= 5:
         parser.error("--repeat must be between 1 and 5")
+    if not 0.1 <= args.sample_interval <= 5:
+        parser.error("--sample-interval must be between 0.1 and 5 seconds")
     try:
         report = run_benchmark(args)
     except Exception as exc:

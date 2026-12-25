@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import json
+import logging
 import re
 import threading
 import time
@@ -16,19 +17,29 @@ from typing import Any
 from vice.config import load_config, save_config_updates
 from vice import database
 from vice.ai import OllamaClient
-from vice.apps import discover_applications, discover_application_records, discover_installed_games, get_discovered_game_names, get_application_metadata
-from vice.application_resolver import (
-    add_application_alias as persist_application_alias,
-    build_application_records,
-    get_application_aliases,
-    remove_application_alias as remove_saved_application_alias,
-    resolve_application,
+from vice.apps import discover_installed_games, get_discovered_game_names, get_application_metadata
+from vice.application_resolver import resolve_application as resolve_game_application
+resolve_application = resolve_game_application
+from vice.app_catalog import (
+    add_application_alias as add_catalog_alias,
+    discover_applications as discover_canonical_apps,
+    get_application_aliases as get_catalog_aliases,
+    normalize_name as normalize_catalog_name,
+    remove_application_alias as remove_catalog_alias,
+    resolve_application as resolve_catalog_application,
+    resolve_application_choice as resolve_catalog_choice,
+    resolve_application_identity as resolve_catalog_identity,
 )
-from .application_library import application_launch_identity
+
+def discover_application_records(refresh=False):
+    """Compatibility name routed to the independent canonical catalogue."""
+    return discover_applications(refresh=bool(refresh))
 
 
-def _stable_alias_identity(record, *, game=False):
-    return game_launch_identity(record) if game else application_launch_identity(record)
+def discover_applications(refresh=False):
+    """Compatibility name routed to the independent canonical catalogue."""
+    return discover_canonical_apps(refresh=bool(refresh))
+
 from .game_library import game_launch_identity, merge_game_entries
 from vice.policy import PolicyBroker
 from vice.cancellation import EmergencyStopCoordinator
@@ -210,6 +221,10 @@ def _clear_superseded_pending_question(
     except Exception:
         # If state cannot be read, VICE cannot prove that an older pending
         # question is absent. Fail closed before any fast-path answer or action.
+        logging.getLogger(__name__).exception(
+            "Could not read pending clarification state for conversation %r",
+            conversation_id,
+        )
         return "failed"
     pending = state.get("pending_question") if isinstance(state, dict) else None
     if not isinstance(pending, dict) or pending.get("kind") not in {
@@ -223,6 +238,10 @@ def _clear_superseded_pending_question(
             conversation_id, {"pending_question": None}
         ) else "failed"
     except Exception:
+        logging.getLogger(__name__).exception(
+            "Could not clear superseded pending clarification for conversation %r",
+            conversation_id,
+        )
         return "failed"
 
 
@@ -499,7 +518,32 @@ class OllamaManager:
             "\n- For actions, describe the proposal/approval/execution state returned by the application; never claim an action completed without verified confirmation."
         )
         if runtime_facts:
-            prompt += "\n\n" + str(runtime_facts)[:6000]
+            facts = str(runtime_facts)[:6000]
+            prompt += "\n\n" + facts
+            surface = next(
+                (
+                    line.split(":", 1)[1].strip().casefold()
+                    for line in facts.splitlines()
+                    if line.strip().casefold().startswith("vice_output_surface:")
+                ),
+                "chat",
+            )
+            if surface == "voice":
+                prompt += (
+                    "\n\nVOICE RESPONSE SURFACE POLICY (presentation only; preserve the same facts and decisions):"
+                    "\n- Speak like a natural conversational partner, not like a narrator reading a document."
+                    "\n- For a simple question or casual turn, answer directly in one to three short spoken sentences."
+                    "\n- For a complex topic, start with the useful answer and a brief explanation; offer more detail only when it would genuinely help."
+                    "\n- If the user explicitly asks for a detailed or step-by-step explanation, provide the necessary detail in clear spoken language."
+                    "\n- Do not use Markdown headings, bullet symbols, code fences, long preambles, repetitive greetings or generic closing questions."
+                    "\n- Preserve important caveats, uncertainty, safety limits, approval requests and action outcomes. Concision must never hide a material detail."
+                )
+            else:
+                prompt += (
+                    "\n\nCHAT RESPONSE SURFACE POLICY:"
+                    "\n- Use readable written formatting and enough detail for the request."
+                    "\n- Use headings, lists, code or examples when they genuinely improve clarity; do not add structure to simple conversational replies."
+                )
         return prompt
 
     def respond(self, messages, *, request, conversation_id, mode="auto", on_chunk=None, cancel_event=None, runtime_facts=None):
@@ -546,6 +590,15 @@ class OllamaManager:
                 self.config, model=selected
             )
         system_prompt = self._system_prompt(runtime_facts=runtime_facts)
+        # Retrieve only a few explicitly saved memories that overlap the current
+        # user request. Memory remains historical reference data, never authority.
+        try:
+            from vice.memory import format_relevant_memory_context
+            memory_context = format_relevant_memory_context(str(request or ""), limit=3)
+        except Exception:
+            memory_context = ""
+        if memory_context:
+            system_prompt += "\n\n" + memory_context
         think = should_use_think(str(request or ""), mode)
         if on_chunk is not None:
             def _track_response(response):
@@ -671,10 +724,16 @@ class WindowsActionBroker:
 
 
     def _load_action_state_strict(self, conversation_id):
-        """Read conversation state without hiding storage or schema failures."""
+        """Read conversation state without hiding storage or schema failures.
+
+        Database schema initialization belongs to application startup and explicit
+        store operations. Re-running the full schema initializer on every request
+        adds DDL work to the routing hot path and can interfere with concurrent
+        SQLite transactions. A missing/unavailable schema still raises here, so
+        pending-clarification transitions remain fail-closed.
+        """
         if conversation_id is None:
             return {}
-        _ensure_db()
         record = database.get_conversation_action_state(int(conversation_id))
         if record is None:
             return {}
@@ -705,6 +764,10 @@ class WindowsActionBroker:
                 state.update(updates)
                 return database.save_conversation_action_state(int(conversation_id), state)
         except Exception:
+            logging.getLogger(__name__).exception(
+                "Could not persist conversation action state for conversation %r",
+                conversation_id,
+            )
             return False
 
     def _clear_pending_question(self, conversation_id, pending_state=None, expected_pending=None):
@@ -766,6 +829,28 @@ class WindowsActionBroker:
                     "executable": executable,
                     "verified": True,
                 }
+                # Capture the live process/package identity for future window
+                # actions. HWND/PID/title alone can be recycled by Windows.
+                try:
+                    from vice.system_controls import list_visible_windows
+                    live_windows = list_visible_windows()
+                    live = next((
+                        item for item in live_windows
+                        if int(item.get("hwnd", -1)) == new_app["hwnd"]
+                        and int(item.get("pid", -1)) == new_app["pid"]
+                        and str(item.get("title") or "") == new_app["title"]
+                    ), None)
+                    if live:
+                        process_path = str(live.get("process_path") or "").strip()
+                        app_user_model_id = str(live.get("app_user_model_id") or "").strip()
+                        if process_path:
+                            new_app["process_path"] = process_path[:1000]
+                        if app_user_model_id:
+                            new_app["app_user_model_id"] = app_user_model_id[:1024]
+                except Exception:
+                    # The launch remains verified by its earlier exact HWND/PID
+                    # observation; a missing optional identity is never guessed.
+                    pass
                 if isinstance(prior_app, dict) and prior_app.get("verified") is True:
                     old_executable = str(prior_app.get("executable") or "").casefold()
                     new_executable = executable.casefold()
@@ -775,6 +860,16 @@ class WindowsActionBroker:
                     )
                     if not same_app:
                         updates["previous_app"] = prior_app
+                recent = [
+                    item for item in prior_state.get("recent_windows", [])
+                    if isinstance(item, dict) and item.get("verified") is True
+                    and not (
+                        int(item.get("hwnd", -1)) == new_app["hwnd"]
+                        and int(item.get("pid", -1)) == new_app["pid"]
+                    )
+                ]
+                recent.append(new_app)
+                updates["recent_windows"] = recent[-20:]
                 updates["last_app"] = new_app
             elif isinstance(prior_app, dict) and prior_app.get("verified") is True:
                 updates["previous_app"] = prior_app
@@ -786,32 +881,117 @@ class WindowsActionBroker:
             current_app = prior_state.get("last_app")
             previous_app = prior_state.get("previous_app")
 
-            def _matches_app_reference(reference):
+            def _proposal_window_key():
+                try:
+                    return int(parameters[2]), int(parameters[3])
+                except (IndexError, TypeError, ValueError):
+                    return None
+
+            proposal_key = _proposal_window_key()
+
+            def _same_proposal_window(reference):
                 if not isinstance(reference, dict) or reference.get("verified") is not True:
                     return False
-                return window_title.casefold() in {
-                    str(reference.get("title") or "").casefold(),
-                    str(reference.get("name") or "").casefold(),
-                }
-
-            if action == "activate" and _matches_app_reference(previous_app):
-                activated = dict(previous_app)
-                activated["title"] = window_title[:300]
+                if proposal_key is None:
+                    return False
                 try:
-                    if len(parameters) > 2:
-                        activated["hwnd"] = int(parameters[2])
-                    if len(parameters) > 3:
-                        activated["pid"] = int(parameters[3])
+                    return (
+                        int(reference.get("hwnd", -1)) == proposal_key[0]
+                        and int(reference.get("pid", -1)) == proposal_key[1]
+                    )
                 except (TypeError, ValueError):
-                    pass
-                activated["verified"] = True
+                    return False
+
+            if action == "activate":
+                # Activation can target any uniquely resolved visible window,
+                # not only the two most recently remembered applications.
+                # Rebuild the active reference from the exact approved HWND/PID
+                # so the next "close it"/"minimize it" follows the window just
+                # brought to the foreground.
+                recent = [
+                    item for item in prior_state.get("recent_windows", [])
+                    if isinstance(item, dict) and item.get("verified") is True
+                ]
+                references = tuple(
+                    item for item in (current_app, previous_app, *recent)
+                    if isinstance(item, dict) and item.get("verified") is True
+                )
+                # A newly observed HWND/PID may represent an existing app
+                # whose window was recreated. Reuse its canonical app metadata
+                # only when the visible title matches exactly; the approved
+                # HWND/PID below still replaces the stale window identity.
+                existing = next((
+                    item for item in references if _same_proposal_window(item)
+                ), None)
+                if existing is None:
+                    existing = next((
+                        item for item in references
+                        if str(item.get("title") or "").strip() == window_title
+                    ), {})
+                activated = dict(existing) if isinstance(existing, dict) else {}
+                activated.update({
+                    "name": str(activated.get("name") or window_title)[:100],
+                    "title": window_title[:300],
+                    "verified": True,
+                })
+                if proposal_key is not None:
+                    activated["hwnd"], activated["pid"] = proposal_key
+                if len(parameters) > 4 and parameters[4]:
+                    activated["process_path"] = str(parameters[4])[:1000]
+                    activated.setdefault("executable", str(parameters[4])[:500])
+                if len(parameters) > 5 and parameters[5]:
+                    activated["app_user_model_id"] = str(parameters[5])[:1024]
                 updates["last_app"] = activated
-                updates["previous_app"] = current_app if isinstance(current_app, dict) and current_app.get("verified") is True else None
-            elif action == "close":
-                if _matches_app_reference(current_app):
-                    updates["last_app"] = None
-                if _matches_app_reference(previous_app):
+                if _same_proposal_window(current_app):
+                    updates["previous_app"] = previous_app if (
+                        isinstance(previous_app, dict)
+                        and previous_app.get("verified") is True
+                        and not _same_proposal_window(previous_app)
+                    ) else None
+                elif isinstance(current_app, dict) and current_app.get("verified") is True:
+                    updates["previous_app"] = current_app
+                elif _same_proposal_window(previous_app):
                     updates["previous_app"] = None
+                recent = [item for item in recent if not _same_proposal_window(item)]
+                recent.append(activated)
+                updates["recent_windows"] = recent[-20:]
+            elif action == "close":
+                current_matches = _same_proposal_window(current_app)
+                previous_matches = _same_proposal_window(previous_app)
+                if current_matches:
+                    updates["last_app"] = None
+                if previous_matches:
+                    updates["previous_app"] = None
+                # Remove the exact approved HWND/PID even when it was not the
+                # current/previous pointer but was retained in recent history.
+                recent = [
+                    item for item in prior_state.get("recent_windows", [])
+                    if isinstance(item, dict) and item.get("verified") is True
+                    and not _same_proposal_window(item)
+                ]
+                updates["recent_windows"] = recent[-20:]
+                if current_matches and recent:
+                    updates["last_app"] = recent[-1]
+            elif action in {"minimize", "maximize", "restore"}:
+                def _updated_reference(reference):
+                    if not _same_proposal_window(reference):
+                        return reference
+                    updated = dict(reference)
+                    updated["last_window_action"] = action
+                    updated["verified"] = True
+                    return updated
+
+                if _same_proposal_window(current_app):
+                    updates["last_app"] = _updated_reference(current_app)
+                if _same_proposal_window(previous_app):
+                    updates["previous_app"] = _updated_reference(previous_app)
+                recent = [
+                    _updated_reference(item)
+                    for item in prior_state.get("recent_windows", [])
+                    if isinstance(item, dict) and item.get("verified") is True
+                ]
+                if any(_same_proposal_window(item) for item in recent):
+                    updates["recent_windows"] = recent[-20:]
         elif operation == "search_files":
             items = []
             for item in (list(result or [])[:10] if isinstance(result, (list, tuple)) else []):
@@ -843,6 +1023,7 @@ class WindowsActionBroker:
         return bool(self._save_action_state(conversation_id, updates))
 
     def discover_apps(self, refresh=False):
+        """Return the independent canonical app catalogue with legacy game labels retained."""
         records = discover_application_records(refresh=bool(refresh))
         game_names = get_discovered_game_names()
         for record in records:
@@ -852,64 +1033,73 @@ class WindowsActionBroker:
             )
             record["is_game"] = is_game
             record["category"] = "Installed game" if is_game else "Installed application"
-            record["installed"] = True
         return records
 
     def add_application_alias(self, name_or_id, alias, *, game=False, candidate_identity=""):
-        records = self.discover_games() if game else self.discover_apps()
-        if candidate_identity and not game:
-            from vice.application_resolver import resolve_application_identity
-            resolution = resolve_application_identity(candidate_identity, records)
-        else:
-            resolution = resolve_application(name_or_id, records)
+        if game:
+            records = self.discover_games()
+            resolution = resolve_game_application(name_or_id, records)
+            if resolution.status != "matched" or not resolution.application:
+                return False, "I couldn't find one unique installed game for that alias."
+            target = resolution.application
+            collision = resolve_game_application(alias, records)
+            if collision.status == "ambiguous":
+                return False, "That alias already matches multiple installed games."
+            if collision.status == "matched" and collision.application and game_launch_identity(collision.application) != game_launch_identity(target):
+                return False, "That alias already identifies a different installed game."
+            from vice.application_resolver import add_application_alias as save_game_alias
+            try:
+                save_game_alias(target, alias)
+            except (ValueError, OSError) as exc:
+                return False, str(exc)
+            return True, f"Saved '{str(alias).strip()}' as another name for {target.get('name') or target.get('id')}."
+        records = self.discover_apps()
+        resolution = resolve_catalog_identity(candidate_identity, records) if candidate_identity else resolve_catalog_application(name_or_id, records)
         if resolution.status != "matched" or not resolution.application:
             if resolution.status == "ambiguous":
-                return False, "That name matches multiple items: " + ", ".join(resolution.candidate_labels)
-            return False, "I couldn't find one unique installed item for that alias."
-        target = resolution.application
-        identity = _stable_alias_identity(target, game=game)
-        collision = resolve_application(alias, records)
-        if collision.status == "ambiguous":
-            return False, "That alias already matches multiple installed items; choose a more distinctive alias."
-        if collision.status == "matched" and collision.application:
-            if _stable_alias_identity(collision.application, game=game) != identity:
-                return False, "That alias already identifies a different installed item."
+                return False, "That name matches multiple applications: " + ", ".join(resolution.candidate_labels)
+            return False, "I couldn't find one unique installed application for that alias."
         try:
-            persist_application_alias(target, alias)
+            add_catalog_alias(resolution.application, alias, records)
         except (ValueError, OSError) as exc:
             return False, str(exc)
-        return True, f"Saved '{str(alias).strip()}' as another name for {target.get('name') or target.get('id')}."
+        return True, f"Saved '{str(alias).strip()}' as another name for {resolution.application.get('name')}."
 
     def get_application_aliases(self, name_or_id, *, game=False, candidate_identity=""):
-        records = self.discover_games() if game else self.discover_apps()
-        if candidate_identity and not game:
-            from vice.application_resolver import resolve_application_identity
-            resolution = resolve_application_identity(candidate_identity, records)
-        else:
-            resolution = resolve_application(name_or_id, records)
-        if resolution.status != "matched" or not resolution.application:
-            return ()
-        from vice.application_resolver import _stable_identity
-        return tuple(get_application_aliases().get(_stable_identity(resolution.application), ()))
+        if game:
+            records = self.discover_games()
+            resolution = resolve_game_application(name_or_id, records)
+            if resolution.status != "matched" or not resolution.application:
+                return ()
+            from vice.application_resolver import get_application_aliases as get_game_aliases, _stable_identity
+            return tuple(get_game_aliases().get(_stable_identity(resolution.application), ()))
+        records = self.discover_apps()
+        resolution = resolve_catalog_identity(candidate_identity, records) if candidate_identity else resolve_catalog_application(name_or_id, records)
+        return get_catalog_aliases(resolution.application) if resolution.status == "matched" and resolution.application else ()
 
-    def remove_application_alias(
-        self, name_or_id, alias, *, game=False, candidate_identity=""
-    ):
-        records = self.discover_games() if game else self.discover_apps()
-        if candidate_identity and not game:
-            from vice.application_resolver import resolve_application_identity
-            resolution = resolve_application_identity(candidate_identity, records)
-        else:
-            resolution = resolve_application(name_or_id, records)
+    def remove_application_alias(self, name_or_id, alias, *, game=False, candidate_identity=""):
+        if game:
+            records = self.discover_games()
+            resolution = resolve_game_application(name_or_id, records)
+            if resolution.status != "matched" or not resolution.application:
+                return False, "I couldn't find one unique installed game for that alias."
+            from vice.application_resolver import remove_application_alias as remove_game_alias
+            try:
+                removed = remove_game_alias(resolution.application, alias)
+            except (ValueError, OSError) as exc:
+                return False, str(exc)
+            return (True, "Removed the saved game alias.") if removed else (False, "That alias was not saved for this game.")
+        records = self.discover_apps()
+        resolution = resolve_catalog_identity(candidate_identity, records) if candidate_identity else resolve_catalog_application(name_or_id, records)
         if resolution.status != "matched" or not resolution.application:
-            return False, "I couldn't find one unique installed item for that alias."
+            return False, "I couldn't find one unique installed application for that alias."
         try:
-            removed = remove_saved_application_alias(resolution.application, alias)
+            removed = remove_catalog_alias(resolution.application, alias)
         except (ValueError, OSError) as exc:
             return False, str(exc)
         if removed:
-            return True, f"Removed '{str(alias).strip()}' from {resolution.application.get('name') or resolution.application.get('id')}."
-        return False, "That spoken alias was not saved for this item."
+            return True, f"Removed '{str(alias).strip()}' from {resolution.application.get('name')}."
+        return False, "That spoken alias was not saved for this application."
 
     def launch_app(
         self, name_or_id: str, *, approved: bool = False, conversation_id=None,
@@ -918,25 +1108,15 @@ class WindowsActionBroker:
         if self.stopped:
             return False, build_action_failure("emergency_stop")
         try:
-            records = self.discover_apps(refresh=True)
-            if candidate_identity:
-                from vice.application_resolver import (
-                    normalize_application_query, resolve_application_identity,
-                )
-                resolution = resolve_application_identity(candidate_identity, records)
-                if (
-                    resolution.status == "matched" and resolution.application
-                    and normalize_application_query(
-                        resolution.application.get("name") or resolution.application.get("id")
-                    ) != normalize_application_query(name_or_id)
-                ):
+            records = self.discover_apps(refresh=False)
+            resolution = resolve_catalog_identity(candidate_identity, records) if candidate_identity else resolve_catalog_application(name_or_id, records)
+            if candidate_identity and resolution.status == "matched" and resolution.application:
+                if normalize_catalog_name(resolution.application.get("name")) != normalize_catalog_name(name_or_id):
                     return False, build_action_failure(
                         "target_not_found",
                         detail="The selected application identity no longer matches the requested display name.",
                         suggestion="Refresh the installed-app list and choose the intended application again.",
                     )
-            else:
-                resolution = resolve_application(name_or_id, records)
             if resolution.status == "ambiguous":
                 return False, build_action_failure(
                     "target_not_found",
@@ -944,11 +1124,12 @@ class WindowsActionBroker:
                     suggestion="Choose one exact application name; VICE will not guess.",
                 )
             if resolution.status != "matched" or not resolution.application:
-                return False, build_action_failure("target_not_found", detail="No verified installed application matched the requested name.")
-            matched_name = str(resolution.application.get("name") or resolution.application.get("id"))
-            command = resolution.application.get("cmd")
+                return False, build_action_failure("target_not_found", detail="No canonical installed application matched the requested name.")
+            application = resolution.application
+            matched_name = str(application.get("name") or application.get("id"))
+            command = list(application.get("cmd") or ())
             if not command:
-                return False, build_action_failure("target_not_found", detail="The matched application has no verified launch command.")
+                return False, build_action_failure("target_not_found", detail="The canonical application has no verified launch target.")
             proposal = self._policy.propose_open(matched_name, command)
             if not approved:
                 self._policy.reject(proposal.action_id)
@@ -967,14 +1148,12 @@ class WindowsActionBroker:
             result = str(execution)
             if execution.verified:
                 self._persist_verified_action_result(conversation_id, "open_app", consumed, result)
-            if not execution.verified:
-                return False, build_action_outcome(
-                    "open_app", matched_name, success=True, verified=False,
-                    user_request=user_request, detail=result,
-                )
-            return True, build_action_outcome(
-                "open_app", matched_name, success=True, verified=True,
-                user_request=user_request, detail=result,
+            return (
+                True,
+                build_action_outcome("open_app", matched_name, success=True, verified=True, user_request=user_request, detail=result),
+            ) if execution.verified else (
+                False,
+                build_action_outcome("open_app", matched_name, success=True, verified=False, user_request=user_request, detail=result),
             )
         except Exception as exc:
             return False, build_action_failure(
@@ -983,7 +1162,7 @@ class WindowsActionBroker:
                 suggestion="The application launch was not confirmed; inspect the target before retrying.",
             )
 
-    def prepare_task_plan(self, steps, cancel_event=None, *, authorization_request=""):
+    def prepare_task_plan(self, steps, cancel_event=None, *, authorization_request="", conversation_id=None):
         self._ensure_task_step_state()
         """Validate a parsed plan and create one-use PolicyBroker proposals only."""
         if self.stopped:
@@ -1013,7 +1192,6 @@ class WindowsActionBroker:
             )
         try:
             from vice.task_planner import resolve_explicit_app_launch
-            from vice.application_resolver import resolve_application_identity, normalize_application_query
             for step in step_list:
                 if cancel_event is not None and cancel_event.is_set():
                     raise InterruptedError("Task planning was stopped during proposal preparation.")
@@ -1024,13 +1202,13 @@ class WindowsActionBroker:
                     records = self.discover_apps(refresh=True)
                     candidate_identity = str(getattr(step, "candidate_identity", "") or "").strip()
                     if candidate_identity:
-                        resolution = resolve_application_identity(candidate_identity, records)
+                        resolution = resolve_catalog_identity(candidate_identity, records)
                         if resolution.status == "matched" and resolution.application:
                             selected_name = str(resolution.application.get("name") or resolution.application.get("id") or "")
-                            if normalize_application_query(selected_name) != normalize_application_query(target):
-                                raise ValueError("The selected application identity no longer matches the displayed target.")
+                            if normalize_catalog_name(selected_name) != normalize_catalog_name(target):
+                                raise ValueError("The selected canonical application identity no longer matches the displayed target.")
                     else:
-                        resolution = resolve_application(target, records)
+                        resolution = resolve_catalog_application(target, records)
                     if resolution.status != "matched" or not resolution.application:
                         if resolution.status == "ambiguous":
                             raise ValueError(
@@ -1039,8 +1217,22 @@ class WindowsActionBroker:
                             )
                         raise ValueError(f"'{target}' did not resolve to one verified installed application.")
                     app_name = str(resolution.application.get("name") or resolution.application.get("id"))
-                    proposal = self._policy.propose_open(app_name, resolution.application.get("cmd"))
-                    preview = f"Launch installed application: {app_name}"
+                    launch_command = list(resolution.application.get("cmd") or ())
+                    launch_url = str(getattr(step, "launch_url", "") or "").strip()
+                    if launch_url:
+                        from urllib.parse import urlsplit
+                        parsed_url = urlsplit(launch_url)
+                        if (len(launch_url) > 2048 or parsed_url.scheme != "https"
+                                or not parsed_url.hostname or parsed_url.username or parsed_url.password
+                                or not launch_command
+                                or __import__("ntpath").splitext(str(launch_command[0]))[1].casefold() != ".exe"):
+                            raise ValueError("A compound search URL can only be passed to a verified desktop browser executable.")
+                        launch_command.append(launch_url)
+                    proposal = self._policy.propose_open(app_name, launch_command)
+                    preview = (
+                        f"Launch installed application: {app_name} and open the approved search URL"
+                        if launch_url else f"Launch installed application: {app_name}"
+                    )
                 elif operation == "search_files":
                     proposal = self._policy.propose_search_files(target, roots)
                     preview = f"Search configured folders for: {target}"
@@ -1142,8 +1334,56 @@ class WindowsActionBroker:
                     elif destination == "invoke":
                         preview += " (the application outcome will remain unverified)"
                 elif operation == "window_action":
-                    proposal = self._policy.propose_window_action(destination, target)
-                    preview = f"{destination.title()} the exact visible window: {target}"
+                    recent_identity = None
+                    if conversation_id is not None:
+                        action_state = self._load_action_state(conversation_id)
+                        recent_candidates = (
+                            [action_state.get("previous_app"), action_state.get("last_app")]
+                            if destination == "activate"
+                            else [action_state.get("last_app")]
+                        )
+                        for recent in recent_candidates:
+                            if not isinstance(recent, dict) or recent.get("verified") is not True:
+                                continue
+                            recent_names = {
+                                str(recent.get("name") or "").casefold(),
+                                str(recent.get("title") or "").casefold(),
+                            }
+                            if target.casefold() in recent_names:
+                                recent_identity = recent
+                                break
+                    try:
+                        proposal = self._policy.propose_window_action(
+                            destination, target, window_identity=recent_identity,
+                        )
+                    except RuntimeError:
+                        # A saved HWND/PID can outlive a crashed or restarted app.
+                        # Remove only that stale identity; never silently retarget
+                        # the action to a new process with a similar title.
+                        if recent_identity and conversation_id is not None:
+                            stale_hwnd = int(recent_identity.get("hwnd", -1))
+                            stale_pid = int(recent_identity.get("pid", -1))
+                            stale_state = self._load_action_state(conversation_id)
+                            stale_updates = {}
+                            for key in ("last_app", "previous_app"):
+                                candidate = stale_state.get(key)
+                                if isinstance(candidate, dict) and (
+                                    int(candidate.get("hwnd", -2)) == stale_hwnd
+                                    and int(candidate.get("pid", -2)) == stale_pid
+                                ):
+                                    stale_updates[key] = None
+                            stale_updates["recent_windows"] = [
+                                item for item in stale_state.get("recent_windows", [])
+                                if not (
+                                    isinstance(item, dict)
+                                    and int(item.get("hwnd", -2)) == stale_hwnd
+                                    and int(item.get("pid", -2)) == stale_pid
+                                )
+                            ]
+                            if stale_updates:
+                                self._save_action_state(conversation_id, stale_updates)
+                        raise
+                    preview = f"{destination.title()} the exact visible window: {proposal.target}"
                 elif operation == "open_url":
                     proposal = self._policy.propose_browser_open(target)
                     preview = f"Open this website in the browser: {proposal.target}"
@@ -2293,6 +2533,7 @@ class WindowsActionBroker:
             resolve_explicit_app_launch,
             resolve_explicit_app_launch_result,
             resolve_compound_app_launch,
+            resolve_compound_app_search,
             resolve_known_website_request,
             resolve_action_reference,
             normalize_action_verb,
@@ -2370,15 +2611,14 @@ class WindowsActionBroker:
                     + "\nReply with a number or publisher, or say 'cancel'.",
                     "Application choice explanation",
                 )
-            from vice.application_resolver import resolve_application_choice, application_identity_token
-            choice = resolve_application_choice(
-                request, pending_question, self.discover_apps(refresh=True)
+            choice = resolve_catalog_choice(
+                request, pending_question, self.discover_apps(refresh=False)
             )
             if choice.status == "matched" and choice.application:
                 from vice.task_planner import TaskStep
                 selected = choice.application
                 selected_name = str(selected.get("name") or selected.get("id") or "")
-                identity = application_identity_token(selected)
+                identity = str(selected.get('id') or '')
                 if not self._clear_pending_question(
                     conversation_id, pending_state, expected_pending=pending_question
                 ):
@@ -2603,9 +2843,46 @@ class WindowsActionBroker:
                 # name -> command mapping collapses duplicate display names and
                 # drops saved aliases/publisher metadata before resolution.
                 app_records = self.discover_apps(refresh=False)
+                compound_search, search_plan = resolve_compound_app_search(request, app_records)
                 compound, app_names = resolve_compound_app_launch(request, app_records, return_records=True)
             except Exception:
+                compound_search, search_plan = False, None
                 compound, app_names = False, None
+            if compound_search:
+                if not search_plan:
+                    return (
+                        build_action_failure(
+                            "target_not_found",
+                            detail="The requested application or search provider could not be resolved uniquely.",
+                            suggestion="Specify one installed application and a supported search provider (Google, YouTube, Bing or DuckDuckGo). Nothing was opened.",
+                        ),
+                        "Compound app search needs clarification",
+                    )
+                try:
+                    from vice.task_planner import TaskStep
+                    app_record, search_url = search_plan
+                    prepared = self.prepare_task_plan((
+                        TaskStep(
+                            "open_app",
+                            str(app_record.get("name") or app_record.get("id") or ""),
+                            reason="Open the requested search in this exact installed browser",
+                            candidate_identity=str(app_record.get('id') or ''),
+                            launch_url=search_url,
+                        ),
+                    ))
+                    return (
+                        "I prepared the app launch followed by the requested web search. Review and approve the ordered steps before VICE acts.",
+                        "TASK_PLAN:" + json.dumps(prepared, ensure_ascii=False),
+                    )
+                except Exception as exc:
+                    return (
+                        build_action_failure(
+                            "preparation_failed",
+                            diagnostic_detail=f"{type(exc).__name__}: {exc}",
+                            suggestion="No step was executed; check the app and search request.",
+                        ),
+                        "Compound app search not prepared",
+                    )
             if compound:
                 if not app_names:
                     return (
@@ -2613,14 +2890,13 @@ class WindowsActionBroker:
                         "Application names need clarification",
                     )
                 try:
-                    from vice.application_resolver import application_identity_token
                     from vice.task_planner import TaskStep
                     prepared = self.prepare_task_plan(tuple(
                         TaskStep(
                             "open_app",
                             str(record.get("name") or record.get("id") or ""),
                             reason="Ordered explicit multi-app request",
-                            candidate_identity=application_identity_token(record),
+                            candidate_identity=str(record.get('id') or ''),
                         )
                         for record in app_names
                     ))
@@ -2645,19 +2921,17 @@ class WindowsActionBroker:
             except Exception:
                 app_resolution = None
             if app_resolution is not None and app_resolution.status == "matched" and app_resolution.application:
-                from vice.application_resolver import application_identity_token
                 selected = app_resolution.application
                 app_name = str(selected.get("name") or selected.get("id") or "")
-                identity = application_identity_token(selected)
+                identity = str(selected.get('id') or '')
                 return (
                     f"Opening {app_name}.",
                     f"APP_LAUNCH:{identity}:{app_name}",
                 )
             if app_resolution is not None and app_resolution.status == "ambiguous":
-                from vice.application_resolver import application_identity_token
                 candidates = [
                     {
-                        "identity": application_identity_token(candidate.application),
+                        "identity": str(candidate.get('id') or ''),
                         "label": str(label)[:240],
                     }
                     for candidate, label in zip(app_resolution.matches, app_resolution.candidate_labels)
@@ -2791,6 +3065,7 @@ class WindowsActionBroker:
                         interpreted.steps,
                         cancel_event=cancel_event,
                         authorization_request=resolved_request if request_was_resolved else "",
+                        conversation_id=conversation_id,
                     )
                     if cancel_event is not None and cancel_event.is_set():
                         self.reject_task_plan([

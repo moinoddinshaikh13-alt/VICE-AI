@@ -5,6 +5,23 @@ from vice.command_router import parse_slash_command
 from vice.supplied_ui.vice_backend import WindowsActionBroker
 
 
+_action_state_test_patch = patch(
+    "vice.supplied_ui.vice_backend.database.get_conversation_action_state",
+    return_value=None,
+)
+
+
+def setUpModule():
+    _action_state_test_patch.start()
+
+
+def tearDownModule():
+    _action_state_test_patch.stop()
+
+from vice.command_router import parse_slash_command
+from vice.supplied_ui.vice_backend import WindowsActionBroker
+
+
 class SlashCommandRouterTests(unittest.TestCase):
     def test_help_lists_only_commands_available_in_supplied_interface(self):
         result = parse_slash_command("/help")

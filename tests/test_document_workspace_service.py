@@ -1,7 +1,7 @@
+import re
 import tempfile
 import threading
 import unittest
-from importlib.util import find_spec
 from pathlib import Path
 from unittest.mock import patch
 
@@ -31,6 +31,25 @@ class DocumentWorkspaceServiceTests(unittest.TestCase):
 
     def tearDown(self):
         self.temp.cleanup()
+
+    def _extract_pdf_text(self, path):
+        from pypdf import PdfReader
+        reader = PdfReader(str(path))
+        text = re.sub(
+            r"\s+", " ",
+            " ".join(page.extract_text() or "" for page in reader.pages),
+        )
+        if not text:
+            page = reader.pages[0]
+            contents = page.get_contents()
+            raw = contents.get_data()[:2048] if contents is not None else b""
+            self.fail(
+                "PDF has no extractable text; first page content stream="
+                + repr(raw)
+                + "; resources="
+                + repr(page.get("/Resources"))
+            )
+        return text
 
     def test_explicit_read_request_extracts_selected_file_without_second_approval(self):
         with patch("vice.agent.database.log_event"):
@@ -177,22 +196,52 @@ class DocumentWorkspaceServiceTests(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             self.service.export_markdown(target)
 
-    @unittest.skipUnless(find_spec("reportlab"), "Optional ReportLab dependency is not installed.")
+    def test_fpdf2_text_export_runtime_does_not_require_pillow(self):
+        from importlib.util import find_spec
+        from fpdf import FPDF
+        self.assertIsNone(find_spec("PIL"))
+        pdf = FPDF(unit="mm", format="A4")
+        pdf.add_page()
+        pdf.set_font("Helvetica", size=12)
+        pdf.cell(0, 10, "VICE searchable text")
+        from io import BytesIO
+        from pypdf import PdfReader
+        payload = bytes(pdf.output())
+        extracted = PdfReader(BytesIO(payload)).pages[0].extract_text() or ""
+        self.assertIn("VICE searchable text", extracted)
+
     def test_service_pdf_export_creates_real_non_overwriting_pdf(self):
         self.service.source_path = self.source
         self.service.answer = "Summary [Line 1]."
         target = self.root / "service-analysis.pdf"
         result = self.service.export_pdf(target)
         self.assertTrue(Path(result["path"]).read_bytes().startswith(b"%PDF"))
+        extracted = self._extract_pdf_text(result["path"])
+        self.assertIn("Summary", extracted)
+        self.assertIn("Line 1", extracted)
         with self.assertRaises(FileExistsError):
             self.service.export_pdf(target)
 
-    @unittest.skipUnless(find_spec("reportlab"), "Optional ReportLab dependency is not installed.")
+    def test_pdf_export_embeds_searchable_unicode_text(self):
+        target = self.root / "unicode-analysis.pdf"
+        created = export_document_pdf(
+            "Searchable Unicode — café, naïve, and smart quotes “VICE”.",
+            target,
+        )
+        extracted = self._extract_pdf_text(created)
+        self.assertIn("Unicode", extracted)
+        self.assertIn("café", extracted)
+        self.assertIn("—", extracted)
+        self.assertIn("“VICE”", extracted)
+
     def test_pdf_export_creates_real_non_overwriting_pdf(self):
         target = self.root / "analysis.pdf"
-        created = export_document_pdf("# Summary\n\nA source-grounded result.", target)
+        created = export_document_pdf("\n".join(("# Summary", "", "A source-grounded result.")), target)
         self.assertTrue(created.is_file())
         self.assertTrue(created.read_bytes().startswith(b"%PDF"))
+        extracted = self._extract_pdf_text(created)
+        self.assertIn("Summary", extracted)
+        self.assertIn("source-grounded result", extracted)
         with self.assertRaises(FileExistsError):
             export_document_pdf("Another result.", target)
 

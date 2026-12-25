@@ -12,12 +12,17 @@ _UNSAFE_LABEL = re.compile(
     r"\b(?:uninstall(?:er)?|unins\d*|uninst|remove|repair|setup|install(?:er)?|update(?:r)?|maintenance(?:tool)?)\b", re.I
 )
 _UNSAFE_EXECUTABLE = re.compile(
-    r"^(?:unins\d*|uninstall(?:er)?|uninst|setup|install(?:er)?|repair|update(?:r)?|maintenance(?:tool)?)\.exe$", re.I
+    r"^(?:unins\d*|uninstall(?:er)?|uninst|setup|install(?:er)?|repair|"
+    r".*update(?:r)?|maintenance(?:tool)?|crashpad_handler|crashreporter|"
+    r"werfault|wermgr|.*(?:updater|crashreporter)|claude-ssh-askpass|"
+    r"windowsPackageManagerServer|winget|msoadfsb|msoasb|msoxmled|"
+    r"sdxhelper|skypeserver|xboxpcappadminserver)\.exe$", re.I
 )
 _ALIAS_PATTERN = re.compile(r"^[\w][\w .+'()&-]{0,63}$", re.UNICODE)
 
 DEFAULT_APPLICATION_ALIASES = {
     "visual studio code": ("vs code", "vscode", "code", "this code"),
+    "google chrome": ("chrome", "google browser", "chrome browser"),
     "calculator": ("calc",),
     "command prompt": ("cmd",),
     "file explorer": ("files", "explorer"),
@@ -404,7 +409,7 @@ def _token_similarity(query, candidate):
         return max(ratio, 0.91)
     return ratio if ratio >= 0.82 else 0.0
 
-def _ordered_token_score(query_tokens, candidate_tokens):
+def _ordered_token_score(query_tokens, candidate_tokens, *, allow_exact_token_prefix=False):
     # Do not let an exact app-name prefix silently select a distinct variant
     # such as "Notepad (old)". Familiar generic suffixes remain acceptable.
     generic_suffixes = {"desktop", "app", "application", "launcher", "browser"}
@@ -413,6 +418,7 @@ def _ordered_token_score(query_tokens, candidate_tokens):
         and len(candidate_tokens) > 1
         and candidate_tokens[0] == query_tokens[0]
         and not set(candidate_tokens[1:]).issubset(generic_suffixes)
+        and not allow_exact_token_prefix
     ):
         return 0.0
     best = 0.0
@@ -443,31 +449,30 @@ def _record_texts(record, user_aliases):
     name = str(record.get("name") or record.get("id") or "").strip()
     identity = _stable_identity(record)
     texts = [(name, "name")]
-    for field in ("publisher", "version", "executable", "package_id", "shortcut_path", "install_location", "source"):
-        value = str(record.get(field) or "").strip()
-        if value:
-            texts.append((value, field))
-            if field in {"executable", "shortcut_path"}:
-                base = re.split(r"[\\/]", value)[-1]
-                texts.append((re.sub(r"\.[^.]+$", "", base), field))
-    parts = record.get("cmd", record.get("command", []))
-    if isinstance(parts, str):
-        parts = [parts]
-    for part in parts if isinstance(parts, (list, tuple)) else ():
-        value = str(part or "").strip()
-        if value:
-            texts.append((value, "command"))
-            base = re.split(r"[\\/]", value)[-1]
-            texts.append((re.sub(r"\.[^.]+$", "", base), "command"))
+    # Publisher, version, package IDs, paths and discovery-source labels are
+    # descriptive metadata, never names a user means when asking to open an app.
+    # Matching these fields caused "open Microsoft Store" to match every app
+    # published by Microsoft Store and made metadata fragments accidental aliases.
+    # Launch commands are execution data, not natural-language aliases.
     texts.extend((x, "saved_alias") for x in user_aliases.get(identity, ()))
     record_aliases = record.get("aliases", ())
     if isinstance(record_aliases, str):
         record_aliases = (record_aliases,)
     if isinstance(record_aliases, (list, tuple, set)):
         texts.extend((str(value), "inventory_alias") for value in record_aliases if str(value).strip())
-    canonical = normalize_application_query(name)
+    # Discovery can merge several Start Menu/registry display labels into
+    # one launch identity. Apply built-in aliases to every retained label,
+    # not only the first label chosen as the primary display name. Otherwise
+    # a secondary "Calculator" label loses its "calc" alias and the raw
+    # executable name can compete with unrelated Calc-prefixed applications.
+    canonical_labels = {normalize_application_query(name)}
+    canonical_labels.update(
+        normalize_application_query(value)
+        for value in record_aliases
+        if str(value or "").strip()
+    )
     for canonical_name, aliases in DEFAULT_APPLICATION_ALIASES.items():
-        if canonical == normalize_application_query(canonical_name):
+        if normalize_application_query(canonical_name) in canonical_labels:
             texts.extend((x, "default_alias") for x in aliases)
     return identity, texts
 
@@ -479,8 +484,16 @@ def _is_safe_application(record):
     if isinstance(parts, str):
         parts = [parts]
     if isinstance(parts, (list, tuple)) and parts:
-        executable = re.split(r"[\\/]", str(parts[0]))[-1]
+        executable = re.split(r"[\\\\/]", str(parts[0]))[-1]
         if _UNSAFE_EXECUTABLE.fullmatch(executable):
+            return False
+        # Libraries, drivers, control-panel modules and installer packages
+        # are supporting material, not user-launchable application records.
+        suffix = re.search(r"(\.[a-z0-9]{1,8})$", executable, re.I)
+        if suffix and suffix.group(1).casefold() in {
+            ".dll", ".sys", ".ocx", ".mui", ".cpl", ".msi", ".msp",
+            ".manifest", ".pak", ".dat",
+        }:
             return False
     return True
 
@@ -504,15 +517,23 @@ def resolve_application(query, inventory, *, aliases=None, min_score=0.84, ambig
         "saved_alias": 5,
         "inventory_alias": 5,
         "default_alias": 4,
-        "command": 3,
-        "executable": 3,
-        "shortcut_path": 3,
-        "package_id": 3,
-        "publisher": 2,
-        "version": 2,
-        "source": 2,
-        "install_location": 2,
     }
+    # If a short brand/product token is shared by multiple installed app
+    # names (for example, "OMEN"), do not discard the candidate where that
+    # token happens to be the first word. Doing so made the resolver silently
+    # choose a different product whose name contained the same token later.
+    exact_token_identities = set()
+    if len(target_tokens) == 1:
+        for record in records:
+            identity, texts = _record_texts(record, aliases)
+            if any(
+                target_tokens[0] in normalize_application_query(value).split()
+                for value, source in texts
+                if source in {"name", "saved_alias", "inventory_alias", "default_alias"}
+            ):
+                exact_token_identities.add(identity)
+    allow_exact_token_prefix = len(exact_token_identities) > 1
+
     scored, seen = [], set()
     for record in records:
         if not _is_safe_application(record):
@@ -534,7 +555,10 @@ def resolve_application(query, inventory, *, aliases=None, min_score=0.84, ambig
             elif len(target_compact) >= 3 and compact.endswith(target_compact):
                 score, priority = 0.96, 1
             else:
-                score = _ordered_token_score(target_tokens, normalized.split())
+                score = _ordered_token_score(
+                    target_tokens, normalized.split(),
+                    allow_exact_token_prefix=allow_exact_token_prefix,
+                )
                 priority = 0 if score >= float(min_score) else -1
             if score >= float(min_score) and (priority, score) > (best_priority, best_score):
                 best_priority, best_score, matched_on = priority, score, source
@@ -550,7 +574,13 @@ def resolve_application(query, inventory, *, aliases=None, min_score=0.84, ambig
     highest_priority = scored[0][0]
     top = [candidate for priority, candidate in scored if priority == highest_priority]
     matches = tuple(top[:5])
-    if len(top) > 1 and top[0].score - top[1].score < float(ambiguity_margin):
+    # Fuzzy evidence is not strong enough to choose between distinct installed identities.
+    # Even when one typo score is numerically higher, a second fuzzy candidate
+    # must be shown to the user rather than silently launched.
+    if len(top) > 1 and (
+        highest_priority == 0
+        or top[0].score - top[1].score < float(ambiguity_margin)
+    ):
         return ApplicationResolution("ambiguous", matches=matches)
     return ApplicationResolution("matched", dict(top[0].application), matches)
 
@@ -563,6 +593,10 @@ def rank_application_entries(query, entries, *, aliases=None):
     if result.matches:
         return [dict(x.application) for x in result.matches]
     needle = normalize_application_query(query)
-    return [x for x in records if needle and needle in normalize_application_query(" ".join(
-        str(x.get(field) or "") for field in ("name", "category", "publisher", "executable", "package_id")
-    ))]
+    return [
+        x for x in records
+        if needle and needle in normalize_application_query(" ".join(
+            [str(x.get("name") or "")]
+            + [str(value) for value in (x.get("aliases") or ())]
+        ))
+    ]

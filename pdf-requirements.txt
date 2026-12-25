@@ -1,0 +1,3 @@
+# Install only with: python -m pip install --no-deps -r pdf-requirements.txt
+# VICE uses fpdf2 for text-only PDF generation. Pillow is deliberately not installed.
+fpdf2==2.9.0

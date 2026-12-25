@@ -76,6 +76,14 @@ from vice.cancellation import EmergencyStopCoordinator
 from vice.capabilities import build_runtime_capability_context
 from vice.runtime_context import build_runtime_capability_facts
 from vice.config import database_encryption_enabled, load_config, save_config_updates
+from vice.database_protection import (
+    enable_database_encryption,
+    database_protection_status,
+    rotate_database_encryption_key,
+    recover_database_master_key,
+)
+from vice.privacy_storage import storage_inventory, delete_storage_category
+from vice.credential_vault import CredentialVault, SUPPORTED_PROVIDER_IDS
 from vice.automation import due_reminders, due_recurring_reminders
 from vice.model_router import response_mode_for_think_toggle
 from vice.mode_workflows import ModeWorkflowCoordinator
@@ -572,17 +580,6 @@ SIDEBAR_ICON_SVGS = {
       <path d="M16.4 15.2h1.2a3.2 3.2 0 0 0 3.2-3.2v-.4" fill="none" stroke="__PRIMARY__" stroke-width="1.2" opacity=".75" stroke-linecap="round"/>
       <path d="m17.4 17.3 2.4 1.5v-2" fill="__PRIMARY__" opacity=".5"/>
     </svg>""",
-    "applications": """<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
-      <rect x="2.5" y="2.5" width="8" height="8" rx="2" fill="__PRIMARY__" opacity=".28"/>
-      <rect x="13.5" y="2.5" width="8" height="8" rx="2" fill="__PRIMARY__" opacity=".48"/>
-      <rect x="2.5" y="13.5" width="8" height="8" rx="2" fill="__PRIMARY__" opacity=".48"/>
-      <rect x="13.5" y="13.5" width="8" height="8" rx="2" fill="__PRIMARY__" opacity=".28"/>
-      <rect x="3" y="3" width="7" height="7" rx="1.7" fill="none" stroke="__PRIMARY__" stroke-width="1.15"/>
-      <rect x="14" y="3" width="7" height="7" rx="1.7" fill="none" stroke="__PRIMARY__" stroke-width="1.15"/>
-      <rect x="3" y="14" width="7" height="7" rx="1.7" fill="none" stroke="__PRIMARY__" stroke-width="1.15"/>
-      <rect x="14" y="14" width="7" height="7" rx="1.7" fill="none" stroke="__PRIMARY__" stroke-width="1.15"/>
-      <path d="M5 5h3M16 5h3M5 16h3M16 16h3" stroke="#FFFFFF" stroke-width=".7" opacity=".5" stroke-linecap="round"/>
-    </svg>""",
     "connectors": """<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
       <path d="m7 7 10 10M17 7 7 17" stroke="__PRIMARY__" stroke-width="3.2" opacity=".22" stroke-linecap="round"/>
       <path d="m7 7 10 10M17 7 7 17" stroke="__PRIMARY__" stroke-width="1.35" stroke-linecap="round"/>
@@ -973,10 +970,17 @@ class ViceMainWindow(QMainWindow):
         # Auto remains available as a separate, explicit response-mode choice.
         self.response_mode = "quick"
         self.chats: List[Dict] = load_chats()
-        if not self.chats:
+        # A populated recent conversation must not silently become the Standard
+        # Mode voice context after application restart. Reuse an empty draft if
+        # one exists; otherwise create a fresh conversation while preserving all
+        # previously saved chats for intentional selection from Recent Chats.
+        from vice.conversation_session import find_empty_startup_conversation
+        startup_chat = find_empty_startup_conversation(self.chats)
+        if startup_chat is None:
             new_id = create_chat()
-            self.chats = [{"id": str(new_id), "title": "New chat", "messages": []}]
-        self.active_chat_id: str = self.chats[0]["id"]
+            startup_chat = {"id": str(new_id), "title": "New chat", "messages": []}
+            self.chats.insert(0, startup_chat)
+        self.active_chat_id: str = str(startup_chat["id"])
 
         self.reminders: List[Dict] = get_reminders()
         self.recurring_reminders: List[Dict] = get_recurring_reminders()
@@ -989,8 +993,9 @@ class ViceMainWindow(QMainWindow):
         self._wake_word_resume_requested = False
         live_config = load_config()
         self._live_mode_enabled = bool(live_config.get("live_mode_enabled", False))
+        self._live_session_idle_seconds = int(live_config.get("live_session_idle_seconds", 25))
         self._live_session = BalancedLiveSession(
-            idle_timeout_seconds=live_config.get("live_session_idle_seconds", 25)
+            idle_timeout_seconds=self._live_session_idle_seconds
         ) if self._live_mode_enabled else None
         self._live_mode_active = False
         self._live_generation = None
@@ -1009,8 +1014,6 @@ class ViceMainWindow(QMainWindow):
         self._active_task_cancel_event = None
         self._background_workers = {}
         self._apps_inventory = []
-        self._apps_icon_provider = QFileIconProvider()
-        self._apps_icon_cache = {}
         self._gaming_transition_pending = False
         self._gaming_shutdown_requested = False
         self._gaming_transition_checkpoint = None
@@ -1036,10 +1039,21 @@ class ViceMainWindow(QMainWindow):
         self._browser_request_counter = 0
         self._browser_requests = {}
         self._browser_proposal = None
-        self.browser_worker = BrowserTaskWorker(self, coordinator=self._emergency_stop_coordinator)
+        self._browser_workflow_requests = {}
+        self._browser_pending_workflow_context = None
+        self.browser_worker = BrowserTaskWorker(
+            self,
+            coordinator=self._emergency_stop_coordinator,
+            planner_client=self.ollama,
+        )
         self.browser_worker.completed.connect(self._on_browser_completed)
         self.browser_worker.failed.connect(self._on_browser_failed)
         self.browser_worker.start()
+        self._browser_poll_enabled = True
+        self.browser_status_timer = QTimer(self)
+        self.browser_status_timer.setInterval(4000)
+        self.browser_status_timer.timeout.connect(self._refresh_browser_status_if_idle)
+        self.browser_status_timer.start()
         self._submit_browser("status")
         self._document_request_counter = 0
         self._document_requests = {}
@@ -1052,7 +1066,6 @@ class ViceMainWindow(QMainWindow):
         self.mic_analyzer.levelsChanged.connect(self.orb.set_audio_levels)
         self.tts.amplitudeChanged.connect(self.orb.set_tts_amplitude)
         self._refresh_models()
-        self._refresh_apps()
         self._render_recent_chats()
         self._load_active_chat()
         self._render_reminders()
@@ -1152,7 +1165,6 @@ class ViceMainWindow(QMainWindow):
         nav_specs = [
             ("voice", "Voice"),
             ("chats", "Chats"),
-            ("applications", "Applications"),
             ("connectors", "Connectors"),
             ("skills", "Skills"),
             ("reminders", "Reminders"),
@@ -1185,7 +1197,7 @@ class ViceMainWindow(QMainWindow):
                 sub_lay.setSpacing(8)
 
                 # Match the primary navigation row geometry; do not make New Chat
-                # visually heavier than Applications, Connectors or Reminders.
+                # Keep the New Chat row visually consistent with other navigation items.
                 self.new_chat_btn = QPushButton("+ New Chat")
                 self.new_chat_btn.setObjectName("NavBtn")
                 self.new_chat_btn.setFixedHeight(42)
@@ -1267,7 +1279,6 @@ class ViceMainWindow(QMainWindow):
         self.stack.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
         self._build_voice_page()
         self._build_chats_page()
-        self._build_applications_page()
         self._build_connectors_page()
         self._build_skills_page()
         self._build_reminders_page()
@@ -2179,6 +2190,22 @@ class ViceMainWindow(QMainWindow):
         c_lay = QHBoxLayout(comp)
         c_lay.setContentsMargins(16, 6, 12, 6)
         c_lay.setSpacing(8)
+        self.chat_provider_box = QComboBox()
+        self.chat_provider_box.addItem("Local AI", "local")
+        self.chat_provider_box.addItem("Automatic Cloud", "freellmapi")
+        self.chat_provider_box.addItem("Direct API", "openai")
+        self.chat_provider_box.setFixedWidth(142)
+        self.chat_provider_box.setToolTip(
+            "Local AI uses Ollama. Automatic Cloud uses the FreeLLMAPI vice-free chain. "
+            "Direct API uses your OpenAI key. Private Mode blocks both cloud choices."
+        )
+        ai_settings = load_config()
+        initial_ai_mode = "local" if ai_settings.get("private_mode_enabled") is True else ai_settings.get("ai_mode", "local")
+        initial_ai_index = self.chat_provider_box.findData(initial_ai_mode)
+        if initial_ai_index >= 0:
+            self.chat_provider_box.setCurrentIndex(initial_ai_index)
+        self.chat_provider_box.currentIndexChanged.connect(self._on_ai_mode_changed)
+        self._sync_ai_mode_controls()
         self.chat_input = QLineEdit()
         self.chat_input.setObjectName("ComposerInput")
         self.chat_input.setPlaceholderText("Message VICE…")
@@ -2195,6 +2222,7 @@ class ViceMainWindow(QMainWindow):
         self.chat_send_btn.setObjectName("PrimaryBtn")
         self.chat_send_btn.setFixedSize(36, 36)
         self.chat_send_btn.clicked.connect(self._send_chat_message)
+        c_lay.addWidget(self.chat_provider_box)
         c_lay.addWidget(self.chat_input, 1)
         c_lay.addWidget(self.chat_mic_btn)
         c_lay.addWidget(self.chat_stop_btn)
@@ -2314,7 +2342,7 @@ class ViceMainWindow(QMainWindow):
 
         heading = QLabel("Skills")
         heading.setStyleSheet("font-size: 22px; font-weight: 600;")
-        subtitle = QLabel("Real VICE capabilities, connected to the existing isolated browser, policy broker, document reader and local model.")
+        subtitle = QLabel("Real VICE capabilities, connected to your explicitly enabled Chrome or Edge profile, policy broker, document reader and local model.")
         subtitle.setWordWrap(True)
         subtitle.setStyleSheet("color: #94A3B8;")
         lay.addWidget(heading)
@@ -2341,18 +2369,33 @@ class ViceMainWindow(QMainWindow):
         status_card = QFrame()
         status_card.setObjectName("Card")
         status_lay = QVBoxLayout(status_card)
-        status_lay.addWidget(QLabel("VICE isolated browser"))
-        self.browser_status_lbl = QLabel("Closed · No VICE-managed browser session")
+        status_lay.addWidget(QLabel("VICE real browser · your Chrome / Edge tabs"))
+        agent_help = QLabel(
+            "Use Chat or Voice for multi-step browser tasks: open and switch tabs, search websites, "
+            "inspect pages, interact with safe controls, and close tabs. This workspace also lists "
+            "your open tabs and provides manual controls for common page actions and approvals."
+        )
+        agent_help.setWordWrap(True)
+        agent_help.setStyleSheet("color: #94A3B8; font-size: 11px;")
+        status_lay.addWidget(agent_help)
+        self.browser_status_lbl = QLabel("Waiting for your connected Chrome or Edge browser")
         self.browser_status_lbl.setWordWrap(True)
         status_lay.addWidget(self.browser_status_lbl)
+        self.browser_bridge_setup_lbl = QLabel("Install the VICE Real Browser Control extension from browser-extension, then paste the setup token shown here into its options.")
+        self.browser_bridge_setup_lbl.setWordWrap(True)
+        self.browser_bridge_setup_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        status_lay.addWidget(self.browser_bridge_setup_lbl)
         url_row = QHBoxLayout()
         self.browser_url_input = QLineEdit("https://www.google.com/")
         self.browser_url_input.setPlaceholderText("https://example.com")
         self.browser_open_btn = QPushButton("Open / Navigate")
         self.browser_open_btn.setObjectName("PrimaryBtn")
         self.browser_open_btn.clicked.connect(self._propose_browser_navigate)
+        self.browser_new_tab_btn = QPushButton("Open New Tab")
+        self.browser_new_tab_btn.clicked.connect(self._propose_browser_new_tab)
         url_row.addWidget(self.browser_url_input, 1)
         url_row.addWidget(self.browser_open_btn)
+        url_row.addWidget(self.browser_new_tab_btn)
         status_lay.addLayout(url_row)
         controls = QHBoxLayout()
         self.browser_inspect_btn = QPushButton("Inspect Page")
@@ -2361,9 +2404,15 @@ class ViceMainWindow(QMainWindow):
         self.browser_allow_btn.clicked.connect(self._propose_browser_allow_domain)
         self.browser_stop_btn = QPushButton("Stop Operation")
         self.browser_stop_btn.clicked.connect(self._cancel_browser_operation)
-        self.browser_close_btn = QPushButton("Close Session")
+        self.browser_close_btn = QPushButton("Disconnect VICE")
         self.browser_close_btn.clicked.connect(self._propose_browser_close)
-        for button in (self.browser_inspect_btn, self.browser_allow_btn, self.browser_stop_btn, self.browser_close_btn):
+        self.browser_reconnect_btn = QPushButton("Reconnect Extension")
+        self.browser_reconnect_btn.setEnabled(False)
+        self.browser_reconnect_btn.clicked.connect(self._reconnect_browser_extension)
+        for button in (
+            self.browser_inspect_btn, self.browser_allow_btn, self.browser_stop_btn,
+            self.browser_close_btn, self.browser_reconnect_btn,
+        ):
             controls.addWidget(button)
         status_lay.addLayout(controls)
 
@@ -2385,32 +2434,49 @@ class ViceMainWindow(QMainWindow):
         self._browser_persistent = False
         self._browser_status = {}
         self.browser_persistence_chk = QCheckBox(
-            "Remember website sign-ins in VICE's isolated browser profile (opt-in)"
+            "VICE uses your existing Chrome / Edge sign-in session"
         )
         self.browser_persistence_chk.setToolTip(
-            "Off by default. When enabled, cookies and site data are stored locally in VICE's isolated profile. "
-            "Changing this setting closes the current VICE browser session."
+            "VICE does not copy, export, or delete your browser cookies or saved passwords."
         )
-        self.browser_persistence_chk.toggled.connect(self._propose_browser_persistence)
+        self.browser_persistence_chk.setEnabled(False)
+        self.browser_persistence_chk.hide()
         self.browser_clear_profile_btn = QPushButton("Clear Stored Session Data")
         self.browser_clear_profile_btn.setEnabled(False)
+        self.browser_clear_profile_btn.hide()
         self.browser_clear_profile_btn.setToolTip(
-            "Requires the browser closed and session persistence disabled. This permanently deletes stored cookies and site data."
+            "Requires the browser closed and session persistence disabled. This permanently deletes the stored VICE browser profile, including its cookies and site data."
         )
-        self.browser_clear_profile_btn.clicked.connect(self._propose_browser_clear_profile)
+        self.browser_clear_profile_btn.setEnabled(False)
         persistence_row.addWidget(self.browser_persistence_chk, 1)
         persistence_row.addWidget(self.browser_clear_profile_btn)
         status_lay.addLayout(persistence_row)
         self.browser_persistence_note = QLabel(
-            "Stored session data is separate from your personal browser. Clear it explicitly when no longer needed."
+            "Your existing browser tabs and sign-in sessions stay in Chrome / Edge. VICE only controls tabs through the extension you enable."
         )
         self.browser_persistence_note.setWordWrap(True)
+        self.browser_persistence_note.hide()
         status_lay.addWidget(self.browser_persistence_note)
         lay.addWidget(status_card)
 
         inventory_card = QFrame()
         inventory_card.setObjectName("Card")
         inventory_lay = QVBoxLayout(inventory_card)
+        inventory_lay.addWidget(QLabel("Open tabs in your connected browser"))
+        self.browser_tabs_list = QListWidget()
+        self.browser_tabs_list.setMaximumHeight(105)
+        self.browser_tabs_list.currentItemChanged.connect(self._on_browser_tab_selected)
+        inventory_lay.addWidget(self.browser_tabs_list)
+        browser_tab_actions = QHBoxLayout()
+        self.browser_switch_tab_btn = QPushButton("Switch to Selected Tab")
+        self.browser_switch_tab_btn.setEnabled(False)
+        self.browser_switch_tab_btn.clicked.connect(self._switch_browser_tab)
+        self.browser_close_tab_btn = QPushButton("Close Selected Tab")
+        self.browser_close_tab_btn.setEnabled(False)
+        self.browser_close_tab_btn.clicked.connect(self._close_browser_tab)
+        browser_tab_actions.addWidget(self.browser_switch_tab_btn)
+        browser_tab_actions.addWidget(self.browser_close_tab_btn)
+        inventory_lay.addLayout(browser_tab_actions)
         inventory_lay.addWidget(QLabel("Safe page element inventory"))
         self.browser_elements_list = QListWidget()
         self.browser_elements_list.setMinimumHeight(150)
@@ -2423,10 +2489,42 @@ class ViceMainWindow(QMainWindow):
         self.browser_type_btn.clicked.connect(self._propose_browser_type)
         self.browser_search_btn = QPushButton("Propose Search")
         self.browser_search_btn.clicked.connect(self._propose_browser_search)
+        self.browser_sensitive_type_btn = QPushButton("Type Contact (Approval)")
+        self.browser_select_btn = QPushButton("Select Option")
+        self.browser_toggle_btn = QPushButton("Toggle Control")
+        self.browser_submit_btn = QPushButton("Submit Form (Approval)")
+        self.browser_sensitive_type_btn.clicked.connect(self._propose_browser_sensitive_type)
+        self.browser_select_btn.clicked.connect(self._propose_browser_select)
+        self.browser_toggle_btn.clicked.connect(self._propose_browser_toggle)
+        self.browser_submit_btn.clicked.connect(self._propose_browser_submit)
+        control_row = QHBoxLayout()
+        for button in (
+            self.browser_sensitive_type_btn, self.browser_select_btn,
+            self.browser_toggle_btn, self.browser_submit_btn,
+        ):
+            button.setEnabled(False)
+            control_row.addWidget(button)
         for button in (self.browser_click_btn, self.browser_type_btn, self.browser_search_btn):
             button.setEnabled(False)
             action_row.addWidget(button)
         inventory_lay.addLayout(action_row)
+        inventory_lay.addLayout(control_row)
+        page_action_row = QHBoxLayout()
+        self.browser_scroll_up_btn = QPushButton("Scroll Up")
+        self.browser_scroll_down_btn = QPushButton("Scroll Down")
+        self.browser_wait_btn = QPushButton("Wait 1 Second")
+        self.browser_tab_key_btn = QPushButton("Press Tab")
+        self.browser_scroll_up_btn.clicked.connect(lambda: self._propose_browser_scroll("up"))
+        self.browser_scroll_down_btn.clicked.connect(lambda: self._propose_browser_scroll("down"))
+        self.browser_wait_btn.clicked.connect(self._propose_browser_wait)
+        self.browser_tab_key_btn.clicked.connect(lambda: self._submit_browser("propose_keypress", key="Tab"))
+        for button in (
+            self.browser_scroll_up_btn, self.browser_scroll_down_btn,
+            self.browser_wait_btn, self.browser_tab_key_btn,
+        ):
+            button.setEnabled(False)
+            page_action_row.addWidget(button)
+        inventory_lay.addLayout(page_action_row)
         self.browser_page_preview = QTextEdit()
         self.browser_page_preview.setReadOnly(True)
         self.browser_page_preview.setMinimumHeight(130)
@@ -2550,6 +2648,49 @@ class ViceMainWindow(QMainWindow):
         lay.addWidget(analysis_card, 1)
         return page
 
+    def _start_browser_workflow(self, text, surface, chat_obj):
+        """Route explicit web commands from Chat and Voice through one browser worker."""
+        from vice.browser_planner import is_browser_workflow_request
+
+        browser_open = bool(
+            isinstance(getattr(self, "_browser_status", None), dict)
+            and self._browser_status.get("open")
+        )
+        if not is_browser_workflow_request(text, browser_open=browser_open):
+            return False
+        self._browser_request_counter += 1
+        request_id = f"browser-{self._browser_request_counter}"
+        self._browser_requests[request_id] = "run_workflow"
+        self._browser_workflow_requests[request_id] = {
+            "surface": str(surface),
+            "chat_obj": chat_obj,
+        }
+        context_messages = list((chat_obj or {}).get("messages") or [])[-8:]
+        try:
+            self.browser_worker.submit(
+                request_id, "run_workflow",
+                request=str(text),
+                context_messages=context_messages,
+            )
+            self.statusBar().showMessage(
+                "VICE is working through the browser request and will verify each safe step.",
+                7000,
+            )
+            if surface == "voice":
+                self.voice_status_lbl.setText("Working in your Chrome / Edge browser…")
+            return True
+        except Exception as exc:
+            self._browser_requests.pop(request_id, None)
+            self._browser_workflow_requests.pop(request_id, None)
+            self._record_request_action_result(
+                chat_obj,
+                str(surface),
+                f"VICE could not start the browser workflow: {safe_user_error(exc)}",
+            )
+            if surface == "voice":
+                self.orb.set_orb_state("idle")
+            return True
+
     def _submit_browser(self, operation, **kwargs):
         if operation.startswith("propose_") and self._browser_proposal:
             previous = self._browser_proposal
@@ -2566,12 +2707,75 @@ class ViceMainWindow(QMainWindow):
             self._browser_requests.pop(request_id, None)
             self.browser_status_lbl.setText(f"Browser request failed: {safe_user_error(exc)}")
 
+    def _refresh_browser_status_if_idle(self):
+        # Refresh focused-tab identity and extension heartbeat without queueing
+        # status behind an active navigation, approval, or browser workflow.
+        if not self._browser_poll_enabled:
+            return
+        if self._browser_requests or self._browser_workflow_requests:
+            return
+        self._submit_browser("status")
+
+    def _reconnect_browser_extension(self):
+        self._browser_poll_enabled = True
+        self._submit_browser("reconnect")
+
     def _propose_browser_navigate(self):
         url = self.browser_url_input.text().strip()
         if not url:
             self.browser_status_lbl.setText("Enter a valid HTTP or HTTPS URL.")
             return
         self._submit_browser("propose_navigate", url=url)
+
+    def _propose_browser_new_tab(self):
+        url = self.browser_url_input.text().strip()
+        if not url:
+            self.browser_status_lbl.setText("Enter a valid HTTP or HTTPS URL for the new tab.")
+            return
+        self._submit_browser("propose_new_tab", url=url)
+
+    def _on_browser_tab_selected(self, current, _previous):
+        data = current.data(Qt.ItemDataRole.UserRole) if current else None
+        enabled = bool(data and self._browser_status.get("bridge_connected"))
+        self.browser_switch_tab_btn.setEnabled(enabled)
+        self.browser_close_tab_btn.setEnabled(enabled)
+
+    def _switch_browser_tab(self):
+        item = self.browser_tabs_list.currentItem()
+        data = item.data(Qt.ItemDataRole.UserRole) if item else None
+        if data:
+            self._submit_browser("propose_switch_tab", tab_id=data.get("id"))
+
+    def _close_browser_tab(self):
+        item = self.browser_tabs_list.currentItem()
+        data = item.data(Qt.ItemDataRole.UserRole) if item else None
+        if data:
+            self._submit_browser("propose_close_tab", tab_id=data.get("id"))
+
+    def _render_browser_tabs(self, tabs):
+        self.browser_tabs_list.blockSignals(True)
+        self.browser_tabs_list.clear()
+        focused_row = -1
+        for tab in tabs or []:
+            if not isinstance(tab, dict):
+                continue
+            tab_data = dict(tab)
+            tab_id = tab_data.get("id", "")
+            title = str(tab_data.get("title") or "Untitled tab")
+            url = str(tab_data.get("url") or "Restricted or blank page")
+            focused = bool(tab_data.get("focused"))
+            active_elsewhere = bool(tab_data.get("active")) and not focused
+            marker = "● ACTIVE WINDOW" if focused else ("◉ Active in another window" if active_elsewhere else "○")
+            item = QListWidgetItem(f"{marker}  {tab_id} · {title} · {url}")
+            item.setData(Qt.ItemDataRole.UserRole, tab_data)
+            self.browser_tabs_list.addItem(item)
+            if focused:
+                focused_row = self.browser_tabs_list.count() - 1
+        # Default to the actual active tab in the focused window, never the
+        # first tab returned from another browser window.
+        self.browser_tabs_list.setCurrentRow(focused_row)
+        self.browser_tabs_list.blockSignals(False)
+        self._on_browser_tab_selected(self.browser_tabs_list.currentItem(), None)
 
     def _propose_browser_history(self, operation):
         self._submit_browser("propose_history", operation=operation)
@@ -2590,21 +2794,52 @@ class ViceMainWindow(QMainWindow):
 
     def _sync_browser_controls(self, status):
         status = dict(status or {})
+        previous = dict(self._browser_status or {})
+        previous_active = next(
+            (tab for tab in previous.get("tabs", []) if tab.get("focused")), {}
+        )
+        current_active = next(
+            (tab for tab in status.get("tabs", []) if tab.get("focused")), {}
+        )
+        opened = bool(status.get("bridge_connected"))
+        active_page_changed = bool(
+            previous.get("bridge_connected") and (
+                not opened
+                or previous_active.get("id") != current_active.get("id")
+                or previous.get("url", "") != status.get("url", "")
+            )
+        )
+        if active_page_changed:
+            self.browser_elements_list.clear()
+            self.browser_page_preview.setPlainText(
+                "The active browser tab changed or disconnected. Inspect the page again before interacting."
+            )
         self._browser_status = status
         self._browser_persistent = bool(status.get("persistent"))
         self.browser_persistence_chk.blockSignals(True)
         self.browser_persistence_chk.setChecked(self._browser_persistent)
         self.browser_persistence_chk.blockSignals(False)
-        opened = bool(status.get("open"))
+        setup_token = str(status.get("setup_token") or "")
+        if setup_token:
+            self.browser_bridge_setup_lbl.setText("Extension setup token (copy this into the extension options):\n" + setup_token)
+        browser_name = str(status.get("connected_browser") or "browser")
+        connection_text = f"Connected to your {browser_name}" if opened else "Extension not connected · install it and enable the connection"
+        for button in (
+            self.browser_open_btn, self.browser_new_tab_btn, self.browser_inspect_btn,
+            self.browser_allow_btn, self.browser_close_btn,
+        ):
+            button.setEnabled(opened)
+        self.browser_reconnect_btn.setEnabled(not opened)
         for button in (self.browser_back_btn, self.browser_forward_btn, self.browser_reload_btn):
             button.setEnabled(opened)
         self.browser_clear_profile_btn.setEnabled(not opened and not self._browser_persistent)
         allowed = status.get("allowed_domains") or []
         location = status.get("url") or ("session open" if opened else "session closed")
-        persistence = "persistent profile ON" if self._browser_persistent else "temporary session"
         domains = ", ".join(str(domain) for domain in allowed[:8])
         suffix = f" · Allowed domains: {domains}" if domains else ""
-        self.browser_status_lbl.setText(f"Browser {location} · {persistence}{suffix}")
+        self.browser_status_lbl.setText(f"{connection_text} · {location}{suffix}")
+        self._render_browser_tabs(status.get("tabs") or [])
+        self._on_browser_element_selected(self.browser_elements_list.currentItem(), None)
 
     def _propose_browser_allow_domain(self):
         domain, accepted = QInputDialog.getText(self, "Approve browser domain", "Hostname only (example.com):")
@@ -2635,6 +2870,64 @@ class ViceMainWindow(QMainWindow):
         if accepted and value:
             self._submit_browser("propose_search", element_id=data.get("id", ""), text=value)
 
+    def _propose_browser_sensitive_type(self):
+        item = self.browser_elements_list.currentItem()
+        data = item.data(Qt.ItemDataRole.UserRole) if item else None
+        if not data:
+            return
+        value, accepted = QInputDialog.getText(
+            self, "Enter contact detail (approval required)",
+            f"Contact detail for {data.get('label', data.get('id'))}:",
+        )
+        if accepted and value:
+            self._submit_browser(
+                "propose_sensitive_type", element_id=data.get("id", ""), text=value
+            )
+
+    def _propose_browser_select(self):
+        item = self.browser_elements_list.currentItem()
+        data = item.data(Qt.ItemDataRole.UserRole) if item else None
+        if not data:
+            return
+        options = [
+            str(option.get("label") or option.get("value") or "")
+            for option in data.get("options", [])
+            if not option.get("disabled")
+        ]
+        if not options:
+            return
+        value, accepted = QInputDialog.getItem(
+            self, "Select browser option", str(data.get("label") or "Choose an option"),
+            options, 0, False,
+        )
+        if accepted and value:
+            self._submit_browser(
+                "propose_select", element_id=data.get("id", ""), value=value
+            )
+
+    def _propose_browser_toggle(self):
+        item = self.browser_elements_list.currentItem()
+        data = item.data(Qt.ItemDataRole.UserRole) if item else None
+        if not data:
+            return
+        is_radio = str(data.get("type") or "").lower() == "radio" or str(data.get("role") or "").lower() == "radio"
+        desired = True if is_radio else not bool(data.get("checked"))
+        self._submit_browser(
+            "propose_toggle", element_id=data.get("id", ""), checked=desired
+        )
+
+    def _propose_browser_submit(self):
+        item = self.browser_elements_list.currentItem()
+        data = item.data(Qt.ItemDataRole.UserRole) if item else None
+        if data:
+            self._submit_browser("propose_submit", element_id=data.get("id", ""))
+
+    def _propose_browser_scroll(self, direction):
+        self._submit_browser("propose_scroll", direction=direction, amount=600)
+
+    def _propose_browser_wait(self):
+        self._submit_browser("propose_wait", milliseconds=1000)
+
     def _propose_browser_close(self):
         self._submit_browser("propose_close")
 
@@ -2650,9 +2943,19 @@ class ViceMainWindow(QMainWindow):
 
     def _on_browser_element_selected(self, current, _previous):
         data = current.data(Qt.ItemDataRole.UserRole) if current else None
-        self.browser_click_btn.setEnabled(bool(data and data.get("click_allowed")))
-        self.browser_type_btn.setEnabled(bool(data and data.get("type_allowed")))
-        self.browser_search_btn.setEnabled(bool(data and data.get("search_allowed")))
+        connected = bool(self._browser_status.get("bridge_connected"))
+        self.browser_click_btn.setEnabled(bool(connected and data and data.get("click_allowed")))
+        self.browser_type_btn.setEnabled(bool(connected and data and data.get("type_allowed")))
+        self.browser_search_btn.setEnabled(bool(connected and data and data.get("search_allowed")))
+        self.browser_sensitive_type_btn.setEnabled(bool(connected and data and data.get("sensitive_type_allowed")))
+        self.browser_select_btn.setEnabled(bool(connected and data and data.get("select_allowed")))
+        self.browser_toggle_btn.setEnabled(bool(connected and data and data.get("toggle_allowed")))
+        self.browser_submit_btn.setEnabled(bool(connected and data and data.get("submit_allowed")))
+        for button in (
+            self.browser_scroll_up_btn, self.browser_scroll_down_btn,
+            self.browser_wait_btn, self.browser_tab_key_btn,
+        ):
+            button.setEnabled(connected)
 
     def _on_browser_completed(self, request_id, result):
         operation = self._browser_requests.pop(request_id, "")
@@ -2660,6 +2963,42 @@ class ViceMainWindow(QMainWindow):
             operation = "approve"
         if operation == "status":
             self._sync_browser_controls(result or {})
+            return
+        if operation == "reconnect":
+            self._sync_browser_controls(result or {})
+            self.browser_status_lbl.setText(
+                "VICE restarted the browser bridge. Waiting for the extension to reconnect..."
+            )
+            return
+        if operation == "run_workflow":
+            context = self._browser_workflow_requests.pop(request_id, None)
+            self._submit_browser("status")
+            state = str((result or {}).get("state") or "stopped")
+            if state != "approval_required":
+                self._submit_browser("inspect")
+            message = str((result or {}).get("message") or "VICE stopped the browser workflow without confirming completion.")
+            proposal = (result or {}).get("proposal")
+            if state == "approval_required" and isinstance(proposal, dict):
+                self._browser_proposal = proposal
+                details = " · ".join(str(x) for x in proposal.get("parameters", []))
+                self.browser_proposal_lbl.setText(
+                    f"Pending: {proposal.get('operation')}\nTarget: {proposal.get('target')}\n"
+                    f"Details: {details}\nThis approval is one-use and expires automatically."
+                )
+                self.browser_approve_btn.setEnabled(True)
+                self.browser_reject_btn.setEnabled(True)
+                self._browser_pending_workflow_context = context
+                message += " Open the Browser Automation workspace to review the pending approval. VICE will continue the workflow automatically after approval."
+            if context:
+                self._record_request_action_result(
+                    context["chat_obj"], context["surface"], message
+                )
+                if context["surface"] == "voice":
+                    self.orb.set_orb_state("idle")
+                    self.voice_status_lbl.setText(
+                        "Browser workflow finished." if state == "verified"
+                        else "Browser workflow needs review."
+                    )
             return
         if operation.startswith("propose_"):
             self._browser_proposal = result
@@ -2669,7 +3008,7 @@ class ViceMainWindow(QMainWindow):
             if operation_name == "browser_session_persistence":
                 explanation = "\nChanging this setting closes the current browser session and controls local cookie/site-data retention."
             elif operation_name == "browser_session_clear":
-                explanation = "\nThis permanently deletes the stored VICE browser profile, including saved cookies and site data."
+                explanation = "\nThis permanently deletes stored VICE browser-session data."
             self.browser_proposal_lbl.setText(
                 f"Pending: {operation_name}\nTarget: {result.get('target')}\nDetails: {details}"
                 f"{explanation}\nThis approval is one-use and expires automatically."
@@ -2677,7 +3016,25 @@ class ViceMainWindow(QMainWindow):
             self.browser_approve_btn.setEnabled(True)
             self.browser_reject_btn.setEnabled(True)
             return
+        if operation == "reject":
+            context = self._browser_pending_workflow_context
+            self._browser_pending_workflow_context = None
+            self._browser_proposal = None
+            self.browser_approve_btn.setEnabled(False)
+            self.browser_reject_btn.setEnabled(False)
+            self.browser_proposal_lbl.setText("No pending browser action.")
+            if context:
+                self._record_request_action_result(
+                    context["chat_obj"], context["surface"],
+                    "You rejected the pending browser action. VICE stopped the workflow without continuing.",
+                )
+                if context["surface"] == "voice":
+                    self.orb.set_orb_state("idle")
+                    self.voice_status_lbl.setText("Browser workflow rejected.")
+            self.browser_status_lbl.setText("Browser action rejected; workflow stopped.")
+            return
         if operation == "inspect":
+            self._render_browser_tabs(result.get("tabs") or [])
             self.browser_elements_list.clear()
             for element in result.get("elements", []):
                 permissions = []
@@ -2685,22 +3042,115 @@ class ViceMainWindow(QMainWindow):
                     permissions.append("click")
                 if element.get("type_allowed"):
                     permissions.append("type")
+                if element.get("sensitive_type_allowed"):
+                    permissions.append("sensitive type (approval)")
                 if element.get("search_allowed"):
                     permissions.append("search")
+                if element.get("select_allowed"):
+                    permissions.append("select")
+                if element.get("submit_allowed"):
+                    permissions.append("submit (approval)")
+                if element.get("toggle_allowed"):
+                    permissions.append("toggle")
+                if element.get("requires_approval"):
+                    permissions.append("approval required")
                 label = element.get("label") or "(unlabelled element)"
-                item = QListWidgetItem(f"{element.get('id')} · {label} · {', '.join(permissions) or 'read only'}")
+                destination = f" · {element.get('href')}" if element.get("href") else ""
+                item = QListWidgetItem(
+                    f"{element.get('id')} · {label} · {', '.join(permissions) or 'read only'}{destination}"
+                )
                 item.setData(Qt.ItemDataRole.UserRole, element)
                 self.browser_elements_list.addItem(item)
-            self.browser_page_preview.setPlainText(
-                f"{result.get('title', '')}\n{result.get('url', '')}\n\n{result.get('text', '')}"
-            )
+            preview_parts = [
+                str(result.get("title") or ""),
+                str(result.get("url") or ""),
+            ]
+            headings = result.get("headings") or []
+            if headings:
+                preview_parts.extend(["", "PAGE HEADINGS"])
+                preview_parts.extend(
+                    f"{'#' * max(1, min(6, int(item.get('level') or 1)))} {item.get('text', '')}"
+                    for item in headings if isinstance(item, dict) and item.get("text")
+                )
+            tables = result.get("tables") or []
+            if tables:
+                preview_parts.extend(["", "VISIBLE TABLES"])
+                for index, table in enumerate(tables, 1):
+                    if not isinstance(table, dict):
+                        continue
+                    preview_parts.append(
+                        f"Table {index}: {table.get('caption') or 'Uncaptioned table'}"
+                    )
+                    for row in table.get("rows") or []:
+                        if isinstance(row, (list, tuple)):
+                            preview_parts.append(" | ".join(str(cell) for cell in row))
+            forms = result.get("forms") or []
+            if forms:
+                preview_parts.extend(["", "VISIBLE FORMS (field values are not shown)"])
+                for index, form in enumerate(forms, 1):
+                    if not isinstance(form, dict):
+                        continue
+                    preview_parts.append(
+                        f"Form {index}: {form.get('label') or 'Unlabelled form'} · "
+                        f"{str(form.get('method') or 'get').upper()}"
+                    )
+                    for field in form.get("fields") or []:
+                        if isinstance(field, dict):
+                            privacy = " · sensitive" if field.get("sensitive") else ""
+                            preview_parts.append(
+                                f"  {field.get('label') or field.get('name') or 'Field'} "
+                                f"({field.get('type') or 'field'}){privacy}"
+                            )
+            preview_parts.extend(["", "VISIBLE PAGE TEXT", str(result.get("text") or "")])
+            self.browser_page_preview.setPlainText("\n".join(preview_parts)[:20000])
             self.browser_status_lbl.setText(f"Inspected {result.get('url', '')} · {len(result.get('elements', []))} safe element(s)")
+            self._on_browser_element_selected(self.browser_elements_list.currentItem(), None)
             return
         if operation == "approve":
+            if result.get("operation") == "browser_close":
+                self._browser_poll_enabled = False
             self._browser_proposal = None
             self.browser_proposal_lbl.setText("No pending browser action.")
-            self.browser_approve_btn.setEnabled(False)
-            self.browser_reject_btn.setEnabled(False)
+            workflow = result.get("workflow") if isinstance(result, dict) else None
+            if isinstance(workflow, dict):
+                state = str(workflow.get("state") or "stopped")
+                proposal = workflow.get("proposal")
+                if state == "approval_required" and isinstance(proposal, dict):
+                    self._browser_proposal = proposal
+                    details = " · ".join(str(x) for x in proposal.get("parameters", []))
+                    self.browser_proposal_lbl.setText(
+                        f"Pending: {proposal.get('operation')}\nTarget: {proposal.get('target')}\n"
+                        f"Details: {details}\nThis approval is one-use and expires automatically."
+                    )
+                    self.browser_approve_btn.setEnabled(True)
+                    self.browser_reject_btn.setEnabled(True)
+                else:
+                    self.browser_approve_btn.setEnabled(False)
+                    self.browser_reject_btn.setEnabled(False)
+                    context = self._browser_pending_workflow_context
+                    self._browser_pending_workflow_context = None
+                    if context:
+                        self._record_request_action_result(
+                            context["chat_obj"], context["surface"],
+                            str(workflow.get("message") or (
+                                "VICE completed and verified the browser workflow."
+                                if state == "verified" else
+                                "VICE stopped the browser workflow safely; the goal was not verified."
+                            )),
+                        )
+                        if context["surface"] == "voice":
+                            self.orb.set_orb_state("idle")
+                            self.voice_status_lbl.setText(
+                                "Browser workflow finished." if state == "verified"
+                                else "Browser workflow stopped safely."
+                            )
+            if not (
+                isinstance(workflow, dict)
+                and str(workflow.get("state") or "") == "approval_required"
+                and isinstance(workflow.get("proposal"), dict)
+            ):
+                self.browser_approve_btn.setEnabled(False)
+                self.browser_reject_btn.setEnabled(False)
             status = result.get("status", {})
             self._sync_browser_controls(status)
             action_result = result.get("result", {})
@@ -2716,14 +3166,33 @@ class ViceMainWindow(QMainWindow):
             )
             if result.get("operation") == "browser_close":
                 self.browser_elements_list.clear()
+                self.browser_tabs_list.clear()
                 self.browser_page_preview.clear()
+            elif not (
+                isinstance(workflow, dict)
+                and str(workflow.get("state") or "") == "approval_required"
+            ):
+                self._submit_browser("inspect")
             return
         self.browser_status_lbl.setText(str(result.get("message") or result))
 
     def _on_browser_failed(self, request_id, message):
         operation = self._browser_requests.pop(request_id, "")
+        context = self._browser_workflow_requests.pop(request_id, None)
         self._notify_event("Browser operation failed", str(message), "error", "browser")
+        if context:
+            self._record_request_action_result(
+                context["chat_obj"],
+                context["surface"],
+                f"VICE stopped the browser workflow safely: {message}",
+            )
+            if context["surface"] == "voice":
+                self.orb.set_orb_state("idle")
+                self.voice_status_lbl.setText("Browser workflow stopped safely.")
+            return
         self.browser_status_lbl.setText(f"{operation or 'Browser'} failed safely: {message}")
+        if operation == "approve":
+            self._browser_pending_workflow_context = None
         if operation.startswith("propose_") or operation in {"approve", "reject"}:
             self._sync_browser_controls(self._browser_status)
             self.browser_status_lbl.setText(f"{operation or 'Browser'} failed safely: {message}")
@@ -3174,6 +3643,16 @@ class ViceMainWindow(QMainWindow):
         voice_help.setWordWrap(True)
         vl.addWidget(voice_help)
 
+        self.live_mode_chk = QCheckBox("Continue conversation after one wake word")
+        self.live_mode_chk.setChecked(bool(self._live_mode_enabled))
+        self.live_mode_chk.toggled.connect(self._on_live_mode_toggled)
+        vl.addWidget(self.live_mode_chk)
+        self.live_mode_status_lbl = QLabel()
+        self.live_mode_status_lbl.setWordWrap(True)
+        self.live_mode_status_lbl.setStyleSheet("color: #94A3B8; font-size: 11px;")
+        vl.addWidget(self.live_mode_status_lbl)
+        self._update_live_mode_setting_status()
+
         vl.addWidget(QLabel("Response & spoken language"))
         self.voice_language_combo = QComboBox()
         self.voice_language_combo.addItem("Auto (follow conversation)", "auto")
@@ -3338,6 +3817,74 @@ class ViceMainWindow(QMainWindow):
         self._save_settings()
         self._refresh_voice_profile_choices()
         self._on_voice_profile_changed(self.voice_profile_combo.currentIndex())
+
+    def _on_live_mode_toggled(self, enabled):
+        enabled = bool(enabled)
+        previous = bool(getattr(self, "_live_mode_enabled", False))
+        if enabled == previous:
+            self._update_live_mode_setting_status()
+            return
+        try:
+            config = load_config()
+            idle_seconds = int(config.get("live_session_idle_seconds", 25))
+            session = BalancedLiveSession(idle_timeout_seconds=idle_seconds) if enabled else None
+            save_config_updates({"live_mode_enabled": enabled})
+        except Exception as exc:
+            checkbox = getattr(self, "live_mode_chk", None)
+            if checkbox is not None:
+                checkbox.blockSignals(True)
+                checkbox.setChecked(previous)
+                checkbox.blockSignals(False)
+            self.statusBar().showMessage(
+                f"Live conversation setting could not be saved: {safe_user_error(exc)}",
+                8000,
+            )
+            self._update_live_mode_setting_status()
+            return
+
+        if not enabled and bool(getattr(self, "_live_mode_active", False)):
+            self._end_live_session("Live conversation disabled in settings.", restore_wake=True)
+        self._live_mode_enabled = enabled
+        self._live_session_idle_seconds = idle_seconds
+        self._live_session = session
+        self._update_live_mode_setting_status()
+
+    def _update_live_mode_setting_status(self):
+        enabled = bool(getattr(self, "_live_mode_enabled", False))
+        active = bool(getattr(self, "_live_mode_active", False))
+        timeout = int(getattr(self, "_live_session_idle_seconds", 25))
+        status = getattr(self, "live_mode_status_lbl", None)
+        if status is not None:
+            if active:
+                message = (
+                    f"Live conversation is active. VICE listens for follow-up turns and "
+                    f"ends after {timeout} seconds without speech or when you say “stop listening”. "
+                    "Voice barge-in is not available yet; use Stop Speech to interrupt playback."
+                )
+            elif enabled:
+                message = (
+                    f"Enabled. After “Hey VICE”, VICE continues listening between replies "
+                    f"until {timeout} seconds of inactivity or “stop listening”. "
+                    "Use Stop Speech to interrupt playback; speaking over VICE is not supported yet."
+                )
+            else:
+                message = (
+                    "Disabled. Each wake phrase handles one request. Enable this for a "
+                    "continuous, local conversation after one wake word."
+                )
+            status.setText(message)
+        wake_button = getattr(self, "wake_btn", None)
+        if wake_button is not None:
+            if enabled:
+                wake_button.setToolTip(
+                    "Wake word starts a bounded Live Conversation. Say “stop listening” "
+                    "or wait for the inactivity timeout to end it."
+                )
+            else:
+                wake_button.setToolTip(
+                    "Wake word handles one request at a time. Enable Live Conversation "
+                    "in Voice Settings to continue after one wake phrase."
+                )
 
     def _on_voice_profile_changed(self, _index):
         self._update_voice_profile_actions()
@@ -3509,6 +4056,129 @@ class ViceMainWindow(QMainWindow):
         floating_layout.addWidget(self.floating_orb_size_slider)
         lay.addWidget(floating_card)
 
+        private_card = QFrame()
+        private_card.setObjectName("Card")
+        private_layout = QVBoxLayout(private_card)
+        private_layout.setContentsMargins(20, 18, 20, 18)
+        private_layout.setSpacing(8)
+        private_title = QLabel("Privacy Mode")
+        private_title.setStyleSheet("font-size: 16px; font-weight: 600;")
+        private_layout.addWidget(private_title)
+        private_help = QLabel(
+            "Private Mode is a safety lock: VICE uses Ollama only and blocks every cloud AI request, "
+            "including FreeLLMAPI and Direct API. Turn it off explicitly before using cloud AI again."
+        )
+        private_help.setWordWrap(True)
+        private_layout.addWidget(private_help)
+        self.private_mode_check = QCheckBox("Private Mode — block all cloud AI requests")
+        self.private_mode_check.setChecked(load_config().get("private_mode_enabled", False) is True)
+        self.private_mode_check.toggled.connect(self._set_private_mode)
+        private_layout.addWidget(self.private_mode_check)
+        lay.addWidget(private_card)
+
+        gateway_card = QFrame()
+        gateway_card.setObjectName("Card")
+        gateway_layout = QVBoxLayout(gateway_card)
+        gateway_layout.setContentsMargins(20, 18, 20, 18)
+        gateway_layout.setSpacing(10)
+        gateway_title = QLabel("Automatic Cloud AI — FreeLLMAPI")
+        gateway_title.setStyleSheet("font-size: 16px; font-weight: 600;")
+        gateway_layout.addWidget(gateway_title)
+        gateway_help = QLabel(
+            "FreeLLMAPI is a separate local app that manages multiple model providers and automatic failover. "
+            "VICE connects to it with one unified key and uses the dedicated auto:vice-free chain. "
+            "Create a 'vice-free' fallback chain in FreeLLMAPI containing only recurring no-cost models from "
+            "providers that do not require a payment method or paid credits. Exclude trials, paid routes and "
+            "privacy-unreviewed providers. VICE cannot independently verify upstream billing terms."
+        )
+        gateway_help.setWordWrap(True)
+        gateway_layout.addWidget(gateway_help)
+        gateway_port_row = QHBoxLayout()
+        self.freellmapi_port_label = QLabel(
+            f"Local gateway: http://127.0.0.1:{load_config().get('freellmapi_port', 31415)}/v1"
+        )
+        gateway_port_row.addWidget(self.freellmapi_port_label, 1)
+        self.freellmapi_port_btn = QPushButton("Change port")
+        self.freellmapi_port_btn.clicked.connect(self._change_freellmapi_port)
+        gateway_port_row.addWidget(self.freellmapi_port_btn)
+        gateway_layout.addLayout(gateway_port_row)
+        gateway_actions = QHBoxLayout()
+        self.freellmapi_store_btn = QPushButton("Add / Replace Unified Key")
+        self.freellmapi_store_btn.clicked.connect(self._store_freellmapi_key)
+        self.freellmapi_delete_btn = QPushButton("Delete Key")
+        self.freellmapi_delete_btn.clicked.connect(self._delete_freellmapi_key)
+        self.freellmapi_test_btn = QPushButton("Test Connection")
+        self.freellmapi_test_btn.clicked.connect(self._test_freellmapi_connection)
+        gateway_actions.addWidget(self.freellmapi_store_btn)
+        gateway_actions.addWidget(self.freellmapi_delete_btn)
+        gateway_actions.addWidget(self.freellmapi_test_btn)
+        gateway_actions.addStretch()
+        gateway_layout.addLayout(gateway_actions)
+        self.freellmapi_enable_check = QCheckBox("Enable Automatic Cloud AI (default off)")
+        self.freellmapi_enable_check.setChecked(load_config().get("freellmapi_enabled", False) is True)
+        self.freellmapi_enable_check.toggled.connect(self._set_freellmapi_enabled)
+        gateway_layout.addWidget(self.freellmapi_enable_check)
+        self.freellmapi_status = QLabel("FreeLLMAPI has not been checked in this session.")
+        self.freellmapi_status.setWordWrap(True)
+        gateway_layout.addWidget(self.freellmapi_status)
+        lay.addWidget(gateway_card)
+        self._freellmapi_profile_verified = False
+        self._refresh_freellmapi_status()
+
+        byok_card = QFrame()
+        byok_card.setObjectName("Card")
+        byok_layout = QVBoxLayout(byok_card)
+        byok_layout.setContentsMargins(20, 18, 20, 18)
+        byok_layout.setSpacing(10)
+        byok_title = QLabel("Direct API — OpenAI")
+        byok_title.setStyleSheet("font-size: 16px; font-weight: 600;")
+        byok_layout.addWidget(byok_title)
+        byok_help = QLabel(
+            "Store your OpenAI API key in Windows Credential Manager. The key is never "
+            "written to config, SQLite, prompts, logs or backups. Cloud requests are disabled by "
+            "default. Enable them explicitly below. Each message "
+            "requires its own exact-payload approval; only text is supported. Local Ollama remains "
+            "the default and is never used as a silent fallback."
+        )
+        byok_help.setWordWrap(True)
+        byok_layout.addWidget(byok_help)
+        provider_row = QHBoxLayout()
+        provider_row.addWidget(QLabel("Provider"))
+        self.byok_provider_box = QComboBox()
+        for provider_id in ("openai",):
+            self.byok_provider_box.addItem(provider_id.title(), provider_id)
+        self.byok_provider_box.currentIndexChanged.connect(self._refresh_byok_credential_status)
+        provider_row.addWidget(self.byok_provider_box, 1)
+        byok_layout.addLayout(provider_row)
+        byok_actions = QHBoxLayout()
+        self.byok_store_btn = QPushButton("Add / Replace Key")
+        self.byok_store_btn.clicked.connect(self._store_byok_credential)
+        self.byok_delete_btn = QPushButton("Delete Stored Key")
+        self.byok_delete_btn.clicked.connect(self._delete_byok_credential)
+        byok_actions.addWidget(self.byok_store_btn)
+        byok_actions.addWidget(self.byok_delete_btn)
+        self.byok_limits_btn = QPushButton("Adjust hard limits")
+        self.byok_limits_btn.clicked.connect(self._adjust_byok_limits)
+        byok_actions.addWidget(self.byok_limits_btn)
+        byok_actions.addStretch()
+        byok_layout.addLayout(byok_actions)
+        self.byok_enable_check = QCheckBox("Enable Direct OpenAI API requests (default off)")
+        self.byok_enable_check.setChecked(load_config().get("byok_enabled", False) is True)
+        self.byok_enable_check.toggled.connect(self._set_byok_enabled)
+        byok_layout.addWidget(self.byok_enable_check)
+        self.byok_budget_status = QLabel(
+            "Hard limits: $0.10 per request · $1.00 per UTC day · $5.00 per UTC month. "
+            "Estimates are conservative; OpenAI billing is authoritative."
+        )
+        self.byok_budget_status.setWordWrap(True)
+        byok_layout.addWidget(self.byok_budget_status)
+        self._refresh_byok_budget_status()
+        self.byok_status = QLabel("Checking Windows Credential Manager…")
+        self.byok_status.setWordWrap(True)
+        byok_layout.addWidget(self.byok_status)
+        lay.addWidget(byok_card)
+        self._refresh_byok_credential_status()
+
         diagnostics_card = QFrame()
         diagnostics_card.setObjectName("Card")
         diagnostics_layout = QVBoxLayout(diagnostics_card)
@@ -3546,6 +4216,492 @@ class ViceMainWindow(QMainWindow):
         lay.addStretch()
         scroll.setWidget(page)
         self._register_page("settings", scroll)
+
+    def _on_ai_mode_changed(self, _index):
+        if not hasattr(self, "chat_provider_box"):
+            return
+        config = load_config()
+        selected = str(self.chat_provider_box.currentData() or "local")
+        if config.get("private_mode_enabled") is True and selected != "local":
+            self._sync_ai_mode_controls()
+            self.statusBar().showMessage("Private Mode is on. Cloud AI is blocked.", 7000)
+            return
+        try:
+            save_config_updates({"ai_mode": selected})
+        except Exception as exc:
+            QMessageBox.warning(self, "AI mode not saved", safe_user_error(exc))
+            self._sync_ai_mode_controls()
+
+    def _sync_ai_mode_controls(self):
+        if not hasattr(self, "chat_provider_box"):
+            return
+        config = load_config()
+        private = config.get("private_mode_enabled") is True
+        try:
+            vault = CredentialVault()
+            freellmapi_ready = config.get("freellmapi_enabled") is True and vault.contains("freellmapi")
+            openai_ready = config.get("byok_enabled") is True and vault.contains("openai")
+        except Exception:
+            freellmapi_ready = openai_ready = False
+        model = self.chat_provider_box.model()
+        for mode, ready in (("freellmapi", freellmapi_ready), ("openai", openai_ready)):
+            index = self.chat_provider_box.findData(mode)
+            if index >= 0:
+                item = model.item(index) if hasattr(model, "item") else None
+                if item is not None:
+                    item.setEnabled(not private and ready)
+        selected = str(self.chat_provider_box.currentData() or "local")
+        selected_unavailable = (
+            selected == "freellmapi" and not freellmapi_ready
+        ) or (
+            selected == "openai" and not openai_ready
+        )
+        if (private or selected_unavailable) and selected != "local":
+            self.chat_provider_box.blockSignals(True)
+            local_index = self.chat_provider_box.findData("local")
+            if local_index >= 0:
+                self.chat_provider_box.setCurrentIndex(local_index)
+            self.chat_provider_box.blockSignals(False)
+            try:
+                save_config_updates({"ai_mode": "local"})
+            except Exception:
+                pass
+        if hasattr(self, "private_mode_check"):
+            self.private_mode_check.blockSignals(True)
+            self.private_mode_check.setChecked(private)
+            self.private_mode_check.blockSignals(False)
+        if hasattr(self, "freellmapi_enable_check"):
+            try:
+                self.freellmapi_enable_check.setEnabled(not private and CredentialVault().contains("freellmapi"))
+            except Exception:
+                self.freellmapi_enable_check.setEnabled(False)
+        if hasattr(self, "byok_enable_check"):
+            try:
+                self.byok_enable_check.setEnabled(not private and CredentialVault().contains("openai"))
+            except Exception:
+                self.byok_enable_check.setEnabled(False)
+
+    def _set_private_mode(self, enabled):
+        try:
+            save_config_updates({
+                "private_mode_enabled": bool(enabled),
+                **({"ai_mode": "local"} if enabled else {}),
+            })
+            if enabled:
+                # Cancel an in-flight cloud request as soon as the persistent
+                # lock is committed. The provider may already have received it.
+                active_worker = getattr(self, "active_inference", None)
+                if getattr(self, "_active_cloud_mode", None) in {"freellmapi", "openai"} and active_worker is not None and active_worker.isRunning():
+                    if self._active_generation_cancel is not None:
+                        self._active_generation_cancel.set()
+                    active_worker.stop()
+                # The lock takes effect before any future cloud dispatch.
+                if hasattr(self, "chat_provider_box"):
+                    self.chat_provider_box.blockSignals(True)
+                    index = self.chat_provider_box.findData("local")
+                    if index >= 0:
+                        self.chat_provider_box.setCurrentIndex(index)
+                    self.chat_provider_box.blockSignals(False)
+                self.statusBar().showMessage(
+                    "Private Mode enabled. New cloud requests are blocked; any in-flight cloud request is asked to cancel, but the provider may already have received it. VICE uses local Ollama.",
+                    9000,
+                )
+            else:
+                self.statusBar().showMessage(
+                    "Private Mode disabled. Cloud modes are available only when separately enabled.",
+                    9000,
+                )
+            self._sync_ai_mode_controls()
+            self._refresh_freellmapi_status()
+            self._refresh_byok_credential_status()
+        except Exception as exc:
+            if hasattr(self, "private_mode_check"):
+                self.private_mode_check.blockSignals(True)
+                self.private_mode_check.setChecked(not enabled)
+                self.private_mode_check.blockSignals(False)
+            QMessageBox.warning(self, "Private Mode setting not saved", safe_user_error(exc))
+
+    def _refresh_freellmapi_status(self):
+        if not hasattr(self, "freellmapi_status"):
+            return
+        config = load_config()
+        try:
+            configured = CredentialVault().contains("freellmapi")
+            enabled = config.get("freellmapi_enabled") is True
+            private = config.get("private_mode_enabled") is True
+            if not configured:
+                message = "No FreeLLMAPI unified key is stored. Add it after installing FreeLLMAPI."
+            elif private:
+                message = "Unified key stored. Private Mode is on, so gateway requests are blocked."
+            elif enabled:
+                message = "Unified key stored. Automatic Cloud AI is enabled; each request still needs approval."
+            else:
+                message = "Unified key stored. Gateway requests remain disabled until explicitly enabled."
+            self.freellmapi_status.setText(message)
+            self.freellmapi_store_btn.setEnabled(True)
+            self.freellmapi_delete_btn.setEnabled(configured)
+            self.freellmapi_test_btn.setEnabled(configured and not private)
+            self.freellmapi_enable_check.blockSignals(True)
+            self.freellmapi_enable_check.setChecked(enabled)
+            self.freellmapi_enable_check.setEnabled(configured and not private)
+            self.freellmapi_enable_check.blockSignals(False)
+            self.freellmapi_port_label.setText(
+                f"Local gateway: http://127.0.0.1:{config.get('freellmapi_port', 31415)}/v1"
+            )
+        except Exception:
+            self.freellmapi_status.setText("Windows Credential Manager is unavailable. No gateway key was read.")
+            self.freellmapi_store_btn.setEnabled(False)
+            self.freellmapi_delete_btn.setEnabled(False)
+            self.freellmapi_test_btn.setEnabled(False)
+            self.freellmapi_enable_check.setEnabled(False)
+
+    def _store_freellmapi_key(self):
+        try:
+            vault = CredentialVault()
+            exists = vault.contains("freellmapi")
+        except Exception:
+            QMessageBox.warning(self, "FreeLLMAPI unavailable", "VICE could not access Windows Credential Manager. No key was changed.")
+            return
+        if exists:
+            answer = QMessageBox.question(
+                self, "Replace FreeLLMAPI unified key",
+                "Replace the stored local gateway key? The previous key will not be retained by VICE.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Cancel,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+        secret, accepted = QInputDialog.getText(
+            self, "Store FreeLLMAPI unified key",
+            "Paste the unified key copied from the FreeLLMAPI desktop app. It will be stored only in Windows Credential Manager:",
+            QLineEdit.EchoMode.Password,
+        )
+        if not accepted:
+            return
+        try:
+            vault.store("freellmapi", secret)
+            secret = ""
+            updates = {"freellmapi_enabled": False}
+            if load_config().get("ai_mode") == "freellmapi":
+                updates["ai_mode"] = "local"
+            save_config_updates(updates)
+            if hasattr(self, "chat_provider_box"):
+                self.chat_provider_box.blockSignals(True)
+                local_index = self.chat_provider_box.findData("local")
+                if local_index >= 0:
+                    self.chat_provider_box.setCurrentIndex(local_index)
+                self.chat_provider_box.blockSignals(False)
+            self._freellmapi_profile_verified = False
+            self._refresh_freellmapi_status()
+            self._sync_ai_mode_controls()
+            QMessageBox.information(
+                self, "FreeLLMAPI key stored",
+                "The unified key is stored securely. Automatic Cloud AI remains disabled until you test the connection and enable it."
+            )
+        except Exception:
+            secret = ""
+            QMessageBox.warning(self, "Key not stored", "VICE could not store the key. No plaintext copy was saved.")
+
+    def _delete_freellmapi_key(self):
+        answer = QMessageBox.question(
+            self, "Delete FreeLLMAPI unified key",
+            "Delete the local FreeLLMAPI key from this Windows user profile? This does not delete provider keys inside FreeLLMAPI.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            CredentialVault().delete("freellmapi")
+            config = load_config()
+            updates = {"freellmapi_enabled": False}
+            if config.get("ai_mode") == "freellmapi":
+                updates["ai_mode"] = "local"
+            save_config_updates(updates)
+            self._freellmapi_profile_verified = False
+            self._sync_ai_mode_controls()
+            self._refresh_freellmapi_status()
+        except Exception:
+            QMessageBox.warning(self, "Key not deleted", "VICE could not delete the local unified key.")
+
+    def _change_freellmapi_port(self):
+        current = int(load_config().get("freellmapi_port", 31415))
+        port, accepted = QInputDialog.getInt(
+            self, "FreeLLMAPI local port", "Port (desktop default: 31415; standalone default: 3001):",
+            current, 1024, 65535, 1,
+        )
+        if not accepted:
+            return
+        try:
+            updates = {"freellmapi_port": int(port), "freellmapi_enabled": False}
+            if load_config().get("ai_mode") == "freellmapi":
+                updates["ai_mode"] = "local"
+            save_config_updates(updates)
+            if hasattr(self, "chat_provider_box"):
+                self.chat_provider_box.blockSignals(True)
+                local_index = self.chat_provider_box.findData("local")
+                if local_index >= 0:
+                    self.chat_provider_box.setCurrentIndex(local_index)
+                self.chat_provider_box.blockSignals(False)
+            self._freellmapi_profile_verified = False
+            self._refresh_freellmapi_status()
+            self.statusBar().showMessage("FreeLLMAPI port updated. Test the connection before re-enabling Automatic Cloud AI.", 8000)
+        except Exception as exc:
+            QMessageBox.warning(self, "Port not saved", safe_user_error(exc))
+
+    def _set_freellmapi_enabled(self, enabled):
+        try:
+            config = load_config()
+            if enabled:
+                if config.get("private_mode_enabled") is True:
+                    raise PermissionError("Private Mode is enabled. Disable it before enabling cloud AI.")
+                if not CredentialVault().contains("freellmapi"):
+                    raise RuntimeError("Add the FreeLLMAPI unified key first.")
+                if not self._freellmapi_profile_verified:
+                    raise RuntimeError("Test the gateway connection and verify the 'vice-free' profile before enabling it.")
+            updates = {"freellmapi_enabled": bool(enabled)}
+            if not enabled and load_config().get("ai_mode") == "freellmapi":
+                updates["ai_mode"] = "local"
+                if hasattr(self, "chat_provider_box"):
+                    self.chat_provider_box.blockSignals(True)
+                    local_index = self.chat_provider_box.findData("local")
+                    if local_index >= 0:
+                        self.chat_provider_box.setCurrentIndex(local_index)
+                    self.chat_provider_box.blockSignals(False)
+            save_config_updates(updates)
+            self._refresh_freellmapi_status()
+            self._sync_ai_mode_controls()
+            self.statusBar().showMessage(
+                "Automatic Cloud AI enabled. Each message still needs approval and may be routed to multiple providers."
+                if enabled else "Automatic Cloud AI disabled. Local Ollama remains available.",
+                8000,
+            )
+        except Exception as exc:
+            self.freellmapi_enable_check.blockSignals(True)
+            self.freellmapi_enable_check.setChecked(False)
+            self.freellmapi_enable_check.blockSignals(False)
+            try:
+                save_config_updates({"freellmapi_enabled": False})
+            except Exception:
+                pass
+            QMessageBox.warning(self, "Automatic Cloud AI not enabled", safe_user_error(exc))
+            self._refresh_freellmapi_status()
+
+    def _test_freellmapi_connection(self):
+        config = load_config()
+        if config.get("private_mode_enabled") is True:
+            QMessageBox.information(self, "Private Mode is on", "Disable Private Mode before testing the cloud gateway.")
+            return
+        if not CredentialVault().contains("freellmapi"):
+            QMessageBox.warning(self, "Unified key required", "Add the FreeLLMAPI unified key first.")
+            return
+        self.freellmapi_test_btn.setEnabled(False)
+        self.freellmapi_status.setText("Checking the local gateway and 'vice-free' route without sending a prompt…")
+        from vice.freellmapi_gateway import FreeLLMAPIService
+        if not self._start_background_job("freellmapi_test", lambda: FreeLLMAPIService().test_connection()):
+            self.freellmapi_test_btn.setEnabled(True)
+            self.freellmapi_status.setText("A FreeLLMAPI connection test is already running.")
+
+    def _selected_byok_provider(self):
+        if not hasattr(self, "byok_provider_box"):
+            return "openai"
+        return str(self.byok_provider_box.currentData() or "openai")
+
+    def _refresh_byok_credential_status(self, *_args):
+        if not hasattr(self, "byok_status"):
+            return
+        try:
+            configured = CredentialVault().contains(self._selected_byok_provider())
+            config = load_config()
+            private = config.get("private_mode_enabled") is True
+            self.byok_status.setText(
+                "OpenAI key stored. Private Mode is active, so all cloud requests are blocked."
+                if configured and private else
+                ("Key stored in this Windows user profile. Direct API is " + ("enabled by explicit setting." if config.get("byok_enabled") is True else "disabled."))
+                if configured else
+                "No key stored for OpenAI. Direct API requests cannot be sent."
+            )
+            self.byok_store_btn.setEnabled(True)
+            self.byok_delete_btn.setEnabled(configured)
+            self.byok_enable_check.setEnabled(configured and load_config().get("private_mode_enabled") is not True)
+        except Exception:
+            self.byok_status.setText(
+                "Windows Credential Manager is unavailable. No key was read or stored."
+            )
+            self.byok_store_btn.setEnabled(False)
+            self.byok_delete_btn.setEnabled(False)
+            self.byok_enable_check.setEnabled(False)
+
+    def _refresh_byok_budget_status(self):
+        if not hasattr(self, "byok_budget_status"):
+            return
+        try:
+            from vice.byok_budget import UsageLedger
+            config = load_config()
+            ledger = UsageLedger(
+                daily_limit_microusd=config.get("byok_daily_limit_microusd", 1000000),
+                monthly_limit_microusd=config.get("byok_monthly_limit_microusd", 5000000),
+                per_request_limit_microusd=config.get("byok_per_request_limit_microusd", 100000),
+            )
+            snapshot = ledger.snapshot()
+            money = lambda amount: "$%.4f" % (int(amount) / 1000000)
+            self.byok_budget_status.setText(
+                "Local estimated usage (UTC): today "
+                + money(snapshot["daily_used_microusd"]) + " / " + money(snapshot["daily_limit_microusd"])
+                + "; month " + money(snapshot["monthly_used_microusd"]) + " / " + money(snapshot["monthly_limit_microusd"])
+                + ". Per-request hard ceiling: " + money(ledger.per_request_limit)
+                + ". Ambiguous timeouts retain their full reservation. Provider invoices remain authoritative."
+            )
+        except Exception:
+            self.byok_budget_status.setText(
+                "The local spend ledger could not be verified. Cloud requests remain blocked until it is available."
+            )
+
+    def _adjust_byok_limits(self):
+        try:
+            config = load_config()
+            monthly, ok = QInputDialog.getDouble(
+                self, "Monthly BYOK spending limit", "Maximum monthly spend (USD):",
+                config.get("byok_monthly_limit_microusd", 5000000) / 1000000, 0.01, 1000.00, 2,
+            )
+            if not ok: return
+            daily, ok = QInputDialog.getDouble(
+                self, "Daily BYOK spending limit", "Maximum daily spend (USD):",
+                min(config.get("byok_daily_limit_microusd", 1000000) / 1000000, monthly), 0.01, monthly, 2,
+            )
+            if not ok: return
+            per_request, ok = QInputDialog.getDouble(
+                self, "Per-request BYOK spending limit", "Maximum cost reservation for one request (USD):",
+                min(config.get("byok_per_request_limit_microusd", 100000) / 1000000, daily), 0.01, daily, 2,
+            )
+            if not ok: return
+            save_config_updates({
+                "byok_monthly_limit_microusd": int(round(monthly * 1000000)),
+                "byok_daily_limit_microusd": int(round(daily * 1000000)),
+                "byok_per_request_limit_microusd": int(round(per_request * 1000000)),
+            })
+            self._refresh_byok_budget_status()
+        except Exception as exc:
+            QMessageBox.warning(self, "BYOK spending limits not saved", safe_user_error(exc))
+    def _set_byok_enabled(self, enabled):
+        try:
+            if enabled and load_config().get("private_mode_enabled") is True:
+                raise PermissionError("Private Mode is enabled. Cloud AI requests are blocked.")
+            if enabled and not CredentialVault().contains("openai"):
+                raise RuntimeError("Add an OpenAI API key before enabling cloud requests.")
+            updates = {
+                "byok_enabled": bool(enabled),
+                "byok_provider_id": "openai",
+                "byok_model_id": "gpt-6-luna",
+            }
+            if not enabled and load_config().get("ai_mode") == "openai":
+                updates["ai_mode"] = "local"
+                if hasattr(self, "chat_provider_box"):
+                    self.chat_provider_box.blockSignals(True)
+                    local_index = self.chat_provider_box.findData("local")
+                    if local_index >= 0:
+                        self.chat_provider_box.setCurrentIndex(local_index)
+                    self.chat_provider_box.blockSignals(False)
+            save_config_updates(updates)
+            self._refresh_byok_credential_status()
+            self._refresh_byok_budget_status()
+            self._sync_ai_mode_controls()
+            self.statusBar().showMessage(
+                "OpenAI cloud requests enabled; each message still requires confirmation."
+                if enabled else "OpenAI cloud requests disabled. Local Ollama remains the default.",
+                6000,
+            )
+        except Exception as exc:
+            self.byok_enable_check.blockSignals(True)
+            self.byok_enable_check.setChecked(False)
+            self.byok_enable_check.blockSignals(False)
+            try:
+                save_config_updates({"byok_enabled": False})
+            except Exception:
+                pass
+            QMessageBox.warning(self, "BYOK setting not enabled", safe_user_error(exc))
+            self._refresh_byok_credential_status()
+            self._sync_ai_mode_controls()
+
+    def _store_byok_credential(self):
+        provider = self._selected_byok_provider()
+        try:
+            vault = CredentialVault()
+            exists = vault.contains(provider)
+        except Exception:
+            QMessageBox.warning(
+                self, "BYOK unavailable",
+                "VICE could not access Windows Credential Manager. No key was changed."
+            )
+            self._refresh_byok_credential_status()
+            return
+        if exists:
+            answer = QMessageBox.question(
+                self, "Replace provider key",
+                "Replace the stored key for this provider? The previous key will not be retained by VICE.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Cancel,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+        secret, accepted = QInputDialog.getText(
+            self, "Store provider key",
+            f"Paste your {provider.title()} API key. It will be stored only in Windows Credential Manager:",
+            QLineEdit.EchoMode.Password,
+        )
+        if not accepted:
+            return
+        try:
+            vault.store(provider, secret)
+            secret = ""
+            self._refresh_byok_credential_status()
+            QMessageBox.information(
+                self, "Provider key stored",
+                "The key is stored in this Windows user profile. Cloud requests remain disabled until "
+                "you explicitly enable them in Settings. Deleting this key later will not revoke it "
+                "at the provider—you must revoke it in the provider's account."
+            )
+        except Exception:
+            secret = ""
+            QMessageBox.warning(
+                self, "Key not stored",
+                "VICE could not store that key. No plaintext copy was saved by VICE."
+            )
+            self._refresh_byok_credential_status()
+
+    def _delete_byok_credential(self):
+        provider = self._selected_byok_provider()
+        answer = QMessageBox.question(
+            self, "Delete stored provider key",
+            f"Delete the stored {provider.title()} key from this Windows user profile? "
+            "This does not revoke the key at the provider.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            CredentialVault().delete(provider)
+            updates = {"byok_enabled": False}
+            if load_config().get("ai_mode") == "openai":
+                updates["ai_mode"] = "local"
+            save_config_updates(updates)
+            self.byok_enable_check.blockSignals(True)
+            self.byok_enable_check.setChecked(False)
+            self.byok_enable_check.blockSignals(False)
+            self._refresh_byok_credential_status()
+            self._sync_ai_mode_controls()
+            QMessageBox.information(
+                self, "Stored key deleted",
+                "The local credential was deleted. If you no longer want the key to work, "
+                "revoke it separately in the provider's account."
+            )
+        except Exception:
+            QMessageBox.warning(
+                self, "Key not deleted",
+                "VICE could not delete the stored credential. No provider-side revocation was attempted."
+            )
+            self._refresh_byok_credential_status()
 
     def _build_tools_page(self):
         page = QWidget()
@@ -3631,12 +4787,106 @@ class ViceMainWindow(QMainWindow):
         )
         self.backup_status_lbl.setWordWrap(True)
         bl.addWidget(self.backup_status_lbl)
+        self.database_encryption_status_lbl = QLabel()
+        self.database_encryption_status_lbl.setWordWrap(True)
+        bl.addWidget(self.database_encryption_status_lbl)
+        encryption_actions = QHBoxLayout()
+        self.database_encryption_btn = QPushButton("Enable SQLCipher encryption")
+        self.database_rotate_key_btn = QPushButton("Rotate encryption key")
+        self.database_recover_key_btn = QPushButton("Recover missing key")
+        self.database_encryption_btn.clicked.connect(self._enable_database_encryption_from_ui)
+        self.database_rotate_key_btn.clicked.connect(self._rotate_database_key_from_ui)
+        self.database_recover_key_btn.clicked.connect(self._recover_database_key_from_ui)
+        encryption_actions.addWidget(self.database_encryption_btn)
+        encryption_actions.addWidget(self.database_rotate_key_btn)
+        encryption_actions.addWidget(self.database_recover_key_btn)
+        bl.addLayout(encryption_actions)
+
+        storage_title = QLabel("VICE-managed local storage")
+        storage_title.setStyleSheet("font-size: 14px; font-weight: 600;")
+        bl.addWidget(storage_title)
+        storage_help = QLabel(
+            "Read-only inventory of VICE-managed files and folders. It does not open file contents "
+            "or delete anything. Shared Hugging Face/Ollama model caches, user-selected exports, "
+            "and phone transfer/share folders are user-managed and are never removed by VICE cleanup."
+        )
+        storage_help.setWordWrap(True)
+        bl.addWidget(storage_help)
+        self.storage_inventory_refresh_btn = QPushButton("Refresh local storage inventory")
+        self.storage_inventory_refresh_btn.clicked.connect(self._refresh_storage_inventory)
+        bl.addWidget(self.storage_inventory_refresh_btn)
+        self.storage_inventory_output = QTextEdit()
+        self.storage_inventory_output.setReadOnly(True)
+        self.storage_inventory_output.setMinimumHeight(130)
+        self.storage_inventory_output.setMaximumHeight(230)
+        self.storage_inventory_output.setPlainText("Storage has not been scanned in this session.")
+        bl.addWidget(self.storage_inventory_output)
+
+        storage_actions = QHBoxLayout()
+        self.storage_delete_combo = QComboBox()
+        for label, category in (
+            ("VICE runtime logs", "logs"),
+            ("VICE backup archives", "backups"),
+            ("VICE recovery archives", "recovery"),
+            ("VICE browser profile (cookies/site data)", "browser-profile"),
+            ("VICE browser settings", "browser-settings"),
+            ("Application watchlist", "app-watchlist"),
+        ):
+            self.storage_delete_combo.addItem(label, category)
+        self.storage_delete_btn = QPushButton("Delete selected local files")
+        self.storage_delete_btn.clicked.connect(self._delete_selected_managed_storage)
+        storage_actions.addWidget(self.storage_delete_combo, 1)
+        storage_actions.addWidget(self.storage_delete_btn)
+        bl.addLayout(storage_actions)
+
+        data_title = QLabel("Personal data stored in the local database")
+        data_title.setStyleSheet("font-size: 14px; font-weight: 600;")
+        bl.addWidget(data_title)
+        data_help = QLabel(
+            "VICE keeps chat, memories, tasks, reminders, notification history and BYOK usage metadata until you delete them. "
+            "Battery samples are retained for 7 days (maximum 500); replay nonces expire after 180 seconds. "
+            "Paired devices must be revoked through the authenticated companion unpair flow so live phone sessions are cleared. "
+            "Deletion below is permanent for the "
+            "selected local database category. Existing backups, recovery archives and user-selected exports "
+            "may retain separate copies; manage those separately below or in their chosen export location."
+        )
+        data_help.setWordWrap(True)
+        bl.addWidget(data_help)
+        data_actions = QHBoxLayout()
+        self.privacy_category_combo = QComboBox()
+        for label, category in (
+            ("Chat history and conversation context", "chat"),
+            ("Saved memories", "memories"),
+            ("Tasks and saved workflows", "tasks"),
+            ("Reminders", "reminders"),
+            ("Device/battery history", "device-history"),
+            ("Notifications", "notifications"),
+            ("Audit events", "audit"),
+            ("BYOK usage and spending history", "byok-usage"),
+        ):
+            self.privacy_category_combo.addItem(label, category)
+        self.privacy_inventory_btn = QPushButton("Refresh database inventory")
+        self.privacy_delete_btn = QPushButton("Delete selected data")
+        data_actions.addWidget(self.privacy_category_combo, 1)
+        data_actions.addWidget(self.privacy_inventory_btn)
+        data_actions.addWidget(self.privacy_delete_btn)
+        bl.addLayout(data_actions)
+        self.privacy_data_output = QTextEdit()
+        self.privacy_data_output.setReadOnly(True)
+        self.privacy_data_output.setMinimumHeight(100)
+        self.privacy_data_output.setMaximumHeight(180)
+        self.privacy_data_output.setPlainText("Database inventory has not been scanned in this session.")
+        bl.addWidget(self.privacy_data_output)
+        self.privacy_inventory_btn.clicked.connect(self._refresh_privacy_data_inventory)
+        self.privacy_delete_btn.clicked.connect(self._delete_selected_privacy_data)
+
         self.backup_create_encrypted_btn.clicked.connect(self._create_encrypted_backup_from_ui)
         self.backup_restore_btn.clicked.connect(self._restore_selected_backup_from_ui)
         self.backup_refresh_btn.clicked.connect(self._refresh_backup_data)
         self.backup_create_legacy_btn.clicked.connect(self._create_legacy_backup_from_ui)
         self.backup_legacy_opt_in.toggled.connect(self._update_backup_controls)
         self._backup_busy = False
+        self._refresh_database_protection_status()
         self._update_backup_controls()
         tabs.addTab(backup_page, "Data Protection")
 
@@ -3686,7 +4936,159 @@ class ViceMainWindow(QMainWindow):
             )
         except Exception as exc:
             self.backup_status_lbl.setText(f"Backup inventory could not be loaded: {safe_user_error(exc)}")
+        self._refresh_database_protection_status()
         self._update_backup_controls()
+
+    def _refresh_database_protection_status(self):
+        if not hasattr(self, "database_encryption_status_lbl"):
+            return
+        try:
+            status = database_protection_status()
+        except Exception as exc:
+            status = {
+                "state": "status_unavailable",
+                "encrypted": None,
+                "sqlcipher_available": False,
+                "key_state": "unknown",
+                "message": f"Database protection status could not be verified: {safe_user_error(exc)}",
+            }
+        self._database_protection_state = status
+        message = str(status.get("message") or "Database protection status is unavailable.")
+        if status.get("state") == "unencrypted" and not status.get("sqlcipher_available"):
+            message += " SQLCipher is not installed; encryption cannot be enabled until the security extra is installed."
+        self.database_encryption_status_lbl.setText(message)
+
+    def _refresh_storage_inventory(self):
+        """Start a bounded read-only storage scan outside the GUI thread."""
+        if not hasattr(self, "storage_inventory_output"):
+            return
+        if not self._start_background_job("storage_inventory", storage_inventory):
+            self.storage_inventory_output.setPlainText(
+                "A storage inventory scan is already running."
+            )
+            return
+        self.storage_inventory_refresh_btn.setEnabled(False)
+        self.storage_inventory_output.setPlainText("Scanning VICE-managed storage…")
+
+    def _render_storage_inventory(self, inventory):
+        """Render aggregate storage metadata; never display or open file contents."""
+        if not hasattr(self, "storage_inventory_output") or not isinstance(inventory, dict):
+            return
+        lines = [
+            "Read-only inventory — file contents were not opened.",
+            "External/shared model caches and user-selected exports are not included.",
+            "",
+        ]
+        for category, item in inventory.items():
+            if not isinstance(item, dict) or not item.get("exists"):
+                lines.append(f"{category}: not present")
+                continue
+            size = max(0, int(item.get("bytes", 0)))
+            if size >= 1024 ** 3:
+                size_text = f"{size / (1024 ** 3):.2f} GiB"
+            elif size >= 1024 ** 2:
+                size_text = f"{size / (1024 ** 2):.2f} MiB"
+            elif size >= 1024:
+                size_text = f"{size / 1024:.1f} KiB"
+            else:
+                size_text = f"{size} bytes"
+            files = int(item.get("files", 0))
+            folders = int(item.get("directories", 0))
+            suffix = " — scan limit reached" if item.get("truncated") else ""
+            lines.append(
+                f"{category}: {files} file(s), {folders} folder(s), {size_text}{suffix}"
+            )
+            lines.append(f"  {item.get('path', '')}")
+        self.storage_inventory_output.setPlainText("\n".join(lines))
+
+    def _delete_selected_managed_storage(self):
+        if not hasattr(self, "storage_delete_combo"):
+            return
+        category = str(self.storage_delete_combo.currentData() or "")
+        label = self.storage_delete_combo.currentText()
+        if not category:
+            return
+        warning = (
+            "This permanently deletes matching VICE-owned files. Existing backups may be your only "
+            "way to recover older data; recovery archives may be required to repair a database/key operation. "
+            "Do not delete them unless you have verified another recovery path."
+        )
+        if category == "browser-profile":
+            warning = (
+                "This permanently deletes stored VICE browser-session data. "
+                "It does not affect your personal browser profile."
+            )
+        answer = QMessageBox.warning(
+            self, "Delete VICE-managed files?",
+            f"{warning}\n\nSelected: {label}\n\nContinue?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        if not self._start_background_job(
+            "storage_delete", lambda selected=category: delete_storage_category(selected)
+        ):
+            self.storage_inventory_output.setPlainText("Another storage operation is already running.")
+            return
+        self.storage_delete_btn.setEnabled(False)
+        self.storage_inventory_refresh_btn.setEnabled(False)
+        self.storage_inventory_output.setPlainText(f"Deleting selected {label}…")
+
+    def _refresh_privacy_data_inventory(self):
+        """Read aggregate database row counts without exposing stored content."""
+        if not hasattr(self, "privacy_data_output"):
+            return
+        if not self._start_background_job("privacy_inventory", database.data_inventory):
+            self.privacy_data_output.setPlainText("A database inventory operation is already running.")
+            return
+        self.privacy_inventory_btn.setEnabled(False)
+        self.privacy_delete_btn.setEnabled(False)
+        self.privacy_data_output.setPlainText("Counting local database records…")
+
+    def _render_privacy_data_inventory(self, inventory):
+        if not hasattr(self, "privacy_data_output") or not isinstance(inventory, dict):
+            return
+        tables = inventory.get("tables") if isinstance(inventory.get("tables"), dict) else {}
+        lines = [
+            "Aggregate counts only — no record contents were read or displayed.",
+            f"Database size: {max(0, int(inventory.get('database_bytes', 0)))} bytes",
+            "",
+        ]
+        lines.extend(f"{name}: {max(0, int(count))} record(s)" for name, count in sorted(tables.items()))
+        self.privacy_data_output.setPlainText("\n".join(lines))
+
+    def _delete_selected_privacy_data(self):
+        if not hasattr(self, "privacy_category_combo"):
+            return
+        category = str(self.privacy_category_combo.currentData() or "")
+        label = self.privacy_category_combo.currentText()
+        if not category:
+            return
+        answer = QMessageBox.warning(
+            self,
+            "Permanently delete local data?",
+            f"This permanently deletes all VICE database records in:\n\n{label}\n\n"
+            "This cannot be undone. If you may need the records, create and verify an encrypted backup first. Continue?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        if category == "chat" and self._inference_workers:
+            self.privacy_data_output.setPlainText(
+                "Stop the active response and wait for its worker to finish before deleting chat history."
+            )
+            return
+        self._privacy_delete_category = category
+        if not self._start_background_job(
+            "privacy_delete", lambda selected=category: database.delete_data(selected)
+        ):
+            self.privacy_data_output.setPlainText("Another privacy database operation is already running.")
+            return
+        self.privacy_inventory_btn.setEnabled(False)
+        self.privacy_delete_btn.setEnabled(False)
+        self.privacy_data_output.setPlainText(f"Deleting {label}…")
 
     def _update_backup_controls(self, *_args):
         if not hasattr(self, "backup_create_encrypted_btn"):
@@ -3700,6 +5102,22 @@ class ViceMainWindow(QMainWindow):
         self.backup_create_legacy_btn.setEnabled(
             not self._backup_busy and legacy_allowed and self.backup_legacy_opt_in.isChecked()
         )
+        status = getattr(self, "_database_protection_state", {})
+        state = status.get("state")
+        sqlcipher_available = bool(status.get("sqlcipher_available"))
+        if hasattr(self, "database_encryption_btn"):
+            self.database_encryption_btn.setEnabled(
+                not self._backup_busy and state == "unencrypted" and sqlcipher_available
+            )
+        if hasattr(self, "database_rotate_key_btn"):
+            self.database_rotate_key_btn.setEnabled(
+                not self._backup_busy and state == "encrypted"
+            )
+        if hasattr(self, "database_recover_key_btn"):
+            self.database_recover_key_btn.setEnabled(
+                not self._backup_busy
+                and state in {"key_missing", "key_invalid_or_database_corrupt"}
+            )
         selected = self.backup_list.currentItem()
         selected_data = selected.data(Qt.ItemDataRole.UserRole) if selected else None
         restore_allowed = (
@@ -3709,9 +5127,11 @@ class ViceMainWindow(QMainWindow):
         )
         self.backup_restore_btn.setEnabled(not self._backup_busy and restore_allowed)
 
-    def _prompt_backup_passphrase(self, title: str, *, confirm: bool = False):
+    def _prompt_backup_passphrase(
+        self, title: str, *, confirm: bool = False, label: str = "Backup passphrase"
+    ):
         passphrase, accepted = QInputDialog.getText(
-            self, title, "Backup passphrase (minimum 12 characters):",
+            self, title, f"{label} (minimum 12 characters):",
             QLineEdit.EchoMode.Password,
         )
         if not accepted:
@@ -3721,7 +5141,7 @@ class ViceMainWindow(QMainWindow):
             return None
         if confirm:
             repeated, repeated_ok = QInputDialog.getText(
-                self, title, "Confirm backup passphrase:",
+                self, title, f"Confirm {label.lower()}:",
                 QLineEdit.EchoMode.Password,
             )
             if not repeated_ok:
@@ -3752,6 +5172,213 @@ class ViceMainWindow(QMainWindow):
             lambda: create_encrypted_backup(None, passphrase),
         ):
             self.backup_status_lbl.setText("Another backup operation is already running.")
+
+    def _enable_database_encryption_from_ui(self):
+        if self._backup_busy:
+            return
+        try:
+            if database_encryption_enabled():
+                QMessageBox.information(
+                    self, "Database encryption already enabled",
+                    "VICE is already using SQLCipher for its live database.",
+                )
+                self._update_backup_controls()
+                return
+        except Exception as exc:
+            QMessageBox.warning(
+                self, "Database encryption status unavailable",
+                f"VICE could not safely verify the current database mode: {safe_user_error(exc)}",
+            )
+            return
+
+        active_inference = bool(
+            self.active_inference is not None and self.active_inference.isRunning()
+        )
+        active_voice_capture = any(
+            worker is not None and worker.isRunning()
+            for worker in (self.speech_worker, self.chat_speech_worker)
+        )
+        active_browser = bool(getattr(self, "_browser_requests", {}))
+        active_document = bool(getattr(self, "_document_requests", {}))
+        if active_inference or active_voice_capture or active_browser or active_document:
+            QMessageBox.warning(
+                self, "Database protection unavailable while VICE is busy",
+                "Finish active chat, voice, browser and document operations before changing "
+                "the live database encryption mode. No data was changed.",
+            )
+            return
+
+        backup_passphrase = self._prompt_backup_passphrase(
+            "Create protected pre-migration backup", confirm=True
+        )
+        if backup_passphrase is None:
+            return
+        recovery_path, _ = QFileDialog.getSaveFileName(
+            self,
+            "Save separate VICE master-key recovery file",
+            "VICE-master-key.vicekey",
+            "VICE master-key recovery (*.vicekey)",
+        )
+        if not recovery_path:
+            return
+        recovery_passphrase = self._prompt_backup_passphrase(
+            "Protect master-key recovery file",
+            confirm=True,
+            label="Recovery passphrase",
+        )
+        if recovery_passphrase is None:
+            return
+        if backup_passphrase == recovery_passphrase:
+            QMessageBox.warning(
+                self, "Use separate passphrases",
+                "The encrypted database backup and master-key recovery file must use different passphrases.",
+            )
+            return
+
+        answer = QMessageBox.question(
+            self,
+            "Enable SQLCipher database encryption",
+            "VICE will create an encrypted pre-migration recovery backup including paired-device "
+            "state, create a separate passphrase-protected master-key recovery file, migrate the "
+            "live database to SQLCipher, and verify the result. Save the recovery file outside "
+            "VICE's local data directory, preferably on removable or separately protected storage. "
+            "Close every other VICE instance before continuing. Keep both passphrases safe; VICE "
+            "does not store them. Do not interrupt the migration. Continue?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+
+        self.backup_status_lbl.setText(
+            "Preparing encrypted recovery material and SQLCipher migration. Do not close VICE…"
+        )
+        if not self._start_backup_job(
+            "database_encryption_migration",
+            lambda: enable_database_encryption(
+                backup_passphrase, recovery_path, recovery_passphrase
+            ),
+        ):
+            self.backup_status_lbl.setText(
+                "Another data-protection operation is already running. No migration was started."
+            )
+
+    def _rotate_database_key_from_ui(self):
+        if self._backup_busy:
+            return
+        self._refresh_database_protection_status()
+        if getattr(self, "_database_protection_state", {}).get("state") != "encrypted":
+            QMessageBox.warning(
+                self, "Key rotation unavailable",
+                "VICE could not verify the encrypted database and protected key. No rotation was started.",
+            )
+            return
+        active_inference = bool(
+            self.active_inference is not None and self.active_inference.isRunning()
+        )
+        active_voice_capture = any(
+            worker is not None and worker.isRunning()
+            for worker in (self.speech_worker, self.chat_speech_worker)
+        )
+        if active_inference or active_voice_capture or getattr(self, "_browser_requests", {}) or getattr(self, "_document_requests", {}):
+            QMessageBox.warning(
+                self, "Key rotation unavailable while VICE is busy",
+                "Finish active chat, voice, browser and document operations before rotating the database key.",
+            )
+            return
+        backup_passphrase = self._prompt_backup_passphrase(
+            "Create encrypted pre-rotation backup", confirm=True
+        )
+        if backup_passphrase is None:
+            return
+        recovery_path, _ = QFileDialog.getSaveFileName(
+            self, "Save new master-key recovery file", "VICE-master-key-rotated.vicekey",
+            "VICE master-key recovery (*.vicekey)",
+        )
+        if not recovery_path:
+            return
+        recovery_passphrase = self._prompt_backup_passphrase(
+            "Protect new master-key recovery file", confirm=True, label="Recovery passphrase"
+        )
+        if recovery_passphrase is None:
+            return
+        if backup_passphrase == recovery_passphrase:
+            QMessageBox.warning(
+                self, "Use separate passphrases",
+                "The encrypted backup and new-key recovery file must use different passphrases.",
+            )
+            return
+        answer = QMessageBox.question(
+            self, "Rotate SQLCipher master key",
+            "VICE will create a full encrypted backup, generate a new SQLCipher key, "
+            "export a separate passphrase-protected recovery file, and atomically replace "
+            "the encrypted database through a validated staging copy. Close every other VICE "
+            "instance and keep both passphrases safe. Continue?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        self.backup_status_lbl.setText("Preparing protected backup and rotating the SQLCipher key…")
+        if not self._start_backup_job(
+            "database_key_rotation",
+            lambda: rotate_database_encryption_key(
+                backup_passphrase, recovery_path, recovery_passphrase
+            ),
+        ):
+            self.backup_status_lbl.setText("Another data-protection operation is already running.")
+
+    def _recover_database_key_from_ui(self):
+        if self._backup_busy:
+            return
+        self._refresh_database_protection_status()
+        state = getattr(self, "_database_protection_state", {}).get("state")
+        if state not in {"key_missing", "key_invalid_or_database_corrupt"}:
+            QMessageBox.warning(
+                self, "Key recovery unavailable",
+                "Recovery is available only when VICE detects a missing or invalid protected key "
+                "for an encrypted database. The selected recovery key must independently pass "
+                "SQLCipher integrity validation before any existing key file can be moved.",
+            )
+            return
+        replace_invalid_key = state == "key_invalid_or_database_corrupt"
+        recovery_path, _ = QFileDialog.getOpenFileName(
+            self, "Select VICE master-key recovery file", "",
+            "VICE master-key recovery (*.vicekey)",
+        )
+        if not recovery_path:
+            return
+        recovery_passphrase = self._prompt_backup_passphrase(
+            "Unlock master-key recovery file", label="Recovery passphrase"
+        )
+        if recovery_passphrase is None:
+            return
+        title = "Recover invalid SQLCipher key" if replace_invalid_key else "Recover missing SQLCipher key"
+        explanation = (
+            "VICE will first verify the selected recovery key against the encrypted database. "
+            "If it passes integrity validation, the invalid existing protected key will be moved "
+            "intact to a uniquely named quarantine file before the recovered key is installed. "
+            "A key that still opens the database will never be replaced. Continue?"
+            if replace_invalid_key else
+            "VICE will decrypt the selected recovery envelope, verify that its key opens the "
+            "encrypted database and passes integrity validation, then install it using Windows DPAPI. "
+            "An existing protected key file will never be overwritten. Continue?"
+        )
+        answer = QMessageBox.question(
+            self, title, explanation,
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        self.backup_status_lbl.setText("Verifying the recovery key against the encrypted database…")
+        if not self._start_backup_job(
+            "database_key_recovery",
+            lambda: recover_database_master_key(
+                recovery_path, recovery_passphrase, replace_invalid_key=replace_invalid_key
+            ),
+        ):
+            self.backup_status_lbl.setText("Another data-protection operation is already running.")
 
     def _create_legacy_backup_from_ui(self):
         if not self.backup_legacy_opt_in.isChecked():
@@ -4173,13 +5800,29 @@ class ViceMainWindow(QMainWindow):
             self.apps_rescan_btn.setEnabled(True)
         elif job_id == "diagnostics":
             self.diagnostics_run_btn.setEnabled(True)
+        elif job_id == "freellmapi_test":
+            self.freellmapi_test_btn.setEnabled(load_config().get("private_mode_enabled") is not True)
+        elif job_id in {"storage_inventory", "storage_delete"}:
+            self.storage_inventory_refresh_btn.setEnabled(True)
+            self.storage_delete_btn.setEnabled(True)
+        elif job_id == "privacy_inventory":
+            self.privacy_inventory_btn.setEnabled(True)
+            self.privacy_delete_btn.setEnabled(True)
+        elif job_id == "privacy_delete":
+            inventory_worker = self._background_workers.get("privacy_inventory")
+            inventory_running = bool(inventory_worker and inventory_worker.isRunning())
+            self.privacy_inventory_btn.setEnabled(not inventory_running)
+            self.privacy_delete_btn.setEnabled(not inventory_running)
         elif job_id == "voice_install":
             self._voice_profiles = self.voice_manager.catalogue()
             profile_id = getattr(self, "_voice_install_profile_id", None)
             self._refresh_voice_profile_choices(preferred_id=profile_id)
             self._on_voice_profile_changed(self.voice_profile_combo.currentIndex())
             self.statusBar().showMessage("Voice model installed locally.", 6000)
-        elif job_id in {"backup_create_encrypted", "backup_create_legacy", "backup_restore"}:
+        elif job_id in {
+            "backup_create_encrypted", "backup_create_legacy", "backup_restore",
+            "database_encryption_migration", "database_key_rotation", "database_key_recovery",
+        }:
             self._backup_busy = False
             self._update_backup_controls()
         worker.deleteLater()
@@ -4196,6 +5839,68 @@ class ViceMainWindow(QMainWindow):
             self._apply_due_reminder_notifications(result)
         elif job_id == "reminder_refresh":
             self._apply_reminder_lists(result)
+        elif job_id == "storage_inventory":
+            self._render_storage_inventory(result)
+        elif job_id == "storage_delete":
+            deleted = result if isinstance(result, dict) else {}
+            self.storage_inventory_output.setPlainText(
+                f"Storage cleanup completed: {max(0, int(deleted.get('deleted', 0)))} item(s), "
+                f"{max(0, int(deleted.get('bytes', 0)))} bytes removed.\n"
+                "Refresh the inventory to verify the remaining VICE-managed files."
+            )
+        elif job_id == "privacy_inventory":
+            self._render_privacy_data_inventory(result)
+        elif job_id == "privacy_delete":
+            deleted = result if isinstance(result, dict) else {}
+            total = sum(max(0, int(value)) for value in deleted.values())
+            details = ", ".join(f"{name}: {count}" for name, count in sorted(deleted.items()))
+            category = str(getattr(self, "_privacy_delete_category", "") or "")
+            self.privacy_data_output.setPlainText(
+                f"Deletion completed. {total} record(s) removed.\n{details or 'No matching records were present.'}"
+            )
+            if category == "chat":
+                # The visible chat list and model summary cache are in-memory
+                # copies of the same private records; clear them with SQLite.
+                cache = getattr(self.ollama, "_summary_cache", None)
+                if isinstance(cache, dict):
+                    cache.clear()
+                self.chats = load_chats()
+                if not self.chats:
+                    new_id = create_chat()
+                    self.chats = [{"id": str(new_id), "title": "New chat", "messages": []}]
+                self.active_chat_id = self.chats[0]["id"]
+                self._render_recent_chats()
+                self._load_active_chat()
+            elif category in {"tasks", "audit"}:
+                self._refresh_tools_data()
+            elif category == "notifications":
+                for toast in tuple(getattr(self, "_notification_toasts", {}).values()):
+                    toast.close()
+                self._notification_toasts.clear()
+                self._notification_toast_queue.clear()
+                self._notification_queued_ids.clear()
+                self._update_notifications_button(0)
+                if self._notification_dialog is not None and self._notification_dialog.isVisible():
+                    self._refresh_notification_history_dialog()
+                self._poll_notifications()
+            elif category == "reminders":
+                self.reminders = get_reminders()
+                self.recurring_reminders = get_recurring_reminders()
+                self._render_reminders()
+            self._refresh_privacy_data_inventory()
+        elif job_id == "freellmapi_test":
+            self._freellmapi_profile_verified = bool(isinstance(result, dict) and result.get("connected"))
+            self.freellmapi_status.setText(
+                "Connected. The 'vice-free' route exists. Confirm that its chain contains only recurring no-cost, no-payment-method models."
+                if self._freellmapi_profile_verified else "The gateway did not verify the 'vice-free' route."
+            )
+            self._refresh_freellmapi_status()
+            if self._freellmapi_profile_verified:
+                QMessageBox.information(
+                    self, "FreeLLMAPI connected",
+                    "VICE reached the local gateway and found the 'vice-free' route. "
+                    "Before enabling it, make sure that chain contains only recurring free models with no payment-card or credit overage."
+                )
         elif job_id == "models":
             if isinstance(result, dict):
                 state = result
@@ -4278,6 +5983,55 @@ class ViceMainWindow(QMainWindow):
                 "No report was uploaded."
             )
             self.diagnostics_copy_btn.setEnabled(bool(report))
+        elif job_id == "database_encryption_migration":
+            self._refresh_backup_data()
+            backup_name = Path(result.get("backup", "")).name
+            recovery_name = Path(result.get("recovery_file", "")).name
+            self.backup_status_lbl.setText(
+                "SQLCipher database encryption is enabled and the final integrity check passed. "
+                "Restart VICE before continuing."
+            )
+            self._notify_event(
+                "Database encryption enabled",
+                "The live database is protected with SQLCipher. Restart VICE to reload all database users.",
+                "success",
+                "system",
+            )
+            QMessageBox.information(
+                self, "Database encryption enabled",
+                "SQLCipher migration and integrity verification completed.\n\n"
+                f"Encrypted recovery backup: {backup_name}\n"
+                f"Separate master-key recovery file: {recovery_name}\n\n"
+                "Keep both passphrases safe and store the recovery file separately. "
+                "Restart VICE before continuing.",
+            )
+        elif job_id == "database_key_rotation":
+            self._refresh_backup_data()
+            self.backup_status_lbl.setText(
+                "SQLCipher key rotation completed and the new key passed integrity validation. Restart VICE."
+            )
+            QMessageBox.information(
+                self, "SQLCipher key rotated",
+                "The database key was rotated successfully.\n\n"
+                f"Encrypted pre-rotation backup: {Path(result.get('backup', '')).name}\n"
+                f"New master-key recovery file: {Path(result.get('recovery_file', '')).name}\n\n"
+                "Keep both passphrases safe and store the recovery file separately. Restart VICE.",
+            )
+        elif job_id == "database_key_recovery":
+            self._refresh_database_protection_status()
+            self.backup_status_lbl.setText(
+                "The recovered DPAPI key was verified against the encrypted database. Restart VICE."
+            )
+            quarantine = result.get("quarantined_invalid_key_file")
+            details = (
+                f" The invalid previous key was preserved as {Path(quarantine).name}."
+                if quarantine else ""
+            )
+            QMessageBox.information(
+                self, "Database key recovered",
+                "The recovery key passed SQLCipher integrity validation and was installed using Windows DPAPI."
+                + details + " Restart VICE before continuing.",
+            )
         elif job_id == "backup_create_encrypted":
             self._refresh_backup_data()
             self.backup_status_lbl.setText(f"Encrypted backup created: {Path(result).name}")
@@ -4313,6 +6067,44 @@ class ViceMainWindow(QMainWindow):
     def _on_background_failed(self, job_id: str, error: str):
         worker = self.sender()
         if worker is not None and self._background_workers.get(job_id) is not worker:
+            return
+        if job_id in {"storage_inventory", "storage_delete"}:
+            self.storage_inventory_output.setPlainText(
+                f"VICE storage operation failed: {safe_user_error(error)}"
+            )
+            return
+        if job_id in {"privacy_inventory", "privacy_delete"}:
+            self.privacy_data_output.setPlainText(
+                f"Privacy database operation failed: {safe_user_error(error)}"
+            )
+            return
+        if job_id in {"database_key_rotation", "database_key_recovery"}:
+            self._refresh_database_protection_status()
+            self.backup_status_lbl.setText(
+                "Database key maintenance did not complete. Preserve the encrypted backup, key-rotation journal "
+                "and all recovery files; inspect the error before retrying."
+            )
+            QMessageBox.critical(
+                self, "Database key maintenance failed",
+                "VICE could not complete the requested key operation.\n\n"
+                f"{safe_user_error(error, fallback='The operation failed safely.')}\n\n"
+                "Do not delete the database, protected key, rotation journal, encrypted backups or recovery files.",
+            )
+            return
+        if job_id == "database_encryption_migration":
+            self._refresh_backup_data()
+            self.backup_status_lbl.setText(
+                "Database encryption migration did not complete. Do not delete any generated "
+                "backup or recovery file; inspect the error before retrying."
+            )
+            QMessageBox.critical(
+                self, "Database encryption migration failed",
+                "VICE could not complete the database-protection workflow.\n\n"
+                f"{safe_user_error(error, fallback='The migration failed safely.')}\n\n"
+                "Keep any generated encrypted backup and master-key recovery file. "
+                "If the message says the migration completed but the setting was not committed, "
+                "do not restart VICE until the database/configuration state has been repaired.",
+            )
             return
         if job_id == "voice_install":
             self.voice_profile_status.setText(
@@ -4353,6 +6145,11 @@ class ViceMainWindow(QMainWindow):
         if job_id.startswith("notification_toast_dismiss:"):
             return
         self._notify_event(f"{job_id.title()} task failed", safe_user_error(error), "error", "system")
+        if job_id == "freellmapi_test":
+            self._freellmapi_profile_verified = False
+            self.freellmapi_status.setText("Connection test failed: " + safe_user_error(error))
+            self.freellmapi_test_btn.setEnabled(load_config().get("private_mode_enabled") is not True)
+            return
         if job_id == "models":
             self.model_status_lbl.setText(f"Local Ollama discovery failed: {error}")
             self._model_discovery_result_handled = True
@@ -4736,7 +6533,7 @@ class ViceMainWindow(QMainWindow):
         except RuntimeError:
             return "unavailable"
 
-    def _runtime_capability_facts(self):
+    def _runtime_capability_facts(self, output_surface="chat"):
         """Snapshot non-secret readiness facts on the UI thread before inference."""
         try:
             reminder_status = "available (local SQLite)"
@@ -4776,7 +6573,13 @@ class ViceMainWindow(QMainWindow):
             desktop_ui=True,
             supplied_ui=True,
         )
-        return runtime_facts + "\n" + capability_facts
+        live_setting = "enabled" if bool(getattr(self, "_live_mode_enabled", False)) else "disabled"
+        live_state = "active" if bool(getattr(self, "_live_mode_active", False)) else "inactive"
+        runtime_facts += f"\nLive conversation setting: {live_setting}; current session: {live_state}."
+        surface = str(output_surface or "chat").strip().casefold()
+        if surface not in {"chat", "voice"}:
+            surface = "chat"
+        return runtime_facts + "\n" + capability_facts + f"\nVICE_OUTPUT_SURFACE: {surface.upper()}"
 
     def _execute_voice_command(self, text: str):
         if self._handle_task_control_request(text, "voice"):
@@ -4806,7 +6609,7 @@ class ViceMainWindow(QMainWindow):
         if chat_obj is None:
             self.statusBar().showMessage("No active conversation is available.", 6000)
             return
-        if not chat_obj["messages"]:
+        if not chat_obj["messages"] and str(chat_obj.get("title") or "New chat") == "New chat":
             chat_obj["title"] = str(text)[:34]
             rename_chat(chat_obj["id"], chat_obj["title"])
             self._render_recent_chats()
@@ -4820,12 +6623,14 @@ class ViceMainWindow(QMainWindow):
         self.voice_scroll.setVisible(True)
         self.return_idle_btn.setVisible(True)
         self._add_bubble(self.voice_stream_lay, "user", text, "You")
+        if self._start_browser_workflow(text, "voice", chat_obj):
+            return
         self._active_stream_label = self._add_bubble(self.voice_stream_lay, "assistant", "", "VICE")
         self._active_generation_cancel = threading.Event()
         cancel_event = self._active_generation_cancel
         self._set_generation_controls(True)
         self.voice_status_lbl.setText("Deep reasoning active…" if self.think_mode else "Responding…")
-        runtime_facts = self._runtime_capability_facts()
+        runtime_facts = self._runtime_capability_facts("voice")
 
         def _work(on_chunk):
             return self.broker.process_request(
@@ -5794,7 +7599,7 @@ class ViceMainWindow(QMainWindow):
         self._request_microphone_handoff("chat")
 
     def _start_chat_dictation_now(self):
-        worker = SpeechCaptureWorker(parent=self)
+        worker = SpeechCaptureWorker(parent=self, romanize_hindi=False)
         self.chat_speech_worker = worker
         icon_col = "#0F172A" if _is_light_hex(self.theme_cfg["bg"]) else "#94A3B8"
         self.chat_mic_btn.setIcon(make_mic_icon(icon_col, False))
@@ -5921,6 +7726,206 @@ class ViceMainWindow(QMainWindow):
             return True
         return False
 
+    def _send_freellmapi_chat_message(self, text, chat):
+        """Preview one message, disclose multi-provider routing and require per-turn consent."""
+        from vice.freellmapi_gateway import FreeLLMAPIService
+        try:
+            service = FreeLLMAPIService()
+            preview = service.preview([{"role": "user", "content": text}], max_output_tokens=512)
+        except Exception as exc:
+            QMessageBox.warning(self, "Automatic Cloud AI unavailable", safe_user_error(exc))
+            return
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Review Automatic Cloud AI request")
+        dialog.setMinimumSize(600, 470)
+        layout = QVBoxLayout(dialog)
+        warning = QLabel(
+            "This message leaves this PC and goes to your local FreeLLMAPI gateway. "
+            "The gateway may send the same message to multiple upstream providers in its 'vice-free' "
+            "fallback chain if a model is unavailable or rate-limited. Only the current message is included; "
+            "chat history, memories, files, screenshots, audio, browser data and local tools are excluded. "
+            "Only configure this chain with recurring no-cost models that do not require payment details or credits. "
+            "VICE cannot independently guarantee upstream billing terms."
+        )
+        warning.setWordWrap(True)
+        layout.addWidget(warning)
+        detail = QLabel(
+            f"Gateway: 127.0.0.1:{preview['port']}  |  Route: {preview['model_id']}\n"
+            f"Input: {preview['input_characters']} characters  |  Maximum output: "
+            f"{preview['max_output_tokens']} tokens\n"
+            "FreeLLMAPI handles upstream model selection, quota tracking and failover."
+        )
+        detail.setWordWrap(True)
+        layout.addWidget(detail)
+        payload_view = QTextEdit()
+        payload_view.setReadOnly(True)
+        payload_view.setPlainText(preview["messages"][0]["content"])
+        layout.addWidget(payload_view, 1)
+        consent = QCheckBox(
+            "I authorize FreeLLMAPI to route this exact message to eligible providers in the vice-free chain for this response."
+        )
+        layout.addWidget(consent)
+        actions = QHBoxLayout()
+        actions.addStretch()
+        cancel_button = QPushButton("Cancel")
+        send_button = QPushButton("Send to Automatic Cloud AI")
+        send_button.setEnabled(False)
+        consent.toggled.connect(send_button.setEnabled)
+        cancel_button.clicked.connect(dialog.reject)
+        send_button.clicked.connect(dialog.accept)
+        actions.addWidget(cancel_button)
+        actions.addWidget(send_button)
+        layout.addLayout(actions)
+        if dialog.exec() != QDialog.DialogCode.Accepted or not consent.isChecked():
+            return
+
+        self.chat_input.clear()
+        if not chat["messages"] and str(chat.get("title") or "New chat") == "New chat":
+            chat["title"] = text[:34]
+            rename_chat(chat["id"], chat["title"])
+            self._render_recent_chats()
+        append_chat_message(chat["id"], "user", text)
+        chat["messages"].append({"role": "user", "content": text})
+        request_generation = self._request_generation
+        self._load_active_chat()
+        self._active_stream_label = self._add_bubble(
+            self.chat_stream_lay, "assistant", "", "VICE · Automatic Cloud AI"
+        )
+        self._active_cloud_mode = "freellmapi"
+        self._active_generation_cancel = threading.Event()
+        cancel_event = self._active_generation_cancel
+        self._set_generation_controls(True)
+
+        def _work(_on_chunk):
+            result = service.send(preview, explicit_consent=True, cancel_event=cancel_event)
+            self._freellmapi_last_route = result["routed_via"]
+            self._freellmapi_last_fallback_trail = result.get("fallback_trail", "")
+            return result["text"], ""
+
+        def _completed(reply, note, outcome=None):
+            if request_generation == self._request_generation:
+                self._finish_chat_request(chat, reply, note, outcome=outcome)
+                route = str(getattr(self, "_freellmapi_last_route", "") or "")
+                trail = str(getattr(self, "_freellmapi_last_fallback_trail", "") or "")
+                status = f"Automatic Cloud AI · served by {route}" if route else "Automatic Cloud AI response received."
+                if trail:
+                    status += f" · failover: {trail[:300]}"
+                self.statusBar().showMessage(status, 12000)
+            else:
+                self._record_request_action_result(
+                    chat, "chat", "This cloud request was cancelled. No local action was taken."
+                )
+
+        worker = InferenceWorker(
+            _work, self, generation=request_generation, cancel_event=cancel_event,
+            preserve_request_outcome=True,
+        )
+        self.active_inference = self._register_inference_worker(
+            worker,
+            on_completed=_completed,
+            on_failed=lambda error, outcome=None: self._handle_request_worker_failure(
+                chat, "chat", request_generation, error, outcome=outcome
+            ),
+        )
+        worker.start()
+
+    def _send_byok_chat_message(self, text, chat):
+        """Show the exact minimal cloud payload and require per-turn approval."""
+        from vice.byok_service import BYOKService
+        try:
+            service = BYOKService()
+            if not CredentialVault().contains("openai"):
+                QMessageBox.warning(
+                    self, "OpenAI key not configured",
+                    "Add an OpenAI API key in Settings before selecting OpenAI. No message was sent."
+                )
+                return
+            preview = service.preview([{"role": "user", "content": text}], include_recent=False)
+        except Exception as exc:
+            QMessageBox.warning(self, "Cloud request unavailable", safe_user_error(exc))
+            return
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Review OpenAI cloud request")
+        dialog.setMinimumSize(560, 420)
+        layout = QVBoxLayout(dialog)
+        warning = QLabel(
+            "This request leaves this PC and is sent to OpenAI using your API key. "
+            "Only the current message below is included. Chat history, saved memories, "
+            "documents, screenshots, audio, browser data and local tools are excluded. "
+            "OpenAI's API billing and data-handling terms apply."
+        )
+        warning.setWordWrap(True)
+        layout.addWidget(warning)
+        detail = QLabel(
+            f"Provider: OpenAI  |  Model: {preview['model_id']}\n"
+            f"Input: {preview['input_characters']} characters  |  Maximum output: "
+            f"{preview['max_output_tokens']} tokens\n"
+            f"Reserved cost ceiling: ${preview['estimated_max_cost_microusd'] / 1_000_000:.6f} USD"
+        )
+        detail.setWordWrap(True)
+        layout.addWidget(detail)
+        payload_view = QTextEdit()
+        payload_view.setReadOnly(True)
+        payload_view.setPlainText(preview["messages"][0]["content"])
+        layout.addWidget(payload_view, 1)
+        consent = QCheckBox(
+            "I authorize sending this exact message to OpenAI for this response."
+        )
+        layout.addWidget(consent)
+        actions = QHBoxLayout()
+        actions.addStretch()
+        cancel_button = QPushButton("Cancel")
+        send_button = QPushButton("Send to OpenAI")
+        send_button.setEnabled(False)
+        consent.toggled.connect(send_button.setEnabled)
+        cancel_button.clicked.connect(dialog.reject)
+        send_button.clicked.connect(dialog.accept)
+        actions.addWidget(cancel_button)
+        actions.addWidget(send_button)
+        layout.addLayout(actions)
+        if dialog.exec() != QDialog.DialogCode.Accepted or not consent.isChecked():
+            return
+
+        self.chat_input.clear()
+        if not chat["messages"] and str(chat.get("title") or "New chat") == "New chat":
+            chat["title"] = text[:34]
+            rename_chat(chat["id"], chat["title"])
+            self._render_recent_chats()
+        append_chat_message(chat["id"], "user", text)
+        chat["messages"].append({"role": "user", "content": text})
+        request_generation = self._request_generation
+        self._load_active_chat()
+        self._active_stream_label = self._add_bubble(self.chat_stream_lay, "assistant", "", "VICE · OpenAI")
+        self._active_cloud_mode = "openai"
+        self._active_generation_cancel = threading.Event()
+        cancel_event = self._active_generation_cancel
+        self._set_generation_controls(True)
+
+        def _work(_on_chunk):
+            result = service.send(preview, explicit_consent=True, cancel_event=cancel_event)
+            return result["text"], ""
+
+        worker = InferenceWorker(
+            _work, self, generation=request_generation, cancel_event=cancel_event,
+            preserve_request_outcome=True,
+        )
+        self.active_inference = self._register_inference_worker(
+            worker,
+            on_completed=lambda reply, note, outcome=None: (
+                self._finish_chat_request(chat, reply, note, outcome=outcome)
+                if request_generation == self._request_generation
+                else self._record_request_action_result(
+                    chat, "chat", "This cloud request was cancelled. No local action was taken."
+                )
+            ),
+            on_failed=lambda error, outcome=None: self._handle_request_worker_failure(
+                chat, "chat", request_generation, error, outcome=outcome
+            ),
+        )
+        worker.start()
+
     def _send_chat_message(self):
         text = self.chat_input.text().strip()
         if not text:
@@ -5943,8 +7948,48 @@ class ViceMainWindow(QMainWindow):
         c = next((x for x in self.chats if x["id"] == self.active_chat_id), None)
         if not c:
             return
+        # Browser actions remain local even when the selected chat response provider
+        # is cloud-based; do not send website commands to an external model.
+        from vice.browser_planner import (
+            is_browser_workflow_request,
+            is_explicit_browser_app_request,
+        )
+        browser_open = bool(
+            isinstance(getattr(self, "_browser_status", None), dict)
+            and self._browser_status.get("open")
+        )
+        if is_browser_workflow_request(text, browser_open=browser_open):
+            self.chat_input.clear()
+            if not c["messages"] and str(c.get("title") or "New chat") == "New chat":
+                c["title"] = text[:34]
+                rename_chat(c["id"], c["title"])
+                self._render_recent_chats()
+            append_chat_message(c["id"], "user", text)
+            c["messages"].append({"role": "user", "content": text})
+            self._load_active_chat()
+            self._start_browser_workflow(text, "chat", c)
+            return
+        force_local_browser_app = is_explicit_browser_app_request(text)
+        ai_config = load_config()
+        selected_ai_mode = str(
+            self.chat_provider_box.currentData() if getattr(self, "chat_provider_box", None) is not None else "local"
+        )
+        if ai_config.get("private_mode_enabled") is True:
+            selected_ai_mode = "local"
+            if getattr(self, "chat_provider_box", None) is not None:
+                self.chat_provider_box.blockSignals(True)
+                local_index = self.chat_provider_box.findData("local")
+                if local_index >= 0:
+                    self.chat_provider_box.setCurrentIndex(local_index)
+                self.chat_provider_box.blockSignals(False)
+        if selected_ai_mode == "freellmapi" and not force_local_browser_app:
+            self._send_freellmapi_chat_message(text, c)
+            return
+        if selected_ai_mode == "openai" and not force_local_browser_app:
+            self._send_byok_chat_message(text, c)
+            return
         self.chat_input.clear()
-        if not c["messages"]:
+        if not c["messages"] and str(c.get("title") or "New chat") == "New chat":
             c["title"] = text[:34]
             rename_chat(c["id"], c["title"])
             self._render_recent_chats()
@@ -5952,11 +7997,13 @@ class ViceMainWindow(QMainWindow):
         c["messages"].append({"role": "user", "content": text})
         request_generation = self._request_generation
         self._load_active_chat()
+        if self._start_browser_workflow(text, "chat", c):
+            return
         self._active_stream_label = self._add_bubble(self.chat_stream_lay, "assistant", "", "VICE")
         self._active_generation_cancel = threading.Event()
         cancel_event = self._active_generation_cancel
         self._set_generation_controls(True)
-        runtime_facts = self._runtime_capability_facts()
+        runtime_facts = self._runtime_capability_facts("chat")
 
         def _work(on_chunk):
             return self.broker.process_request(
@@ -6004,6 +8051,16 @@ class ViceMainWindow(QMainWindow):
             "self_interface": "Updating VICE's interface…",
         }
         message = messages.get(str(getattr(outcome, "kind", "") or ""))
+        action_status = getattr(outcome, "action_status", None)
+        lifecycle_messages = {
+            "PENDING_APPROVAL": "Action prepared; awaiting approval.",
+            "FAILED": "The action did not complete successfully.",
+            "NOT_SUPPORTED": "This capability is not supported in the current interface.",
+            "UNVERIFIED": "The action may have run, but its result is not verified.",
+            "VERIFIED_SUCCESS": "Action completed and its result was verified.",
+        }
+        if action_status is not None:
+            message = lifecycle_messages.get(str(getattr(action_status, "value", action_status)), message)
         if message:
             self.statusBar().showMessage(message, 5000)
 
@@ -6021,6 +8078,7 @@ class ViceMainWindow(QMainWindow):
     def _finish_chat_request(self, chat_obj: Dict, reply: str, action_note: str = "", *, outcome=None):
         self._set_generation_controls(False)
         self._active_generation_cancel = None
+        self._active_cloud_mode = None
         self._active_stream_label = None
         self._apply_request_outcome_status(outcome)
         command = self._decode_self_interface_action_note(action_note)
@@ -6435,6 +8493,7 @@ class ViceMainWindow(QMainWindow):
         if generation == self._request_generation:
             self._set_generation_controls(False)
             self._active_generation_cancel = None
+            self._active_cloud_mode = None
             self._active_stream_label = None
         if generation != self._request_generation:
             self._record_request_action_result(
@@ -6850,6 +8909,7 @@ class ViceMainWindow(QMainWindow):
         label, object_name = states.get(selected, states["off"])
         self.wake_btn.setText(label)
         self.wake_btn.setObjectName(object_name)
+        self._update_live_mode_setting_status()
         self.wake_btn.style().unpolish(self.wake_btn)
         self.wake_btn.style().polish(self.wake_btn)
 
@@ -6993,6 +9053,7 @@ class ViceMainWindow(QMainWindow):
         self._live_capture_pending = False
         self._live_idle_timer.start()
         self.voice_status_lbl.setText("Live Mode active · Listening…")
+        self._update_live_mode_setting_status()
         if wake_transcript:
             if self._live_session.listening(self._live_generation):
                 self._on_live_transcript(wake_transcript)
@@ -7091,6 +9152,7 @@ class ViceMainWindow(QMainWindow):
             self.speech_worker.stop()
         self.mic_analyzer.stop()
         self.voice_status_lbl.setText(str(message))
+        self._update_live_mode_setting_status()
         if restore_wake and self._live_restore_wake and not self.broker.stopped:
             self._live_restore_wake = False
             QTimer.singleShot(150, self, lambda: self._request_microphone_handoff("wake"))
@@ -7218,23 +9280,6 @@ class ViceMainWindow(QMainWindow):
         if not self._start_background_job("apps", lambda: self.broker.discover_apps(refresh=True)):
             self.apps_rescan_btn.setEnabled(True)
 
-    def _application_icon(self, application):
-        from .application_library import application_icon_source, application_launch_identity
-        source = application_icon_source(application)
-        cache_key = source or application_launch_identity(application)
-        if cache_key in self._apps_icon_cache:
-            return self._apps_icon_cache[cache_key]
-        icon = QIcon()
-        if source:
-            if source.casefold().endswith((".exe", ".lnk")):
-                icon = self._apps_icon_provider.icon(QFileInfo(source))
-            else:
-                icon = QIcon(source)
-        if icon.isNull():
-            icon = self.style().standardIcon(QStyle.StandardPixmap.SP_ComputerIcon)
-        self._apps_icon_cache[cache_key] = icon
-        return icon
-
     def _show_app_context_menu(self, position):
         item = self.apps_list.itemAt(position)
         if item is None:
@@ -7293,7 +9338,7 @@ class ViceMainWindow(QMainWindow):
         for application in entries:
             name = str(application.get("name") or application.get("id") or "Application")
             category = str(application.get("category") or "Installed application")
-            item = QListWidgetItem(self._application_icon(application), name)
+            item = QListWidgetItem(name)
             item.setData(Qt.ItemDataRole.UserRole, application.get("id"))
             item.setData(Qt.ItemDataRole.UserRole + 1, application.get("cmd"))
             item.setData(Qt.ItemDataRole.UserRole + 2, name)

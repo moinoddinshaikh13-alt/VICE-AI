@@ -1,0 +1,1154 @@
+"""Independent canonical Windows application catalogue and launcher resolver.
+
+This module deliberately does not import or call vice.apps discovery,
+vice.application_resolver, or the legacy presentation inventory. It owns
+source collection, identity reconciliation, aliases, matching and target choice.
+The existing VICE approval/execution pipeline remains the only launch executor.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from difflib import SequenceMatcher
+import hashlib
+import json
+import ntpath
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import unicodedata
+
+_CACHE_SECONDS = 30.0
+_CACHE_LOCK = threading.RLock()
+_CACHE: list[dict] | None = None
+_CACHE_AT = 0.0
+_MAX_SHORTCUTS = 12000
+_MAX_REGISTRY_ENTRIES = 5000
+_MAX_CANDIDATES = 20000
+_SAFE_LABEL = re.compile(r"^[^\x00-\x1f\x7f]{1,120}$")
+_SAFE_AUMID = re.compile(r"^[A-Za-z0-9._!+-]{3,260}$")
+_BAD_LABEL = re.compile(
+    r"\b(?:uninstall(?:er)?|unins\d*|setup|installer|repair|update(?:r)?|"
+    r"maintenance|readme|documentation|release notes|crash reporter)\b", re.I
+)
+_BAD_EXE = re.compile(
+    r"^(?:cmd|powershell|pwsh|wscript|cscript|mshta|rundll32|regsvr32|"
+    r"msiexec|installutil|reg|schtasks|taskkill|sc|net|net1|certutil|"
+    r"bitsadmin|unins\d*|uninstall(?:er)?|setup|installer|repair|.*updater|"
+    r"maintenance(?:tool)?|crashpad_handler|crashreporter|werfault|wermgr|"
+    r"winget|windowspackagemanagerserver)\.exe$", re.I
+)
+
+# Aliases are authored against canonical display names, not discovered metadata.
+BUILTIN_ALIASES = {
+    "visual studio code": ("vs code", "vscode", "code", "this code", "code editor"),
+    "google chrome": ("chrome", "google browser", "chrome browser"),
+    "calculator": ("calc", "windows calculator"),
+    "command prompt": ("cmd", "terminal command prompt"),
+    "file explorer": ("files", "explorer", "windows explorer", "this pc explorer"),
+    "control panel": ("control", "windows control panel"),
+    "notepad": ("windows notepad", "text editor"),
+    "recycle bin": ("trash", "deleted files", "where deleted files go", "thing where deleted files go", "the thing where deleted files go"),
+    "downloads": ("my downloads", "download folder", "downloads folder"),
+    "documents": ("my documents", "documents folder", "document folder"),
+    "pictures": ("my pictures", "pictures folder", "photos folder"),
+    "videos": ("my videos", "videos folder", "video folder"),
+    "desktop": ("my desktop", "desktop folder"),
+    "settings": ("windows settings", "windows setting", "system settings"),
+    "whatsapp": ("whatsapp desktop",),
+    "telegram": ("telegram desktop",),
+    "discord": ("discord app",),
+    "steam": ("steam client",),
+    "spotify": ("spotify music",),
+    "vlc media player": ("vlc",),
+    "obs studio": ("obs", "open broadcaster"),
+    "zoom": ("zoom meetings",),
+    "microsoft word": ("word", "ms word"),
+    "microsoft excel": ("excel", "ms excel"),
+    "microsoft powerpoint": ("powerpoint", "ppt", "ms powerpoint"),
+    "microsoft teams": ("teams",),
+    "onedrive": ("one drive",),
+    "outlook": ("outlook mail", "microsoft outlook"),
+    "photos": ("microsoft photos", "windows photos", "photo viewer"),
+    "microsoft store": ("store", "windows store", "ms store"),
+    "paint": ("microsoft paint", "mspaint", "windows paint"),
+    "snipping tool": ("snip", "screenshot tool", "snippingtool"),
+    "task manager": ("taskmgr", "windows task manager"),
+    "microsoft edge": ("edge", "edge browser"),
+    "windows terminal": ("terminal", "wt"),
+}
+
+_SYSTEM_APPS = (
+    ("Notepad", ("notepad.exe",), "Microsoft Corporation"),
+    ("Calculator", ("calc.exe",), "Microsoft Corporation"),
+    ("File Explorer", ("explorer.exe",), "Microsoft Corporation"),
+    ("Control Panel", ("control.exe",), "Microsoft Corporation"),
+    ("Paint", ("mspaint.exe",), "Microsoft Corporation"),
+    ("Task Manager", ("taskmgr.exe",), "Microsoft Corporation"),
+    ("Snipping Tool", ("snippingtool.exe",), "Microsoft Corporation"),
+)
+
+_SPOKEN_TEENS = {
+    "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13,
+    "fourteen": 14, "fifteen": 15, "sixteen": 16, "seventeen": 17,
+    "eighteen": 18, "nineteen": 19,
+}
+_SPOKEN_TENS = {
+    "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
+    "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
+}
+_SPOKEN_UNITS = {
+    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+    "six": 6, "seven": 7, "eight": 8, "nine": 9,
+}
+
+def normalize_name(value: object) -> str:
+    text = unicodedata.normalize("NFKC", str(value or "")).casefold()
+    text = text.replace("+", " plus ")
+    text = re.sub(r"(?<=[a-z])(?=\d)|(?<=\d)(?=[a-z])", " ", text)
+    raw_tokens = re.findall(r"[^\W_]+", text, flags=re.UNICODE)
+    tokens = []
+    index = 0
+    while index < len(raw_tokens):
+        token = raw_tokens[index]
+        if len(token) == 1 and token.isalpha():
+            end = index
+            letters = []
+            while end < len(raw_tokens) and len(raw_tokens[end]) == 1 and raw_tokens[end].isalpha():
+                letters.append(raw_tokens[end])
+                end += 1
+            tokens.append("".join(letters) if len(letters) > 1 else letters[0])
+            index = end
+            continue
+        tokens.append(token)
+        index += 1
+    normalized = []
+    index = 0
+    while index < len(tokens):
+        token = tokens[index]
+        if token in _SPOKEN_TENS:
+            number = _SPOKEN_TENS[token]
+            if index + 1 < len(tokens):
+                next_token = tokens[index + 1]
+                if next_token in _SPOKEN_UNITS:
+                    number += _SPOKEN_UNITS[next_token]
+                    index += 1
+                elif next_token.isdecimal() and 0 <= int(next_token) <= 9:
+                    number += int(next_token)
+                    index += 1
+            normalized.append(str(number))
+        elif token in _SPOKEN_TEENS:
+            normalized.append(str(_SPOKEN_TEENS[token]))
+        else:
+            normalized.append(token)
+        index += 1
+    return " ".join(normalized)
+
+def _publisher_key(value: object) -> str:
+    key = normalize_name(value)
+    if "microsoft corporation" in key or key in {"microsoft", "microsoft store", "microsoft windows"}:
+        return "microsoft"
+    if "google llc" in key or key in {"google", "google inc"}:
+        return "google"
+    return key
+
+def _safe_label(value: object) -> str:
+    label = str(value or "").strip()
+    if not _SAFE_LABEL.fullmatch(label) or _BAD_LABEL.search(label):
+        return ""
+    return label
+
+def _safe_aumid(value: object) -> str:
+    value = str(value or "").strip()
+    return value if _SAFE_AUMID.fullmatch(value) and "!" in value else ""
+
+def _path_key(value: object) -> str:
+    raw = os.path.expandvars(str(value or "").strip().strip('"'))
+    if not raw or ntpath.splitext(raw)[1].casefold() not in {".exe", ".com"}:
+        return ""
+    try:
+        return ntpath.normcase(ntpath.normpath(raw)).casefold()
+    except (TypeError, ValueError):
+        return ""
+
+def _valid_executable(value: object) -> str:
+    raw = os.path.expandvars(str(value or "").strip().strip('"'))
+    if not raw or len(raw) > 2048 or raw.startswith(("\\\\", "//")):
+        return ""
+    if _BAD_EXE.fullmatch(ntpath.basename(raw)):
+        return ""
+    if ntpath.splitext(raw)[1].casefold() not in {".exe", ".com"}:
+        return ""
+    if not os.path.isabs(raw):
+        found = shutil.which(raw)
+        if not found:
+            return ""
+        raw = found
+    try:
+        path = Path(raw)
+        if path.is_symlink() or not path.is_file():
+            return ""
+        return str(path.resolve(strict=True))
+    except (OSError, RuntimeError, ValueError):
+        return ""
+
+def _command_for_executable(path: str) -> list[str]:
+    return [path] if path else []
+
+def _run_powershell(script: str, *, timeout: int = 12, input_text: str | None = None):
+    if sys.platform != "win32":
+        return None
+    executable = shutil.which("powershell.exe") or shutil.which("pwsh.exe")
+    if not executable:
+        return None
+    options = {
+        "capture_output": True, "text": True, "timeout": timeout,
+        "check": False, "encoding": "utf-8", "errors": "replace",
+    }
+    if input_text is not None:
+        options["input"] = input_text
+    if hasattr(subprocess, "CREATE_NO_WINDOW"):
+        options["creationflags"] = subprocess.CREATE_NO_WINDOW
+    try:
+        result = subprocess.run(
+            [executable, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script],
+            **options,
+        )
+        if result.returncode != 0:
+            return None
+        payload = json.loads(str(result.stdout or "").strip() or "[]")
+        if isinstance(payload, dict):
+            return [payload]
+        return payload if isinstance(payload, list) else None
+    except (OSError, subprocess.SubprocessError, TypeError, ValueError):
+        return None
+
+def _file_metadata(paths: list[str]) -> dict[str, dict]:
+    """Read executable product identity in one bounded PowerShell batch."""
+    unique = list(dict.fromkeys(str(path) for path in paths if path))[:_MAX_CANDIDATES]
+    if not unique or sys.platform != "win32":
+        return {}
+    script = (
+        "$paths = ConvertFrom-Json -InputObject ([Console]::In.ReadToEnd()); "
+        "$out = foreach ($path in $paths) { try { "
+        "$item = Get-Item -LiteralPath ([string]$path) -ErrorAction Stop; "
+        "$v = $item.VersionInfo; "
+        "[pscustomobject]@{ path=[string]$path; product=[string]$v.ProductName; "
+        "company=[string]$v.CompanyName; description=[string]$v.FileDescription; "
+        "version=[string]$v.ProductVersion } "
+        "} catch { } }; $out | ConvertTo-Json -Compress"
+    )
+    rows = _run_powershell(script, timeout=20, input_text=json.dumps(unique))
+    result = {}
+    for row in rows or ():
+        if not isinstance(row, dict):
+            continue
+        key = _path_key(row.get("path"))
+        if not key:
+            continue
+        result[key] = {
+            "product_name": str(row.get("product") or row.get("description") or "").strip(),
+            "publisher": str(row.get("company") or "").strip(),
+            "version": str(row.get("version") or "").strip(),
+        }
+    return result
+
+def _package_metadata():
+    script = (
+        "Get-AppxPackage | Select-Object Name,PackageFamilyName,Publisher,Version,InstallLocation "
+        "| ConvertTo-Json -Compress"
+    )
+    rows = _run_powershell(script, timeout=15) or []
+    result = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        family = str(row.get("PackageFamilyName") or "").casefold()
+        name = str(row.get("Name") or "").casefold()
+        if family or name:
+            data = {
+                "publisher": str(row.get("Publisher") or ""),
+                "version": str(row.get("Version") or ""),
+                "package_name": str(row.get("Name") or ""),
+                "package_family": str(row.get("PackageFamilyName") or ""),
+            }
+            if family:
+                result[family] = data
+            if name:
+                result[name] = data
+    return result
+
+def _discover_start_apps(package_data: dict) -> list[dict]:
+    rows = _run_powershell(
+        "Get-StartApps | Select-Object Name,AppID | ConvertTo-Json -Compress",
+        timeout=12,
+    ) or []
+    found = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        name = _safe_label(row.get("Name"))
+        aumid = _safe_aumid(row.get("AppID"))
+        if not name or not aumid:
+            continue
+        package_prefix = aumid.split("!", 1)[0].casefold()
+        package = package_data.get(package_prefix, {})
+        found.append({
+            "name": name, "publisher": package.get("publisher", ""),
+            "package_id": aumid, "aumid": aumid,
+            "source": "start_apps",
+            "launch_targets": [{"cmd": ["explorer.exe", "shell:AppsFolder\\" + aumid], "kind": "aumid", "priority": 1}],
+        })
+    return found
+
+def _start_menu_shortcuts() -> list[str]:
+    roots = [
+        Path(os.environ.get("APPDATA", "")) / "Microsoft/Windows/Start Menu/Programs",
+        Path(os.environ.get("PROGRAMDATA", "")) / "Microsoft/Windows/Start Menu/Programs",
+    ]
+    paths = []
+    for root in roots:
+        try:
+            if not root.is_dir() or root.is_symlink():
+                continue
+            visited = 0
+            for current, directories, filenames in os.walk(root, followlinks=False):
+                directories[:] = [d for d in directories if not (Path(current) / d).is_symlink()]
+                for filename in filenames:
+                    visited += 1
+                    if visited > _MAX_SHORTCUTS:
+                        break
+                    if filename.casefold().endswith(".lnk"):
+                        path = Path(current) / filename
+                        if _safe_label(path.stem):
+                            paths.append(str(path))
+                if visited > _MAX_SHORTCUTS:
+                    break
+        except OSError:
+            continue
+    return paths[:_MAX_SHORTCUTS]
+
+def _resolve_shortcuts(paths: list[str]) -> list[dict]:
+    if not paths:
+        return []
+    script = (
+        "$paths = ConvertFrom-Json -InputObject ([Console]::In.ReadToEnd()); "
+        "$shell = New-Object -ComObject WScript.Shell; "
+        "$out = foreach ($path in $paths) { try { "
+        "$item = $shell.CreateShortcut([string]$path); "
+        "[pscustomobject]@{ path=[string]$path; target=[string]$item.TargetPath; "
+        "arguments=[string]$item.Arguments; working_directory=[string]$item.WorkingDirectory } "
+        "} catch { } }; $out | ConvertTo-Json -Compress"
+    )
+    rows = _run_powershell(script, timeout=18, input_text=json.dumps(paths))
+    if rows is None:
+        return []
+    found = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        shortcut = str(row.get("path") or "")
+        name = _safe_label(Path(shortcut).stem)
+        target = _valid_executable(row.get("target"))
+        if not name or not target:
+            continue
+        args = str(row.get("arguments") or "")[:1000]
+        aumid_match = re.fullmatch(r"shell:AppsFolder\\([A-Za-z0-9._!+-]{3,260})", args, re.I)
+        aumid = _safe_aumid(aumid_match.group(1)) if aumid_match else ""
+        found.append({
+            "name": name, "publisher": "", "source": "start_menu",
+            "shortcut_path": shortcut,
+            "aumid": aumid,
+            "package_id": aumid,
+            "launch_targets": [{
+                "cmd": [target, *([args] if args else [])],
+                "kind": "aumid" if aumid else "executable",
+                "priority": 1 if aumid else 10,
+            }],
+        })
+    return found
+
+def _discover_registry_apps() -> list[dict]:
+    if sys.platform != "win32":
+        return []
+    try:
+        import winreg
+    except ImportError:
+        return []
+    rows = []
+    root_path = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"
+    views = (getattr(winreg, "KEY_WOW64_64KEY", 0), getattr(winreg, "KEY_WOW64_32KEY", 0))
+    for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        for view in views:
+            try:
+                root = winreg.OpenKey(hive, root_path, 0, winreg.KEY_READ | view)
+            except OSError:
+                continue
+            try:
+                count = min(winreg.QueryInfoKey(root)[0], _MAX_REGISTRY_ENTRIES)
+                for index in range(count):
+                    try:
+                        subkey = winreg.EnumKey(root, index)
+                        with winreg.OpenKey(root, subkey) as key:
+                            values = {}
+                            for field in ("DisplayName", "Publisher", "DisplayVersion", "DisplayIcon", "UninstallString"):
+                                try:
+                                    values[field] = winreg.QueryValueEx(key, field)[0]
+                                except OSError:
+                                    pass
+                        name = _safe_label(values.get("DisplayName"))
+                        if not name:
+                            continue
+                        icon = str(values.get("DisplayIcon") or "").strip()
+                        match = re.match(r'^\s*"?(.+?\.exe)"?(?:,\s*-?\d+)?$', icon, re.I)
+                        executable = _valid_executable(match.group(1) if match else "")
+                        if not executable:
+                            continue
+                        rows.append({
+                            "name": name, "publisher": str(values.get("Publisher") or ""),
+                            "version": str(values.get("DisplayVersion") or ""),
+                            "source": "uninstall_registry",
+                            "launch_targets": [{"cmd": [executable], "kind": "executable", "priority": 5}],
+                        })
+                    except (OSError, ValueError, TypeError):
+                        continue
+            finally:
+                winreg.CloseKey(root)
+    return rows
+
+def _discover_app_paths() -> list[dict]:
+    if sys.platform != "win32":
+        return []
+    try:
+        import winreg
+    except ImportError:
+        return []
+    rows = []
+    root_path = r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths"
+    for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        try:
+            root = winreg.OpenKey(hive, root_path, 0, winreg.KEY_READ)
+        except OSError:
+            continue
+        try:
+            count = min(winreg.QueryInfoKey(root)[0], 2000)
+            for index in range(count):
+                try:
+                    subkey = winreg.EnumKey(root, index)
+                    if not subkey.casefold().endswith(".exe"):
+                        continue
+                    with winreg.OpenKey(root, subkey) as key:
+                        raw, _ = winreg.QueryValueEx(key, "")
+                    executable = _valid_executable(raw)
+                    if executable:
+                        rows.append({
+                            "name": Path(subkey).stem, "publisher": "",
+                            "source": "app_paths",
+                            "launch_targets": [{"cmd": [executable], "kind": "executable", "priority": 8}],
+                        })
+                except (OSError, ValueError, TypeError):
+                    continue
+        finally:
+            winreg.CloseKey(root)
+    return rows
+
+def _discover_system_apps() -> list[dict]:
+    rows = []
+    for name, aliases, publisher in _SYSTEM_APPS:
+        path = shutil.which(aliases[0])
+        if path:
+            executable = _valid_executable(path)
+            if executable:
+                rows.append({
+                    "name": name, "publisher": publisher, "source": "windows_system",
+                    "launch_targets": [{"cmd": [executable], "kind": "executable", "priority": 1}],
+                })
+    if sys.platform != "win32":
+        return rows
+    # Settings and Store are shell applications; only the explicit Store app
+    # AUMID is accepted here, never every app published by Microsoft Store.
+    # Preserve the shell destinations exposed by the previous VICE launcher.
+    rows.extend([
+        {
+            "name": "Settings", "publisher": "Microsoft Corporation",
+            "source": "windows_shell",
+            "launch_targets": [{"cmd": ["ms-settings:"], "kind": "uri", "priority": 1}],
+        },
+        {
+            "name": "Recycle Bin", "publisher": "Microsoft Corporation",
+            "source": "windows_shell",
+            "launch_targets": [{"cmd": ["shell:RecycleBinFolder"], "kind": "shell", "priority": 1}],
+        },
+        {
+            "name": "Device Manager", "publisher": "Microsoft Corporation",
+            "source": "windows_shell",
+            "launch_targets": [{"cmd": ["mmc.exe", "devmgmt.msc"], "kind": "executable", "priority": 2}],
+        },
+        {
+            "name": "This PC", "publisher": "Microsoft Corporation",
+            "source": "windows_shell",
+            "launch_targets": [{"cmd": ["shell:MyComputerFolder"], "kind": "shell", "priority": 1}],
+        },
+        {
+            "name": "Network", "publisher": "Microsoft Corporation",
+            "source": "windows_shell",
+            "launch_targets": [{"cmd": ["shell:NetworkPlacesFolder"], "kind": "shell", "priority": 1}],
+        },
+    ])
+    try:
+        from vice.windows_paths import get_known_folder_path
+        folder_aliases = {
+            "Downloads": ("my downloads", "download folder", "downloads folder"),
+            "Documents": ("my documents", "document folder", "documents folder"),
+            "Pictures": ("my pictures", "pictures folder", "photos folder"),
+            "Desktop": ("my desktop", "desktop folder"),
+            "Videos": ("my videos", "video folder", "videos folder"),
+        }
+        for label, aliases in folder_aliases.items():
+            try:
+                folder = get_known_folder_path(label.casefold())
+                if folder and Path(folder).is_dir():
+                    rows.append({
+                        "name": label, "publisher": "Microsoft Windows",
+                        "aliases": list(aliases), "source": "known_folder",
+                        "launch_targets": [{
+                            "cmd": ["explorer.exe", str(folder)],
+                            "kind": "shell_folder", "priority": 1,
+                        }],
+                    })
+            except (OSError, RuntimeError, ValueError):
+                continue
+    except (ImportError, OSError, RuntimeError):
+        pass
+    if sys.platform == "win32":
+        for name, aumid, aliases in (
+            ("Microsoft Store", "Microsoft.WindowsStore_8wekyb3d8bbwe!App", ("store", "windows store")),
+            ("Photos", "Microsoft.Windows.Photos_8wekyb3d8bbwe!App", ("microsoft photos", "photo viewer")),
+        ):
+            rows.append({
+                "name": name, "publisher": "Microsoft Corporation",
+                "package_id": aumid, "aumid": aumid, "source": "windows_system",
+                "launch_targets": [{"cmd": ["explorer.exe", "shell:AppsFolder\\" + aumid], "kind": "aumid", "priority": 1}],
+            })
+    return rows
+
+def _legacy_alias_keys(record: dict) -> set[str]:
+    """Read old VICE alias keys without consulting the old resolver."""
+    keys = set()
+    for shortcut in record.get("shortcut_paths", ()):
+        raw = str(shortcut or "").strip()
+        if raw:
+            keys.add("path:" + ntpath.normcase(ntpath.normpath(raw)).casefold())
+    targets = list(record.get("launch_targets", ()))
+    legacy_command = record.get("cmd", record.get("command"))
+    if legacy_command:
+        targets.append({"cmd": legacy_command})
+    package_id = _safe_aumid(record.get("package_id"))
+    if package_id:
+        keys.add("aumid:" + package_id.casefold())
+    shortcut_target = str(record.get("shortcut_target") or "").strip()
+    if shortcut_target:
+        shortcut_arguments = str(record.get("shortcut_arguments") or "").strip()
+        if ntpath.splitext(shortcut_target)[1].casefold() in {".exe", ".com"}:
+            shortcut_key = "path:" + ntpath.normcase(ntpath.normpath(shortcut_target)).casefold()
+        else:
+            shortcut_key = "shortcut-target:" + shortcut_target.casefold()
+        if shortcut_arguments:
+            shortcut_key += " args:" + shortcut_arguments
+        keys.add(shortcut_key)
+    for target in targets:
+        command = target.get("cmd") if isinstance(target, dict) else None
+        if not isinstance(command, (list, tuple)) or not command:
+            continue
+        parts = [str(value).strip() for value in command if str(value).strip()]
+        if not parts:
+            continue
+        if len(parts) > 1 and str(parts[1]).casefold().startswith("shell:appsfolder\\"):
+            keys.add("aumid:" + str(parts[1]).split("\\", 1)[-1].casefold())
+        elif ntpath.basename(parts[0]).casefold() in {"explorer.exe", "explorer"} and len(parts) > 1:
+            keys.add("explorer-target:" + " ".join(parts[1:]).strip().casefold())
+        else:
+            suffix = ntpath.splitext(parts[0])[1].casefold()
+            path = (
+                ntpath.normcase(ntpath.normpath(parts[0])).casefold()
+                if suffix in {".exe", ".com", ".lnk"} else _path_key(parts[0])
+            )
+            if path:
+                keys.add("path:" + path + ((" args:" + " ".join(parts[1:]).strip()) if len(parts) > 1 else ""))
+            elif suffix not in {".exe", ".com", ".lnk"}:
+                keys.add("command:" + " ".join(parts).casefold())
+    if not keys:
+        name = unicodedata.normalize("NFKC", str(record.get("name") or record.get("id") or "")).casefold().strip()
+        if name:
+            keys.add("name:" + name)
+    return keys
+
+def _config_aliases() -> dict:
+    try:
+        from vice.config import load_config
+        value = load_config().get("vice_app_aliases", {})
+    except Exception:
+        return {}
+    return value if isinstance(value, dict) else {}
+
+def _validated_alias(value: object) -> str:
+    alias = str(value or "").strip()
+    if not re.fullmatch(r"[\w][\w .+'()&-]{0,63}", alias, re.UNICODE):
+        raise ValueError("Use a short application alias containing letters, numbers, spaces or . + ' ( ) & -.")
+    return alias
+
+def apply_saved_aliases(records: list[dict], saved: dict | None = None) -> list[dict]:
+    aliases = saved if isinstance(saved, dict) else _config_aliases()
+    for record in records:
+        values = list(record.get("aliases") or ())
+        keys = {str(record.get("id") or ""), *_legacy_alias_keys(record)}
+        for key in keys:
+            raw = aliases.get(key, ())
+            if isinstance(raw, str):
+                raw = (raw,)
+            if isinstance(raw, (list, tuple, set)):
+                values.extend(str(item).strip() for item in raw if str(item).strip())
+        record["aliases"] = sorted(set(values), key=str.casefold)
+    return records
+
+def add_application_alias(record: dict, alias: str, records: list[dict]) -> bool:
+    value = _validated_alias(alias)
+    collision = resolve_application(value, records)
+    if collision.status == "ambiguous":
+        raise ValueError("That alias already matches multiple installed applications.")
+    if collision.status == "matched" and collision.application and collision.application.get("id") != record.get("id"):
+        raise ValueError("That alias already identifies a different installed application.")
+    from vice.config import load_config, save_config_updates
+    current = load_config().get("vice_app_aliases", {})
+    updated = dict(current) if isinstance(current, dict) else {}
+    key = str(record.get("id") or "")
+    values = list(updated.get(key, ())) if isinstance(updated.get(key, ()), (list, tuple)) else []
+    if value.casefold() not in {str(item).casefold() for item in values}:
+        values.append(value)
+    updated[key] = values
+    save_config_updates({"vice_app_aliases": updated})
+    return True
+
+def remove_application_alias(record: dict, alias: str) -> bool:
+    value = _validated_alias(alias)
+    from vice.config import load_config, save_config_updates
+    current = load_config().get("vice_app_aliases", {})
+    if not isinstance(current, dict):
+        return False
+    updated = dict(current)
+    changed = False
+    for key in {str(record.get("id") or ""), *_legacy_alias_keys(record)}:
+        values = updated.get(key)
+        if not isinstance(values, (list, tuple)):
+            continue
+        kept = [item for item in values if str(item).casefold() != value.casefold()]
+        if len(kept) != len(values):
+            changed = True
+            if kept:
+                updated[key] = kept
+            else:
+                updated.pop(key, None)
+    if changed:
+        save_config_updates({"vice_app_aliases": updated})
+    return changed
+
+def get_application_aliases(record: dict) -> tuple[str, ...]:
+    fresh = apply_saved_aliases([dict(record)])[0]
+    return tuple(fresh.get("aliases", ()))
+
+_APP_VARIANT_SUFFIXES = {"beta", "canary", "dev", "nightly", "preview", "insider", "legacy", "old"}
+
+
+def _variant_key(name: object) -> str:
+    tokens = normalize_name(name).split()
+    return next((token for token in reversed(tokens) if token in _APP_VARIANT_SUFFIXES), "stable")
+
+
+def _candidate_keys(candidate: dict) -> set[str]:
+    keys = set()
+    aumid = _safe_aumid(candidate.get("aumid") or candidate.get("package_id"))
+    if aumid:
+        keys.add("aumid:" + aumid.casefold())
+    publisher = _publisher_key(candidate.get("publisher"))
+    name = normalize_name(candidate.get("name"))
+    if name and publisher:
+        keys.add("name-publisher:" + name + "|" + publisher)
+    for target in candidate.get("launch_targets", ()):
+        command = target.get("cmd") if isinstance(target, dict) else None
+        if not isinstance(command, (list, tuple)) or not command:
+            continue
+        first = ntpath.basename(str(command[0])).casefold()
+        if first in {"explorer.exe", "explorer"} and len(command) > 1:
+            destination = " ".join(str(value) for value in command[1:]).strip()
+            if destination.casefold().startswith("shell:appsfolder\\"):
+                continue
+            keys.add("explorer-target:" + destination.casefold())
+            continue
+        path = _path_key(command[0])
+        if path:
+            keys.add("path:" + path)
+    product = normalize_name(candidate.get("product_name"))
+    if product and publisher:
+        keys.add("product:" + product + "|" + publisher + "|" + _variant_key(candidate.get("name")))
+    return keys
+
+def _canonical_id(keys: set[str], candidate: dict) -> str:
+    aumids = sorted(key for key in keys if key.startswith("aumid:"))
+    products = sorted(key for key in keys if key.startswith("product:"))
+    names = sorted(key for key in keys if key.startswith("name-publisher:"))
+    seed = (
+        aumids[0] if aumids else
+        products[0] if products else
+        names[0] if names else
+        sorted(keys)[0] if keys else
+        "name:" + normalize_name(candidate.get("name"))
+    )
+    return hashlib.sha256(seed.encode("utf-8")).hexdigest()
+
+def _merge_candidates(candidates: list[dict]) -> list[dict]:
+    # Union-find reconciles records by strong identity hints. Publisher and
+    # exact display-name agreement is a logical-app key, not a search field.
+    parent = list(range(len(candidates)))
+    def find(index):
+        while parent[index] != index:
+            parent[index] = parent[parent[index]]
+            index = parent[index]
+        return index
+    def union(left, right):
+        a, b = find(left), find(right)
+        if a != b:
+            parent[max(a, b)] = min(a, b)
+    owners = {}
+    name_publisher_products = {}
+    for candidate in candidates:
+        product = normalize_name(candidate.get("product_name"))
+        if not product:
+            continue
+        for key in _candidate_keys(candidate):
+            if key.startswith("name-publisher:"):
+                name_publisher_products.setdefault(key, set()).add(product)
+    conflicting_name_publisher_keys = {
+        key for key, products in name_publisher_products.items() if len(products) > 1
+    }
+    for index, candidate in enumerate(candidates):
+        for key in _candidate_keys(candidate):
+            if key in conflicting_name_publisher_keys:
+                continue
+            previous = owners.get(key)
+            if previous is not None:
+                union(index, previous)
+            else:
+                owners[key] = index
+    groups = {}
+    for index, candidate in enumerate(candidates):
+        groups.setdefault(find(index), []).append(candidate)
+    result = []
+    for group in groups.values():
+        names = []
+        source_aliases = set()
+        publishers = []
+        targets = {}
+        sources = set()
+        package_ids = []
+        product_names = []
+        versions = []
+        shortcut_paths = []
+        for candidate in group:
+            label = _safe_label(candidate.get("name"))
+            if label and label.casefold() not in {x.casefold() for x in names}:
+                names.append(label)
+            product_label = _safe_label(candidate.get("product_name"))
+            if label and product_label and SequenceMatcher(
+                None, normalize_name(label), normalize_name(product_label)
+            ).ratio() >= 0.55:
+                source_aliases.add(product_label)
+                if normalize_name(product_label) in BUILTIN_ALIASES and product_label.casefold() not in {x.casefold() for x in names}:
+                    names.append(product_label)
+            raw_aliases = candidate.get("aliases", ())
+            if isinstance(raw_aliases, str):
+                raw_aliases = (raw_aliases,)
+            if isinstance(raw_aliases, (list, tuple, set)):
+                source_aliases.update(
+                    value for value in (_safe_label(item) for item in raw_aliases) if value
+                )
+            publisher = str(candidate.get("publisher") or "").strip()
+            publisher_key = _publisher_key(publisher)
+            if publisher_key == "microsoft":
+                publisher = "Microsoft Corporation"
+            elif publisher_key == "google":
+                publisher = "Google LLC"
+            if publisher and publisher.casefold() not in {x.casefold() for x in publishers}:
+                publishers.append(publisher)
+            if candidate.get("source"):
+                sources.add(str(candidate["source"]))
+            if candidate.get("package_id"):
+                package_ids.append(str(candidate["package_id"]))
+            if candidate.get("product_name"):
+                product_names.append(str(candidate["product_name"]).strip())
+            if candidate.get("version"):
+                versions.append(str(candidate["version"]).strip())
+            if candidate.get("shortcut_path"):
+                shortcut_paths.append(str(candidate["shortcut_path"]))
+            for target in candidate.get("launch_targets", ()):
+                if not isinstance(target, dict):
+                    continue
+                command = target.get("cmd")
+                if not isinstance(command, (list, tuple)) or not command:
+                    continue
+                normalized = tuple(str(x) for x in command)
+                old = targets.get(normalized)
+                if old is None or int(target.get("priority", 50)) < int(old.get("priority", 50)):
+                    targets[normalized] = dict(target)
+        if not names or not targets:
+            continue
+        # Prefer the most descriptive display label; case-fold duplicates are
+        # already removed. Keep all other source labels as aliases.
+        primary = sorted(names, key=lambda value: (-len(value), value.casefold()))[0]
+        aliases = set(source_aliases)
+        aliases.update(BUILTIN_ALIASES.get(normalize_name(primary), ()))
+        for label in names:
+            if label.casefold() != primary.casefold():
+                aliases.add(label)
+            aliases.update(BUILTIN_ALIASES.get(normalize_name(label), ()))
+        launch_targets = sorted(
+            targets.values(),
+            key=lambda item: (int(item.get("priority", 50)), tuple(item.get("cmd") or ())),
+        )
+        selected = launch_targets[0]
+        record = {
+            "id": _canonical_id(set().union(*(_candidate_keys(x) for x in group)), group[0]),
+            "name": primary,
+            "aliases": sorted(aliases, key=str.casefold),
+            "publisher": publishers[0] if len(publishers) == 1 else "",
+            "publishers": sorted(publishers, key=str.casefold),
+            "package_id": package_ids[0] if len(set(package_ids)) == 1 and package_ids else "",
+            "product_name": product_names[0] if len(set(product_names)) == 1 and product_names else "",
+            "version": versions[0] if len(set(versions)) == 1 and versions else "",
+            "shortcut_paths": sorted(set(shortcut_paths), key=str.casefold),
+            "launch_targets": launch_targets,
+            "cmd": list(selected["cmd"]),
+            "source": ",".join(sorted(sources)),
+            "installed": True,
+            "is_game": False,
+            "category": "Installed application",
+        }
+        result.append(record)
+    result.sort(key=lambda item: (normalize_name(item["name"]), item["id"]))
+    return result
+
+def discover_applications(refresh: bool = False, progress_callback=None) -> list[dict]:
+    global _CACHE, _CACHE_AT
+    with _CACHE_LOCK:
+        now = time.monotonic()
+        if not refresh and _CACHE is not None and now - _CACHE_AT < _CACHE_SECONDS:
+            cached = [
+                dict(item, aliases=list(item.get("aliases", ())), launch_targets=[dict(t, cmd=list(t["cmd"])) for t in item.get("launch_targets", ())])
+                for item in _CACHE
+            ]
+            return apply_saved_aliases(cached)
+        if progress_callback:
+            try:
+                progress_callback("Building the canonical installed-application catalogue…")
+            except Exception:
+                pass
+        package_data = _package_metadata() if sys.platform == "win32" else {}
+        candidates = []
+        if sys.platform == "win32":
+            candidates.extend(_discover_start_apps(package_data))
+            candidates.extend(_resolve_shortcuts(_start_menu_shortcuts()))
+            candidates.extend(_discover_registry_apps())
+            candidates.extend(_discover_app_paths())
+        candidates.extend(_discover_system_apps())
+        if len(candidates) > _MAX_CANDIDATES:
+            candidates = candidates[:_MAX_CANDIDATES]
+        executable_paths = []
+        for candidate in candidates:
+            for target in candidate.get("launch_targets", ()):
+                command = target.get("cmd") if isinstance(target, dict) else None
+                if isinstance(command, (list, tuple)) and command:
+                    first = ntpath.basename(str(command[0])).casefold()
+                    if first in {"explorer.exe", "explorer"}:
+                        continue
+                    path = _valid_executable(command[0])
+                    if path:
+                        executable_paths.append(path)
+        file_metadata = _file_metadata(executable_paths)
+        for candidate in candidates:
+            for target in candidate.get("launch_targets", ()):
+                command = target.get("cmd") if isinstance(target, dict) else None
+                if not isinstance(command, (list, tuple)) or not command:
+                    continue
+                metadata = file_metadata.get(_path_key(command[0]), {})
+                if metadata.get("product_name") and not candidate.get("product_name"):
+                    candidate["product_name"] = metadata["product_name"]
+                if metadata.get("publisher") and not candidate.get("publisher"):
+                    candidate["publisher"] = metadata["publisher"]
+                if metadata.get("version") and not candidate.get("version"):
+                    candidate["version"] = metadata["version"]
+        _CACHE = _merge_candidates(candidates)
+        _CACHE_AT = time.monotonic()
+        if progress_callback:
+            try:
+                progress_callback(f"Canonical catalogue ready · {len(_CACHE)} applications.")
+            except Exception:
+                pass
+        fresh = [
+            dict(item, aliases=list(item.get("aliases", ())), launch_targets=[dict(t, cmd=list(t["cmd"])) for t in item.get("launch_targets", ())])
+            for item in _CACHE
+        ]
+        return apply_saved_aliases(fresh)
+
+def _record_with_identity(record: dict) -> dict:
+    item = dict(record)
+    existing_id = str(item.get("id") or "").strip().casefold()
+    if re.fullmatch(r"[a-f0-9]{64}", existing_id):
+        item["id"] = existing_id
+        return item
+    aumid = _safe_aumid(item.get("aumid") or item.get("package_id"))
+    seed = "aumid:" + aumid.casefold() if aumid else ""
+    command = item.get("cmd", item.get("command"))
+    parts = [str(value).strip() for value in command if str(value).strip()] if isinstance(command, (list, tuple)) else ([str(command).strip()] if command else [])
+    if not seed and parts:
+        first = ntpath.basename(parts[0]).casefold()
+        if first in {"explorer.exe", "explorer"} and len(parts) > 1:
+            destination = " ".join(parts[1:]).strip()
+            if destination.casefold().startswith("shell:appsfolder\\"):
+                seed = "aumid:" + destination.split("\\", 1)[-1].casefold()
+            else:
+                seed = "explorer-target:" + destination.casefold()
+        else:
+            suffix = ntpath.splitext(parts[0])[1].casefold()
+            path = (
+                ntpath.normcase(ntpath.normpath(parts[0])).casefold()
+                if suffix in {".exe", ".com", ".lnk"} else _path_key(parts[0])
+            )
+            if path:
+                seed = "path:" + path + ((" args:" + " ".join(parts[1:]).strip()) if len(parts) > 1 else "")
+    if not seed:
+        raw_name = unicodedata.normalize("NFKC", str(item.get("name") or "")).casefold().strip()
+        name = normalize_name(item.get("name"))
+        publisher = _publisher_key(item.get("publisher"))
+        seed = ("name-publisher:" + name + "|" + publisher) if publisher else ("name:" + raw_name)
+    item["id"] = hashlib.sha256(seed.encode("utf-8")).hexdigest()
+    return item
+
+def _inventory_records(records=None) -> list[dict]:
+    if records is None:
+        return discover_applications()
+    if isinstance(records, dict):
+        if "name" in records and ("cmd" in records or "launch_targets" in records):
+            return [_record_with_identity(records)]
+        values = []
+        for name, value in records.items():
+            if isinstance(value, dict):
+                item = dict(value)
+                item.setdefault("name", str(name))
+            else:
+                command = list(value) if isinstance(value, (list, tuple)) else [str(value)]
+                label = str(name)
+                item = {
+                    "name": label, "cmd": command,
+                    "aliases": list(BUILTIN_ALIASES.get(normalize_name(label), ())),
+                }
+            values.append(_record_with_identity(item))
+        return values
+    if isinstance(records, (list, tuple)):
+        values = []
+        for item in records:
+            if isinstance(item, dict):
+                prepared = dict(item)
+                if not prepared.get("aliases"):
+                    prepared["aliases"] = list(BUILTIN_ALIASES.get(normalize_name(prepared.get("name")), ()))
+                values.append(_record_with_identity(prepared))
+            elif isinstance(item, str) and item.strip():
+                label = _safe_label(item)
+                if not label:
+                    continue
+                values.append(_record_with_identity({
+                    "name": label,
+                    "aliases": list(BUILTIN_ALIASES.get(normalize_name(label), ())),
+                }))
+        return values
+    return []
+
+@dataclass(frozen=True)
+class CatalogResolution:
+    status: str
+    application: dict | None = None
+    matches: tuple[dict, ...] = ()
+
+    @property
+    def candidate_names(self):
+        return tuple(str(item.get("name") or item.get("id") or "") for item in self.matches)
+
+    @property
+    def candidate_labels(self):
+        labels = []
+        for item in self.matches:
+            label = str(item.get("name") or "Installed application")
+            details = []
+            if item.get("publisher"):
+                details.append(str(item["publisher"]))
+            if item.get("product_name") and normalize_name(item["product_name"]) != normalize_name(label):
+                details.append(str(item["product_name"]))
+            if item.get("version"):
+                details.append("v" + str(item["version"]))
+            if not details and item.get("package_id"):
+                details.append("package " + str(item["package_id"]).split("!")[-1])
+            labels.append(label + ((" — " + " · ".join(details)) if details else ""))
+        return tuple(labels)
+
+def resolve_application(query: str, records: list[dict] | None = None) -> CatalogResolution:
+    needle = normalize_name(query)
+    if not needle:
+        return CatalogResolution("not_found")
+    inventory = _inventory_records(records)
+    exact_names = [
+        item for item in inventory
+        if normalize_name(item.get("name")) == needle
+    ]
+    unique_names = {str(item.get("id")): item for item in exact_names}
+    if len(unique_names) == 1:
+        return CatalogResolution("matched", next(iter(unique_names.values())))
+    if len(unique_names) > 1:
+        return CatalogResolution("ambiguous", matches=tuple(unique_names.values()))
+    exact_aliases = [
+        item for item in inventory
+        if any(normalize_name(value) == needle for value in (item.get("aliases") or ()))
+    ]
+    unique_aliases = {str(item.get("id")): item for item in exact_aliases}
+    if len(unique_aliases) == 1:
+        return CatalogResolution("matched", next(iter(unique_aliases.values())))
+    if len(unique_aliases) > 1:
+        return CatalogResolution("ambiguous", matches=tuple(unique_aliases.values()))
+    scored = []
+    query_tokens = needle.split()
+    shared_exact_token = False
+    if len(query_tokens) == 1:
+        exact_token_ids = set()
+        for item in inventory:
+            names = [item.get("name"), *(item.get("aliases") or ())]
+            if any(query_tokens[0] in normalize_name(value).split() for value in names):
+                exact_token_ids.add(str(item.get("id") or ""))
+        shared_exact_token = len(exact_token_ids) > 1
+    for item in inventory:
+        names = [item.get("name"), *(item.get("aliases") or ())]
+        score = 0.0
+        for value in names:
+            candidate = normalize_name(value)
+            if not candidate:
+                continue
+            candidate_tokens = candidate.split()
+            if len(query_tokens) == 1:
+                token = query_tokens[0]
+                generic_suffixes = {"desktop", "app", "application", "launcher", "browser"}
+                if (
+                    len(token) >= 4 and len(candidate_tokens) > 1
+                    and candidate_tokens[0] == token
+                    and not shared_exact_token
+                    and not set(candidate_tokens[1:]).issubset(generic_suffixes)
+                ):
+                    current = 0.0
+                else:
+                    token_scores = []
+                    for candidate_token in candidate_tokens:
+                        token_score = SequenceMatcher(None, token, candidate_token).ratio()
+                        if len(token) >= 4 and candidate_token.startswith(token) and len(token) / len(candidate_token) >= 0.62:
+                            token_score = max(token_score, 0.90)
+                        token_scores.append(token_score)
+                    current = max(token_scores, default=0.0)
+            else:
+                token_scores = []
+                used = set()
+                for token in query_tokens:
+                    options = [
+                        (SequenceMatcher(None, token, candidate_token).ratio(), index, candidate_token)
+                        for index, candidate_token in enumerate(candidate_tokens)
+                        if index not in used
+                    ]
+                    if not options:
+                        token_scores = []
+                        break
+                    best_score, best_index, best_token = max(options)
+                    if len(token) >= 4 and best_token.startswith(token) and len(token) / len(best_token) >= 0.50:
+                        best_score = max(best_score, 0.90)
+                    if best_score < 0.78:
+                        token_scores = []
+                        break
+                    used.add(best_index)
+                    token_scores.append(best_score)
+                current = (
+                    sum(token_scores) / len(token_scores) - max(0, len(candidate_tokens) - len(query_tokens)) * 0.012
+                    if token_scores else 0.0
+                )
+            score = max(score, current)
+        if score >= 0.82:
+            scored.append((score, item))
+    scored.sort(key=lambda pair: (-pair[0], normalize_name(pair[1].get("name"))))
+    if not scored:
+        return CatalogResolution("not_found")
+    best = scored[0][0]
+    winners = {str(item.get("id")): item for score, item in scored if best - score <= 0.035}
+    if len(winners) == 1:
+        return CatalogResolution("matched", next(iter(winners.values())))
+    return CatalogResolution("ambiguous", matches=tuple(winners.values()))
+
+def resolve_application_identity(identity: str, records: list[dict] | None = None) -> CatalogResolution:
+    token = str(identity or "").strip().casefold()
+    inventory = _inventory_records(records)
+    for item in inventory:
+        if str(item.get("id") or "").casefold() == token:
+            return CatalogResolution("matched", item)
+        legacy_tokens = {
+            hashlib.sha256(key.encode("utf-8", errors="replace")).hexdigest()
+            for key in _legacy_alias_keys(item)
+        }
+        if token in legacy_tokens:
+            return CatalogResolution("matched", item)
+    return CatalogResolution("stale")
+
+def resolve_application_choice(answer: str, pending: dict, records: list[dict] | None = None) -> CatalogResolution:
+    options = pending.get("candidates", ()) if isinstance(pending, dict) else ()
+    text = str(answer or "").strip()
+    match = re.search(r"\b(\d{1,2})\b", text)
+    ordinal = re.search(r"\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)(?:\s+one)?\b", text)
+    if match:
+        index = int(match.group(1)) - 1
+    elif ordinal:
+        index = {
+            "first": 0, "second": 1, "third": 2, "fourth": 3, "fifth": 4,
+            "sixth": 5, "seventh": 6, "eighth": 7, "ninth": 8, "tenth": 9,
+        }[ordinal.group(1)]
+    else:
+        index = -1
+    if 0 <= index < len(options):
+        identity = str(options[index].get("identity") or "")
+        return resolve_application_identity(identity, records)
+    # Publisher is accepted only as a discriminator inside an already displayed
+    # pending choice, never as a global application-search alias.
+    inventory = _inventory_records(records)
+    candidates = []
+    answer = normalize_name(text)
+    for option in options:
+        if not isinstance(option, dict):
+            continue
+        identity = str(option.get("identity") or "")
+        resolved = resolve_application_identity(identity, inventory)
+        if resolved.status != "matched" or not resolved.application:
+            continue
+        application = resolved.application
+        publishers = [normalize_name(value) for value in application.get("publishers", ())]
+        if application.get("publisher"):
+            publishers.append(normalize_name(application["publisher"]))
+        if answer and any(answer == publisher or answer in publisher for publisher in publishers if publisher):
+            candidates.append(application)
+    unique = {str(item.get("id")): item for item in candidates}
+    if len(unique) == 1:
+        return CatalogResolution("matched", next(iter(unique.values())))
+    if len(unique) > 1:
+        return CatalogResolution("ambiguous", matches=tuple(unique.values()))
+    return resolve_application(text, inventory)

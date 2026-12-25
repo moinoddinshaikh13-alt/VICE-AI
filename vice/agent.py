@@ -29,6 +29,15 @@ class ActionExecutionResult(str):
     def verified(self):
         return self.status == self.COMPLETED_VERIFIED
 
+    @property
+    def outcome_status(self):
+        """Canonical Phase 4 status; execution acceptance is not proof of success."""
+        from vice.action_outcome import ActionOutcomeStatus
+        return (
+            ActionOutcomeStatus.VERIFIED_SUCCESS
+            if self.verified else ActionOutcomeStatus.UNVERIFIED
+        )
+
 
 class ActionVerificationError(RuntimeError):
     """An external action may have been accepted, but its postcondition is unverified."""
@@ -114,9 +123,40 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         except (AttributeError, TypeError, ValueError):
             launched_pid = None
         executable_path = str(proposal.parameters[0]) if proposal.parameters else None
+        # AppsFolder launches are brokered by Explorer. Matching explorer.exe
+        # as the launched app would incorrectly verify an unrelated Explorer
+        # window. For packaged apps, use the exact app title identity instead.
+        packaged_app_launch = bool(
+            len(proposal.parameters) >= 2
+            and ntpath.basename(str(proposal.parameters[0])).casefold() in {"explorer.exe", "explorer"}
+            and str(proposal.parameters[1]).casefold().startswith("shell:appsfolder\\")
+        )
+        if packaged_app_launch:
+            executable_path = None
+            launched_pid = None
+        if executable_path and ntpath.splitext(executable_path)[1].casefold() == ".lnk":
+            # Keep ShellExecute on the original shortcut (its arguments and
+            # working directory remain authoritative), but verify against its
+            # resolved executable target rather than the .lnk file path.
+            try:
+                from .apps import _resolve_shortcut_metadata
+                shortcut = _resolve_shortcut_metadata([executable_path]).get(
+                    ntpath.normcase(ntpath.normpath(executable_path)), {}
+                )
+                executable_path = str(shortcut.get("shortcut_target") or executable_path)
+            except Exception:
+                pass
+        window_match_options = {
+            "executable_path": executable_path,
+            "process_id": launched_pid,
+        }
+        if packaged_app_launch:
+            app_user_model_id = str(proposal.parameters[1]).split("\\", 1)[-1].strip()
+            if app_user_model_id:
+                window_match_options["application_user_model_id"] = app_user_model_id
         window = wait_for_new_application_window(
             before_windows, proposal.target, timeout_seconds=6.0,
-            executable_path=executable_path, process_id=launched_pid,
+            **window_match_options,
         )
         if isinstance(window, dict) and window.get("ambiguous"):
             labels = "; ".join(str(item.get("title", "")) for item in window.get("matches", []))
@@ -479,17 +519,26 @@ def execute_approved(proposal, browser=None, cancel_event=None):
 
     if proposal.operation == "window_action":
         from .system_controls import window_action
-        if len(proposal.parameters) != 4 or proposal.parameters[1] != proposal.target:
+        if len(proposal.parameters) not in {4, 6} or proposal.parameters[1] != proposal.target:
             raise PermissionError("Window-control proposal is invalid.")
-        action, title, expected_hwnd, expected_pid = proposal.parameters
+        action, title, expected_hwnd, expected_pid = proposal.parameters[:4]
+        expected_process_path, expected_app_user_model_id = (
+            proposal.parameters[4:6] if len(proposal.parameters) == 6 else ("", "")
+        )
         _check_cancelled(cancel_event)
         _mark_side_effect_started(cancel_event)
         result = window_action(
-            action, title, expected_hwnd=expected_hwnd, expected_pid=expected_pid
+            action, title, expected_hwnd=expected_hwnd, expected_pid=expected_pid,
+            expected_process_path=expected_process_path,
+            expected_app_user_model_id=expected_app_user_model_id,
         )
         _check_cancelled(cancel_event, may_have_side_effect=True)
         database.log_event(proposal.action_id, "executed", result)
-        return result
+        # Window-control adapters return only after checking the requested
+        # postcondition (closed, minimized, maximized, restored or foreground).
+        # Keep the outcome structured so the backend persists verified
+        # last_app/previous_app/recent_windows state after the action.
+        return ActionExecutionResult(ActionExecutionResult.COMPLETED_VERIFIED, result)
 
     if proposal.operation == "desktop_type_text":
         from .windows_control import type_text

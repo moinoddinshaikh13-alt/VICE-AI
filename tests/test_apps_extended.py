@@ -24,6 +24,69 @@ class PackagedApplicationDiscoveryTests(unittest.TestCase):
     def test_malformed_start_app_json_returns_empty_inventory(self):
         self.assertEqual(_parse_start_apps("not-json"), {})
 
+    def test_shortcut_metadata_batch_resolves_executable_and_arguments(self):
+        payload = json.dumps([{
+            "path": r"C:\Start Menu\Example.lnk",
+            "target": r"C:\Program Files\Example\Example.exe",
+            "arguments": "--profile work",
+            "working_directory": r"C:\Program Files\Example",
+        }])
+        completed = type("Completed", (), {"returncode": 0, "stdout": payload})()
+        with patch("vice.apps.sys.platform", "win32"), patch(
+            "vice.apps.shutil.which", return_value="powershell.exe"
+        ), patch("vice.apps.subprocess.run", return_value=completed) as run:
+            resolved = apps._resolve_shortcut_metadata([r"C:\Start Menu\Example.lnk"])
+        self.assertEqual(
+            resolved[apps.ntpath.normcase(apps.ntpath.normpath(r"C:\Start Menu\Example.lnk"))][
+                "shortcut_target"
+            ],
+            r"C:\Program Files\Example\Example.exe",
+        )
+        self.assertEqual(
+            resolved[apps.ntpath.normcase(apps.ntpath.normpath(r"C:\Start Menu\Example.lnk"))][
+                "shortcut_arguments"
+            ],
+            "--profile work",
+        )
+        self.assertFalse(run.call_args.kwargs.get("shell", False))
+
+    def test_same_display_name_keeps_distinct_packaged_app_aumids(self):
+        original_records = apps._APP_CANDIDATE_RECORDS
+        original_index = apps._APP_CANDIDATE_BY_IDENTITY
+        original_conflicts = apps._APP_CANDIDATE_METADATA_CONFLICTS
+        original_metadata = apps._APP_METADATA_CACHE
+        original_metadata_conflicts = apps._APP_METADATA_CONFLICTS
+        original_games = apps._APP_DISCOVERED_GAME_NAMES
+        try:
+            apps._APP_CANDIDATE_RECORDS = []
+            apps._APP_CANDIDATE_BY_IDENTITY = {}
+            apps._APP_CANDIDATE_METADATA_CONFLICTS = set()
+            apps._APP_METADATA_CACHE = {}
+            apps._APP_METADATA_CONFLICTS = set()
+            apps._APP_DISCOVERED_GAME_NAMES = set()
+            with patch("vice.apps.discover_applications", return_value={}):
+                apps._record_application_candidate(
+                    "Shared App", ["explorer.exe", r"shell:AppsFolder\VendorA.App!App"],
+                    source="packaged_app", package_id="VendorA.App!App",
+                )
+                apps._record_application_candidate(
+                    "Shared App", ["explorer.exe", r"shell:AppsFolder\VendorB.App!App"],
+                    source="packaged_app", package_id="VendorB.App!App",
+                )
+                records = discover_application_records()
+            self.assertEqual(len(records), 2)
+            self.assertEqual(
+                {item["package_id"] for item in records},
+                {"VendorA.App!App", "VendorB.App!App"},
+            )
+        finally:
+            apps._APP_CANDIDATE_RECORDS = original_records
+            apps._APP_CANDIDATE_BY_IDENTITY = original_index
+            apps._APP_CANDIDATE_METADATA_CONFLICTS = original_conflicts
+            apps._APP_METADATA_CACHE = original_metadata
+            apps._APP_METADATA_CONFLICTS = original_metadata_conflicts
+            apps._APP_DISCOVERED_GAME_NAMES = original_games
+
     def test_windows_shell_targets_use_shell_execute_not_popen(self):
         with patch("vice.apps.sys.platform", "win32"), patch(
             "vice.apps.os.startfile", create=True

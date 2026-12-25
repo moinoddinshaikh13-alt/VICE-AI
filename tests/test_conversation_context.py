@@ -83,6 +83,41 @@ class ConversationContextTests(unittest.TestCase):
         self.assertEqual([m["content"] for m in result[-8:]], [f"message-{i}" for i in range(32, 40)])
         self.assertEqual(cache["7"]["covered_count"], 32)
 
+    def test_cached_summaries_are_isolated_between_conversations(self):
+        alpha_history = [
+            {"role": "user", "content": f"alpha-topic-{index}"}
+            for index in range(30)
+        ]
+        beta_history = [
+            {"role": "user", "content": f"beta-topic-{index}"}
+            for index in range(30)
+        ]
+        client = FakeSummaryClient([
+            {"summary": "Alpha conversation only."},
+            {"summary": "Beta conversation only."},
+        ])
+        cache = {}
+
+        alpha = build_conversation_context(
+            alpha_history, client=client, cache=cache, conversation_id=101,
+            max_messages=8, summary_threshold=5,
+        )
+        beta = build_conversation_context(
+            beta_history, client=client, cache=cache, conversation_id=202,
+            max_messages=8, summary_threshold=5,
+        )
+        alpha_again = build_conversation_context(
+            alpha_history, client=client, cache=cache, conversation_id=101,
+            max_messages=8, summary_threshold=5,
+        )
+
+        self.assertIn("Alpha conversation only.", alpha[0]["content"])
+        self.assertIn("Beta conversation only.", beta[0]["content"])
+        self.assertIn("Alpha conversation only.", alpha_again[0]["content"])
+        self.assertNotIn("Beta conversation only.", alpha_again[0]["content"])
+        self.assertEqual(set(cache), {"101", "202"})
+        self.assertEqual(len(client.calls), 2)
+
     def test_cache_reuses_summary_and_preserves_new_older_messages_verbatim(self):
         history = [{"role": "user", "content": f"message-{i}"} for i in range(30)]
         client = FakeSummaryClient()

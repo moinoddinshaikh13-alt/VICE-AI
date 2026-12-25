@@ -3,6 +3,7 @@ from hashlib import sha256
 from time import monotonic
 from uuid import uuid4
 from pathlib import Path
+import re
 import json
 from . import database
 from .cancellation import EmergencyStopCoordinator
@@ -200,16 +201,36 @@ class PolicyBroker:
         safe_url = validate_public_url(url)
         return self._create("browser_read_page", safe_url, [safe_url])
 
-    def propose_browser_navigate(self, url, browser):
+    def propose_browser_navigate(self, url, browser, *, new_tab=False):
         from urllib.parse import urlparse
         from .browser import validate_public_url
         safe = validate_public_url(url)
         host = (urlparse(safe).hostname or "").lower().rstrip(".")
-        if browser.current_url and not browser.is_domain_allowed(host):
+        allowed_domains = browser.status().get("allowed_domains") or []
+        if allowed_domains and not browser.is_domain_allowed(host):
             raise PermissionError(
                 f"{host} is not on the browser session allowlist. Use /browser allow {host} first."
             )
-        return self._create("browser_navigate", safe, ["navigate", safe])
+        return self._create("browser_navigate", safe, ["new_tab" if new_tab else "navigate", safe])
+
+    def propose_browser_new_blank_tab(self):
+        return self._create("browser_tab_new", "New blank browser tab", ["new_blank"])
+
+    def propose_browser_switch_tab(self, tab_id, browser):
+        target = str(int(tab_id))
+        if not any(str(item.get("id")) == target for item in browser.list_tabs()):
+            raise PermissionError("That browser tab is no longer available.")
+        return self._create("browser_tab_activate", target, [target])
+
+    def propose_browser_close_tab(self, tab_id, browser):
+        target = str(int(tab_id))
+        tab = next((item for item in browser.list_tabs() if str(item.get("id")) == target), None)
+        if tab is None:
+            raise PermissionError("That browser tab is no longer available.")
+        return self._create(
+            "browser_tab_close", str(tab.get("title") or tab.get("url") or target),
+            [target, "vice_created" if tab.get("vice_created") else "user_tab"]
+        )
 
     def propose_browser_click(self, element_id, browser):
         item = browser.describe_element(element_id)
@@ -226,19 +247,43 @@ class PolicyBroker:
                 )
         return self._create(
             "browser_click", browser.current_url,
-            ["click", str(element_id), item.get("label", ""), item.get("href", "")]
+            ["click", str(element_id), item.get("label", ""), item.get("href", ""),
+             "approval" if item.get("requires_approval") else "safe"]
         )
 
     def propose_browser_type(self, element_id, text, browser):
         value = str(text)
         if not value or len(value) > 500:
             raise ValueError("Text must contain 1–500 characters.")
+        from .permission_policy import contains_sensitive_input
+        if contains_sensitive_input(value) or re.search(
+            r"(?:password|passcode|one[- ]time[- ]?code|otp)[^\s]{0,40}|"
+            r"\b(?:credit\s+card|card\s+number|routing\s+number|iban|swift|"
+            r"pin\s+code|security\s+code|credential|api\s+key)\b",
+            value, re.I,
+        ):
+            raise PermissionError(
+                "Sensitive values must not be entered through generic browser typing. "
+                "Use an explicitly approved contact-field action when applicable."
+            )
         item = browser.describe_element(element_id)
         if not item or not item.get("type_allowed"):
             raise PermissionError("Field is not in the latest safe text-field inventory.")
         return self._create(
             "browser_type", browser.current_url,
             ["type", str(element_id), item.get("label", ""), value]
+        )
+
+    def propose_browser_sensitive_type(self, element_id, text, browser):
+        value = str(text)
+        if not value or len(value) > 500:
+            raise ValueError("Text must contain 1–500 characters.")
+        item = browser.describe_element(element_id)
+        if not item or not item.get("sensitive_type_allowed"):
+            raise PermissionError("This contact field is not eligible for approved text entry.")
+        return self._create(
+            "browser_sensitive_type", browser.current_url,
+            ["type_sensitive", str(element_id), item.get("label", ""), value],
         )
 
     def propose_browser_search(self, element_id, text, browser):
@@ -253,12 +298,91 @@ class PolicyBroker:
             ["search", str(element_id), item.get("label", ""), value]
         )
 
+    def propose_browser_submit(self, element_id, browser):
+        item = browser.describe_element(element_id)
+        if not item or not item.get("submit_allowed"):
+            raise PermissionError("This form submit control is not eligible for approved submission.")
+        action_url = str(item.get("form_action") or "")
+        if not action_url:
+            raise PermissionError("The form destination could not be verified.")
+        return self._create(
+            "browser_submit", action_url,
+            ["submit", str(element_id), item.get("label", ""),
+             action_url, str(item.get("form_method") or "get")],
+        )
+
+    def propose_browser_select(self, element_id, value, browser):
+        selected = str(value)
+        if not selected or len(selected) > 160:
+            raise ValueError("Dropdown option must contain 1–160 characters.")
+        item = browser.describe_element(element_id)
+        if not item or not item.get("select_allowed"):
+            raise PermissionError("Dropdown is not in the latest safe selection inventory.")
+        if not any(
+            not option.get("disabled") and
+            (str(option.get("value")) == selected or str(option.get("label")) == selected)
+            for option in item.get("options", [])
+        ):
+            raise PermissionError("The requested dropdown option is not in the inspected options.")
+        return self._create(
+            "browser_select", browser.current_url,
+            ["select", str(element_id), item.get("label", ""), selected,
+             "approval" if item.get("requires_approval") else "safe"],
+        )
+
+    def propose_browser_toggle(self, element_id, checked, browser):
+        item = browser.describe_element(element_id)
+        if not item or not item.get("toggle_allowed"):
+            raise PermissionError("Checkbox or radio control is not in the latest safe inventory.")
+        desired = bool(checked)
+        if item.get("type") == "radio" and not desired:
+            raise ValueError("A radio button cannot be unchecked independently.")
+        return self._create(
+            "browser_toggle", browser.current_url,
+            ["toggle", str(element_id), item.get("label", ""), "on" if desired else "off",
+             "approval" if item.get("requires_approval") else "safe"],
+        )
+
+    def propose_browser_scroll(self, direction, amount=600, browser=None):
+        if direction not in {"up", "down", "top", "bottom"}:
+            raise ValueError("Unsupported browser scroll direction.")
+        if browser is not None and not browser.current_url:
+            raise ValueError("No active browser page is available.")
+        distance = max(100, min(1200, int(amount)))
+        return self._create(
+            "browser_scroll", browser.current_url if browser else "Current browser page",
+            [direction, str(distance)],
+        )
+
+    def propose_browser_wait(self, milliseconds, browser):
+        duration = max(250, min(10000, int(milliseconds)))
+        if not browser.current_url:
+            raise ValueError("No active browser page is available.")
+        return self._create(
+            "browser_wait", browser.current_url, [str(duration)]
+        )
+
+    def propose_browser_keypress(self, key, browser):
+        allowed = {"Tab", "Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"}
+        if key not in allowed:
+            raise ValueError("That key may submit or change data and is not available for automatic use.")
+        if not browser.current_url:
+            raise ValueError("No active browser page is available.")
+        return self._create("browser_keypress", browser.current_url, [key])
+
     def propose_browser_history(self, operation, browser):
         if operation not in {"back", "forward", "reload"}:
             raise ValueError("Unsupported browser navigation operation.")
         if not browser.current_url:
             raise ValueError("No VICE browser page is open.")
         return self._create("browser_history", browser.current_url, [operation])
+
+    def propose_browser_geolocate(self, browser):
+        if not browser.current_url:
+            raise ValueError("Open a location-aware page before requesting coordinates.")
+        return self._create(
+            "browser_geolocate", "Current browser location", ["locate"]
+        )
 
     def propose_browser_allow_domain(self, domain):
         from .browser import validate_public_url
@@ -290,7 +414,7 @@ class PolicyBroker:
         )
 
     def propose_browser_close(self):
-        return self._create("browser_close", "VICE isolated browser session", ["close"])
+        return self._create("browser_close", "Disconnect VICE from the browser extension", ["close"])
 
     def propose_create_folder(self, path_text, roots):
         target = _resolve_allowed(path_text, roots, must_exist=False)
@@ -393,18 +517,22 @@ class PolicyBroker:
             raise ValueError("Brightness must be between 0 and 100 percent.")
         return self._create("system_brightness", f"Primary display brightness {value}%", [str(value)])
 
-    def propose_window_action(self, action, title):
+    def propose_window_action(self, action, title, window_identity=None):
         if action not in {"close", "minimize", "maximize", "restore", "activate"}:
             raise ValueError("Unsupported window action.")
         query = str(title).strip()
         if not query or len(query) > 180:
             raise ValueError("A valid application name or window title is required.")
         from .system_controls import resolve_visible_window
-        identity = resolve_visible_window(query)
+        identity = resolve_visible_window(query, preferred_identity=window_identity)
         resolved_title = str(identity["title"])
         return self._create(
             "window_action", resolved_title,
-            [action, resolved_title, str(identity["hwnd"]), str(identity["pid"])]
+            [
+                action, resolved_title, str(identity["hwnd"]), str(identity["pid"]),
+                str(identity.get("process_path") or ""),
+                str(identity.get("app_user_model_id") or ""),
+            ],
         )
 
     def propose_ui_inspection(self, title):

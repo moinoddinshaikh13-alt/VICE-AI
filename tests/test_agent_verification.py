@@ -166,6 +166,29 @@ class ApplicationLaunchPostconditionTests(unittest.TestCase):
         self.assertFalse(result.verified)
         log_event.assert_called_once_with("launch-test", "unverified", result)
 
+    def test_packaged_app_launch_does_not_use_explorer_host_as_app_identity(self):
+        proposal = ActionProposal(
+            action_id="packaged-launch",
+            operation="open_application",
+            target="WhatsApp",
+            parameters=("explorer.exe", r"shell:AppsFolder\5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App"),
+            fingerprint="packaged-launch",
+            expires_at=0,
+        )
+        window = {"title": "WhatsApp", "pid": 900, "hwnd": 901}
+        with patch("vice.system_controls.snapshot_visible_windows", return_value=set()), patch(
+            "vice.system_controls.wait_for_new_application_window", return_value=window
+        ) as wait_window, patch("vice.agent.launch_application", return_value=None), patch(
+            "vice.database.log_event"
+        ):
+            result = execute_approved(proposal)
+        self.assertTrue(result.verified)
+        wait_window.assert_called_once_with(
+            set(), "WhatsApp", timeout_seconds=6.0,
+            executable_path=None, process_id=None,
+            application_user_model_id="5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App",
+        )
+
     def test_existing_window_handoff_is_reported_as_already_open(self):
         proposal = self.proposal("Notepad")
         existing = {"title": "Untitled - Notepad", "pid": 1234, "hwnd": 5678, "already_open": True}
@@ -215,12 +238,18 @@ class WindowCloseApprovalTests(unittest.TestCase):
     def test_close_window_action_uses_normal_window_adapter_and_logs_result(self):
         proposal = ActionProposal(
             action_id="window-close", operation="window_action",
-            target="Untitled - Notepad", parameters=("close", "Untitled - Notepad", "5678", "1234"),
+            target="Untitled - Notepad", parameters=("close", "Untitled - Notepad", "5678", "1234", r"C:\Apps\notepad.exe", ""),
             fingerprint="window-close-fingerprint", expires_at=0,
         )
         with patch("vice.system_controls.window_action", return_value="Window close verified for: Untitled - Notepad") as close, patch("vice.database.log_event") as log:
             result = execute_approved(proposal)
-        close.assert_called_once_with("close", "Untitled - Notepad", expected_hwnd="5678", expected_pid="1234")
+        close.assert_called_once_with(
+            "close", "Untitled - Notepad", expected_hwnd="5678", expected_pid="1234",
+            expected_process_path=r"C:\Apps\notepad.exe", expected_app_user_model_id="",
+        )
+        self.assertIsInstance(result, ActionExecutionResult)
+        self.assertEqual(result.status, ActionExecutionResult.COMPLETED_VERIFIED)
+        self.assertTrue(result.verified)
         self.assertIn("Window close verified", result)
         log.assert_called_once_with("window-close", "executed", result)
 

@@ -114,18 +114,102 @@ def send_media_key(action):
     return f"Sent Windows media key: {labels[action]}. Playback state is not independently verifiable."
 
 
-def _pyautogui():
+def _assert_mouse_failsafe_inactive(user32, point_type):
+    """Preserve PyAutoGUI's screen-corner emergency stop for native keyboard input."""
+    import ctypes
+    from ctypes import wintypes
+
+    point = point_type()
+    if not user32.GetCursorPos(ctypes.byref(point)):
+        raise DesktopControlUnavailable("VICE could not inspect the mouse pointer; keyboard input was not sent.")
+    left, top = user32.GetSystemMetrics(76), user32.GetSystemMetrics(77)
+    width, height = user32.GetSystemMetrics(78), user32.GetSystemMetrics(79)
+    corners = {
+        (left, top), (left + width - 1, top),
+        (left, top + height - 1), (left + width - 1, top + height - 1),
+    }
+    if (int(point.x), int(point.y)) in corners:
+        raise DesktopControlUnavailable("Keyboard fail-safe is active because the pointer is at a screen corner.")
+
+
+def _send_virtual_keys(keys):
+    """Send only already-allowlisted virtual-key chords through native SendInput."""
     if sys.platform != "win32":
         raise DesktopControlUnavailable("Desktop keyboard control is supported only on Windows.")
-    try:
-        import pyautogui
-    except ImportError as exc:
-        raise DesktopControlUnavailable(
-            "Optional desktop controls are not installed. Run install_desktop.bat."
-        ) from exc
-    pyautogui.FAILSAFE = True
-    pyautogui.PAUSE = 0.15
-    return pyautogui
+    import ctypes
+    from ctypes import wintypes
+
+    virtual_keys = {
+        "ctrl": 0x11, "alt": 0x12, "shift": 0x10, "win": 0x5B,
+        "esc": 0x1B, "tab": 0x09, "enter": 0x0D,
+        "c": 0x43, "v": 0x56, "x": 0x58, "a": 0x41,
+        "f": 0x46, "s": 0x53, "z": 0x5A, "y": 0x59,
+    }
+    if not keys or any(key not in virtual_keys for key in keys):
+        raise PermissionError("Keyboard shortcut contains a key outside VICE's native allowlist.")
+
+    class POINT(ctypes.Structure):
+        _fields_ = [("x", wintypes.LONG), ("y", wintypes.LONG)]
+
+    class MOUSEINPUT(ctypes.Structure):
+        _fields_ = [
+            ("dx", wintypes.LONG), ("dy", wintypes.LONG),
+            ("mouseData", wintypes.DWORD), ("dwFlags", wintypes.DWORD),
+            ("time", wintypes.DWORD), ("dwExtraInfo", ctypes.c_size_t),
+        ]
+
+    class KEYBDINPUT(ctypes.Structure):
+        _fields_ = [
+            ("wVk", wintypes.WORD), ("wScan", wintypes.WORD),
+            ("dwFlags", wintypes.DWORD), ("time", wintypes.DWORD),
+            ("dwExtraInfo", ctypes.c_size_t),
+        ]
+
+    class HARDWAREINPUT(ctypes.Structure):
+        _fields_ = [("uMsg", wintypes.DWORD), ("wParamL", wintypes.WORD), ("wParamH", wintypes.WORD)]
+
+    class INPUT_UNION(ctypes.Union):
+        _fields_ = [("mi", MOUSEINPUT), ("ki", KEYBDINPUT), ("hi", HARDWAREINPUT)]
+
+    class INPUT(ctypes.Structure):
+        _fields_ = [("type", wintypes.DWORD), ("union", INPUT_UNION)]
+
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    user32.GetCursorPos.argtypes = [ctypes.POINTER(POINT)]
+    user32.GetCursorPos.restype = wintypes.BOOL
+    user32.GetSystemMetrics.argtypes = [ctypes.c_int]
+    user32.GetSystemMetrics.restype = ctypes.c_int
+    user32.SendInput.argtypes = [wintypes.UINT, ctypes.POINTER(INPUT), ctypes.c_int]
+    user32.SendInput.restype = wintypes.UINT
+    _assert_mouse_failsafe_inactive(user32, POINT)
+
+    ordered = [virtual_keys[key] for key in keys]
+    events = (INPUT * (len(ordered) * 2))()
+    event_index = 0
+    for virtual_key in ordered:
+        events[event_index].type = 1
+        events[event_index].union.ki = KEYBDINPUT(virtual_key, 0, 0, 0, 0)
+        event_index += 1
+    for virtual_key in reversed(ordered):
+        events[event_index].type = 1
+        events[event_index].union.ki = KEYBDINPUT(virtual_key, 0, 0x0002, 0, 0)
+        event_index += 1
+
+    expected = len(events)
+    sent = int(user32.SendInput(expected, events, ctypes.sizeof(INPUT)))
+    if sent != expected:
+        # Best-effort release every key which may have been pressed before a
+        # partial SendInput failure. The outcome is reported as ambiguous.
+        releases = (INPUT * len(ordered))()
+        for index, virtual_key in enumerate(reversed(ordered)):
+            releases[index].type = 1
+            releases[index].union.ki = KEYBDINPUT(virtual_key, 0, 0x0002, 0, 0)
+        user32.SendInput(len(releases), releases, ctypes.sizeof(INPUT))
+        error = DesktopControlUnavailable(
+            f"Windows accepted only {sent}/{expected} keyboard events. Inspect the target before retrying."
+        )
+        error.may_have_side_effect = sent > 0
+        raise error
 
 
 def active_window_identity():
@@ -227,6 +311,9 @@ def _send_unicode_text(value):
     import ctypes
     from ctypes import wintypes
 
+    class POINT(ctypes.Structure):
+        _fields_ = [("x", wintypes.LONG), ("y", wintypes.LONG)]
+
     class MOUSEINPUT(ctypes.Structure):
         _fields_ = [
             ("dx", wintypes.LONG), ("dy", wintypes.LONG),
@@ -260,8 +347,13 @@ def _send_unicode_text(value):
         events[index * 2 + 1].union.ki = KEYBDINPUT(0, unit, 0x0006, 0, 0)  # UNICODE | KEYUP
 
     user32 = ctypes.WinDLL("user32", use_last_error=True)
+    user32.GetCursorPos.argtypes = [ctypes.POINTER(POINT)]
+    user32.GetCursorPos.restype = wintypes.BOOL
+    user32.GetSystemMetrics.argtypes = [ctypes.c_int]
+    user32.GetSystemMetrics.restype = ctypes.c_int
     user32.SendInput.argtypes = [wintypes.UINT, ctypes.POINTER(INPUT), ctypes.c_int]
     user32.SendInput.restype = wintypes.UINT
+    _assert_mouse_failsafe_inactive(user32, POINT)
     sent = int(user32.SendInput(len(events), events, ctypes.sizeof(INPUT)))
     if sent != len(events):
         error = ctypes.get_last_error()
@@ -283,17 +375,13 @@ def type_text(text, expected_title, cancel_event=None, *, expected_hwnd=None, ex
         expected_title, cancel_event=cancel_event,
         expected_hwnd=expected_hwnd, expected_pid=expected_pid
     )
-    gui = _pyautogui() if value.isascii() else None
     _require_active_window(
         expected_title, cancel_event=cancel_event,
         expected_hwnd=expected_hwnd, expected_pid=expected_pid
     )
     if cancel_event is not None and cancel_event.is_set():
         raise InterruptedError("Desktop action cancelled before input was sent.")
-    if gui is not None:
-        gui.write(value, interval=0.015)
-    else:
-        _send_unicode_text(value)
+    _send_unicode_text(value)
     return f"Typed {len(value)} characters into the currently focused window. No Enter key was sent."
 
 
@@ -305,15 +393,11 @@ def press_hotkey(keys, expected_title, cancel_event=None, *, expected_hwnd=None,
         expected_title, cancel_event=cancel_event,
         expected_hwnd=expected_hwnd, expected_pid=expected_pid
     )
-    gui = _pyautogui()
     _require_active_window(
         expected_title, cancel_event=cancel_event,
         expected_hwnd=expected_hwnd, expected_pid=expected_pid
     )
     if cancel_event is not None and cancel_event.is_set():
         raise InterruptedError("Desktop action cancelled before input was sent.")
-    if len(normalized) == 1:
-        gui.press(normalized[0])
-    else:
-        gui.hotkey(*normalized)
+    _send_virtual_keys(normalized)
     return "Sent approved keyboard shortcut: " + "+".join(normalized)

@@ -64,8 +64,7 @@ def build_action_failure(reason_code, *, detail="", suggestion=None, diagnostic_
     """Build a concise failure message; diagnostic details stay in local logs."""
     if diagnostic_detail:
         logging.getLogger(__name__).debug(
-            "Suppressed action diagnostic detail: %s",
-            str(diagnostic_detail)[:2000],
+            "Suppressed action diagnostic detail."
         )
     code = str(reason_code or "").strip().casefold()
     heading, default_suggestion = _FAILURES.get(
@@ -73,7 +72,7 @@ def build_action_failure(reason_code, *, detail="", suggestion=None, diagnostic_
     )
     parts = [heading]
     safe_detail = str(detail or "").strip()
-    if safe_detail:
+    if safe_detail and not _INTERNAL_DIAGNOSTIC.search(safe_detail):
         parts.append(safe_detail[:500])
     next_step = str(suggestion or default_suggestion).strip()
     if next_step:
@@ -86,6 +85,9 @@ def build_action_failure(reason_code, *, detail="", suggestion=None, diagnostic_
 # an operation and never expose proposal IDs, inventory data or executor logs.
 _INTERNAL_DIAGNOSTIC = re.compile(
     r"\b(?:action_id|proposal_id|conversation_id|task_id|hwnd|pid)\s*[:=]|"
+    r"\b(?:password|passwd|token|api[_-]?key|secret|authorization|cookie)\s*[:=]|"
+    r"\bBearer\s+\S+|https?://[^/\s:@]+:[^/@\s]+@|"
+    r"(?<![\w])(?:[A-Z]:[\\/]|\\\\|/(?:home|Users)/)|"
     r"\b0x[0-9a-f]{6,}\b|Traceback|File \".+\", line \d+",
     re.IGNORECASE,
 )
@@ -224,9 +226,10 @@ def build_voice_response(response, *, action_note="", user_request=""):
                         f"Opening {target} needs your approval. "
                         "Please review the confirmation in VICE."
                     )
-            except Exception:
-                logging.getLogger(__name__).exception(
-                    "Could not evaluate voice launch confirmation policy."
+            except Exception as exc:
+                logging.getLogger(__name__).warning(
+                    "Could not evaluate voice launch confirmation policy (%s).",
+                    type(exc).__name__,
                 )
                 return "The application launch is ready for confirmation in VICE."
 
@@ -256,9 +259,10 @@ def build_voice_response(response, *, action_note="", user_request=""):
                         f"This step needs your approval: {preview}. "
                         "Please review it in VICE before I continue."
                     )
-        except Exception:
-            logging.getLogger(__name__).exception(
-                "Could not evaluate voice task-plan confirmation policy."
+        except Exception as exc:
+            logging.getLogger(__name__).warning(
+                "Could not evaluate voice task-plan confirmation policy (%s).",
+                type(exc).__name__,
             )
             return "The requested steps are ready for review in VICE."
 
@@ -297,15 +301,14 @@ def safe_user_error(error, *, fallback="I couldn't complete that request. Please
     if "Technical detail:" in raw:
         safe_part, diagnostic_part = raw.split("Technical detail:", 1)
         logging.getLogger(__name__).debug(
-            "Suppressed user-facing technical detail: %s",
-            diagnostic_part.strip()[:2000],
+            "Suppressed user-facing technical detail."
         )
         raw = safe_part.strip()
     if (
         re.match(r"^(?:Traceback|[\w.]+(?:Error|Exception):)", raw, re.IGNORECASE)
         or _INTERNAL_DIAGNOSTIC.search(raw)
     ):
-        logging.getLogger(__name__).debug("Suppressed user-facing exception detail: %s", raw[:2000])
+        logging.getLogger(__name__).debug("Suppressed user-facing exception detail.")
         return fallback
     lowered = raw.casefold()
     if any(token in lowered for token in ("timed out", "timeout expired", "deadline exceeded")):

@@ -6,7 +6,7 @@ Persistent cookies/storage are used only after an explicit opt-in and only in
 VICE's own profile directory.
 """
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 import os
 import json
 import threading
@@ -23,6 +23,35 @@ MAX_ELEMENTS = 80
 MAX_TYPED_CHARS = 500
 NAVIGATION_TIMEOUT_MS = 15000
 ACTION_TIMEOUT_MS = 8000
+SEARCH_RESULTS_TIMEOUT_MS = 8000
+_SEARCH_ENGINE_QUERY_KEYS = {
+    "google.com": "q",
+    "bing.com": "q",
+    "duckduckgo.com": "q",
+    "youtube.com": "search_query",
+}
+_SEARCH_ENGINE_RESULT_SELECTORS = {
+    "google.com": "#search .MjjYud, #search a h3",
+    "bing.com": "#b_results .b_algo",
+    "duckduckgo.com": "[data-testid='result'], .result",
+    "youtube.com": "ytd-video-renderer, ytd-rich-item-renderer",
+}
+_HOST_REDIRECT_ALIASES = {
+    "youtube.com": frozenset({"youtube.com", "www.youtube.com"}),
+    "google.com": frozenset({
+        "google.com", "www.google.com",
+        "google.co.in", "www.google.co.in",
+        "google.co.uk", "www.google.co.uk",
+        "google.ca", "www.google.ca",
+        "google.com.au", "www.google.com.au",
+        "google.de", "www.google.de",
+        "google.fr", "www.google.fr",
+        "google.co.jp", "www.google.co.jp",
+    }),
+    "github.com": frozenset({"github.com", "www.github.com"}),
+    "bing.com": frozenset({"bing.com", "www.bing.com"}),
+    "duckduckgo.com": frozenset({"duckduckgo.com", "www.duckduckgo.com"}),
+}
 
 class BrowserAutomationError(RuntimeError):
     pass
@@ -179,7 +208,7 @@ class BrowserAutomation:
                 route.abort()
                 return
             if is_main_frame:
-                if host not in self._allowed_domains:
+                if not self.is_domain_allowed(host):
                     route.abort()
                     return
                 current = self._page.url if self._page else ""
@@ -204,6 +233,17 @@ class BrowserAutomation:
                 route.abort()
             except Exception:
                 pass
+
+    def _block_websocket(self, websocket_route):
+        """Close every page-created WebSocket before it can reach the network."""
+        self._check_cancelled()
+        # Context.route() does not provide reliable WebSocket interception.
+        # Use Playwright's dedicated route_web_socket API; do not connect the
+        # routed socket to its server-side peer.
+        websocket_route.close(
+            code=1008,
+            reason="VICE browser policy blocks WebSocket connections.",
+        )
 
     def _browser_launch_args(self):
         # Keep browser traffic on the pinned proxy and prevent non-proxied WebRTC.
@@ -281,6 +321,10 @@ class BrowserAutomation:
                 ) from exc
             raise
 
+        # Register the dedicated WebSocket route before creating or navigating
+        # any page. HTTPS CONNECT is opaque to the proxy, so this browser-level
+        # control is required in addition to the pinned public-IP proxy.
+        self._context.route_web_socket("**/*", self._block_websocket)
         self._context.route("**/*", self._guard_route)
         self._context.add_init_script("""
             (() => {
@@ -328,8 +372,54 @@ class BrowserAutomation:
     def current_url(self):
         return self._current_url
 
+    @staticmethod
+    def _host_alias_group(host):
+        normalized = str(host or "").strip().lower().rstrip(".")
+        for canonical, aliases in _HOST_REDIRECT_ALIASES.items():
+            if normalized in aliases:
+                return canonical
+        return normalized
+
     def is_domain_allowed(self, domain):
-        return str(domain).strip().lower().rstrip(".") in self._allowed_domains
+        host = str(domain).strip().lower().rstrip(".")
+        if not host:
+            return False
+        group = self._host_alias_group(host)
+        return any(self._host_alias_group(allowed) == group for allowed in self._allowed_domains)
+
+    def _verify_search_results(self, query):
+        """Verify both the exact submitted query and visible results on the final page."""
+        self._check_cancelled()
+        final_url = validate_public_url(self._page.url)
+        parsed = urlparse(final_url)
+        host = (parsed.hostname or "").lower().rstrip(".")
+        group = self._host_alias_group(host)
+        query_key = _SEARCH_ENGINE_QUERY_KEYS.get(group)
+        selectors = _SEARCH_ENGINE_RESULT_SELECTORS.get(group)
+        if not query_key or not selectors:
+            raise BrowserAutomationError(
+                "VICE cannot verify results on this unsupported search destination."
+            )
+        actual_queries = parse_qs(parsed.query, keep_blank_values=True).get(query_key, [])
+        if not actual_queries or actual_queries[0] != query:
+            raise BrowserAutomationError(
+                "The browser did not reach a results URL containing the exact requested search query."
+            )
+        try:
+            self._page.wait_for_selector(
+                selectors, state="visible", timeout=SEARCH_RESULTS_TIMEOUT_MS
+            )
+            visible_results = self._page.locator(selectors).count()
+        except Exception as exc:
+            raise BrowserAutomationError(
+                "The search page loaded, but VICE could not verify that visible results appeared."
+            ) from exc
+        if visible_results < 1:
+            raise BrowserAutomationError(
+                "The search page loaded, but no visible results were found."
+            )
+        self._check_cancelled()
+        return {"url": final_url, "result_count": visible_results}
 
     def status(self):
         self._assert_owner()
@@ -346,7 +436,7 @@ class BrowserAutomation:
         self._check_cancelled()
         safe = validate_public_url(url)
         host = (urlparse(safe).hostname or "").lower().rstrip(".")
-        if self._allowed_domains and host not in self._allowed_domains:
+        if self._allowed_domains and not self.is_domain_allowed(host):
             raise BrowserAutomationError(
                 f"{host} is not on this browser session's domain allowlist. "
                 f"Approve /browser allow {host} first."
@@ -365,16 +455,56 @@ class BrowserAutomation:
         finally:
             self._approved_navigation = False
         self._check_cancelled()
+        final_url = validate_public_url(self._page.url)
+        final_host = (urlparse(final_url).hostname or "").lower().rstrip(".")
+        if (
+            not self.is_domain_allowed(final_host)
+            or self._host_alias_group(final_host) != self._host_alias_group(host)
+        ):
+            raise BrowserAutomationError(
+                "The browser redirected away from the requested website's approved hostname group."
+            )
+        if response is not None and int(response.status) >= 400:
+            raise BrowserAutomationError(
+                f"The requested page returned HTTP {int(response.status)}; navigation was not verified."
+            )
+        final_parsed = urlparse(final_url)
+        final_group = self._host_alias_group(final_parsed.hostname or "")
+        search_key = _SEARCH_ENGINE_QUERY_KEYS.get(final_group)
+        search_values = parse_qs(final_parsed.query, keep_blank_values=True).get(search_key, []) if search_key else []
+        search_verification = (
+            self._verify_search_results(search_values[0])
+            if search_values else None
+        )
         self._inventory.clear()
         self._typed_data_entered = False
-        self._current_url = self._page.url
+        self._current_url = final_url
         title = self._page.title()[:300]
-        return {
-            "url": self._page.url,
+        requested_parsed = urlparse(safe)
+        requested_query = parse_qs(requested_parsed.query, keep_blank_values=True)
+        final_query = parse_qs(final_parsed.query, keep_blank_values=True)
+        query_preserved = all(
+            all(value in final_query.get(key, []) for value in values)
+            for key, values in requested_query.items()
+        )
+        destination_verified = (
+            final_group == self._host_alias_group(host)
+            and requested_parsed.path.rstrip("/") == final_parsed.path.rstrip("/")
+            and query_preserved
+        )
+        result = {
+            "url": final_url,
             "title": title,
             "status": response.status if response else None,
             "message": "Page loaded in VICE's isolated browser context.",
+            "destination_verified": destination_verified,
         }
+        if search_verification is not None:
+            result.update({
+                "query_verified": True,
+                "result_count": search_verification["result_count"],
+            })
+        return result
 
     def inspect_optional(self):
         self._assert_owner()
@@ -420,12 +550,12 @@ class BrowserAutomation:
               const typeAllowed = !risky && !sensitive && !el.readOnly &&
                 ((tag === 'input' && ['text','search'].includes(type)) || tag === 'textarea');
               const host = location.hostname.toLowerCase();
-              const searchHost = ['google.com','www.google.com','bing.com','www.bing.com','duckduckgo.com','www.duckduckgo.com'].includes(host);
+              const searchHost = ['google.com','www.google.com','google.co.in','www.google.co.in','google.co.uk','www.google.co.uk','google.ca','www.google.ca','google.com.au','www.google.com.au','google.de','www.google.de','google.fr','www.google.fr','google.co.jp','www.google.co.jp','youtube.com','www.youtube.com','bing.com','www.bing.com','duckduckgo.com','www.duckduckgo.com'].includes(host);
               const form = el.closest('form');
               let formAction = null;
               try { formAction = form ? new URL(form.getAttribute('action') || location.href, location.href) : null; } catch (_) {}
               const searchAllowed = typeAllowed && tag === 'input' && searchHost &&
-                ['q','query'].includes(name.toLowerCase()) && form &&
+                ['q','query','search_query'].includes(name.toLowerCase()) && form &&
                 (form.method || 'get').toLowerCase() === 'get' &&
                 formAction && formAction.origin === location.origin;
               return {
@@ -466,13 +596,13 @@ class BrowserAutomation:
           const safeButton = /^(menu|search|show more|show less|expand|collapse|next|previous|prev|filter|sort|refresh|open menu|close menu|view details|tab|tabs)$/i.test(label.trim());
           const sensitive = /password|pass|secret|token|auth|otp|code|email|e-mail|phone|mobile|card|cvv|cvc|ssn|bank|account|address|payment|user.?name/i.test(label + ' ' + name);
           const host = location.hostname.toLowerCase();
-          const searchHost = ['google.com','www.google.com','bing.com','www.bing.com','duckduckgo.com','www.duckduckgo.com'].includes(host);
+          const searchHost = ['google.com','www.google.com','google.co.in','www.google.co.in','google.co.uk','www.google.co.uk','google.ca','www.google.ca','google.com.au','www.google.com.au','google.de','www.google.de','google.fr','www.google.fr','google.co.jp','www.google.co.jp','youtube.com','www.youtube.com','bing.com','www.bing.com','duckduckgo.com','www.duckduckgo.com'].includes(host);
           const form = el.closest('form');
           let formAction = null;
           try { formAction = form ? new URL(form.getAttribute('action') || location.href, location.href) : null; } catch (_) {}
           const searchAllowed = tag === 'input' && ['text','search'].includes(type) &&
             !risky && !sensitive && !el.readOnly && searchHost &&
-            ['q','query'].includes(name.toLowerCase()) && form &&
+            ['q','query','search_query'].includes(name.toLowerCase()) && form &&
             (form.method || 'get').toLowerCase() === 'get' &&
             formAction && formAction.origin === location.origin;
           const visible = (() => {
@@ -528,7 +658,7 @@ class BrowserAutomation:
         if expected_href:
             safe = validate_public_url(expected_href)
             host = (urlparse(safe).hostname or "").lower().rstrip(".")
-            if host not in self._allowed_domains:
+            if not self.is_domain_allowed(host):
                 raise BrowserAutomationError(f"{host} is not allowed. Approve /browser allow {host} first.")
         locator = self._page.locator(f'[data-vice-element-id="{str(element_id)}"]')
         if locator.count() != 1 or not locator.is_visible() or locator.is_disabled():
@@ -550,9 +680,25 @@ class BrowserAutomation:
                 pass
         finally:
             self._approved_navigation = False
+        final_url = validate_public_url(self._page.url)
+        destination_verified = False
+        if expected_href:
+            expected = urlparse(validate_public_url(expected_href))
+            actual = urlparse(final_url)
+            destination_verified = (
+                self._host_alias_group(expected.hostname or "")
+                == self._host_alias_group(actual.hostname or "")
+                and expected.path.rstrip("/") == actual.path.rstrip("/")
+                and expected.query == actual.query
+            )
         self._inventory.clear()
-        self._current_url = self._page.url
-        return {"url": self._page.url, "title": self._page.title()[:300]}
+        self._current_url = final_url
+        return {
+            "url": final_url,
+            "title": self._page.title()[:300],
+            "destination_verified": destination_verified,
+            "navigation_attempted": bool(expected_href),
+        }
 
     def type_text(self, element_id, expected_label, text):
         self._assert_owner()
@@ -599,6 +745,7 @@ class BrowserAutomation:
         live = self._live_descriptor(locator)
         if not live.get("search_allowed") or live.get("label") != expected_label:
             raise BrowserAutomationError("The live search field no longer meets VICE's search-only rules.")
+        source_group = self._host_alias_group(urlparse(self._current_url).hostname or "")
         form = locator.locator("xpath=ancestor::form[1]")
         if form.count() != 1:
             raise BrowserAutomationError("Search form is no longer available.")
@@ -612,11 +759,21 @@ class BrowserAutomation:
         finally:
             self._approved_navigation = False
         self._check_cancelled()
+        verification = self._verify_search_results(value)
+        final_group = self._host_alias_group(urlparse(verification["url"]).hostname or "")
+        if final_group != source_group:
+            raise BrowserAutomationError("The search form redirected to a different search provider.")
         self._navigation_count += 1
         self._inventory.clear()
         self._typed_data_entered = False
-        self._current_url = self._page.url
-        return {"url": self._page.url, "title": self._page.title()[:300]}
+        self._current_url = verification["url"]
+        return {
+            "url": verification["url"],
+            "title": self._page.title()[:300],
+            "result_count": verification["result_count"],
+            "query_verified": True,
+            "destination_verified": True,
+        }
 
     def history(self, operation):
         self._assert_owner()
@@ -629,23 +786,36 @@ class BrowserAutomation:
             raise BrowserAutomationError("The page changed after approval was prepared. Request the navigation action again.")
         if self._navigation_count >= MAX_NAVIGATIONS:
             raise BrowserAutomationError("Browser session navigation limit reached. Close and start a new session.")
+        previous_url = self._page.url
         self._approved_navigation = True
         try:
             if operation == "back":
-                self._page.go_back(wait_until="domcontentloaded", timeout=NAVIGATION_TIMEOUT_MS)
+                response = self._page.go_back(wait_until="domcontentloaded", timeout=NAVIGATION_TIMEOUT_MS)
             elif operation == "forward":
-                self._page.go_forward(wait_until="domcontentloaded", timeout=NAVIGATION_TIMEOUT_MS)
+                response = self._page.go_forward(wait_until="domcontentloaded", timeout=NAVIGATION_TIMEOUT_MS)
             elif operation == "reload":
-                self._page.reload(wait_until="domcontentloaded", timeout=NAVIGATION_TIMEOUT_MS)
+                response = self._page.reload(wait_until="domcontentloaded", timeout=NAVIGATION_TIMEOUT_MS)
             else:
                 raise BrowserAutomationError("Unsupported browser navigation operation.")
         finally:
             self._approved_navigation = False
         self._check_cancelled()
+        if response is not None and int(response.status) >= 400:
+            raise BrowserAutomationError(
+                f"The browser history destination returned HTTP {int(response.status)}."
+            )
+        final_url = validate_public_url(self._page.url)
+        final_host = (urlparse(final_url).hostname or "").lower().rstrip(".")
+        if not self.is_domain_allowed(final_host):
+            raise BrowserAutomationError("Browser history moved to a domain outside the approved allowlist.")
         self._navigation_count += 1
         self._inventory.clear()
-        self._current_url = self._page.url
-        return {"url": self._page.url, "title": self._page.title()[:300]}
+        self._current_url = final_url
+        return {
+            "url": final_url,
+            "title": self._page.title()[:300],
+            "destination_verified": operation == "reload" or final_url != previous_url,
+        }
 
     def set_persistence(self, enabled):
         self._assert_owner()

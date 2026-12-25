@@ -101,6 +101,24 @@ class ConversationTitleTests(unittest.TestCase):
         self.assertEqual([item["content"] for item in messages], ["Keep this original message"])
         self.assertIsNone(database.get_conversation_summary(conversation_id))
 
+    def test_first_message_does_not_overwrite_a_manually_named_empty_chat(self):
+        conversation_id = database.create_conversation("My VICE architecture notes")
+        database.add_message("user", "Please keep this conversation title.", conversation_id)
+        conversation = next(
+            item for item in database.list_conversations()
+            if item["id"] == conversation_id
+        )
+        self.assertEqual(conversation["title"], "My VICE architecture notes")
+
+    def test_default_new_chat_title_is_still_generated_from_first_message(self):
+        conversation_id = database.create_conversation()
+        database.add_message("user", "Discuss memory retrieval.", conversation_id)
+        conversation = next(
+            item for item in database.list_conversations()
+            if item["id"] == conversation_id
+        )
+        self.assertEqual(conversation["title"], "Discuss memory retrieval.")
+
     def test_first_multiline_user_message_creates_single_line_chat_title(self):
         conversation_id = database.create_conversation()
         database.add_message(

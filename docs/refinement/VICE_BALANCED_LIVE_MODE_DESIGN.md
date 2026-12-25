@@ -200,3 +200,94 @@ These are starting defaults, not measured performance claims. Respect existing c
 ## 13. Completion criteria
 
 Balanced Live Mode is complete only when implementation, automated regression tests, fast and comprehensive CI, and HP Victus physical acceptance all pass. Until then it remains a design/implementation workstream and must not be marked complete in the master tracker.
+
+
+## 14. VICE RESET decision D-001 — conversational turns inside an active session (2026-12-21)
+
+The first-pass VICE RESET audit found that the deterministic intent gate only forwarded imperatives, questions and known follow-ups. Ordinary multi-word statements were classified as `BACKGROUND` and silently discarded, even after the user had explicitly activated Live Mode with the wake word.
+
+For the first correction, an active wake-word session is treated as an explicit bounded conversation:
+- Empty/very short noise-like input and explicit session-close phrases retain their existing handling.
+- Clear commands, questions and contextual follow-ups retain their existing categories.
+- Other substantive multi-word utterances are classified as `CONVERSATION` and passed through the same existing Chat/Voice broker path.
+- This classification does **not** produce tool arguments, grant permission or bypass the task planner/PolicyBroker. Ordinary statements such as “I'm exhausted today” do not match the action-request gate and fall through to normal local conversation.
+- A spoken imperative may still be treated as a command as it was before this change; existing target validation, approval and execution verification remain authoritative.
+
+This intentionally favours natural interaction after an explicit wake event over silently ignoring every non-imperative statement. It may cause VICE to answer some nearby speech during the active session; the session remains bounded by its inactivity timeout and can be ended explicitly. The change does not claim speaker identification or perfect background-speech rejection.
+
+### Automated regression coverage added
+- A substantive statement is classified as `CONVERSATION`.
+- A short noise-like utterance remains `BACKGROUND` and does not enter response state.
+- A conversation statement enters the Live Session response state.
+- The supplied UI dispatches a natural statement through the existing shared command path.
+- The broker routes “I'm exhausted today” to ordinary conversation without invoking `NaturalLanguageTaskPlanner`.
+
+### Validation status — updated 21 December 2026
+Fast Validation Run #422 (ID `50838726348`) passed both jobs, including the complete Python regression suite/compilation and Sherpa real-model keyword/acoustic smoke. Comprehensive Validation Run #2185 (ID `50838750908`) passed 13/13 jobs on `7cb7b810b20494d008698ed69a5ff6da0ea38d3c`, including Windows clean-install/package smoke. This validates the automated code contracts on that code-bearing commit; physical HP Victus testing remains required.
+
+
+## 15. VICE RESET decision D-002 — separate spoken and written presentation (2026-12-21)
+
+The audit confirmed that voice requests used the same model response as Chat and that `build_voice_response()` mainly applies action/approval/diagnostic safety checks and text cleanup. It does not create a shorter spoken response. The UI streams generated text to the display, but TTS starts after the complete response is available.
+
+The first presentation correction adds an explicit runtime output-surface marker:
+- Chat caller supplies `VICE_OUTPUT_SURFACE: CHAT`.
+- Voice caller supplies `VICE_OUTPUT_SURFACE: VOICE`.
+- `OllamaManager._system_prompt()` appends a surface-specific presentation policy after the authoritative runtime facts.
+- Voice defaults to one to three short spoken sentences for simple turns; complex or explicitly detailed requests retain needed explanation.
+- Material caveats, uncertainty, approval requests and verified action outcomes must never be removed for brevity.
+- Chat retains readable written formatting and sufficient detail.
+- Quick/Auto/Think remains an inference/model-routing choice, not an output-surface setting.
+- No second summarization model call or JSON mode was introduced, so the existing streaming path and first-token behaviour are preserved.
+
+This is a prompt-level presentation change, not a claim that Piper/Windows TTS has become more expressive or that voice barge-in is implemented. Physical listening tests are still required to assess prosody, pacing and perceived naturalness.
+
+### Research basis
+Ollama's official Chat API documents streaming and structured output support. We chose a single-pass surface-specific system policy first to avoid an additional inference call and preserve incremental text streaming. Structured dual-output generation remains an alternative only if measured tests show that the one-pass approach is insufficient:
+- https://github.com/ollama/ollama/blob/main/docs/api.md
+
+### Automated regression coverage added
+- Voice surface prompt contains concise spoken-response rules and preserves caveats.
+- Chat surface prompt retains written formatting rules and does not receive voice-only instructions.
+- Both UI callers set the correct surface marker.
+- Conversational prompt guidance now requires semantic consistency with presentation adapted to the active surface.
+
+### Validation status — updated 21 December 2026
+Fast Validation Run #422 passed both jobs and Comprehensive Validation Run #2185 passed 13/13 jobs on the code-bearing commit `7cb7b810b20494d008698ed69a5ff6da0ea38d3c`. Automated tests and cross-platform/package CI passed; this does not establish voice naturalness, prosody or interruption on the HP Victus. Physical listening and latency measurements remain outstanding.
+
+
+## 16. VICE RESET decision D-003 — expose the existing continuous-session preference
+
+The audit found that continuous Live Mode is not the default and is not exposed by a visible UI setting:
+- Config migration adds `live_mode_enabled: false` for installations without an explicit value.
+- When false, a wake-word event runs one command and restarts the wake listener afterward.
+- When true, one wake word begins the bounded Live Session, which listens for the next conversational turn after each response until idle timeout or explicit stop.
+
+The correction should:
+- Add a clear persisted “Continue conversation after one wake word” checkbox in Voice & Speech settings.
+- Show a concise explanation of the local bounded session and its inactivity timeout.
+- Preserve the existing config value; do not silently turn continuous microphone capture on for installations that have it disabled.
+- When enabled, one wake phrase starts the Live Session; when disabled, one-shot wake behaviour remains.
+- Expose the setting in runtime facts so VICE can explain its current mode accurately.
+- Keep explicit stop, idle timeout, approval pause, Emergency Stop and microphone ownership semantics intact.
+- Make short social turns (Hi, Hello, Thanks, Okay, Wow) eligible conversation turns while keeping empty/noise-like utterances ignored.
+- Do not claim full-duplex barge-in; it remains unsupported.
+
+This is a UI/integration correction to an existing opt-in capability, not a new audio engine. It should be validated with both setting states, persistence across restart and actual wake-word use on Windows.
+
+
+### D-003 implementation record — 21 December 2026
+
+Implemented on `vice-reset`:
+- Voice & Speech settings now exposes “Continue conversation after one wake word”.
+- The toggle persists `live_mode_enabled` with the existing config API and preserves the stored value; it does not silently change a user's opt-in preference.
+- Enabling creates the bounded `BalancedLiveSession`; disabling an active session ends it and restores wake listening when appropriate.
+- Runtime facts expose enabled/active state; the UI status and wake-word tooltip explain the inactivity timeout and that voice barge-in is not available yet.
+- Short greetings/acknowledgements are accepted as conversation while short noise remains ignored.
+
+Tests were added for state persistence, session timeout configuration, disabling an active session, save-failure rollback and short social turns. Fast validation is running; comprehensive validation and physical Windows acceptance are still required.
+
+
+### D-003 implementation validation — updated 21 December 2026
+
+The visible Live Conversation setting and short social-turn handling are implemented on `vice-reset`. Fast Validation Run #422 passed both jobs; Comprehensive Validation Run #2185 passed 13/13 jobs on code-bearing commit `7cb7b810b20494d008698ed69a5ff6da0ea38d3c`. The regression suite includes persistence, bounded timeout, disable-active-session, save-failure rollback, runtime facts and short social turns. Physical HP Victus validation is still required for actual wake handoff, repeated turns, timeout and microphone recovery. Voice-triggered barge-in remains unsupported.

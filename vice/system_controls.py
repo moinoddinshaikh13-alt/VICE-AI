@@ -90,6 +90,8 @@ def _native_window_api():
     user32.GetWindowTextLengthW.restype = ctypes.c_int
     user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
     user32.GetWindowTextW.restype = ctypes.c_int
+    user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    user32.GetClassNameW.restype = ctypes.c_int
     user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
     user32.GetWindowThreadProcessId.restype = wintypes.DWORD
     user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
@@ -120,8 +122,6 @@ def _process_image_path(process_id):
             wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)
         ]
         kernel32.QueryFullProcessImageNameW.restype = wintypes.BOOL
-        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
-        kernel32.CloseHandle.restype = wintypes.BOOL
         handle = kernel32.OpenProcess(0x1000, False, int(process_id))
         if not handle:
             return None
@@ -131,6 +131,40 @@ def _process_image_path(process_id):
             if not kernel32.QueryFullProcessImageNameW(handle, 0, buffer, ctypes.byref(size)):
                 return None
             return str(buffer.value) or None
+        finally:
+            kernel32.CloseHandle(handle)
+    except Exception:
+        return None
+
+
+def _process_application_user_model_id(process_id):
+    """Read a packaged process AUMID with query-only rights when Windows exposes it."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        getter = getattr(kernel32, "GetApplicationUserModelId", None)
+        if getter is None:
+            return None
+        kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel32.CloseHandle.restype = wintypes.BOOL
+        getter.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.UINT), wintypes.LPWSTR]
+        getter.restype = wintypes.LONG
+        handle = kernel32.OpenProcess(0x1000, False, int(process_id))
+        if not handle:
+            return None
+        try:
+            length = wintypes.UINT(0)
+            status = getter(handle, ctypes.byref(length), None)
+            if status not in (122, 234) or not 1 <= int(length.value) <= 1024:
+                return None
+            buffer = ctypes.create_unicode_buffer(int(length.value))
+            status = getter(handle, ctypes.byref(length), buffer)
+            if status != 0:
+                return None
+            return str(buffer.value).strip() or None
         finally:
             kernel32.CloseHandle(handle)
     except Exception:
@@ -153,10 +187,18 @@ def _native_window_identity(hwnd, user32):
     if not buffer.value or not int(process_id.value):
         return None
     image_path = _process_image_path(int(process_id.value))
+    class_buffer = ctypes.create_unicode_buffer(256)
+    try:
+        user32.GetClassNameW(hwnd, class_buffer, len(class_buffer))
+        class_name = str(class_buffer.value or "")
+    except Exception:
+        class_name = ""
     return {
         "title": str(buffer.value), "hwnd": int(hwnd), "pid": int(process_id.value),
         "process_path": image_path,
         "process_name": ntpath.basename(image_path) if image_path else None,
+        "app_user_model_id": _process_application_user_model_id(int(process_id.value)),
+        "class_name": class_name,
     }
 
 
@@ -209,13 +251,19 @@ def _window_matches_query(item, query):
     )
 
 
-def _application_executable_match(item, executable_path=None, process_id=None):
+def _application_executable_match(
+    item, executable_path=None, process_id=None, application_user_model_id=None
+):
     if process_id is not None:
         try:
             if int(item.get("pid", -1)) == int(process_id):
                 return True
         except (TypeError, ValueError):
             pass
+    expected_aumid = str(application_user_model_id or "").strip()
+    actual_aumid = str(item.get("app_user_model_id") or "").strip()
+    if expected_aumid and actual_aumid:
+        return expected_aumid.casefold() == actual_aumid.casefold()
     expected_path = str(executable_path or "").strip()
     if not expected_path or ntpath.splitext(expected_path)[1].casefold() != ".exe":
         return False
@@ -231,7 +279,8 @@ def _application_executable_match(item, executable_path=None, process_id=None):
 
 
 def wait_for_new_application_window(
-    before, app_name, timeout_seconds=6.0, *, executable_path=None, process_id=None
+    before, app_name, timeout_seconds=6.0, *, executable_path=None, process_id=None,
+    application_user_model_id=None
 ):
     """Detect a new app window, or a verified existing-window handoff by executable identity."""
     if before is None:
@@ -250,12 +299,27 @@ def wait_for_new_application_window(
         for item in current:
             identity = (int(item["hwnd"]), int(item["pid"]), str(item["title"]))
             executable_match = _application_executable_match(
-                item, executable_path=executable_path, process_id=process_id
+                item, executable_path=executable_path, process_id=process_id,
+                application_user_model_id=application_user_model_id,
             )
             title_tokens = set(re.findall(r"[a-z0-9]+", identity[2].casefold()))
-            title_match = bool(expected and expected.intersection(title_tokens))
+            # Require every meaningful app-name token in the title. A single
+            # shared word (for example "Control" in an unrelated dialog) is
+            # not enough evidence to associate a window with this launch.
+            expected_aumid = str(application_user_model_id or "").strip()
+            actual_aumid = str(item.get("app_user_model_id") or "").strip()
+            aumid_conflict = bool(
+                expected_aumid and actual_aumid
+                and expected_aumid.casefold() != actual_aumid.casefold()
+            )
+            title_match = bool(
+                expected and expected.issubset(title_tokens) and not aumid_conflict
+            )
             if identity in before:
-                if executable_match:
+                # Reusing an already-running app is common for packaged apps
+                # and shell handoffs. A complete app-name token match is
+                # acceptable evidence; a partial shared word is not.
+                if executable_match or title_match:
                     existing_matches.append(item)
                 continue
             if executable_match or title_match:
@@ -273,12 +337,43 @@ def wait_for_new_application_window(
         time.sleep(0.15)
 
 
-def resolve_visible_window(query):
-    """Resolve an app name or partial title to one live HWND/PID; refuse ambiguity."""
+def resolve_visible_window(query, preferred_identity=None):
+    """Resolve one live window, optionally using a previously verified exact identity."""
     value = str(query or "").strip()
     if not value:
         raise ValueError("A visible application name or window title is required.")
     windows = list_visible_windows()
+    if isinstance(preferred_identity, dict):
+        try:
+            expected_hwnd = int(preferred_identity["hwnd"])
+            expected_pid = int(preferred_identity["pid"])
+        except (KeyError, TypeError, ValueError):
+            raise RuntimeError("The saved recent-window identity is incomplete; ask the user to choose a window.")
+        matches = [
+            item for item in windows
+            if int(item.get("hwnd", -1)) == expected_hwnd
+            and int(item.get("pid", -1)) == expected_pid
+            and str(item.get("title") or "").casefold()
+            == str(preferred_identity.get("title") or "").casefold()
+        ]
+        if len(matches) != 1:
+            raise RuntimeError("The saved recent window is no longer available; ask the user to choose a window.")
+        live = matches[0]
+        expected_path = str(preferred_identity.get("process_path") or "").strip()
+        expected_aumid = str(preferred_identity.get("app_user_model_id") or "").strip()
+        live_path = str(live.get("process_path") or "").strip()
+        if expected_path and (
+            not live_path
+            or ntpath.normcase(ntpath.normpath(live_path))
+            != ntpath.normcase(ntpath.normpath(expected_path))
+        ):
+            raise RuntimeError("The recent window now belongs to a different executable; no action was prepared.")
+        live_aumid = str(live.get("app_user_model_id") or "").strip()
+        if expected_aumid and (
+            not live_aumid or live_aumid.casefold() != expected_aumid.casefold()
+        ):
+            raise RuntimeError("The recent window now belongs to a different packaged app; no action was prepared.")
+        return live
     exact = [item for item in windows if str(item.get("title") or "").casefold() == value.casefold()]
     matches = exact if exact else [item for item in windows if _window_matches_query(item, value)]
     if not matches:
@@ -294,7 +389,62 @@ def resolve_visible_window(query):
     return matches[0]
 
 
-def _native_window_action(action, title, verification_timeout=2.0, expected_hwnd=None, expected_pid=None):
+def _matches_approved_window_identity(
+    live_identity, hwnd, title, expected_hwnd, expected_pid,
+    expected_process_path=None, expected_app_user_model_id=None,
+):
+    """Fail closed if a reused HWND/PID no longer belongs to the approved app."""
+    if live_identity is None:
+        return False
+    try:
+        if (
+            int(hwnd) != int(expected_hwnd)
+            or int(live_identity.get("pid", -1)) != int(expected_pid)
+            or str(live_identity.get("title") or "") != str(title)
+        ):
+            return False
+    except (TypeError, ValueError):
+        return False
+    expected_path = str(expected_process_path or "").strip()
+    expected_aumid = str(expected_app_user_model_id or "").strip()
+    live_path = str(live_identity.get("process_path") or "").strip()
+    live_aumid = str(live_identity.get("app_user_model_id") or "").strip()
+    if expected_path:
+        if not live_path or ntpath.normcase(ntpath.normpath(expected_path)) != ntpath.normcase(ntpath.normpath(live_path)):
+            return False
+    if expected_aumid:
+        if not live_aumid or expected_aumid.casefold() != live_aumid.casefold():
+            return False
+    return True
+
+
+def _select_exact_window_handle(matches, expected_hwnd=None):
+    candidates = list(matches or ())
+    if expected_hwnd is not None:
+        try:
+            candidates = [item for item in candidates if int(item) == int(expected_hwnd)]
+        except (TypeError, ValueError):
+            candidates = []
+    if len(candidates) != 1:
+        raise RuntimeError("The exact approved visible window is not uniquely available.")
+    return candidates[0]
+
+
+def _is_close_confirmation_window(item):
+    if not isinstance(item, dict):
+        return False
+    if str(item.get("class_name") or "") == "#32770":
+        return True
+    return bool(re.search(
+        r"\b(save|confirm|discard|unsaved|changes|overwrite)\b",
+        str(item.get("title") or ""), re.I,
+    ))
+
+
+def _native_window_action(
+    action, title, verification_timeout=2.0, expected_hwnd=None, expected_pid=None,
+    expected_process_path=None, expected_app_user_model_id=None,
+):
     """Control a uniquely titled visible window using native Win32 APIs.
 
     This avoids making a third-party pygetwindow installation a hard
@@ -320,9 +470,10 @@ def _native_window_action(action, title, verification_timeout=2.0, expected_hwnd
 
     if not user32.EnumWindows(collect, 0):
         raise RuntimeError("Windows could not enumerate top-level windows.")
-    if len(matches) != 1:
-        raise RuntimeError("The exact approved visible window is not uniquely available.")
-    hwnd = matches[0]
+    # Identical titles are common (for example, two untitled Notepad windows).
+    # When an approval includes HWND, select that exact handle rather than
+    # rejecting or guessing among otherwise identical titles.
+    hwnd = _select_exact_window_handle(matches, expected_hwnd)
     live_identity = _native_window_identity(hwnd, user32)
     if expected_hwnd is not None or expected_pid is not None:
         try:
@@ -330,9 +481,11 @@ def _native_window_action(action, title, verification_timeout=2.0, expected_hwnd
             expected_pid = int(expected_pid)
         except (TypeError, ValueError) as exc:
             raise PermissionError("Approved window identity is invalid.") from exc
-        if (live_identity is None or int(hwnd) != expected_hwnd
-                or live_identity["pid"] != expected_pid
-                or live_identity["title"] != title):
+        if not _matches_approved_window_identity(
+            live_identity, hwnd, title, expected_hwnd, expected_pid,
+            expected_process_path=expected_process_path,
+            expected_app_user_model_id=expected_app_user_model_id,
+        ):
             raise PermissionError(
                 "The approved window identity changed or became stale. No window action was sent."
             )
@@ -351,6 +504,25 @@ def _native_window_action(action, title, verification_timeout=2.0, expected_hwnd
     while True:
         if action == "close":
             verified = not bool(user32.IsWindow(hwnd))
+            if verified:
+                # Some applications replace the document window with a modal
+                # save/confirmation dialog. Do not report a clean close while
+                # a newly visible confirmation owned by the same process waits.
+                try:
+                    remaining = [
+                        item for item in list_visible_windows()
+                        if int(item.get("pid", -1)) == int(expected_pid or live_identity["pid"])
+                        and int(item.get("hwnd", -1)) != int(hwnd)
+                    ]
+                except Exception:
+                    remaining = []
+                prompts = [item for item in remaining if _is_close_confirmation_window(item)]
+                if prompts:
+                    prompt = str(prompts[0].get("title") or "a confirmation dialog")[:160]
+                    raise RuntimeError(
+                        f"'{title}' is waiting for {prompt}. VICE did not force-close the application; "
+                        "resolve the prompt and ask again."
+                    )
         elif action == "minimize":
             verified = bool(user32.IsIconic(hwnd))
         elif action == "maximize":
@@ -401,7 +573,10 @@ def _wait_for_window_action(window, action, pygetwindow, timeout_seconds=2.0):
         time.sleep(0.1)
 
 
-def window_action(action, title, verification_timeout=2.0, expected_hwnd=None, expected_pid=None):
+def window_action(
+    action, title, verification_timeout=2.0, expected_hwnd=None, expected_pid=None,
+    expected_process_path=None, expected_app_user_model_id=None,
+):
     allowed = {"minimize", "maximize", "restore", "activate", "close"}
     if action not in allowed:
         raise ValueError("Only close, minimize, maximize, restore and activate are supported.")
@@ -413,6 +588,8 @@ def window_action(action, title, verification_timeout=2.0, expected_hwnd=None, e
         return _native_window_action(
             action, title, verification_timeout,
             expected_hwnd=expected_hwnd, expected_pid=expected_pid,
+            expected_process_path=expected_process_path,
+            expected_app_user_model_id=expected_app_user_model_id,
         )
 
     # Keep the adapter for non-Windows development and existing test doubles.

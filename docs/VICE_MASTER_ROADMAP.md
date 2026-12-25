@@ -43,8 +43,8 @@ This document preserves the user's canonical 10-phase roadmap. The detailed chec
 ## Canonical 10-phase roadmap — source of truth
 
 1. **Repairs, bug fixes, security and regression** — [~] source fixes and automated regression are substantially advanced; physical Windows GUI/audio acceptance and independent security review remain.
-2. **ChatGPT-level conversational intelligence** — [~] local streaming, context handling and follow-up foundations exist; broader conversation quality, long-history summaries and adversarial acceptance remain.
-3. **Quick / Think / Auto** — [~] mode routing, model selection and Ollama think flags have automated coverage; real-model latency, VRAM and quality acceptance on the HP Victus remain.
+2. **ChatGPT-level conversational intelligence** — [x] implementation milestone complete on `feature/phase2-conversation-quality`; final-head fast/full CI passed. [TESTING PENDING] Local default/fallback model comparison, manual quality review and target-device conversation/voice acceptance remain explicitly pending.
+3. **Quick / Think / Auto** — [NEXT PHASE] Continue with mode-routing, model-selection and Ollama think behavior; retain real-model latency, VRAM and quality acceptance on the HP Victus as required testing gates.
 4. **Complete voice-first experience** — [~] local wake word, ASR providers, VAD, TTS and clipboard dictation are integrated; continuous streaming, partial transcripts, barge-in and lifecycle integration remain incomplete, with physical microphone testing outstanding.
 5. **VICE self-control and internal interface** — [~] internal commands, chat lifecycle and settings/mode controls exist; complete workspace/panel navigation, permission dashboard and verified self-state reporting remain.
 6. **Advanced computer control** — [~] application discovery/launch, browser automation, Windows controls and file operations have foundations; shortcut-target validation, comprehensive postconditions and physical Windows acceptance remain.
@@ -72,7 +72,7 @@ The repository audit sections below retain their existing detailed checklists. T
 
 **Verification boundary (validated at `668287f7`):** the integrated branch includes the Playwright DNS-pinning proxy, Windows UI/app-launch work, Qwen3-ASR/Parakeet/Faster-Whisper ASR routing, Sherpa-ONNX wake-word detection with Vosk wake-word compatibility, Core Audio default endpoint resolution, exact PortAudio/WASAPI endpoint-ID mapping, wake-word/PTT endpoint-change recovery, Silero VAD with adaptive RMS fallback, expanded app inventory and mouse-wheel routing. The latest full matrix run #1386 passed 13/13 on `668287f7`; it includes the updated application-label filtering, Explorer launch handling, version-aware tar extraction filter, and Node 24-compatible GitHub Actions. Target-PC GUI/audio acceptance, physical Android testing and independent security review remain separate gates.
 
-**Completion rule:** do not mark a whole phase complete until all required implementation, automated tests, target-device checks, security gates and documented acceptance criteria for that phase pass.
+**Completion rule:** distinguish implementation completion from final testing/acceptance. A phase may be marked `IMPLEMENTATION COMPLETE — TESTING PENDING` when its repository work and hosted CI are complete, but must not be described as fully tested or production-accepted until target-device, model-quality and applicable security acceptance gates pass.
 
 ---
 

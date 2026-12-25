@@ -70,6 +70,7 @@ class BackupRestoreTests(unittest.TestCase):
         self.assertIn("conversation_summaries", tables)
         self.assertIn("battery_samples", tables)
         self.assertIn("notifications", tables)
+        self.assertIn("vice_byok_usage", tables)
         _validate_backup_database(self.db)
 
     def test_backup_database_bytes_are_validated_without_a_plaintext_stage(self):

@@ -28,6 +28,16 @@ def managed_storage_paths():
         profile = BrowserAutomation._default_profile_path()
     except Exception:
         profile = local / "browser-profile"
+    try:
+        from .asr import _data_root as asr_data_root
+        model_root = asr_data_root()
+    except Exception:
+        model_root = local
+    try:
+        from .voice_manager import default_voice_directory
+        voice_models = default_voice_directory()
+    except Exception:
+        voice_models = local / "voices"
     return {
         "configuration": CONFIG_PATH,
         "database": database_path(),
@@ -36,6 +46,13 @@ def managed_storage_paths():
         "app-watchlist": watchlist,
         "browser-profile": profile,
         "browser-settings": profile.parent / "browser_settings.json",
+        "local-models": model_root / "models",
+        "voice-models": voice_models,
+        "asr-environments": model_root / "asr-environments",
+        # ASR writes short-lived WAVs under this VICE-owned directory, not the
+        # process-wide temporary directory. Inventory it separately and narrowly.
+        "asr-temporary-audio": model_root / "temp",
+        "python-environments": local / "python-environments",
         "backups": ROOT / "backups",
         "recovery": ROOT / "recovery",
         "phone-transfers": user_home / "Documents" / "ViceTransfers",
@@ -119,6 +136,10 @@ def storage_inventory(paths=None):
         elif category == "temporary-audio":
             stats = _scan_prefixed_files(
                 target, prefixes=("vice-tts-", "vice-asr-"), suffixes={".wav"}
+            )
+        elif category == "asr-temporary-audio":
+            stats = _scan_prefixed_files(
+                target, prefixes=("vice-asr-",), suffixes={".wav"}
             )
         else:
             stats = _scan(target)

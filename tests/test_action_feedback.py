@@ -201,6 +201,42 @@ class ActionFeedbackTests(unittest.TestCase):
             "VICE couldn't reach the local AI service. Check that Ollama is running and try again.",
         )
 
+    def test_suppressed_exception_details_never_enter_voice_logs(self):
+        import logging
+        from unittest.mock import patch
+
+        secret = "provider-token-DO-NOT-LOG"
+        with self.assertLogs("vice.action_feedback", level="DEBUG") as captured:
+            result = safe_user_error(
+                f"RuntimeError: private detail; Authorization: Bearer {secret}"
+            )
+            safe_user_error(
+                f"Request failed. Technical detail: ConnectionError: {secret}"
+            )
+            build_action_failure(
+                "execution_failed",
+                detail=f"Database failed at C:\\Users\\Private\\vice.db; token={secret}",
+                diagnostic_detail=secret,
+            )
+        self.assertEqual(result, "I couldn't complete that request. Please try again.")
+        rendered = "\\n".join(captured.output)
+        self.assertNotIn(secret, rendered)
+        self.assertNotIn("Authorization", rendered)
+        self.assertNotIn("C:\\Users\\Private", rendered)
+        self.assertNotIn("vice.db", rendered)
+
+        with patch(
+            "vice.permission_policy.requires_confirmation_for_request",
+            side_effect=RuntimeError(secret),
+        ), self.assertLogs("vice.action_feedback", level="WARNING") as policy_logs:
+            response = build_voice_response(
+                "Opening Notepad.",
+                action_note="APP_LAUNCH:Notepad",
+                user_request="How do I open Notepad?",
+            )
+        self.assertIn("confirmation", response)
+        self.assertNotIn(secret, "\\n".join(policy_logs.output))
+
     def test_voice_response_uses_shared_concise_app_launch_progress(self):
         result = build_voice_response(
             "Internal inventory scan and executor details.",

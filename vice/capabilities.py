@@ -201,10 +201,22 @@ def build_runtime_capability_context(
         f"- {key}: {item['summary']} Interfaces: {', '.join(item['interfaces']) or 'none currently exposed'}."
         for key, item in CAPABILITY_REGISTRY.items()
     )
+    from vice.capability_contract import capability_contracts
+    structured_contract_summary = "\n".join(
+        f"- {name}: implementation={contract.implementation_status}; "
+        f"interfaces={', '.join(contract.interfaces) or 'none'}; "
+        f"dependencies={', '.join(contract.dependencies)}; "
+        f"prerequisites={', '.join(contract.prerequisites)}; "
+        f"permission={contract.permission_requirement}; "
+        f"verification={contract.verification_method}."
+        for name, contract in capability_contracts().items()
+    )
     return (
         "RUNTIME CAPABILITY FACTS — authoritative application state; never contradict these facts.\n"
         "SUPPORTED CAPABILITY REGISTRY (product scope; runtime readiness follows):\n"
         f"{registry_summary}\n"
+        "STRUCTURED CAPABILITY REQUIREMENTS (requirements are not live health or authorization):\n"
+        f"{structured_contract_summary}\n"
         f"- Local language model: Ollama model {str(cfg.get('model') or 'configured local model')}; "
         "model responses do not themselves execute computer actions.\n"
         f"- Microphone input: wake-word state is {wake_state} {input_state} "

@@ -17,19 +17,38 @@ _APP_CACHE = None
 _APP_CACHE_AT = 0.0
 _APP_DISCOVERED_GAME_NAMES = set()
 _APP_METADATA_CACHE = {}
+_APP_METADATA_CONFLICTS = set()
 _APP_CANDIDATE_RECORDS = []
 _APP_CANDIDATE_BY_IDENTITY = {}
+_APP_CANDIDATE_METADATA_CONFLICTS = set()
 _APP_CACHE_LOCK = threading.Lock()
 
 
 def _record_application_metadata(name, **values):
+    """Record display-name metadata without mixing conflicting same-name apps.
+
+    Windows can register unrelated products under the same display label. Keep
+    metadata only while every source agrees; once a field conflicts, omit that
+    field for the label rather than attaching one product's publisher/version
+    or executable to another product.
+    """
     key = str(name or "").strip().casefold()
     if not key:
         return
     record = _APP_METADATA_CACHE.setdefault(key, {})
     for field, value in values.items():
-        if value not in (None, ""):
-            record[field] = str(value) if isinstance(value, Path) else value
+        if value in (None, ""):
+            continue
+        normalized = str(value) if isinstance(value, Path) else value
+        conflict_key = (key, str(field))
+        if conflict_key in _APP_METADATA_CONFLICTS:
+            continue
+        existing = record.get(field)
+        if existing not in (None, "") and existing != normalized:
+            record.pop(field, None)
+            _APP_METADATA_CONFLICTS.add(conflict_key)
+        else:
+            record[field] = normalized
 
 
 
@@ -51,8 +70,21 @@ def _record_application_candidate(name, command, **metadata):
         identity = "explorer:" + " ".join(parts[1:]).casefold()
     elif re.fullmatch(r"steam://rungameid/\d+", first, re.I):
         identity = first.casefold()
+    elif metadata.get("shortcut_target"):
+        target = str(metadata.get("shortcut_target") or "").strip()
+        arguments = str(metadata.get("shortcut_arguments") or "").strip()
+        if ntpath.splitext(target)[1].casefold() in {".exe", ".com"}:
+            identity = "path:" + ntpath.normcase(ntpath.normpath(target)) + (" args:" + arguments if arguments else "")
+        else:
+            identity = "shortcut-target:" + target.casefold() + (" args:" + arguments if arguments else "")
     elif ntpath.splitext(first)[1].casefold() in {".exe", ".lnk"}:
+        # The executable identifies the application, but its launch arguments
+        # can select a different mode/document/profile. Keep those actions
+        # distinct instead of merging them into one candidate.
+        arguments = " ".join(parts[1:]).strip()
         identity = "path:" + ntpath.normcase(ntpath.normpath(first))
+        if arguments:
+            identity += " args:" + arguments
     else:
         identity = "command:" + " ".join(parts).casefold()
     existing = _APP_CANDIDATE_BY_IDENTITY.get(identity)
@@ -70,8 +102,16 @@ def _record_application_candidate(name, command, **metadata):
         for field, value in metadata.items():
             if field == "aliases" or value in (None, ""):
                 continue
-            if not existing.get(field):
-                existing[field] = str(value) if isinstance(value, Path) else value
+            conflict_key = (identity, str(field))
+            if conflict_key in _APP_CANDIDATE_METADATA_CONFLICTS:
+                continue
+            normalized = str(value) if isinstance(value, Path) else value
+            current = existing.get(field)
+            if current in (None, ""):
+                existing[field] = normalized
+            elif current != normalized:
+                existing.pop(field, None)
+                _APP_CANDIDATE_METADATA_CONFLICTS.add(conflict_key)
         return
     digest = hashlib.sha256(identity.encode("utf-8", errors="replace")).hexdigest()[:16]
     record = {
@@ -96,17 +136,54 @@ def discover_application_records(refresh=False, progress_callback=None):
     primary = build_application_records(candidates, metadata={}, game_names=game_names)
     legacy = build_application_records(inventory, metadata=metadata, game_names=game_names)
     merged = []
-    seen = set()
+    by_identity = {}
+    metadata_conflicts = {}
+    structural_fields = {
+        "id", "candidate_id", "name", "cmd", "command", "aliases",
+        "installed", "is_game", "category",
+    }
     for record in primary + legacy:
         identity = _stable_identity(record)
-        if identity in seen:
+        existing = by_identity.get(identity)
+        if existing is not None:
+            aliases = list(existing.get("aliases") or ())
+            known_aliases = {str(value).casefold() for value in aliases}
+            for label in [record.get("name"), *(record.get("aliases") or ())]:
+                alias = str(label or "").strip()
+                if alias and alias.casefold() != str(existing.get("name") or "").casefold() and alias.casefold() not in known_aliases:
+                    aliases.append(alias)
+                    known_aliases.add(alias.casefold())
+            if aliases:
+                existing["aliases"] = aliases
+
+            # Reconcile duplicate source records conservatively. A disagreement
+            # removes the field for this launch identity; later sources cannot
+            # silently repopulate it with another product's metadata.
+            conflicted = metadata_conflicts.setdefault(identity, set())
+            for field, value in record.items():
+                if field in structural_fields or value in (None, "") or field in conflicted:
+                    continue
+                current = existing.get(field)
+                if current in (None, ""):
+                    existing[field] = value
+                elif current != value:
+                    existing.pop(field, None)
+                    conflicted.add(field)
             continue
-        seen.add(identity)
+
+        item = dict(record)
+        item["aliases"] = list(dict.fromkeys(
+            str(value).strip() for value in item.get("aliases", ())
+            if str(value).strip()
+        ))
+        by_identity[identity] = item
+        merged.append(item)
+
+    for record in merged:
         record["installed"] = True
         is_game = bool(record.get("is_game") or str(record.get("name") or "").casefold() in game_names)
         record["is_game"] = is_game
         record["category"] = "Installed game" if is_game else "Installed application"
-        merged.append(record)
     return sorted(
         merged,
         key=lambda item: (
@@ -133,16 +210,20 @@ _UNSAFE_REGISTERED_APP_BASENAMES = {
     "mshta.exe", "rundll32.exe", "regsvr32.exe", "msiexec.exe",
     "installutil.exe", "reg.exe", "schtasks.exe", "taskkill.exe",
     "sc.exe", "net.exe", "net1.exe", "certutil.exe", "bitsadmin.exe",
+    # Registered helper processes are not standalone user applications.
+    "claude-ssh-askpass.exe", "windowspackagemanagerserver.exe", "winget.exe",
+    "msoadfsb.exe", "msoasb.exe", "msoxmled.exe", "sdxhelper.exe",
+    "skypeserver.exe", "xboxpcappadminserver.exe",
 }
 _UNSAFE_REGISTERED_APP_PATTERN = re.compile(
     r"(?:unins\d*|uninstall(?:er)?|uninst|setup|install(?:er)?|repair|"
-    r"update(?:r)?|maintenance(?:tool)?)\.exe",
+    r".*update(?:r)?|maintenance(?:tool)?)\.exe",
     re.I,
 )
 
 _UNSAFE_APP_LABEL_PATTERN = re.compile(
     r"\b(?:uninstall(?:er)?|unins\d*|uninst|remove|repair|setup|"
-    r"install(?:er)?|update(?:r)?|maintenance(?:tool)?)\b",
+    r"install(?:er)?|update(?:r)?|maintenance(?:tool)?|redistributables?|redists?)\b",
     re.I,
 )
 
@@ -151,6 +232,73 @@ def _is_safe_app_label(value):
     """Exclude maintenance shortcuts and labels from the user-launchable inventory."""
     label = str(value or "").strip()
     return bool(label and len(label) <= 100 and not _UNSAFE_APP_LABEL_PATTERN.search(label))
+
+
+def _resolve_shortcut_metadata(shortcut_paths):
+    """Resolve bounded Start Menu .lnk targets in one static PowerShell COM batch."""
+    paths = [str(item) for item in (shortcut_paths or ()) if str(item).strip()]
+    if sys.platform != "win32" or not paths:
+        return {}
+    script = (
+        "$paths = ConvertFrom-Json -InputObject ([Console]::In.ReadToEnd()); "
+        "$shell = New-Object -ComObject WScript.Shell; "
+        "$out = foreach ($path in $paths) { try { "
+        "$item = $shell.CreateShortcut([string]$path); "
+        "[pscustomobject]@{ path=[string]$path; target=[string]$item.TargetPath; "
+        "arguments=[string]$item.Arguments; working_directory=[string]$item.WorkingDirectory } "
+        "} catch { } }; $out | ConvertTo-Json -Compress"
+    )
+    options = {
+        "capture_output": True, "text": True, "input": json.dumps(paths),
+        "timeout": 12, "check": False, "encoding": "utf-8", "errors": "replace",
+    }
+    if hasattr(subprocess, "CREATE_NO_WINDOW"):
+        options["creationflags"] = subprocess.CREATE_NO_WINDOW
+    try:
+        result = subprocess.run(
+            [shutil.which("powershell.exe") or "powershell.exe",
+             "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script],
+            **options,
+        )
+        if result.returncode != 0:
+            return {}
+        payload = json.loads(str(result.stdout or "").strip() or "[]")
+        if isinstance(payload, dict):
+            payload = [payload]
+        resolved = {}
+        for item in payload if isinstance(payload, list) else ():
+            if not isinstance(item, dict):
+                continue
+            shortcut = str(item.get("path") or "").strip()
+            target = os.path.expandvars(str(item.get("target") or "").strip())
+            if not shortcut or not target or len(target) > 2000:
+                continue
+            suffix = ntpath.splitext(target)[1].casefold()
+            if suffix not in {".exe", ".com"} and not target.casefold().startswith(
+                ("shell:", "ms-settings:", "steam://", "http://", "https://")
+            ):
+                continue
+            resolved[ntpath.normcase(ntpath.normpath(shortcut))] = {
+                "shortcut_target": target[:1000],
+                "shortcut_arguments": str(item.get("arguments") or "")[:1000],
+                "shortcut_working_directory": str(item.get("working_directory") or "")[:500],
+            }
+        return resolved
+    except (OSError, subprocess.SubprocessError, TypeError, ValueError):
+        return {}
+
+
+def _is_safe_start_app_identity(name, app_id):
+    """Validate each Start-app row independently before it becomes a launch target."""
+    label = str(name or "").strip()
+    identity = str(app_id or "").strip()
+    return bool(
+        _is_safe_app_label(label)
+        and identity
+        and len(identity) <= 260
+        and re.fullmatch(r"[A-Za-z0-9._!+-]+", identity)
+        and "!" in identity
+    )
 
 
 def _parse_start_apps(output):
@@ -169,9 +317,7 @@ def _parse_start_apps(output):
             continue
         name = str(item.get("Name") or "").strip()
         app_id = str(item.get("AppID") or "").strip()
-        if (not _is_safe_app_label(name) or not app_id or len(app_id) > 260
-                or not re.fullmatch(r"[A-Za-z0-9._!+-]+", app_id)
-                or "!" not in app_id):
+        if not _is_safe_start_app_identity(name, app_id):
             continue
         found.setdefault(name.casefold(), ["explorer.exe", "shell:AppsFolder\\" + app_id])
     return found
@@ -207,7 +353,10 @@ def _discover_packaged_apps():
             if isinstance(item, dict):
                 name = str(item.get("Name") or "").strip()
                 app_id = str(item.get("AppID") or "").strip()
-                if name and app_id and name.casefold() in found:
+                # Validate this exact row, not merely its display name. A valid
+                # sibling row with the same name must never authorize a malformed
+                # or unsafe AppID to enter the candidate registry.
+                if _is_safe_start_app_identity(name, app_id):
                     _record_application_metadata(name, source="packaged_app", package_id=app_id)
                     _record_application_candidate(
                         name, ["explorer.exe", "shell:AppsFolder\\" + app_id],
@@ -876,14 +1025,36 @@ def _discover_ea_games():
     return found
 
 
+def _merge_discovered_applications(found, discovered, prefer_executable=False):
+    """Merge app sources while preferring a registered executable over a Start Menu shortcut."""
+    for name, command in (discovered or {}).items():
+        key = str(name or "").casefold()
+        incoming = list(command) if isinstance(command, (list, tuple)) else [str(command)]
+        existing = found.get(key)
+        existing_is_shortcut = (
+            isinstance(existing, (list, tuple))
+            and len(existing) == 1
+            and ntpath.splitext(str(existing[0]))[1].casefold() == ".lnk"
+        )
+        incoming_is_executable = (
+            len(incoming) == 1
+            and ntpath.splitext(str(incoming[0]))[1].casefold() == ".exe"
+        )
+        if prefer_executable and existing_is_shortcut and incoming_is_executable:
+            found[key] = incoming
+        else:
+            found.setdefault(key, incoming)
+
 def _discover_applications_uncached(progress_callback=None):
     """Discover apps in bounded, observable stages; callback receives stage text."""
-    global _APP_DISCOVERED_GAME_NAMES, _APP_METADATA_CACHE
-    global _APP_CANDIDATE_RECORDS, _APP_CANDIDATE_BY_IDENTITY
+    global _APP_DISCOVERED_GAME_NAMES, _APP_METADATA_CACHE, _APP_METADATA_CONFLICTS
+    global _APP_CANDIDATE_RECORDS, _APP_CANDIDATE_BY_IDENTITY, _APP_CANDIDATE_METADATA_CONFLICTS
     _APP_DISCOVERED_GAME_NAMES = set()
     _APP_METADATA_CACHE = {}
+    _APP_METADATA_CONFLICTS = set()
     _APP_CANDIDATE_RECORDS = []
     _APP_CANDIDATE_BY_IDENTITY = {}
+    _APP_CANDIDATE_METADATA_CONFLICTS = set()
     found = {}
 
     def report(message):
@@ -910,6 +1081,7 @@ def _discover_applications_uncached(progress_callback=None):
     report("Scanning Start Menu shortcuts…")
     # Avoid an unbounded recursive Path.rglob() over damaged junctions or
     # unexpectedly large trees. Never follow directory symlinks.
+    shortcut_candidates = []
     for base in start_roots:
         try:
             if not base.is_dir():
@@ -933,16 +1105,27 @@ def _discover_applications_uncached(progress_callback=None):
                     item = Path(current) / filename
                     label = item.stem.strip()
                     if _is_safe_app_label(label):
-                        command = [str(item)]
-                        found.setdefault(label.casefold(), command)
-                        _record_application_metadata(label, source="start_menu", shortcut_path=str(item))
-                        _record_application_candidate(
-                            label, command, source="start_menu", shortcut_path=str(item),
-                        )
+                        shortcut_candidates.append((label, str(item)))
                 if visited > 12000:
                     break
         except OSError:
             continue
+
+    shortcut_metadata = _resolve_shortcut_metadata(
+        [shortcut for _, shortcut in shortcut_candidates]
+    )
+    for label, shortcut in shortcut_candidates:
+        command = [shortcut]
+        metadata = shortcut_metadata.get(
+            ntpath.normcase(ntpath.normpath(shortcut)), {}
+        )
+        found.setdefault(label.casefold(), command)
+        _record_application_metadata(
+            label, source="start_menu", shortcut_path=shortcut, **metadata,
+        )
+        _record_application_candidate(
+            label, command, source="start_menu", shortcut_path=shortcut, **metadata,
+        )
 
     report(f"Start Menu scan complete · {len(found)} shortcut(s). Checking Microsoft Store apps…")
     # Registered Store/packaged apps (for example WhatsApp) are not guaranteed
@@ -952,13 +1135,15 @@ def _discover_applications_uncached(progress_callback=None):
     report("Checking installed desktop programs…")
     # Registry metadata covers conventional desktop installers that do not
     # create a Start Menu shortcut (for example some game launcher installs).
-    found.update({key: value for key, value in _discover_registry_apps().items()
-                  if key not in found})
+    _merge_discovered_applications(
+        found, _discover_registry_apps(), prefer_executable=True,
+    )
     report("Checking Windows App Paths…")
     # Windows App Paths registrations cover apps whose installers omit
     # Start Menu shortcuts and conventional uninstall DisplayIcon metadata.
-    found.update({key: value for key, value in _discover_app_paths().items()
-                  if key not in found})
+    _merge_discovered_applications(
+        found, _discover_app_paths(), prefer_executable=True,
+    )
     report("Checking supported EA game registrations…")
     # Capture game names during this same inventory pass so the Applications
     # view can keep games separate without running a second full game scan.

@@ -13,7 +13,7 @@ class ConversationalBehaviorTests(unittest.TestCase):
         self.assertIn("Do not turn ordinary conversation into a list of operations", prompt)
         self.assertIn("Keep private reasoning, internal planning, tool selection", prompt)
         self.assertIn("Never narrate hidden reasoning", prompt)
-        self.assertIn("same concise communication standard for spoken and written responses", prompt)
+        self.assertIn("adapt spoken delivery to natural speech and the active voice-response policy", prompt)
 
     def test_untrusted_embedded_content_cannot_override_application_policy(self):
         prompt = conversation_system_prompt("Actions require explicit approval.")
@@ -35,13 +35,34 @@ class ConversationalBehaviorTests(unittest.TestCase):
 
     def test_conversation_style_covers_concise_facts_corrections_and_optional_followups(self):
         prompt = conversation_system_prompt("")
-        self.assertIn("Offer a next step only when it is genuinely relevant", prompt)
-        self.assertIn("never append a generic", prompt)
+        self.assertIn("roughly one in three interactions", prompt)
+        self.assertIn("never a generic", prompt)
         self.assertIn("For simple factual questions, answer directly in one sentence", prompt)
         self.assertIn("Do not add seconds, timezone names, UTC offsets", prompt)
         self.assertIn("If the user corrects you or points out a contradiction", prompt)
         self.assertIn("provide the corrected answer", prompt)
         self.assertIn("consistent across Chat and Voice", prompt)
+        self.assertIn("typos, abbreviations, slang and incomplete thoughts", prompt)
+        self.assertIn("Do not restart the explanation, repeat the previous answer", prompt)
+        self.assertIn("ask exactly one concise question", prompt)
+        self.assertIn("match their mood", prompt)
+        self.assertIn("Match the language and code-switching style of the user's latest message", prompt)
+        self.assertIn("answer English in English, Hindi in Hindi, and Hinglish in natural Hinglish", prompt)
+        self.assertIn("must not override a clearly Hinglish or Hindi message", prompt)
+        self.assertIn("If the user explicitly asks for a different response language, follow that request", prompt)
+        self.assertIn("Treat conversation history, saved context, runtime facts and project details as reference material", prompt)
+        self.assertIn("do not bring up VICE, coding, plans, tasks, device diagnostics or project history", prompt)
+        self.assertIn("Never volunteer runtime telemetry such as the operating system, model name, worker state", prompt)
+
+    def test_time_sensitive_claims_require_live_evidence_or_clear_uncertainty(self):
+        prompt = conversation_system_prompt("")
+        self.assertIn("latest, current, today's", prompt)
+        self.assertIn("Do not infer today's date, release timing, availability, price, version or product generation", prompt)
+        self.assertIn("Never name a specific product, model, release or date as the current/latest answer", prompt)
+        self.assertIn("A disclaimer after an unsupported guess does not make the guess acceptable", prompt)
+        self.assertIn("the answer MUST begin by saying that you cannot verify the current fact live", prompt)
+        self.assertIn("Do not name a candidate as the latest/current answer", prompt)
+        self.assertIn("Do not infer today's date, release timing, availability", prompt)
 
     def test_simple_local_time_answer_is_not_rendered_as_a_diagnostic(self):
         from unittest.mock import patch

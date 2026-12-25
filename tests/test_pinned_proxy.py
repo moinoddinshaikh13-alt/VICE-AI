@@ -137,10 +137,17 @@ class _FakeContext:
     def __init__(self):
         self.pages = []
         self.page = _FakePage()
+        self.events = []
+        self.websocket_routes = []
 
     def new_page(self):
+        self.events.append("new_page")
         self.pages.append(self.page)
         return self.page
+
+    def route_web_socket(self, *args):
+        self.events.append("route_web_socket")
+        self.websocket_routes.append(args)
 
     def route(self, *_args):
         pass
@@ -187,6 +194,14 @@ class BrowserProxyIntegrationTests(unittest.TestCase):
                 self.assertIn(
                     "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
                     chromium.launch_kwargs["args"],
+                )
+                self.assertEqual(len(automation._context.websocket_routes), 1)
+                pattern, handler = automation._context.websocket_routes[0]
+                self.assertEqual(pattern, "**/*")
+                self.assertEqual(handler, automation._block_websocket)
+                self.assertLess(
+                    automation._context.events.index("route_web_socket"),
+                    automation._context.events.index("new_page"),
                 )
             finally:
                 automation.close()

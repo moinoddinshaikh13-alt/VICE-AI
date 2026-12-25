@@ -1,5 +1,7 @@
 # VICE AI — Master Project, Decisions & Working Continuity Document
 
+> **Scope notice — VICE RESET:** This charter governs the inherited `feature/vice-complete-refinement` workstream only. Its mandatory reading order, phase priorities and branch-specific decisions do not override VICE RESET. For the isolated reset branch, start with [docs/VICE_RESET_MASTER_DEVELOPMENT_PLAN.md](../VICE_RESET_MASTER_DEVELOPMENT_PLAN.md), then its task tracker and decision register. This file remains preserved as a reference for inherited requirements.
+
 **Document role:** Primary working charter and continuity record for all future VICE AI refinement sessions.  
 **Last consolidated:** 2026-12-20  
 **Repository:** `moinoddinshaikh13-alt/VICE-AI`  

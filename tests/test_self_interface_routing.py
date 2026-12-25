@@ -6,6 +6,23 @@ from vice.request_outcome import RequestOutcome
 from vice.supplied_ui.vice_backend import WindowsActionBroker
 
 
+_action_state_test_patch = patch(
+    "vice.supplied_ui.vice_backend.database.get_conversation_action_state",
+    return_value=None,
+)
+
+
+def setUpModule():
+    _action_state_test_patch.start()
+
+
+def tearDownModule():
+    _action_state_test_patch.stop()
+
+from vice.request_outcome import RequestOutcome
+from vice.supplied_ui.vice_backend import WindowsActionBroker
+
+
 class FakePolicy:
     def __init__(self, emergency_stopped=False):
         self.emergency_stopped = emergency_stopped

@@ -158,16 +158,53 @@ class VisualAutomationTests(unittest.TestCase):
         event.mark_side_effect_started.assert_not_called()
 
     def test_missing_tesseract_engine_fails_closed_before_ocr(self):
-        from types import SimpleNamespace
-        fake_tesseract = SimpleNamespace(
-            pytesseract=SimpleNamespace(tesseract_cmd="tesseract"),
-            Output=SimpleNamespace(DICT="dict"),
-        )
-        with patch.dict("sys.modules", {"pytesseract": fake_tesseract}), patch(
+        with patch(
             "vice.visual_automation._tesseract_binary_available", return_value=False
         ):
             with self.assertRaisesRegex(visual_automation.VisualAutomationUnavailable, "Tesseract OCR engine"):
                 visual_automation._ocr_words(FakeImage())
+
+    def test_native_click_sends_exactly_one_left_button_pair(self):
+        import ctypes
+        user32 = Mock()
+        def get_cursor(pointer):
+            pointer._obj.x = 100
+            pointer._obj.y = 100
+            return 1
+        user32.GetCursorPos.side_effect = get_cursor
+        user32.GetSystemMetrics.side_effect = lambda metric: {
+            76: 0, 77: 0, 78: 1920, 79: 1080,
+        }[metric]
+        user32.SetCursorPos.return_value = 1
+        user32.SendInput.side_effect = lambda count, _inputs, _size: count
+        with patch("vice.visual_automation.sys.platform", "win32"), patch(
+            "ctypes.WinDLL", return_value=user32, create=True
+        ):
+            visual_automation._click_point(450, 320)
+        user32.SetCursorPos.assert_called_once_with(450, 320)
+        sent = user32.SendInput.call_args.args[1]
+        self.assertEqual(user32.SendInput.call_args.args[0], 2)
+        self.assertEqual(sent[0].mi.dwFlags, 0x0002)
+        self.assertEqual(sent[1].mi.dwFlags, 0x0004)
+
+    def test_native_click_corner_failsafe_blocks_input(self):
+        import ctypes
+        user32 = Mock()
+        def get_cursor(pointer):
+            pointer._obj.x = 0
+            pointer._obj.y = 0
+            return 1
+        user32.GetCursorPos.side_effect = get_cursor
+        user32.GetSystemMetrics.side_effect = lambda metric: {
+            76: 0, 77: 0, 78: 1920, 79: 1080,
+        }[metric]
+        with patch("vice.visual_automation.sys.platform", "win32"), patch(
+            "ctypes.WinDLL", return_value=user32, create=True
+        ):
+            with self.assertRaisesRegex(visual_automation.VisualAutomationUnavailable, "fail-safe"):
+                visual_automation._click_point(450, 320)
+        user32.SetCursorPos.assert_not_called()
+        user32.SendInput.assert_not_called()
 
     def test_rejects_capture_dimensions_that_do_not_match_window(self):
         image = FakeImage(size=(10, 10))

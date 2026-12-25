@@ -31,6 +31,22 @@ class RequestOutcome(tuple):
     def action_note(self):
         return self[1]
 
+    @property
+    def action_status(self):
+        """Canonical action lifecycle state, separate from request classification."""
+        from vice.action_outcome import ActionOutcomeStatus
+        mapping = {
+            "action_plan": ActionOutcomeStatus.PENDING_APPROVAL,
+            "unsupported_capability": ActionOutcomeStatus.NOT_SUPPORTED,
+            "policy_blocked": ActionOutcomeStatus.FAILED,
+            "unavailable_service": ActionOutcomeStatus.FAILED,
+            "cancelled": ActionOutcomeStatus.FAILED,
+            "error": ActionOutcomeStatus.FAILED,
+        }
+        if self.kind == "error" and self.reason_code == "action_unverified":
+            return ActionOutcomeStatus.UNVERIFIED
+        return mapping.get(self.kind)
+
     def as_dict(self):
         return {
             "kind": self.kind,
@@ -104,6 +120,8 @@ class RequestOutcome(tuple):
 
         if isinstance(error, InterruptedError):
             return cls("cancelled", safe_user_error(error), "REQUEST_CANCELLED", reason_code="interrupted")
+        if type(error).__name__ == "ActionVerificationError":
+            return cls("error", safe_user_error(error), "REQUEST_UNVERIFIED", reason_code="action_unverified")
         if isinstance(error, PermissionError):
             return cls("policy_blocked", safe_user_error(error), "REQUEST_POLICY_BLOCKED", reason_code="permission_denied")
         raw = str(error or "").casefold()

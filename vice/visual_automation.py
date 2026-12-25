@@ -48,48 +48,106 @@ def active_window_client_rect(hwnd: int) -> tuple[int, int, int, int]:
 
 def _capture_client_image(rect: tuple[int, int, int, int]):
     try:
-        import pyautogui
-    except ImportError as exc:
-        raise VisualAutomationUnavailable("The optional local desktop-capture dependency is not installed.") from exc
-    try:
-        pyautogui.FAILSAFE = True
-        return pyautogui.screenshot(region=rect)
+        from .image_processing import capture_screen_region
+        return capture_screen_region(rect)
     except Exception as exc:
         raise VisualAutomationUnavailable("The approved window could not be captured locally.") from exc
 
 
-def _tesseract_binary_available(command: str) -> bool:
+def _tesseract_binary_available(command: str = "tesseract") -> bool:
     import os
     import shutil
     return bool(shutil.which(str(command)) or os.path.isfile(str(command)))
 
 
 def _ocr_words(image):
-    try:
-        import pytesseract
-    except ImportError as exc:
-        raise VisualAutomationUnavailable("The optional local OCR dependency is not installed.") from exc
-    command = str(getattr(pytesseract.pytesseract, "tesseract_cmd", "tesseract"))
-    if not _tesseract_binary_available(command):
+    if not _tesseract_binary_available():
         raise VisualAutomationUnavailable(
             "The Tesseract OCR engine is not installed or not on PATH. Install the free Tesseract engine; no click was sent."
         )
     try:
-        return pytesseract.image_to_data(
-            image, output_type=pytesseract.Output.DICT,
-            config="--psm 6", timeout=_OCR_TIMEOUT_SECONDS,
+        from .image_processing import tesseract_tsv
+        return tesseract_tsv(
+            image, timeout_seconds=_OCR_TIMEOUT_SECONDS, page_segmentation_mode=6
         )
     except Exception as exc:
         raise VisualAutomationUnavailable("Local OCR did not complete safely.") from exc
 
 
 def _click_point(x: int, y: int) -> None:
+    """Send one native Windows left-click after a PyAutoGUI-style corner failsafe."""
+    if sys.platform != "win32":
+        raise VisualAutomationUnavailable("Native mouse input is available only on Windows.")
+    import ctypes
+    from ctypes import wintypes
+
+    class POINT(ctypes.Structure):
+        _fields_ = [("x", wintypes.LONG), ("y", wintypes.LONG)]
+
+    class MOUSEINPUT(ctypes.Structure):
+        _fields_ = [
+            ("dx", wintypes.LONG), ("dy", wintypes.LONG),
+            ("mouseData", wintypes.DWORD), ("dwFlags", wintypes.DWORD),
+            ("time", wintypes.DWORD), ("dwExtraInfo", ctypes.c_size_t),
+        ]
+
+    class INPUT_UNION(ctypes.Union):
+        _fields_ = [("mi", MOUSEINPUT)]
+
+    class INPUT(ctypes.Structure):
+        _anonymous_ = ("payload",)
+        _fields_ = [("type", wintypes.DWORD), ("payload", INPUT_UNION)]
+
     try:
-        import pyautogui
-    except ImportError as exc:
-        raise VisualAutomationUnavailable("The optional local mouse-input dependency is not installed.") from exc
-    pyautogui.FAILSAFE = True
-    pyautogui.click(x=int(x), y=int(y))
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        user32.GetCursorPos.argtypes = (ctypes.POINTER(POINT),)
+        user32.GetCursorPos.restype = wintypes.BOOL
+        user32.GetSystemMetrics.argtypes = (ctypes.c_int,)
+        user32.GetSystemMetrics.restype = ctypes.c_int
+        user32.SetCursorPos.argtypes = (ctypes.c_int, ctypes.c_int)
+        user32.SetCursorPos.restype = wintypes.BOOL
+        user32.SendInput.argtypes = (wintypes.UINT, ctypes.POINTER(INPUT), ctypes.c_int)
+        user32.SendInput.restype = wintypes.UINT
+
+        current = POINT()
+        if not user32.GetCursorPos(ctypes.byref(current)):
+            raise OSError(ctypes.get_last_error(), "GetCursorPos failed")
+        left = user32.GetSystemMetrics(76)
+        top = user32.GetSystemMetrics(77)
+        width = user32.GetSystemMetrics(78)
+        height = user32.GetSystemMetrics(79)
+        corners = {
+            (left, top), (left + width - 1, top),
+            (left, top + height - 1), (left + width - 1, top + height - 1),
+        }
+        if (int(current.x), int(current.y)) in corners:
+            raise VisualAutomationUnavailable(
+                "Mouse fail-safe is active because the pointer is at a screen corner."
+            )
+        target_x, target_y = int(x), int(y)
+        if not user32.SetCursorPos(target_x, target_y):
+            raise OSError(ctypes.get_last_error(), "SetCursorPos failed")
+
+        inputs = (INPUT * 2)()
+        inputs[0].type = 0  # INPUT_MOUSE
+        inputs[0].mi = MOUSEINPUT(0, 0, 0, 0x0002, 0, 0)  # LEFTDOWN
+        inputs[1].type = 0
+        inputs[1].mi = MOUSEINPUT(0, 0, 0, 0x0004, 0, 0)  # LEFTUP
+        sent = int(user32.SendInput(2, inputs, ctypes.sizeof(INPUT)))
+        if sent != 2:
+            # Best-effort release if Windows accepted only the button-down event.
+            user32.SendInput(1, ctypes.byref(inputs[1]), ctypes.sizeof(INPUT))
+            error = VisualAutomationUnavailable(
+                "Windows did not accept the complete mouse click. Inspect the application before retrying."
+            )
+            error.may_have_side_effect = sent > 0
+            raise error
+    except VisualAutomationUnavailable:
+        raise
+    except Exception as exc:
+        error = VisualAutomationUnavailable("Native Windows mouse input could not be completed.")
+        error.may_have_side_effect = True
+        raise error from exc
 
 
 def _exact_ocr_matches(data: dict, phrase: str) -> list[tuple[int, int, int, int]]:

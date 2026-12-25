@@ -1,0 +1,27 @@
+VICE RESET — FPDF2 PDF AND PRIVACY ACCEPTANCE
+Date: 22 December 2026
+Branch: vice-reset
+
+This milestone validates the text-only FPDF2 PDF exporter and the P0 privacy/error-redaction follow-up.
+
+Scope and implementation:
+- Searchable text PDF output uses FPDF2 2.9.0.
+- pdf-requirements.txt is installed with --no-deps intentionally. Pillow is not used by this text-only PDF path and must not be pulled into the VICE runtime through FPDF2 optional image support.
+- Document extras include fontTools and uharfbuzz for Unicode font embedding and Devanagari shaping.
+- PDF creation uses exclusive file creation, bounded input size, output validation, and no overwrite.
+- FPDF2 LGPL-3.0 licence and third-party notice are included in the release package.
+- ReportLab has been removed from the voice and document dependency sets.
+- Action/voice error handling and Android pairing revocation logging suppress raw exception details; user-visible error messages reject credentials and local filesystem paths.
+- Do not log prompts, transcripts, raw document content, tokens, API keys, authenticated URLs or exception strings.
+
+Required CI acceptance on the milestone source:
+1. Regenerate and verify universal uv.lock with Python 3.12; commit the generated lock on vice-reset.
+2. Run the complete Linux and Windows Python 3.11–3.14 regression matrices.
+3. Verify all-extras Linux and Windows dependency exports do not contain Pillow or ReportLab; verify the standalone FPDF2 audit and CycloneDX SBOM.
+4. Run Linux and Windows pip-audit and CycloneDX SBOM generation with no vulnerability suppressions.
+5. Run the Windows SQLCipher/DPAPI/ACL database-protection tests, including migration, integrity, recovery and key lifecycle checks.
+6. Build Android companion and run its unit tests.
+7. Build a clean Windows source package and exercise installer/import/UI smoke tests.
+8. Preserve manual gates: physical HP Victus ACL/DPAPI/SQLCipher acceptance and Poco Android LAN/biometric/packet-capture acceptance. CI does not substitute for device testing.
+
+Do not mark Phase 1 or P0 security complete until the exact milestone commit has a green full matrix and manual device gates have evidence.

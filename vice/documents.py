@@ -35,6 +35,42 @@ def find_devanagari_font(font_roots=None):
     return None
 
 
+def find_unicode_font(font_roots=None):
+    """Find a locally installed Unicode TrueType font for searchable PDF text."""
+    roots = list(font_roots) if font_roots is not None else [
+        Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts",
+        Path.home() / "AppData/Local/Microsoft/Windows/Fonts",
+        Path("/usr/share/fonts/truetype/dejavu"),
+        Path("/usr/share/fonts/truetype/liberation2"),
+        Path("/usr/share/fonts/truetype/noto"),
+        Path("/usr/local/share/fonts"),
+        Path.home() / ".local/share/fonts",
+        Path.home() / ".fonts",
+    ]
+    preferred = (
+        "arial.ttf", "segoeui.ttf", "calibri.ttf",
+        "DejaVuSans.ttf", "LiberationSans-Regular.ttf",
+        "NotoSans-Regular.ttf",
+    )
+    patterns = (
+        "*Arial*.ttf", "*SegoeUI*.ttf", "*DejaVuSans.ttf",
+        "*LiberationSans-Regular.ttf", "*NotoSans-Regular.ttf",
+    )
+    for root in roots:
+        root = Path(root).expanduser()
+        if not root.is_dir():
+            continue
+        for filename in preferred:
+            candidate = root / filename
+            if candidate.is_file():
+                return candidate
+        for pattern in patterns:
+            for candidate in sorted(root.glob(pattern)):
+                if candidate.is_file():
+                    return candidate
+    return None
+
+
 def extract_document_text(path_text, *, include_anchors=False):
     path = Path(path_text)
     if not path.is_file() or path.is_symlink():
@@ -183,25 +219,16 @@ def validate_document_citations(answer, source_text):
 
 
 def export_document_pdf(content, destination, *, title="VICE Document Analysis"):
-    """Export user-approved analysis text as a searchable PDF without overwriting files."""
+    """Export user-approved searchable text as a PDF without overwriting files."""
+    import os
     from pathlib import Path
-    from xml.sax.saxutils import escape
-
-    try:
-        from reportlab.lib import colors
-        from reportlab.lib.enums import TA_CENTER
-        from reportlab.lib.pagesizes import A4
-        from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
-        from reportlab.lib.units import mm
-        from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Preformatted
-    except ImportError as exc:
-        raise RuntimeError(
-            "PDF export requires ReportLab. Run install_document_extras.bat and restart VICE."
-        ) from exc
 
     body = str(content or "").strip()
     if not body:
         raise ValueError("There is no analysis text to export.")
+    if len(body) > 200_000:
+        raise ValueError("PDF export text exceeds the 200,000-character limit.")
+    safe_title = str(title or "VICE Document Analysis")[:300]
     target = Path(destination).expanduser()
     if target.suffix.lower() != ".pdf":
         raise ValueError("Choose a PDF (.pdf) output file.")
@@ -209,74 +236,79 @@ def export_document_pdf(content, destination, *, title="VICE Document Analysis")
     if target.exists() or target.is_symlink():
         raise FileExistsError("VICE will not overwrite an existing PDF export.")
 
-    font_name = "Helvetica"
+    try:
+        from fpdf import FPDF
+    except ImportError as exc:
+        raise RuntimeError(
+            "PDF export requires the optional fpdf2 document runtime. Run install_document_extras.bat."
+        ) from exc
+
+    font_family = "Helvetica"
     shaping = False
-    if any("\u0900" <= char <= "\u097f" for char in body + str(title)):
-        try:
-            from reportlab.pdfbase import pdfmetrics
-            from reportlab.pdfbase.ttfonts import TTFont
-            font_path = find_devanagari_font()
-            if font_path is None:
+    all_text = body + safe_title
+    has_devanagari = any("\u0900" <= char <= "\u097f" for char in all_text)
+    needs_unicode_font = any(ord(char) > 127 for char in all_text)
+    font_path = None
+    if needs_unicode_font:
+        font_path = find_devanagari_font() if has_devanagari else find_unicode_font()
+        if font_path is None:
+            if has_devanagari:
                 raise RuntimeError(
                     "Hindi/Devanagari PDF text needs a supported Windows or Noto Sans Devanagari font."
                 )
-            import uharfbuzz  # noqa: F401
-            font_name = "VICEDevanagari"
-            try:
-                pdfmetrics.getFont(font_name)
-            except KeyError:
-                pdfmetrics.registerFont(TTFont(font_name, str(font_path)))
-            pdfmetrics.registerFontFamily(
-                font_name, normal=font_name, bold=font_name,
-                italic=font_name, boldItalic=font_name,
+            raise RuntimeError(
+                "This PDF contains Unicode characters but no supported Arial, DejaVu Sans or Noto Sans font was found."
             )
-            shaping = True
+        try:
+            import uharfbuzz  # noqa: F401
         except ImportError as exc:
             raise RuntimeError(
-                "Hindi/Devanagari PDF shaping is unavailable. Run install_document_extras.bat."
+                "Unicode PDF text shaping is unavailable. Run install_document_extras.bat."
             ) from exc
+        font_family = "VICEUnicode"
+        shaping = True
 
-    styles = getSampleStyleSheet()
-    title_style = ParagraphStyle(
-        "ViceDocumentTitle", parent=styles["Title"], alignment=TA_CENTER,
-        fontName=font_name, shaping=shaping, fontSize=16, leading=21,
-        textColor=colors.HexColor("#142033"), spaceAfter=8 * mm,
-    )
-    heading_style = ParagraphStyle(
-        "ViceDocumentHeading", parent=styles["Heading2"],
-        fontName=font_name, shaping=shaping, fontSize=12, leading=15,
-        spaceBefore=4 * mm, spaceAfter=2 * mm,
-    )
-    body_style = ParagraphStyle(
-        "ViceDocumentBody", parent=styles["BodyText"],
-        fontName=font_name, shaping=shaping, fontSize=9.5, leading=14,
-        spaceAfter=2 * mm, wordWrap="CJK",
-    )
-    code_style = ParagraphStyle(
-        "ViceDocumentCode", parent=styles["Code"],
-        fontName=font_name, fontSize=8, leading=11,
-        backColor=colors.HexColor("#F1F4F8"), borderPadding=5,
-    )
+    pdf = FPDF(unit="mm", format="A4")
+    pdf.set_margins(18, 18, 18)
+    pdf.set_auto_page_break(auto=True, margin=18)
+    pdf.set_title(safe_title)
+    pdf.set_author("VICE AI")
+    if shaping:
+        pdf.add_font(family=font_family, style="", fname=str(font_path))
+        pdf.add_font(family=font_family, style="B", fname=str(font_path))
+        pdf.set_text_shaping(True)
+    pdf.add_page()
 
-    story = [Paragraph(escape(str(title)), title_style)]
+    def set_font(size, *, bold=False, code=False):
+        family = "Courier" if code and not shaping else font_family
+        pdf.set_font(family=family, style="B" if bold else "", size=size)
+
+    set_font(16, bold=True)
+    pdf.cell(0, 10, safe_title, align="C", new_x="LMARGIN", new_y="NEXT")
+    pdf.ln(5)
+
     in_code = False
     code_lines = []
     paragraph_lines = []
 
     def flush_paragraph():
         if paragraph_lines:
-            story.append(Paragraph(escape(" ".join(paragraph_lines)), body_style))
+            set_font(9.5)
+            pdf.multi_cell(0, 5, " ".join(paragraph_lines), align="L")
+            pdf.ln(1)
             paragraph_lines.clear()
 
     def flush_code():
         if code_lines:
-            story.append(Preformatted("\n".join(code_lines), code_style))
-            story.append(Spacer(1, 2 * mm))
+            set_font(8, code=True)
+            pdf.set_fill_color(241, 244, 248)
+            pdf.multi_cell(0, 4.5, "\n".join(code_lines), fill=True, align="L")
+            pdf.ln(2)
             code_lines.clear()
 
     for raw_line in body.splitlines():
         line = raw_line.rstrip()
-        if line.strip().startswith("```"):
+        if line.strip().startswith(chr(96) * 3):
             flush_paragraph()
             if in_code:
                 flush_code()
@@ -292,30 +324,31 @@ def export_document_pdf(content, destination, *, title="VICE Document Analysis")
             flush_paragraph()
             level = len(line) - len(line.lstrip("#"))
             heading = line[level:].strip()
-            story.append(Paragraph(escape(heading), title_style if level == 1 else heading_style))
+            set_font(16 if level == 1 else 12, bold=True)
+            pdf.multi_cell(0, 7 if level == 1 else 6, heading, align="L")
+            pdf.ln(1)
         elif line.lstrip().startswith(("- ", "* ", "• ")):
             flush_paragraph()
             bullet = line.lstrip()[2:].strip()
-            story.append(Paragraph("• " + escape(bullet), body_style))
+            set_font(9.5)
+            pdf.set_x(pdf.l_margin + 4)
+            pdf.multi_cell(0, 5, "• " + bullet, align="L")
+            pdf.ln(1)
         else:
             paragraph_lines.append(line.strip())
     flush_paragraph()
     flush_code()
 
-    created = False
+    payload = bytes(pdf.output())
+    if not payload.startswith(b"%PDF-") or len(payload) > 20 * 1024 * 1024:
+        raise RuntimeError("PDF generation produced an invalid or oversized document.")
+    descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     try:
-        with target.open("xb") as output:
-            created = True
-            document = SimpleDocTemplate(
-                output, pagesize=A4, rightMargin=18 * mm, leftMargin=18 * mm,
-                topMargin=18 * mm, bottomMargin=18 * mm,
-                title=str(title), author="VICE AI",
-            )
-            document.build(story)
-    except FileExistsError:
-        raise
+        with os.fdopen(descriptor, "wb") as output:
+            output.write(payload)
+            output.flush()
+            os.fsync(output.fileno())
     except Exception:
-        if created:
-            target.unlink(missing_ok=True)
+        target.unlink(missing_ok=True)
         raise
     return target

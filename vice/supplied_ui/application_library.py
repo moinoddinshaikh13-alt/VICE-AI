@@ -7,9 +7,7 @@ from __future__ import annotations
 
 import ntpath
 import re
-import shutil
 import unicodedata
-from pathlib import Path
 
 _STEAM_GAME_URI = re.compile(r"^steam://rungameid/(\d+)$", re.I)
 _SUPPORT_LABEL = re.compile(
@@ -21,9 +19,36 @@ _SUPPORT_LABEL = re.compile(
 )
 _SUPPORT_EXECUTABLE = re.compile(
     r"^(?:unins\d*|uninstall(?:er)?|setup|install(?:er)?|repair|update(?:r)?|"
-    r"maintenance|vcredist[^\\]*|dxsetup)\.exe$",
+    r"maintenance|vcredist[^\\]*|dxsetup|crashpad_handler|crashreporter|"
+    r"werfault|wermgr|.*(?:update(?:r)?|crashreporter))\.exe$",
     re.I,
 )
+
+_NON_LAUNCHABLE_EXECUTABLE = re.compile(
+    r"^(?:.*(?:uninstall(?:er)?|unins\d*|install(?:er)?|setup|repair|"
+    r"maintenance(?:tool)?|vcredist[^\\]*|dxsetup|update(?:r)?|crashreporter)|"
+    r"crashpad_handler|crashreporter|werfault|wermgr)\.exe$",
+    re.I,
+)
+
+
+def is_non_launchable_support_binary(application):
+    """Reject background maintenance/crash binaries even in the opt-in support view."""
+    parts = application_command_parts(
+        application.get("cmd", application.get("command"))
+        if isinstance(application, dict) else None
+    )
+    if not parts:
+        return False
+    basename = ntpath.basename(parts[0])
+    suffix = ntpath.splitext(basename)[1].casefold()
+    return bool(
+        _NON_LAUNCHABLE_EXECUTABLE.fullmatch(basename)
+        or suffix in {
+            ".dll", ".sys", ".ocx", ".mui", ".cpl", ".msi", ".msp",
+            ".manifest", ".pak", ".dat",
+        }
+    )
 
 
 def application_command_parts(command):
@@ -45,6 +70,15 @@ def application_launch_identity(application):
         return "name:" + name
 
     first = parts[0]
+    # AUMID is the Windows identity of a packaged app. Its Start-app record
+    # (explorer.exe + shell:AppsFolder) and executable/shortcut records can
+    # expose different commands for the same installed app. Collapse them by
+    # the full AUMID, while keeping distinct entry points within one package
+    # separate when their AUMIDs differ.
+    package_id = str(application.get("package_id") or "").strip()
+    if "!" in package_id and len(package_id) <= 260:
+        return "aumid:" + package_id.casefold()
+
     steam = _STEAM_GAME_URI.fullmatch(first)
     if steam:
         return "steam:" + steam.group(1)
@@ -57,9 +91,20 @@ def application_launch_identity(application):
     if ntpath.basename(first).casefold() in {"explorer.exe", "explorer"} and len(parts) > 1:
         return "explorer-target:" + " ".join(parts[1:]).casefold()
 
+    if application.get("shortcut_target"):
+        target = str(application.get("shortcut_target") or "").strip()
+        arguments = str(application.get("shortcut_arguments") or "").strip()
+        if ntpath.splitext(target)[1].casefold() in {".exe", ".com"}:
+            return "path:" + ntpath.normcase(ntpath.normpath(target)) + (" args:" + arguments if arguments else "")
+        return "shortcut-target:" + target.casefold() + (" args:" + arguments if arguments else "")
+
     suffix = ntpath.splitext(first)[1].casefold()
     if suffix in {".exe", ".lnk"}:
-        return "path:" + ntpath.normcase(ntpath.normpath(first))
+        # Preserve command-line variants (e.g. clients with different modes)
+        # while still collapsing case/path variants of the same plain launch.
+        arguments = " ".join(parts[1:]).strip()
+        identity = "path:" + ntpath.normcase(ntpath.normpath(first))
+        return identity + (" args:" + arguments if arguments else "")
     return "command:" + " ".join(parts).casefold()
 
 
@@ -89,6 +134,8 @@ def merge_application_entries(entries):
         parts = application_command_parts(command)
         if not name or len(name) > 120 or not parts:
             continue
+        if is_non_launchable_support_binary({"cmd": parts}):
+            continue
         item = dict(raw)
         item["id"] = str(item.get("id") or name.casefold())
         item["name"] = name
@@ -102,18 +149,55 @@ def merge_application_entries(entries):
     candidates.sort(
         key=lambda item: (
             not item["visible_by_default"],
+            -len(item["name"]),
             item["name"].casefold(),
             application_launch_identity(item),
         )
     )
     result = []
-    seen_targets = set()
+    by_target = {}
+    metadata_conflicts = {}
     for item in candidates:
         target_key = application_launch_identity(item)
-        if target_key in seen_targets:
+        existing = by_target.get(target_key)
+        if existing is None:
+            item["aliases"] = list(dict.fromkeys(
+                str(value).strip() for value in item.get("aliases", ())
+                if str(value).strip()
+            ))
+            by_target[target_key] = item
+            result.append(item)
             continue
-        result.append(item)
-        seen_targets.add(target_key)
+
+        # Multiple Windows inventories often expose one launch target under
+        # different friendly labels. Preserve those labels as searchable
+        # aliases instead of silently discarding the later records.
+        aliases = list(existing.get("aliases") or ())
+        labels = [item.get("name"), *(item.get("aliases") or ())]
+        known = {str(value).casefold() for value in aliases}
+        primary_name = str(existing.get("name") or "").strip()
+        for value in labels:
+            alias = str(value or "").strip()
+            if alias and alias.casefold() != primary_name.casefold() and alias.casefold() not in known:
+                aliases.append(alias)
+                known.add(alias.casefold())
+        if aliases:
+            existing["aliases"] = aliases
+
+        # Merge only agreed metadata. If sources disagree about a field for
+        # the same launch target, remove it and keep it absent for this merge.
+        conflicted = metadata_conflicts.setdefault(target_key, set())
+        for field, value in item.items():
+            if field in {"id", "name", "cmd", "command", "aliases"} or value in (None, ""):
+                continue
+            if field in conflicted:
+                continue
+            current = existing.get(field)
+            if current in (None, ""):
+                existing[field] = value
+            elif current != value:
+                existing.pop(field, None)
+                conflicted.add(field)
     return result
 
 
@@ -130,28 +214,3 @@ def filter_application_entries(entries, query="", include_support=False):
     return rank_application_entries(str(query), candidates)
 
 
-def application_icon_source(application):
-    """Return an existing local executable/shortcut/icon path for Qt shell extraction."""
-    parts = application_command_parts(
-        application.get("cmd", application.get("command"))
-        if isinstance(application, dict) else None
-    )
-    if not parts:
-        return ""
-    if len(parts) > 1 and "shell:appsfolder\\" in parts[1].casefold():
-        return ""
-    command = parts[0]
-    suffix = ntpath.splitext(command)[1].casefold()
-    if suffix not in {".exe", ".lnk", ".ico", ".png", ".jpg", ".jpeg"}:
-        return ""
-    candidate = Path(command).expanduser()
-    if not candidate.is_absolute():
-        resolved = shutil.which(command)
-        if resolved:
-            candidate = Path(resolved)
-    try:
-        if candidate.is_file() and not candidate.is_symlink():
-            return str(candidate)
-    except (OSError, ValueError):
-        pass
-    return ""

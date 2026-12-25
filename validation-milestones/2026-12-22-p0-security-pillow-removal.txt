@@ -1,0 +1,24 @@
+VICE RESET P0 SECURITY ACCEPTANCE — 22 DECEMBER 2026
+
+Source code baseline: 2c7ad08e649bccc1c32fb656fe6747156476844e
+Current branch: vice-reset
+
+Purpose:
+1. Regenerate and commit the universal uv.lock from the current pyproject.toml and direct manifests.
+2. Prove the resolved all-extras dependency graph no longer contains Pillow, pytesseract or PyAutoGUI.
+3. Run Linux and Windows pip-audit and CycloneDX SBOM jobs without advisory suppressions.
+4. Run the full Python matrix and Android assemble/unit tests.
+5. Run the disposable real-Windows SQLCipher/DPAPI migration, key-rotation, missing-key recovery, integrity and ACL acceptance harness.
+6. Build and inspect Windows/Android-inclusive source packages and clean-install/installer smoke tests.
+
+Recent fast validation:
+- Run #602 passed 1,939 Python tests.
+- Sherpa real-model keyword/acoustic smoke passed.
+- Qt QImageReader, MSS capture, Tesseract stdin/TSV, native Win32 keyboard/mouse and emergency-corner failsafe contracts passed.
+
+Important boundaries:
+- No live user database, DPAPI key, Android device or provider credential may be opened or modified by CI.
+- The Windows acceptance script must operate only inside its isolated TemporaryDirectory sandbox.
+- Do not suppress CVE-2026-137940. The objective is to remove the affected dependency from the resolved graph, not ignore the advisory.
+- BYOK remains design-only and cloud routing remains disabled.
+- Physical HP Victus/Poco acceptance and packet-capture validation remain separate manual gates.

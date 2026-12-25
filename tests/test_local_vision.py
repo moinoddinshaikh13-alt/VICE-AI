@@ -1,3 +1,4 @@
+import ast
 import base64
 import tempfile
 import unittest
@@ -9,14 +10,40 @@ from vice.ai import OllamaClient
 
 
 class LocalVisionTests(unittest.TestCase):
+    def test_runtime_does_not_import_pillow_or_imagemath(self):
+        package_root = Path(__file__).resolve().parents[1] / "vice"
+        for source_path in package_root.rglob("*.py"):
+            tree = ast.parse(source_path.read_text(encoding="utf-8"), filename=str(source_path))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    blocked = ("PIL", "pyautogui", "pyscreeze", "pytesseract")
+                    self.assertFalse(
+                        any(alias.name == name or alias.name.startswith(name + ".")
+                            for alias in node.names for name in blocked),
+                        str(source_path),
+                    )
+                elif isinstance(node, ast.ImportFrom):
+                    blocked = ("PIL", "pyautogui", "pyscreeze", "pytesseract")
+                    module = str(node.module or "")
+                    self.assertFalse(
+                        any(module == name or module.startswith(name + ".") for name in blocked),
+                        str(source_path),
+                    )
+                elif isinstance(node, ast.Name):
+                    self.assertNotEqual(node.id, "ImageMath", str(source_path))
+                elif isinstance(node, ast.Attribute):
+                    self.assertNotEqual(node.attr, "ImageMath", str(source_path))
+                elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+                    self.assertNotIn("PIL.ImageMath", node.value, str(source_path))
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.path = Path(self.temp.name) / "sample.png"
-        try:
-            from PIL import Image
-        except ImportError:
-            self.skipTest("Pillow not installed")
-        Image.new("RGB", (320, 180), "white").save(self.path)
+        from PySide6.QtCore import Qt
+        from PySide6.QtGui import QImage
+        image = QImage(320, 180, QImage.Format.Format_RGB32)
+        image.fill(Qt.GlobalColor.white)
+        self.assertTrue(image.save(str(self.path), "PNG"))
         self.addCleanup(self.temp.cleanup)
 
     def test_prepares_local_image_as_bounded_jpeg(self):

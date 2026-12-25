@@ -34,6 +34,26 @@ class SystemControlCommandParsingTests(unittest.TestCase):
         ]):
             self.assertIsNone(wait_for_new_application_window(set(), "Notepad", timeout_seconds=0))
 
+    def test_launch_window_match_requires_all_meaningful_app_name_tokens(self):
+        from unittest.mock import patch
+        from vice.system_controls import wait_for_new_application_window
+        with patch("vice.system_controls.list_visible_windows", return_value=[
+            {"hwnd": 2, "pid": 20, "title": "Control Center"},
+        ]):
+            self.assertIsNone(
+                wait_for_new_application_window(set(), "Control Panel", timeout_seconds=0)
+            )
+
+    def test_launch_window_match_accepts_decorated_title_with_full_app_name(self):
+        from unittest.mock import patch
+        from vice.system_controls import wait_for_new_application_window
+        expected = {"hwnd": 2, "pid": 20, "title": "Control Panel - All Control Panel Items"}
+        with patch("vice.system_controls.list_visible_windows", return_value=[expected]):
+            self.assertEqual(
+                wait_for_new_application_window(set(), "Control Panel", timeout_seconds=0),
+                expected,
+            )
+
     def test_failed_window_snapshot_is_not_treated_as_an_empty_baseline(self):
         from unittest.mock import patch
         from vice.system_controls import snapshot_visible_windows, wait_for_new_application_window
@@ -67,6 +87,95 @@ class SystemControlCommandParsingTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "More than one"):
                 resolve_visible_window("Notepad")
 
+    def test_approved_window_identity_rejects_reused_hwnd_for_different_process(self):
+        from vice.system_controls import _matches_approved_window_identity
+        live = {"pid": 101, "title": "Document - Notepad",
+                "process_path": r"C:\\Windows\\System32\\notepad.exe",
+                "app_user_model_id": ""}
+        self.assertFalse(_matches_approved_window_identity(
+            live, 10, "Document - Notepad", 10, 100,
+            expected_process_path=r"C:\\Windows\\System32\\notepad.exe",
+        ))
+
+    def test_approved_window_identity_rejects_process_path_mismatch(self):
+        from vice.system_controls import _matches_approved_window_identity
+        live = {"pid": 100, "title": "Document - Notepad",
+                "process_path": r"C:\\Temp\\malicious.exe", "app_user_model_id": ""}
+        self.assertFalse(_matches_approved_window_identity(
+            live, 10, "Document - Notepad", 10, 100,
+            expected_process_path=r"C:\\Windows\\System32\\notepad.exe",
+        ))
+
+    def test_approved_window_identity_rejects_missing_expected_package_identity(self):
+        from vice.system_controls import _matches_approved_window_identity
+        live = {"pid": 100, "title": "WhatsApp",
+                "process_path": r"C:\\Windows\\explorer.exe", "app_user_model_id": ""}
+        self.assertFalse(_matches_approved_window_identity(
+            live, 10, "WhatsApp", 10, 100,
+            expected_app_user_model_id="Vendor.WhatsApp!App",
+        ))
+
+    def test_approved_window_identity_accepts_exact_process_and_package_identity(self):
+        from vice.system_controls import _matches_approved_window_identity
+        live = {"pid": 100, "title": "WhatsApp",
+                "process_path": r"C:\\Program Files\\WhatsApp\\WhatsApp.exe",
+                "app_user_model_id": "Vendor.WhatsApp!App"}
+        self.assertTrue(_matches_approved_window_identity(
+            live, 10, "WhatsApp", 10, 100,
+            expected_process_path=r"C:\\Program Files\\WhatsApp\\WhatsApp.exe",
+            expected_app_user_model_id="Vendor.WhatsApp!App",
+        ))
+
+    def test_exact_approved_hwnd_selects_one_of_two_identically_titled_windows(self):
+        from vice.system_controls import _select_exact_window_handle
+        self.assertEqual(_select_exact_window_handle([10, 11], 11), 11)
+        with self.assertRaisesRegex(RuntimeError, "not uniquely available"):
+            _select_exact_window_handle([10, 11], None)
+        with self.assertRaisesRegex(RuntimeError, "not uniquely available"):
+            _select_exact_window_handle([10], 11)
+
+    def test_confirmation_dialog_is_not_reported_as_a_clean_close(self):
+        from vice.system_controls import _is_close_confirmation_window
+        self.assertTrue(_is_close_confirmation_window({
+            "class_name": "#32770", "title": "Save changes?",
+        }))
+        self.assertTrue(_is_close_confirmation_window({
+            "class_name": "Chrome_WidgetWin_1", "title": "Confirm Exit",
+        }))
+        self.assertFalse(_is_close_confirmation_window({
+            "class_name": "Chrome_WidgetWin_1", "title": "WhatsApp",
+        }))
+
+    def test_recent_window_identity_resolves_duplicate_titles_exactly(self):
+        from unittest.mock import patch
+        from vice.system_controls import resolve_visible_window
+        recent = {
+            "title": "Untitled - Notepad", "hwnd": 11, "pid": 101,
+            "process_path": r"C:\\Windows\\System32\\notepad.exe",
+            "app_user_model_id": "",
+        }
+        windows = [
+            {"title": "Untitled - Notepad", "hwnd": 10, "pid": 100,
+             "process_path": r"C:\\Windows\\System32\\notepad.exe"},
+            {"title": "Untitled - Notepad", "hwnd": 11, "pid": 101,
+             "process_path": r"C:\\Windows\\System32\\notepad.exe"},
+        ]
+        with patch("vice.system_controls.list_visible_windows", return_value=windows):
+            self.assertEqual(resolve_visible_window("Untitled - Notepad", recent), windows[1])
+
+    def test_recent_window_identity_fails_closed_after_process_replacement(self):
+        from unittest.mock import patch
+        from vice.system_controls import resolve_visible_window
+        recent = {
+            "title": "Untitled - Notepad", "hwnd": 11, "pid": 101,
+            "process_path": r"C:\\Windows\\System32\\notepad.exe",
+        }
+        changed = {"title": "Untitled - Notepad", "hwnd": 11, "pid": 101,
+                   "process_path": r"C:\\Temp\\other.exe"}
+        with patch("vice.system_controls.list_visible_windows", return_value=[changed]):
+            with self.assertRaisesRegex(RuntimeError, "different executable"):
+                resolve_visible_window("Untitled - Notepad", recent)
+
     def test_policy_approval_binds_resolved_title_and_window_identity(self):
         from unittest.mock import patch
         from vice.policy import PolicyBroker
@@ -76,7 +185,9 @@ class SystemControlCommandParsingTests(unittest.TestCase):
         ):
             proposal = PolicyBroker().propose_window_action("minimize", "Notepad")
         self.assertEqual(proposal.target, "Untitled - Notepad")
-        self.assertEqual(proposal.parameters, ("minimize", "Untitled - Notepad", "10", "100"))
+        self.assertEqual(
+            proposal.parameters, ("minimize", "Untitled - Notepad", "10", "100", "", "")
+        )
 
     def test_new_window_can_match_executable_even_when_title_does_not(self):
         from unittest.mock import patch
@@ -114,6 +225,55 @@ class SystemControlCommandParsingTests(unittest.TestCase):
         with patch("vice.system_controls.list_visible_windows", return_value=[existing]):
             result = wait_for_new_application_window(
                 {(2, 20, "File Explorer")}, "Packaged App", timeout_seconds=0,
+                executable_path=r"C:\\Windows\\explorer.exe",
+            )
+        self.assertIsNone(result)
+
+    def test_existing_packaged_app_window_is_recognized_by_full_title(self):
+        from unittest.mock import patch
+        from vice.system_controls import wait_for_new_application_window
+        existing = {"hwnd": 22, "pid": 220, "title": "WhatsApp"}
+        with patch("vice.system_controls.list_visible_windows", return_value=[existing]):
+            result = wait_for_new_application_window(
+                {(22, 220, "WhatsApp")}, "WhatsApp", timeout_seconds=0,
+                executable_path=r"C:\\Windows\\explorer.exe",
+            )
+        self.assertTrue(result["already_open"])
+        self.assertEqual(result["hwnd"], 22)
+
+    def test_packaged_window_prefers_exact_aumid_over_same_title_from_another_package(self):
+        from unittest.mock import patch
+        from vice.system_controls import wait_for_new_application_window
+        wrong_package = {"hwnd": 31, "pid": 310, "title": "WhatsApp",
+                         "app_user_model_id": "OtherVendor.WhatsApp!App"}
+        right_package = {"hwnd": 32, "pid": 320, "title": "WhatsApp",
+                         "app_user_model_id": "5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App"}
+        with patch("vice.system_controls.list_visible_windows", return_value=[wrong_package, right_package]):
+            result = wait_for_new_application_window(
+                set(), "WhatsApp", timeout_seconds=0,
+                application_user_model_id="5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App",
+            )
+        self.assertEqual(result, right_package)
+
+    def test_packaged_window_rejects_same_title_when_aumid_conflicts(self):
+        from unittest.mock import patch
+        from vice.system_controls import wait_for_new_application_window
+        wrong_package = {"hwnd": 31, "pid": 310, "title": "WhatsApp",
+                         "app_user_model_id": "OtherVendor.WhatsApp!App"}
+        with patch("vice.system_controls.list_visible_windows", return_value=[wrong_package]):
+            result = wait_for_new_application_window(
+                set(), "WhatsApp", timeout_seconds=0,
+                application_user_model_id="5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App",
+            )
+        self.assertIsNone(result)
+
+    def test_existing_packaged_app_title_does_not_match_on_one_shared_token(self):
+        from unittest.mock import patch
+        from vice.system_controls import wait_for_new_application_window
+        existing = {"hwnd": 23, "pid": 230, "title": "WhatsApp Settings"}
+        with patch("vice.system_controls.list_visible_windows", return_value=[existing]):
+            result = wait_for_new_application_window(
+                {(23, 230, "WhatsApp Settings")}, "WhatsApp Desktop", timeout_seconds=0,
                 executable_path=r"C:\\Windows\\explorer.exe",
             )
         self.assertIsNone(result)

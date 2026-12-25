@@ -191,10 +191,16 @@ class HinglishAndUnicodeInputTests(unittest.TestCase):
                 return int(count)
 
         send_input = FakeSendInput()
-        user32 = SimpleNamespace(SendInput=send_input)
+        def get_cursor(pointer):
+            pointer._obj.x, pointer._obj.y = 100, 100
+            return 1
+        user32 = SimpleNamespace(
+            SendInput=send_input,
+            GetCursorPos=get_cursor,
+            GetSystemMetrics=lambda metric: {76: 0, 77: 0, 78: 1920, 79: 1080}[metric],
+        )
         with patch("vice.windows_control.sys.platform", "win32"), \
              patch("vice.windows_control._require_active_window", return_value="Notepad"), \
-             patch("vice.windows_control._pyautogui") as pyautogui, \
              patch("ctypes.WinDLL", return_value=user32, create=True):
             result = type_text(
                 value, "Notepad", expected_hwnd=101, expected_pid=202
@@ -202,7 +208,6 @@ class HinglishAndUnicodeInputTests(unittest.TestCase):
         expected_units = len(value.encode("utf-16-le")) // 2
         self.assertEqual(send_input.count, expected_units * 2)
         self.assertIn(f"Typed {len(value)} characters", result)
-        pyautogui.assert_not_called()
 
     def test_unicode_keyboard_input_rejects_enter_and_other_control_characters(self):
         with patch("vice.windows_control.sys.platform", "win32"):
@@ -352,8 +357,8 @@ class ClarificationAndApplicationSelectionFlowTests(unittest.TestCase):
         saved = {_stable_identity(selected): ["finance calc"]}
 
         with patch(
-            "vice.supplied_ui.vice_backend.get_application_aliases",
-            return_value=saved,
+            "vice.supplied_ui.vice_backend.get_catalog_aliases",
+            return_value=("finance calc",),
         ):
             self.assertEqual(
                 broker.get_application_aliases(
@@ -363,10 +368,10 @@ class ClarificationAndApplicationSelectionFlowTests(unittest.TestCase):
             )
 
         with patch(
-            "vice.supplied_ui.vice_backend.get_application_aliases",
-            return_value={},
+            "vice.supplied_ui.vice_backend.get_catalog_aliases",
+            return_value=(),
         ), patch(
-            "vice.supplied_ui.vice_backend.persist_application_alias"
+            "vice.supplied_ui.vice_backend.add_catalog_alias"
         ) as persist:
             ok, _message = broker.add_application_alias(
                 "Calculator", "finance tool", candidate_identity=identity

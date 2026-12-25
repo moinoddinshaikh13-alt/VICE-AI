@@ -1,0 +1,47 @@
+VICE RESET SEC-04 PRIVACY RETENTION AND DELETION — 22 DECEMBER 2026
+
+Branch: vice-reset
+Source/test snapshot validated by Fast Validation #733: 3057552393e77dca351cda19845a0a083f2c7e81
+Documentation HEAD before this milestone marker: 6028969092f7f0e24915e062e43440bbaf64fd56
+
+Changes included in the validated source/test snapshot:
+- Tools -> Data Protection exposes aggregate database row counts and database size without displaying record contents.
+- Explicit confirmation and background-worker deletion are available for chat, memories, tasks/workflows, reminders, device/battery history, notifications and audit events.
+- Chat deletion is blocked during active inference and clears the live chat list and in-memory conversation summary cache after the database transaction.
+- Task deletion explicitly deletes and counts task_steps, task_runs and saved workflow definitions, including legacy orphan task steps.
+- Paired-device deletion is deliberately refused by the generic database deletion helper and is not exposed as a Data Protection category. The authenticated companion unpair/revoke flow is required because it clears the in-memory phone chat session; replay nonces expire outside their 180-second request window.
+- VICE-owned file cleanup is exposed for runtime logs, backup archives, recovery archives, the isolated browser profile, browser settings and the application watchlist. Narrow filename matching, symlink-root refusal and external/user-owned data exclusions remain in place.
+- The storage inventory now includes the actual VICE ASR temporary directory under ViceAI/temp, filtered to vice-asr-*.wav.
+- Retention semantics are documented and tested: durable chat/memory/task/reminder/audit/notification/pairing records are user-controlled; battery history expires after 7 days and is capped at 500; replay nonces expire after 180 seconds; stale ASR temporary WAVs older than 24 hours are cleaned during a later ASR temp creation; runtime logs rotate at 1 MB with three rotated files; backups/recovery archives have no automatic expiry.
+- Shared Ollama/Hugging Face caches, models/environments, config, database/master key, user-selected exports and phone transfer/share folders are excluded from generic deletion.
+
+Fast Validation #736:
+- Passed 1,965 Python tests with 18 expected skips.
+- Sherpa real-model keyword/acoustic smoke passed.
+- The first privacy run (#731) found two stale UI-contract assertions; those assertions were corrected. The first comprehensive attempt (#2205) then exposed a Windows-only SQLite fixture file-lock issue; the test now explicitly closes its connection.
+
+Windows comprehensive validation follow-up:
+- The task-deletion test fixture explicitly closes its direct SQLite connection in a finally block. Production database code is unchanged by this correction.
+- Comprehensive Run #2206 passed all 13/13 jobs on source SHA 6c2debd101427b8d736636a0507c346c70b574f9.
+- All Linux Python 3.11–3.14 suites passed.
+- All Windows Python 3.11–3.14 SQLCipher/DPAPI/ACL suites and Windows Python 3.14 core compatibility passed.
+- Android companion build, Linux/Windows dependency lock/audit/SBOM and Windows clean-install/installer/package smoke all passed.
+- The hosted CI gate for SEC-04 is closed. Physical HP Victus storage-path/UI/backup review and packet-capture/Android LAN acceptance remain open.
+
+Required comprehensive acceptance:
+1. Linux Python 3.11, 3.12, 3.13 and 3.14 suites pass.
+2. Windows Python 3.11, 3.12, 3.13 and 3.14 SQLCipher/DPAPI/ACL suites pass.
+3. Android companion build passes.
+4. Dependency lock, audit and SBOM jobs pass.
+5. Windows clean-install and package/installer smoke passes.
+6. Confirm no live user DB, key, backup or export is touched by hosted tests.
+
+Manual gates that remain after CI:
+- Inspect actual HP Victus data paths and validate the live storage inventory.
+- Exercise the supplied UI deletion confirmations with a known-good encrypted backup and verify stale chat/notification/reminder state is cleared.
+- Review existing logs, backup/recovery archives and user-selected exports; VICE cannot erase copies outside its owned paths.
+- Perform packet capture during normal desktop, browser, ASR and Android use.
+- Verify Windows Firewall and Poco LAN pairing, authenticated unpair, certificate rotation and revocation on physical devices.
+- No secure-erasure claim is made for SSD wear-leveling, filesystem snapshots, backups or user-managed copies.
+
+This milestone does not authorize merging PR #28 or integrating vice-reset into the base branch.

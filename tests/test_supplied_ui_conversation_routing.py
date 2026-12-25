@@ -10,6 +10,25 @@ from vice.supplied_ui.vice_backend import OllamaManager, WindowsActionBroker
 ROOT = Path(__file__).resolve().parents[1]
 
 
+_action_state_test_patch = patch(
+    "vice.supplied_ui.vice_backend.database.get_conversation_action_state",
+    return_value=None,
+)
+
+
+def setUpModule():
+    _action_state_test_patch.start()
+
+
+def tearDownModule():
+    _action_state_test_patch.stop()
+
+from vice.supplied_ui.vice_backend import OllamaManager, WindowsActionBroker
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
 class FakePolicy:
     def __init__(self):
         self.emergency_stopped = False
@@ -32,6 +51,162 @@ class FakeOllama:
 
 
 class SharedConversationRoutingTests(unittest.TestCase):
+    def setUp(self):
+        # These routing tests use synthetic conversation IDs and exercise the
+        # broker, not the persistent database. Keep them independent of any
+        # developer/runner database (which may intentionally be SQLCipher).
+        # Tests that verify strict storage behaviour patch this reader locally.
+        self._action_state_read = patch(
+            "vice.supplied_ui.vice_backend.database.get_conversation_action_state",
+            return_value=None,
+        )
+        self._action_state_read.start()
+        self.addCleanup(self._action_state_read.stop)
+
+    def test_verified_launch_persists_live_process_and_package_identity(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._load_action_state = lambda _conversation_id: {}
+        saved = {}
+        broker._save_action_state = lambda _conversation_id, updates: saved.update(updates) or True
+        proposal = Mock()
+        proposal.target = "WhatsApp"
+        proposal.parameters = ("explorer.exe", r"shell:AppsFolder\\Vendor.WhatsApp!App")
+        window = {
+            "title": "WhatsApp", "hwnd": 200, "pid": 100,
+            "process_path": r"C:\\Program Files\\WhatsApp\\WhatsApp.exe",
+            "app_user_model_id": "Vendor.WhatsApp!App",
+        }
+        with patch("vice.system_controls.list_visible_windows", return_value=[window]):
+            self.assertTrue(broker._persist_verified_action_result(
+                "42", "open_app", proposal,
+                "Application window detected: WhatsApp (PID 100, HWND 200)",
+            ))
+        self.assertEqual(saved["last_app"]["hwnd"], 200)
+        self.assertEqual(saved["last_app"]["pid"], 100)
+        self.assertEqual(saved["last_app"]["process_path"], window["process_path"])
+        self.assertEqual(saved["last_app"]["app_user_model_id"], window["app_user_model_id"])
+        self.assertTrue(saved["last_app"]["verified"])
+
+    def test_stale_recent_window_is_cleared_without_retargeting_restarted_process(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        recent = {
+            "name": "Notepad", "title": "Untitled - Notepad",
+            "hwnd": 11, "pid": 101, "verified": True,
+            "process_path": r"C:\\Windows\\System32\\notepad.exe",
+        }
+        broker._load_action_state = lambda _conversation_id: {
+            "last_app": recent, "previous_app": None, "recent_windows": [recent],
+        }
+        saved = {}
+        broker._save_action_state = lambda _conversation_id, updates: saved.update(updates) or True
+        broker._policy = Mock(emergency_stopped=False)
+        broker._policy.propose_window_action.side_effect = RuntimeError(
+            "The saved recent window is no longer available."
+        )
+        from vice.task_planner import TaskStep
+        with patch("vice.supplied_ui.vice_backend.load_config", return_value={"search_roots": []}):
+            with self.assertRaisesRegex(RuntimeError, "no longer available"):
+                broker.prepare_task_plan(
+                    (TaskStep("window_action", "Untitled - Notepad", destination="close"),),
+                    conversation_id="42",
+                )
+        self.assertIsNone(saved["last_app"])
+        self.assertEqual(saved["recent_windows"], [])
+        self.assertNotIn("recent process", str(saved).casefold())
+
+    def test_task_plan_uses_exact_recent_window_when_titles_are_duplicated(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._load_action_state = lambda _conversation_id: {
+            "last_app": {
+                "name": "Notepad", "title": "Untitled - Notepad",
+                "hwnd": 11, "pid": 101, "verified": True,
+                "process_path": r"C:\\Windows\\System32\\notepad.exe",
+            }
+        }
+        broker.discover_apps = lambda refresh=False: []
+        broker._policy = Mock(emergency_stopped=False)
+        broker._policy.propose_window_action.return_value = Mock(
+            action_id="window-1", target="Untitled - Notepad",
+            expires_at=__import__("time").monotonic() + 60,
+        )
+        from vice.task_planner import TaskStep
+        with patch("vice.supplied_ui.vice_backend.load_config", return_value={"search_roots": []}):
+            broker.prepare_task_plan(
+                (TaskStep("window_action", "Untitled - Notepad", destination="close"),),
+                conversation_id="42",
+            )
+        broker._policy.propose_window_action.assert_called_once_with(
+            "close", "Untitled - Notepad",
+            window_identity=broker._load_action_state("42")["last_app"],
+        )
+
+    def test_verified_launch_tracks_multiple_windows_independently(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        first = {"name": "Chrome", "title": "Profile 1", "hwnd": 10, "pid": 100, "verified": True}
+        broker._load_action_state = lambda _conversation_id: {"last_app": first, "recent_windows": [first]}
+        saved = {}
+        broker._save_action_state = lambda _conversation_id, updates: saved.update(updates) or True
+        proposal = Mock()
+        proposal.target = "Chrome"
+        proposal.parameters = ("C:\\Program Files\\Chrome\\chrome.exe",)
+        with patch("vice.system_controls.list_visible_windows", return_value=[{
+            "title": "Profile 2", "hwnd": 11, "pid": 101,
+            "process_path": "C:\\Program Files\\Chrome\\chrome.exe",
+        }]):
+            self.assertTrue(broker._persist_verified_action_result(
+                "42", "open_app", proposal,
+                "Application window detected: Profile 2 (PID 101, HWND 11)",
+            ))
+        self.assertEqual(
+            {(item["hwnd"], item["pid"]) for item in saved["recent_windows"]},
+            {(10, 100), (11, 101)},
+        )
+        self.assertEqual((saved["last_app"]["hwnd"], saved["last_app"]["pid"]), (11, 101))
+
+    def test_verified_close_removes_only_the_exact_window_from_recent_history(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        first = {"name": "Chrome", "title": "Profile 1", "hwnd": 10, "pid": 100, "verified": True}
+        second = {"name": "Chrome", "title": "Profile 2", "hwnd": 11, "pid": 101, "verified": True}
+        broker._load_action_state = lambda _conversation_id: {
+            "last_app": second, "previous_app": first, "recent_windows": [first, second],
+        }
+        saved = {}
+        broker._save_action_state = lambda _conversation_id, updates: saved.update(updates) or True
+        proposal = Mock()
+        proposal.target = "Profile 2"
+        proposal.parameters = ("close", "Profile 2", "11", "101", "", "")
+        self.assertTrue(broker._persist_verified_action_result(
+            "42", "window_action", proposal, "Window close verified for: Profile 2",
+        ))
+        self.assertEqual(
+            [(item["hwnd"], item["pid"]) for item in saved["recent_windows"]],
+            [(10, 100)],
+        )
+        self.assertEqual(saved["last_app"], first)
+
+    def test_window_close_clears_only_matching_exact_recent_window(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        current = {
+            "name": "WhatsApp", "title": "WhatsApp", "hwnd": 200, "pid": 100,
+            "process_path": r"C:\\Program Files\\WhatsApp\\WhatsApp.exe",
+            "verified": True,
+        }
+        broker._load_action_state = lambda _conversation_id: {
+            "last_app": current, "previous_app": None,
+        }
+        saved = {}
+        broker._save_action_state = lambda _conversation_id, updates: saved.update(updates) or True
+        proposal = Mock()
+        proposal.target = "WhatsApp"
+        proposal.parameters = (
+            "close", "WhatsApp", "200", "100",
+            r"C:\\Program Files\\WhatsApp\\WhatsApp.exe", "",
+        )
+        self.assertTrue(broker._persist_verified_action_result(
+            "42", "window_action", proposal, "Window close verified for: WhatsApp",
+        ))
+        self.assertIsNone(saved["last_app"])
+
     def test_desktop_shutdown_stops_policy_and_cancels_pending_tasks(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._policy = FakePolicy()
@@ -95,6 +270,48 @@ class SharedConversationRoutingTests(unittest.TestCase):
             runtime_facts=facts,
         )
         self.assertEqual(ollama.calls[0][1]["runtime_facts"], facts)
+
+    def test_runtime_surface_marker_is_added_by_chat_and_voice_callers(self):
+        source = (ROOT / "vice" / "supplied_ui" / "main_window.py").read_text(encoding="utf-8")
+        self.assertIn('self._runtime_capability_facts("voice")', source)
+        self.assertIn('self._runtime_capability_facts("chat")', source)
+        self.assertIn('VICE_OUTPUT_SURFACE: {surface.upper()}', source)
+
+    def test_voice_response_surface_uses_concise_spoken_prompt_policy(self):
+        manager = OllamaManager.__new__(OllamaManager)
+        with patch("vice.supplied_ui.vice_backend.load_config", return_value={}):
+            prompt = manager._system_prompt("VICE_OUTPUT_SURFACE: VOICE")
+        self.assertIn("VOICE RESPONSE SURFACE POLICY", prompt)
+        self.assertIn("one to three short spoken sentences", prompt)
+        self.assertIn("Preserve important caveats", prompt)
+        self.assertNotIn("CHAT RESPONSE SURFACE POLICY", prompt)
+
+    def test_chat_response_surface_keeps_written_presentation_policy(self):
+        manager = OllamaManager.__new__(OllamaManager)
+        with patch("vice.supplied_ui.vice_backend.load_config", return_value={}):
+            prompt = manager._system_prompt("VICE_OUTPUT_SURFACE: CHAT")
+        self.assertIn("CHAT RESPONSE SURFACE POLICY", prompt)
+        self.assertNotIn("VOICE RESPONSE SURFACE POLICY", prompt)
+
+    def test_natural_statement_falls_through_to_conversation_without_action_planning(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = FakePolicy()
+        ollama = FakeOllama()
+        history = [{"role": "user", "content": "I'm exhausted today"}]
+
+        with patch("vice.task_planner.NaturalLanguageTaskPlanner.interpret") as interpret:
+            reply, note = broker.process_request(
+                "I'm exhausted today",
+                ollama,
+                history,
+                conversation_id="42",
+                mode="auto",
+            )
+
+        self.assertEqual(reply, "shared response")
+        self.assertEqual(note, "")
+        self.assertEqual(len(ollama.calls), 1)
+        interpret.assert_not_called()
 
     def test_local_reports_bypass_the_chat_model_for_both_entry_points(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
@@ -581,6 +798,19 @@ class SharedConversationRoutingTests(unittest.TestCase):
         self.assertTrue(note.startswith("TASK_PLAN:"))
         self.assertIn("ordered plan", reply)
 
+    def test_compound_app_search_is_attached_to_the_selected_browser_launch(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = FakePolicy()
+        inventory = [{"name": "Google Chrome", "cmd": [r"C:\Program Files\Google\Chrome\Application\chrome.exe"]}]
+        prepared = [{"action_id": "a1", "operation": "open_app", "target": "Google Chrome"}]
+        with patch("vice.voice_manager.parse_voice_command", return_value=None), patch("vice.windows_control.parse_media_command", return_value=None), patch("vice.system_controls.parse_system_control_command", return_value=None), patch("vice.local_intents.resolve_local_query", return_value=None), patch("vice.natural_reminders.is_reminder_request", return_value=False), patch("vice.supplied_ui.vice_backend.discover_application_records", return_value=inventory), patch.object(broker, "prepare_task_plan", return_value=prepared) as prepare:
+            reply, note = broker.process_request("open Google Chrome and search for cats on YouTube", FakeOllama(), [], conversation_id="42", mode="auto")
+        steps = prepare.call_args.args[0]
+        self.assertEqual(len(steps), 1)
+        self.assertEqual(steps[0].operation, "open_app")
+        self.assertEqual(steps[0].launch_url, "https://www.youtube.com/results?search_query=cats")
+        self.assertTrue(note.startswith("TASK_PLAN:"))
+
     def test_compound_app_plan_preparation_failure_uses_reason_coded_feedback(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._policy = FakePolicy()
@@ -637,19 +867,13 @@ class SharedConversationRoutingTests(unittest.TestCase):
         client_type.assert_called_once_with(
             "http://127.0.0.1:11434", "fast-model", 30, num_ctx=8192
         )
-        selected_client.chat.assert_called_once_with(
-            [{"role": "user", "content": "why?"}],
-            "VICE system prompt\nPrefer concise, direct answers unless the user asks for detail.\n\n"
-            "CURRENT VICE RESPONSE POLICY (authoritative):\n"
-            "- Distinguish a supported capability from whether this specific request is currently ready, permitted, or available.\n"
-            "- Never say VICE lacks a capability when the runtime facts say it is supported; explain any current blocker precisely.\n"
-            "- A capability available in a named VICE workspace remains supported even if the current chat surface cannot execute it; direct the user to that workspace instead of denying the capability.\n"
-            "- Conversely, never imply a configured or supported feature is currently ready unless the runtime facts confirm readiness.\n"
-            "- When state is unknown, say it is unknown; do not turn uncertainty into a false refusal or a false success claim.\n"
-            "- For actions, describe the proposal/approval/execution state returned by the application; never claim an action completed without verified confirmation.\n\n"
-            "RUNTIME SNAPSHOT",
-            think=False,
-        )
+        selected_client.chat.assert_called_once()
+        chat_args, chat_kwargs = selected_client.chat.call_args
+        self.assertEqual(chat_args[0], [{"role": "user", "content": "why?"}])
+        self.assertIn("RUNTIME SNAPSHOT", chat_args[1])
+        self.assertIn("CHAT RESPONSE SURFACE POLICY", chat_args[1])
+        self.assertIn("Use readable written formatting", chat_args[1])
+        self.assertFalse(chat_kwargs["think"])
 
 
     def test_compound_app_launch_is_split_locally_and_preserves_order(self):
@@ -880,6 +1104,26 @@ class ApprovedUIRoutingContractTests(unittest.TestCase):
         self.assertIn("cancel_event=task_cancel_event", source)
         self.assertIn("task_cancel.set()", source)
         self.assertIn("completed side effects are not automatically undone", source)
+
+
+    def test_action_state_read_does_not_reinitialize_database_on_each_request(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        record = {"state": {"pending_question": None}, "updated_at": "2026-12-23T00:00:00+00:00"}
+        with patch("vice.supplied_ui.vice_backend._ensure_db") as initialize, \
+             patch("vice.supplied_ui.vice_backend.database.get_conversation_action_state", return_value=record) as read:
+            state = broker._load_action_state_strict("42")
+        initialize.assert_not_called()
+        read.assert_called_once_with(42)
+        self.assertEqual(state, {"pending_question": None})
+
+    def test_action_state_read_still_fails_closed_when_storage_is_unavailable(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        with patch(
+            "vice.supplied_ui.vice_backend.database.get_conversation_action_state",
+            side_effect=RuntimeError("database unavailable"),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "database unavailable"):
+                broker._load_action_state_strict("42")
 
 
 if __name__ == "__main__":

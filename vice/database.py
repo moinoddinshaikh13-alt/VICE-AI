@@ -242,6 +242,22 @@ def initialize():
             ON notifications(dismissed_at, created_at DESC);
         CREATE INDEX IF NOT EXISTS idx_notifications_pending_toast
             ON notifications(dismissed_at, toast_dismissed_at, created_at);
+        CREATE TABLE IF NOT EXISTS vice_byok_usage (
+            id TEXT PRIMARY KEY,
+            provider_id TEXT NOT NULL,
+            model_id TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            input_tokens INTEGER NOT NULL,
+            output_token_limit INTEGER NOT NULL,
+            reserved_microusd INTEGER NOT NULL,
+            actual_microusd INTEGER,
+            input_tokens_actual INTEGER,
+            output_tokens_actual INTEGER,
+            status TEXT NOT NULL CHECK(status IN ('reserved','settled','ambiguous')),
+            provider_request_id TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_vice_byok_usage_created
+            ON vice_byok_usage(created_at DESC);
         """)
         paired_columns = {row[1] for row in db.execute("PRAGMA table_info(paired_devices)").fetchall()}
         if "step_up_public_key" not in paired_columns:
@@ -885,12 +901,12 @@ def accept_request_nonce(device_id, nonce, timestamp, now=None, window_seconds=1
 _DATA_TABLES = {
     "chat": ("conversation_action_state", "messages", "conversation_summaries", "conversations"),
     "audit": ("audit_events",),
-    "tasks": ("task_runs", "workflow_definitions"),
+    "tasks": ("task_steps", "task_runs", "workflow_definitions"),
     "memories": ("user_memories",),
     "reminders": ("reminders", "recurring_reminders"),
-    "paired-devices": ("paired_devices", "request_nonces"),
     "device-history": ("battery_samples",),
     "notifications": ("notifications",),
+    "byok-usage": ("vice_byok_usage",),
 }
 
 
@@ -901,7 +917,7 @@ def data_inventory():
     tables = (
         "messages", "conversations", "conversation_summaries", "conversation_action_state", "audit_events", "paired_devices", "request_nonces",
         "user_memories", "reminders", "recurring_reminders", "battery_samples",
-        "task_runs", "task_steps", "workflow_definitions", "notifications",
+        "task_runs", "task_steps", "workflow_definitions", "notifications", "vice_byok_usage",
     )
     counts = {}
     with _db() as db:
@@ -925,16 +941,12 @@ def data_inventory():
 def delete_data(category):
     """Delete one explicit VICE data category; never delete the database or config file."""
     if category not in _DATA_TABLES:
-        raise ValueError("Choose one category: chat, audit, tasks, memories, reminders, paired-devices, device-history, notifications.")
+        raise ValueError("Choose one category: chat, audit, tasks, memories, reminders, device-history, notifications, byok-usage. Paired devices must use the authenticated revoke flow.")
     deleted = {}
     with _db() as db:
         for table in _DATA_TABLES[category]:
             cursor = db.execute(f"DELETE FROM {table}")
             deleted[table] = max(0, int(cursor.rowcount))
-        if category == "tasks":
-            # Defensive cleanup if a legacy database had foreign keys disabled on earlier writes.
-            cursor = db.execute("DELETE FROM task_steps WHERE run_id NOT IN (SELECT id FROM task_runs)")
-            deleted["orphan_task_steps"] = max(0, int(cursor.rowcount))
     return deleted
 
 

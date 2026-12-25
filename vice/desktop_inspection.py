@@ -3,35 +3,34 @@ from pathlib import Path
 
 
 def capture_screenshot(destination):
-    try:
-        import pyautogui
-    except ImportError as exc:
-        raise RuntimeError("Install optional desktop extras (install_desktop.bat) for screenshot capture.") from exc
-    target = Path(destination).expanduser().resolve()
-    if target.exists():
+    from .image_processing import capture_virtual_screen_image
+    raw_target = Path(destination).expanduser()
+    if raw_target.exists() or raw_target.is_symlink():
         raise FileExistsError("Screenshot destination already exists; VICE will not overwrite it.")
-    if target.suffix.lower() not in {".png", ".jpg", ".jpeg"}:
+    if raw_target.suffix.lower() not in {".png", ".jpg", ".jpeg"}:
         raise ValueError("Screenshot filename must end in .png, .jpg or .jpeg.")
+    target = raw_target.resolve()
     target.parent.mkdir(parents=True, exist_ok=True)
-    image = pyautogui.screenshot()
-    image.save(target)
-    return target, image.size
+    image = capture_virtual_screen_image()
+    if not image.save(str(target)):
+        raise RuntimeError("The screenshot could not be saved.")
+    return target, (image.width(), image.height())
 
 
 def ocr_image(source):
-    path = Path(source).expanduser().resolve(strict=True)
+    raw_path = Path(source).expanduser()
+    if raw_path.is_symlink():
+        raise ValueError("Symbolic-link images are not allowed.")
+    path = raw_path.resolve(strict=True)
     if not path.is_file() or path.suffix.lower() not in {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff"}:
         raise ValueError("Choose an existing PNG/JPEG/BMP/TIFF image.")
     if path.stat().st_size > 20 * 1024 * 1024:
         raise ValueError("Image exceeds the 20 MB OCR limit.")
-    try:
-        from PIL import Image
-        import pytesseract
-    except ImportError as exc:
-        raise RuntimeError("OCR requires optional Pillow and pytesseract extras, plus the Tesseract OCR engine installed on Windows.") from exc
-    with Image.open(path) as image:
-        image.thumbnail((2400, 2400))
-        text = pytesseract.image_to_string(image, timeout=20)
+    from .image_processing import load_qimage, tesseract_tsv
+    image = load_qimage(path, max_size=(2400, 2400), max_source_bytes=20 * 1024 * 1024)
+    data = tesseract_tsv(image, timeout_seconds=20, page_segmentation_mode=6)
+    words = [str(word).strip() for word in data.get("text", []) if str(word).strip()]
+    text = " ".join(words)
     return text[:30000] if text else "No readable text was detected."
 
 

@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from vice.windows_control import (
     ALLOWED_HOTKEYS, _require_active_window, active_window_identity,
@@ -76,6 +76,58 @@ class WindowsControlPolicyTests(unittest.TestCase):
     def test_partial_window_identity_is_rejected(self):
         with self.assertRaises(ValueError):
             _require_active_window("Notepad", expected_hwnd=100)
+
+    def _native_user32(self, cursor=(100, 100)):
+        user32 = Mock()
+        def get_cursor(pointer):
+            pointer._obj.x, pointer._obj.y = cursor
+            return 1
+        user32.GetCursorPos.side_effect = get_cursor
+        user32.GetSystemMetrics.side_effect = lambda metric: {
+            76: 0, 77: 0, 78: 1920, 79: 1080,
+        }[metric]
+        user32.SendInput.side_effect = lambda count, _events, _size: count
+        return user32
+
+    def test_type_text_uses_native_unicode_input_without_pyautogui(self):
+        import ctypes
+        user32 = self._native_user32()
+        with patch("vice.windows_control.sys.platform", "win32"), patch(
+            "vice.windows_control._require_active_window", return_value="Notepad"
+        ), patch("ctypes.WinDLL", return_value=user32, create=True):
+            from vice.windows_control import type_text
+            result = type_text("Hi🙂", "Notepad")
+        self.assertIn("3 characters", result)
+        self.assertEqual(user32.SendInput.call_args.args[0], 8)
+        events = user32.SendInput.call_args.args[1]
+        self.assertEqual([events[i].union.ki.dwFlags for i in range(8)], [4, 6, 4, 6, 4, 6, 4, 6])
+        self.assertEqual(events[4].union.ki.wScan, 0xD83D)
+        self.assertEqual(events[6].union.ki.wScan, 0xDE42)
+
+    def test_press_hotkey_uses_only_native_allowlisted_virtual_keys(self):
+        import ctypes
+        user32 = self._native_user32()
+        with patch("vice.windows_control.sys.platform", "win32"), patch(
+            "vice.windows_control._require_active_window", return_value="Notepad"
+        ), patch("ctypes.WinDLL", return_value=user32, create=True):
+            from vice.windows_control import press_hotkey
+            result = press_hotkey(("ctrl", "s"), "Notepad")
+        self.assertIn("ctrl+s", result)
+        events = user32.SendInput.call_args.args[1]
+        self.assertEqual(user32.SendInput.call_args.args[0], 4)
+        self.assertEqual([events[i].union.ki.wVk for i in range(4)], [0x11, 0x53, 0x53, 0x11])
+        self.assertEqual([events[i].union.ki.dwFlags for i in range(4)], [0, 0, 2, 2])
+
+    def test_native_keyboard_failsafe_blocks_input_at_screen_corner(self):
+        import ctypes
+        user32 = self._native_user32(cursor=(0, 0))
+        with patch("vice.windows_control.sys.platform", "win32"), patch(
+            "vice.windows_control._require_active_window", return_value="Notepad"
+        ), patch("ctypes.WinDLL", return_value=user32, create=True):
+            from vice.windows_control import type_text
+            with self.assertRaisesRegex(Exception, "fail-safe"):
+                type_text("stop", "Notepad")
+        user32.SendInput.assert_not_called()
 
 
 if __name__ == "__main__":
