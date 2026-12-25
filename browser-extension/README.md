@@ -22,11 +22,13 @@ both browser instances must not poll the same VICE command queue concurrently.
 
 ## What the extension can access
 
-The extension requests the tabs and scripting permissions and HTTP/HTTPS host
-access so it can operate the pages the user asks VICE to control. Chrome/Edge
-will show the permissions during installation. Install it only in the browser
-profile that you explicitly want VICE to control. Disable it in extension
-settings to disconnect it.
+The extension requests tabs, scripting, storage and alarms permissions. HTTP/HTTPS
+website access is an optional permission requested only after you enable the
+connection and press Save in the extension options. Chrome/Edge displays the
+website-access permission prompt; if you deny it, VICE stays disconnected.
+Install it only in the browser profile that you explicitly want VICE to control.
+Disable it in extension settings to disconnect it, and revoke optional website
+access from the browser's extension settings when desired.
 
 The bridge listens only on loopback (127.0.0.1), uses a random bearer token
 stored under the VICE local application-data directory, and accepts browser
@@ -34,18 +36,40 @@ extension origins only. The token is shown in VICE's Browser workspace for
 manual pairing; do not share it.
 
 VICE receives tab IDs, titles and URLs (with sensitive query parameters
-redacted), plus visible page text and safe element descriptions when a page is
-inspected. Password fields and sensitive text-entry fields are excluded.
-Gmail page content is hidden by default. The extension does not access saved
-passwords, export cookies, or read the browser profile database.
+redacted), visible page text, headings, table rows, form metadata and inspected
+interactive controls. It does not send field values, password fields or saved
+credentials to the planner. Sensitive controls are excluded from automatic
+typing. Gmail page content remains hidden by default. The extension does not
+access saved passwords, export cookies, or read the browser profile database.
 
-## Current implementation boundary
+## Browser Agent capabilities and boundaries
 
-This package provides the real-profile connection, tab inventory, tab creation,
-activation, closing, navigation, inspection, safe click/type/search and history
-commands. Multi-tab natural-language planning and end-to-end approval behavior
-must be validated with the VICE integration tests and then on the target Windows
-device. It must not be described as complete until those checks pass.
+VICE now uses the connected real-browser session for its browser-agent workflow.
+The agent plans one action at a time, inspects the page again after each action,
+and uses a bounded 40-action workflow budget.
+
+Supported interaction primitives include:
+- Open, list, activate, switch and close tabs; navigate and use browser history.
+- Inspect visible text, headings, tables, forms, links and common interactive controls.
+- Click eligible links and controls; fill eligible text fields without submitting.
+- Select enabled dropdown options; toggle eligible checkboxes, radio buttons and
+  ARIA switches; scroll; use a restricted keyboard-navigation key set.
+- Wait briefly for dynamic pages, then reinspect.
+- Search supported public search engines and verify query/results.
+- Pause risky actions for approval and automatically resume the original workflow
+  after approval; Emergency Stop cancels the workflow.
+
+The interaction layer is intentionally bounded. Browser-internal pages, inaccessible
+cross-origin frames, CAPTCHA and other anti-bot challenges, password entry, private
+Gmail content, arbitrary file upload/download, and unapproved form submission are
+not automatically operated. Websites can also implement custom controls in ways
+that require additional site-specific support. VICE must report these boundaries
+rather than claim a task succeeded.
+
+This is not yet physical-device acceptance. Test the extension on the target
+Windows laptop across ordinary websites, forms, tables, dynamic content, multi-tab
+tasks, approvals, denied permissions and Emergency Stop before marking the Browser
+Agent complete.
 
 ## Troubleshooting
 
