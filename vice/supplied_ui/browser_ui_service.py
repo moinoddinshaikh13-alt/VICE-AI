@@ -223,22 +223,130 @@ class BrowserWorkspaceService:
         """Execute a bounded, inspect-after-each-step browser workflow."""
         if self._planner_client is None:
             raise RuntimeError("Natural-language browser planning is unavailable in this session.")
-        from urllib.parse import urlparse
+        from urllib.parse import parse_qs, urlparse
         from vice.browser_planner import (
             BrowserWorkflowPlanner,
             MAX_BROWSER_WORKFLOW_STEPS,
+            resolve_browser_search_url,
+            resolve_known_website_request,
         )
 
         planner = BrowserWorkflowPlanner(self._planner_client)
         browser = self._ensure_browser()
-        browser_status = browser.status()
-        if "bridge_connected" in browser_status and not browser_status.get("bridge_connected"):
-            raise RuntimeError(
-                "The VICE browser extension is not connected. Open your selected Chrome or Edge profile, "
-                "enable the VICE Real Browser Control extension, and check its connection settings."
-            )
-        page = _page if _page is not None else browser.inspect_optional()
         completed = list(_completed_actions or [])
+        search_url = resolve_browser_search_url(str(request))
+        if search_url:
+            search_values = [
+                value
+                for values in parse_qs(urlparse(search_url).query).values()
+                for value in values
+            ]
+            if any(_SENSITIVE_SEARCH_TEXT.search(value) for value in search_values):
+                return {
+                    "state": "stopped",
+                    "verified": False,
+                    "message": (
+                        "VICE did not send this search because the query appears to contain "
+                        "sensitive personal information or credentials. Remove those details and try again."
+                    ),
+                    "completed_actions": completed,
+                }
+
+        browser_status = browser.status()
+        connected = bool(browser_status.get(
+            "bridge_connected", browser_status.get("open")
+        ))
+        launched_default_browser = False
+        if not connected:
+            website_request, website_url = resolve_known_website_request(str(request))
+            direct_url = re.fullmatch(
+                r"\\s*(?:please\\s+)?(?:open|visit|go\\s+to|navigate\\s+to)\\s+"
+                r"(?P<url>https?://[^\\s]+|www\\.[^\\s]+)\\s*[.!?]*\\s*$",
+                str(request), re.I,
+            )
+            blank_tab_request = bool(re.fullmatch(
+                r"\\s*(?:please\\s+)?open\\s+(?:a\\s+)?new\\s+tab\\s*[.!?]*\\s*$",
+                str(request), re.I,
+            ))
+            bootstrap_target = website_url or search_url
+            if not bootstrap_target and direct_url:
+                bootstrap_target = direct_url.group("url")
+                if bootstrap_target.startswith("www."):
+                    bootstrap_target = "https://" + bootstrap_target
+            if not bootstrap_target and not blank_tab_request:
+                return {
+                    "state": "stopped",
+                    "verified": False,
+                    "message": (
+                        "VICE's browser extension is not connected. Open your selected default "
+                        "Chrome or Edge profile and enable the VICE Real Browser Control extension."
+                    ),
+                    "completed_actions": completed,
+                }
+            if bootstrap_target:
+                try:
+                    browser._validate_navigation_url(bootstrap_target)
+                except Exception as exc:
+                    return {
+                        "state": "stopped",
+                        "verified": False,
+                        "message": safe_user_error(exc),
+                        "completed_actions": completed,
+                    }
+            import webbrowser
+            try:
+                opened = bool(webbrowser.open("about:blank", new=2))
+            except Exception:
+                opened = False
+            if not opened:
+                return {
+                    "state": "stopped",
+                    "verified": False,
+                    "message": "VICE could not open your system-default browser. Open Chrome or Edge and try again.",
+                    "completed_actions": completed,
+                }
+            waiter = getattr(browser, "wait_for_connection", None)
+            if not callable(waiter) or not waiter(timeout=20):
+                return {
+                    "state": "stopped",
+                    "verified": False,
+                    "message": (
+                        "Your default browser was opened, but its VICE extension did not connect. "
+                        "Load the VICE extension in that browser, enable it, and approve website access."
+                    ),
+                    "completed_actions": completed,
+                }
+            launched_default_browser = True
+            page = browser.inspect_optional()
+            if page is None:
+                return {
+                    "state": "stopped",
+                    "verified": False,
+                    "message": "The extension connected, but VICE could not identify the active browser tab.",
+                    "completed_actions": completed,
+                }
+            completed.append({
+                "operation": "open_default_browser",
+                "result": {"connection_verified": True, "url": str(page.get("url") or "")},
+            })
+            if blank_tab_request and str(page.get("url") or "") == "about:blank":
+                return {
+                    "state": "verified",
+                    "verified": True,
+                    "message": "Opened a new blank tab in your system-default Chrome or Edge browser.",
+                    "url": "about:blank",
+                    "title": str(page.get("title") or "Blank tab"),
+                    "completed_actions": completed,
+                }
+        else:
+            page = _page if _page is not None else browser.inspect_optional()
+        if page is None:
+            return {
+                "state": "stopped",
+                "verified": False,
+                "message": "VICE could not inspect the active tab in your connected browser.",
+                "completed_actions": completed,
+            }
         for _index in range(MAX_BROWSER_WORKFLOW_STEPS):
             self.coordinator.require_running()
             action = planner.next_action(
