@@ -121,7 +121,9 @@ class SuppliedUISkillsIntegrationContractTests(unittest.TestCase):
         self.assertIn("chrome.permissions.request", options)
         self.assertIn("chrome.permissions.remove", options)
         self.assertIn("tests/browser_extension_options.test.cjs", self.read(".github/workflows/validation.yml"))
-        self.assertIn('input[type="password"]', extension)
+        self.assertIn('["password", "file"].includes(type)', extension)
+        self.assertIn("form.elements", extension)
+        self.assertIn('input:not([type=file]):not([type=password])', extension)
 
     def test_browser_commands_share_chat_voice_and_native_browser_control_paths(self):
         source = self.read("vice/supplied_ui/main_window.py")
