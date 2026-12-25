@@ -865,12 +865,12 @@ def discover_applications(refresh: bool = False, progress_callback=None) -> list
                 if not isinstance(command, (list, tuple)) or not command:
                     continue
                 metadata = file_metadata.get(_path_key(command[0]), {})
-                if metadata.get("product_name"):
-                    candidate.setdefault("product_name", metadata["product_name"])
-                if metadata.get("publisher"):
-                    candidate.setdefault("publisher", metadata["publisher"])
-                if metadata.get("version"):
-                    candidate.setdefault("version", metadata["version"])
+                if metadata.get("product_name") and not candidate.get("product_name"):
+                    candidate["product_name"] = metadata["product_name"]
+                if metadata.get("publisher") and not candidate.get("publisher"):
+                    candidate["publisher"] = metadata["publisher"]
+                if metadata.get("version") and not candidate.get("version"):
+                    candidate["version"] = metadata["version"]
         _CACHE = _merge_candidates(candidates)
         _CACHE_AT = time.monotonic()
         if progress_callback:
