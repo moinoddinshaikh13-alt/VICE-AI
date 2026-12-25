@@ -385,6 +385,80 @@ class BrowserBridgeBrowser:
         return {"url": self._current_url, "title": str(result.get("title") or ""),
                 "query_verified": True, "result_count": count}
 
+    def select_option(self, element_id, expected_label, value):
+        self._assert_owner()
+        self._check_cancelled()
+        item = self._inventory.get(str(element_id))
+        if not item or not item.get("select_allowed") or item.get("label") != expected_label:
+            raise BrowserAutomationError("That dropdown is not in the latest safe selection inventory.")
+        option = next((entry for entry in item.get("options", [])
+                       if not entry.get("disabled") and
+                       (str(entry.get("value")) == str(value) or str(entry.get("label")) == str(value))), None)
+        if option is None:
+            raise BrowserAutomationError("The requested option is not present in the inspected dropdown.")
+        result = self._call(
+            "page.select", tabId=self._active_tab_id, elementId=str(element_id),
+            expectedLabel=expected_label, value=str(option["value"]),
+        )
+        self._check_cancelled()
+        self._inventory.clear()
+        return {
+            "selected": bool(result.get("selected")),
+            "selected_label": str(result.get("selected_label") or option["label"]),
+            "selected_value": str(result.get("selected_value") or option["value"]),
+        }
+
+    def toggle_control(self, element_id, expected_label, checked):
+        self._assert_owner()
+        self._check_cancelled()
+        item = self._inventory.get(str(element_id))
+        if not item or not item.get("toggle_allowed") or item.get("label") != expected_label:
+            raise BrowserAutomationError("That checkbox or radio control is not in the latest safe inventory.")
+        desired = bool(checked)
+        if item.get("type") == "radio" and not desired:
+            raise BrowserAutomationError("A radio button cannot be unchecked independently.")
+        result = self._call(
+            "page.toggle", tabId=self._active_tab_id, elementId=str(element_id),
+            expectedLabel=expected_label, checked=desired,
+        )
+        self._check_cancelled()
+        self._inventory.clear()
+        return {"checked": bool(result.get("checked")), "toggled": bool(result.get("toggled"))}
+
+    def scroll(self, direction, amount=600):
+        self._assert_owner()
+        self._check_cancelled()
+        if direction not in {"up", "down", "top", "bottom"}:
+            raise BrowserAutomationError("Scroll direction must be up, down, top or bottom.")
+        active = self._active_tab()
+        if active is None:
+            raise BrowserAutomationError("No active browser tab is available.")
+        result = self._call(
+            "page.scroll", tabId=self._active_tab_id, direction=direction,
+            amount=max(100, min(1200, int(amount))),
+        )
+        self._check_cancelled()
+        self._inventory.clear()
+        return {
+            "scroll_y": int(result.get("scroll_y") or 0),
+            "scroll_height": int(result.get("scroll_height") or 0),
+            "direction": direction,
+        }
+
+    def press_key(self, key):
+        self._assert_owner()
+        self._check_cancelled()
+        allowed = {"Tab", "Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"}
+        if key not in allowed:
+            raise BrowserAutomationError("That key is not permitted for automatic browser navigation.")
+        active = self._active_tab()
+        if active is None:
+            raise BrowserAutomationError("No active browser tab is available.")
+        result = self._call("page.keypress", tabId=self._active_tab_id, key=key)
+        self._check_cancelled()
+        self._inventory.clear()
+        return {"key_pressed": str(result.get("key_pressed") or key)}
+
     def geolocate(self):
         active = self._active_tab()
         if active is None:
