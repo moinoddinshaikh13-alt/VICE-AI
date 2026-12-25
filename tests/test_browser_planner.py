@@ -271,6 +271,19 @@ class BrowserIntentRoutingTests(unittest.TestCase):
         from vice.browser_planner import is_browser_workflow_request
         self.assertTrue(is_browser_workflow_request("Open a new tab", browser_open=True))
 
+    def test_explicit_new_tab_domain_is_not_misclassified_as_unknown_website(self):
+        page = {
+            "url": "https://example.com/", "title": "Example", "text": "",
+            "elements": [],
+            "tabs": [{"id": 10, "title": "Example", "url": "https://example.com/",
+                      "active": True, "vice_created": False}],
+        }
+        action = BrowserWorkflowPlanner(FakeClient({})).next_action(
+            "Open a new tab for outside.example", page, []
+        )
+        self.assertEqual(action.operation, "new_tab")
+        self.assertEqual(action.target, "https://outside.example")
+
     def test_planner_accepts_blank_new_tab_action(self):
         response = {
             "operation": "new_tab", "target": "about:blank",
