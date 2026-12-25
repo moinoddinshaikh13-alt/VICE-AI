@@ -52,7 +52,7 @@ class CanonicalIdentityTests(unittest.TestCase):
             self.candidate("Google Chrome", r"C:\Program Files\Google\Chrome\Application\chrome.exe", "Google LLC", "Google Chrome"),
         ])
         self.assertEqual(len(records), 1)
-        self.assertEqual(len(records[0]["launch_targets"]), 2)
+        self.assertEqual(len(records[0]["launch_targets"]), 3)
 
     def test_same_name_and_publisher_do_not_merge_conflicting_product_identities(self):
         records = catalog._merge_candidates([
