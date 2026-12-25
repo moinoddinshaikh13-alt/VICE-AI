@@ -65,7 +65,7 @@ The default launcher opens the supplied PySide6 workspace. Chat and Voice use th
 - Supported Windows system/media controls and desktop actions, with approval checks and Emergency Stop.
 - Read-only local reports for capabilities, permissions, privacy/storage, security and backup metadata; settings and memory controls exposed by the relevant workspace routes.
 
-Not every legacy slash command executes inside Chat. Commands marked as workspace routes open the relevant workspace. Generic arbitrary clicking/scrolling, unrestricted remote-desktop control, and unsupported operations are not promised. Optional browser, document, voice, notification and Android capabilities depend on their setup and platform prerequisites. Review the relevant workspace status and approval prompt before an action.
+Not every legacy slash command executes inside Chat. Commands marked as workspace routes open the relevant workspace. The connected Browser Agent supports inspected, allowlisted and bounded clicking, scrolling, typing, tab management and page controls; unrestricted arbitrary interaction, unrestricted remote-desktop control and unsupported website operations are not promised. Optional browser, document, voice, notification and Android capabilities depend on their setup and platform prerequisites. Review the relevant workspace status and approval prompt before an action.
 
 ## What works in this build
 - Local chat through Ollama's loopback API (`127.0.0.1` only).
