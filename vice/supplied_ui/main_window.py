@@ -2379,10 +2379,14 @@ class ViceMainWindow(QMainWindow):
         status_card = QFrame()
         status_card.setObjectName("Card")
         status_lay = QVBoxLayout(status_card)
-        status_lay.addWidget(QLabel("VICE isolated browser"))
-        self.browser_status_lbl = QLabel("Closed · No VICE-managed browser session")
+        status_lay.addWidget(QLabel("VICE real browser · your Chrome / Edge tabs"))
+        self.browser_status_lbl = QLabel("Waiting for your connected Chrome or Edge browser")
         self.browser_status_lbl.setWordWrap(True)
         status_lay.addWidget(self.browser_status_lbl)
+        self.browser_bridge_setup_lbl = QLabel("Install the VICE Real Browser Control extension from browser-extension, then paste the setup token shown here into its options.")
+        self.browser_bridge_setup_lbl.setWordWrap(True)
+        self.browser_bridge_setup_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        status_lay.addWidget(self.browser_bridge_setup_lbl)
         url_row = QHBoxLayout()
         self.browser_url_input = QLineEdit("https://www.google.com/")
         self.browser_url_input.setPlaceholderText("https://example.com")
@@ -2423,24 +2427,23 @@ class ViceMainWindow(QMainWindow):
         self._browser_persistent = False
         self._browser_status = {}
         self.browser_persistence_chk = QCheckBox(
-            "Remember website sign-ins in VICE's isolated browser profile (opt-in)"
+            "VICE uses your existing Chrome / Edge sign-in session"
         )
         self.browser_persistence_chk.setToolTip(
-            "Off by default. When enabled, cookies and site data are stored locally in VICE's isolated profile. "
-            "Changing this setting closes the current VICE browser session."
+            "VICE does not copy, export, or delete your browser cookies or saved passwords."
         )
-        self.browser_persistence_chk.toggled.connect(self._propose_browser_persistence)
+        self.browser_persistence_chk.setEnabled(False)
         self.browser_clear_profile_btn = QPushButton("Clear Stored Session Data")
         self.browser_clear_profile_btn.setEnabled(False)
         self.browser_clear_profile_btn.setToolTip(
             "Requires the browser closed and session persistence disabled. This permanently deletes stored cookies and site data."
         )
-        self.browser_clear_profile_btn.clicked.connect(self._propose_browser_clear_profile)
+        self.browser_clear_profile_btn.setEnabled(False)
         persistence_row.addWidget(self.browser_persistence_chk, 1)
         persistence_row.addWidget(self.browser_clear_profile_btn)
         status_lay.addLayout(persistence_row)
         self.browser_persistence_note = QLabel(
-            "Stored session data is separate from your personal browser. Clear it explicitly when no longer needed."
+            "Your existing browser tabs and sign-in sessions stay in Chrome / Edge. VICE only controls tabs through the extension you enable."
         )
         self.browser_persistence_note.setWordWrap(True)
         status_lay.addWidget(self.browser_persistence_note)
@@ -2617,7 +2620,7 @@ class ViceMainWindow(QMainWindow):
                 7000,
             )
             if surface == "voice":
-                self.voice_status_lbl.setText("Working in the isolated VICE browser…")
+                self.voice_status_lbl.setText("Working in your Chrome / Edge browser…")
             return True
         except Exception as exc:
             self._browser_requests.pop(request_id, None)
@@ -2676,16 +2679,19 @@ class ViceMainWindow(QMainWindow):
         self.browser_persistence_chk.blockSignals(True)
         self.browser_persistence_chk.setChecked(self._browser_persistent)
         self.browser_persistence_chk.blockSignals(False)
-        opened = bool(status.get("open"))
+        opened = bool(status.get("bridge_connected"))
+        setup_token = str(status.get("setup_token") or "")
+        if setup_token:
+            self.browser_bridge_setup_lbl.setText("Extension setup token (copy this into the extension options):\n" + setup_token)
+        connection_text = "Connected to your normal browser" if opened else "Extension not connected · install it and enable the connection"
         for button in (self.browser_back_btn, self.browser_forward_btn, self.browser_reload_btn):
             button.setEnabled(opened)
         self.browser_clear_profile_btn.setEnabled(not opened and not self._browser_persistent)
         allowed = status.get("allowed_domains") or []
         location = status.get("url") or ("session open" if opened else "session closed")
-        persistence = "persistent profile ON" if self._browser_persistent else "temporary session"
         domains = ", ".join(str(domain) for domain in allowed[:8])
         suffix = f" · Allowed domains: {domains}" if domains else ""
-        self.browser_status_lbl.setText(f"Browser {location} · {persistence}{suffix}")
+        self.browser_status_lbl.setText(f"{connection_text} · {location}{suffix}")
 
     def _propose_browser_allow_domain(self):
         domain, accepted = QInputDialog.getText(self, "Approve browser domain", "Hostname only (example.com):")
