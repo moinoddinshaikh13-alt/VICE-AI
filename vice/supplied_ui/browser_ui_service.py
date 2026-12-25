@@ -127,7 +127,7 @@ class BrowserWorkspaceService:
         # A verified, allowlisted informational link is ordinary navigation.
         # Sensitive destinations/actions and controls remain approval-gated.
         requires_approval = len(proposal.parameters) > 4 and proposal.parameters[4] == "approval"
-        if href and not requires_approval and not _SENSITIVE_LINK_ACTION.search(f"{label} {href}"):
+        if not requires_approval and not _SENSITIVE_LINK_ACTION.search(f"{label} {href}"):
             return self._execute_direct(proposal)
         return self._remember(proposal)
 
