@@ -620,7 +620,7 @@ class ClarificationContinuityTests(unittest.TestCase):
         broker.discover_apps = Mock(return_value=[])
         broker.prepare_task_plan = Mock()
         with patch(
-            "vice.application_resolver.resolve_application_choice",
+            "vice.supplied_ui.vice_backend.resolve_catalog_choice",
             return_value=Mock(status="matched", application={"name": "Notepad"}),
         ), patch(
             "vice.application_resolver.application_identity_token",
