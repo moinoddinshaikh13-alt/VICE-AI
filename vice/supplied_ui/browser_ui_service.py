@@ -252,13 +252,39 @@ class BrowserWorkspaceService:
                 if action.operation == "done" and page is not None:
                     last_result = completed[-1].get("result", {}) if completed else {}
                     import re
-                    read_only_request = bool(re.match(
+                    request_text = str(request)
+                    page_text = str(page.get("text") or "")
+                    private_content_hidden = bool(re.search(
+                        r"private email content is hidden|private or local-network address|"
+                        r"browser page is restricted by chrome or edge",
+                        page_text, re.I,
+                    ))
+                    read_only_intent = bool(re.match(
                         r"^\s*(?:please\s+)?(?:read|summarize|describe|inspect)\s+"
                         r"(?:this|the|current)\s+page\b|"
                         r"^\s*(?:please\s+)?what(?:'s|\s+is)\s+on\s+this\s+page\b",
-                        str(request), re.I,
+                        request_text, re.I,
                     ))
-                    request_text = str(request)
+                    private_mail_intent = bool(re.search(
+                        r"\b(?:read|summarize|show|list|search|find|reply|send|compose|archive|delete)\b"
+                        r".{0,80}\b(?:emails?|e-mails?|mail|messages?|inbox)\b",
+                        request_text, re.I,
+                    ))
+                    if private_content_hidden and (read_only_intent or private_mail_intent):
+                        return {
+                            "state": "unsupported",
+                            "verified": False,
+                            "message": (
+                                "VICE can open this mail site, but its privacy guard does not expose private "
+                                "email content to the browser agent. I cannot read or summarize this page."
+                            ),
+                            "url": page.get("url", ""),
+                            "title": page.get("title", ""),
+                            "completed_actions": completed,
+                        }
+                    read_only_request = bool(
+                        read_only_intent and page_text.strip() and not private_content_hidden
+                    )
                     requires_playback = bool(re.search(
                         r"\b(?:play|playing|listen\s+to|watch)\b",
                         request_text, re.I,
@@ -314,17 +340,23 @@ class BrowserWorkspaceService:
                         or (read_only_request and not completed)
                     )
                     completion_message = action.explanation
-                    if verified and last_result.get("location_verified"):
+                    location_result = next(
+                        (item for item in reversed(action_results) if item.get("location_verified")), {}
+                    )
+                    playback_verified = any(item.get("media_playing") for item in action_results)
+                    tab_close_verified = any(item.get("tab_closed") for item in action_results)
+                    submission_verified = any(item.get("submission_confirmed") for item in action_results)
+                    if verified and location_result:
                         completion_message += (
-                            f" Coordinates: {last_result.get('latitude')}, {last_result.get('longitude')} "
-                            f"(accuracy approximately {last_result.get('accuracy_meters')} metres)."
+                            f" Coordinates: {location_result.get('latitude')}, {location_result.get('longitude')} "
+                            f"(accuracy approximately {location_result.get('accuracy_meters')} metres)."
                         )
-                    elif verified and last_result.get("media_playing"):
+                    if verified and requires_playback and playback_verified:
                         completion_message += " Audio/video playback is active in your browser."
-                    elif verified and last_result.get("tab_closed"):
-                        completion_message += " The requested VICE-opened tab was closed."
-                    elif verified and last_result.get("submission_attempted"):
-                        completion_message += " The page displays a submission confirmation."
+                    if verified and requires_tab_close and tab_close_verified:
+                        completion_message += " The requested browser tab(s) were closed."
+                    if verified and requires_submission and submission_verified:
+                        completion_message += " The page displayed a submission confirmation."
                     return {
                         "state": "verified" if verified else "unverified",
                         "verified": verified,
