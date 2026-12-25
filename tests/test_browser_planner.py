@@ -309,6 +309,10 @@ class BrowserIntentRoutingTests(unittest.TestCase):
             "Fill the email field with user@example.com", page, []
         )
         self.assertEqual(action.operation, "type_sensitive")
+        with self.assertRaisesRegex(ValueError, "supplied verbatim"):
+            BrowserWorkflowPlanner(FakeClient(response)).next_action(
+                "Fill the email field with my saved email", page, []
+            )
         page["elements"][0]["sensitive_type_allowed"] = False
         with self.assertRaisesRegex(ValueError, "not eligible"):
             BrowserWorkflowPlanner(FakeClient(response)).next_action(
