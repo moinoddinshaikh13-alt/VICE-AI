@@ -84,13 +84,13 @@ class BrowserWorkspaceService:
         # Chrome/Edge process and its tabs are never launched or closed here.
         browser = self._ensure_browser()
         status = browser.status()
-        if status.get("bridge_connected"):
+        if status.get("bridge_connected") and "tabs" not in status:
             try:
                 status["tabs"] = browser.list_tabs()
             except Exception:
                 status["tabs"] = []
         else:
-            status["tabs"] = []
+            status.setdefault("tabs", [])
         return status
 
     def _execute_direct(self, proposal):
@@ -229,7 +229,14 @@ class BrowserWorkspaceService:
         )
 
         planner = BrowserWorkflowPlanner(self._planner_client)
-        page = _page if _page is not None else self._ensure_browser().inspect_optional()
+        browser = self._ensure_browser()
+        browser_status = browser.status()
+        if "bridge_connected" in browser_status and not browser_status.get("bridge_connected"):
+            raise RuntimeError(
+                "The VICE browser extension is not connected. Open your selected Chrome or Edge profile, "
+                "enable the VICE Real Browser Control extension, and check its connection settings."
+            )
+        page = _page if _page is not None else browser.inspect_optional()
         completed = list(_completed_actions or [])
         for _index in range(MAX_BROWSER_WORKFLOW_STEPS):
             self.coordinator.require_running()
