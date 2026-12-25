@@ -110,6 +110,12 @@ function inspectPage() {
     const clickAllowed = !sensitiveHref && !targetBlank && !el.disabled &&
       ((tag === "a" && /^https?:/i.test(href)) || isButton);
     const selectAllowed = tag === "select" && !risky && !sensitive && !el.disabled;
+    const submitControl = (tag === "button" && type === "submit") ||
+      (tag === "input" && type === "submit");
+    const formMethod = form ? (form.method || "get").toLowerCase() : "";
+    const submitAllowed = !!(submitControl && form && action &&
+      action.origin === location.origin && ["get", "post"].includes(formMethod) &&
+      !form.querySelector('input[type="password"],input[type="file"]'));
     const toggleAllowed = (
       (tag === "input" && ["checkbox", "radio"].includes(type)) ||
       ["checkbox", "radio", "switch"].includes(role)
@@ -126,7 +132,10 @@ function inspectPage() {
       click_allowed: !!clickAllowed, requires_approval: requiresApproval,
       type_allowed: !!typeAllowed, sensitive_type_allowed: !!sensitiveTypeAllowed,
       search_allowed: !!searchAllowed,
-      select_allowed: !!selectAllowed, toggle_allowed: !!toggleAllowed,
+      select_allowed: !!selectAllowed, submit_allowed: !!submitAllowed,
+      form_action: submitAllowed ? sanitizeUrl(action.href) : "",
+      form_method: submitAllowed ? formMethod : "",
+      toggle_allowed: !!toggleAllowed,
       checked: toggleAllowed ? (typeof el.checked === "boolean" ? !!el.checked : el.getAttribute("aria-checked") === "true") : false,
       editable, options, disabled: !!el.disabled};
   });
@@ -211,6 +220,16 @@ function actOnPage(action, params) {
   const clickAllowed = !sensitiveHref && !targetBlank && !el.disabled &&
     ((tag === "a" && /^https?:/i.test(href)) || isButton);
   if (label !== params.expectedLabel) throw new Error("The live element no longer matches the inspected label.");
+  if (action === "submit") {
+    const fresh = inspectPage().elements.find(item => item.id === params.elementId);
+    if (!fresh?.submit_allowed || !form || formAction.origin !== location.origin ||
+        !["get", "post"].includes((form.method || "get").toLowerCase()) ||
+        form.querySelector('input[type="password"],input[type="file"]'))
+      throw new Error("This form is not eligible for explicit approved submission.");
+    form.requestSubmit(el);
+    return {submission_attempted: true, form_method: (form.method || "get").toLowerCase(),
+      form_action: sanitizeUrl(formAction.href)};
+  }
   if (action === "click") {
     if (!clickAllowed || href !== params.expectedHref)
       throw new Error("The live element is not eligible for safe clicking.");
@@ -446,6 +465,28 @@ async function runCommand(command) {
       const tab = await chrome.tabs.get(Number(p.tabId));
       return {waited_ms: milliseconds, url: sanitizeUrl(tab.url || ""), title: tab.title || "",
         wait_verified: true};
+    }
+    case "page.submit": {
+      const tabId = Number(p.tabId);
+      const beforeTab = await chrome.tabs.get(tabId);
+      const waiter = navigationWaiter(tabId, beforeTab.url || "", 15000);
+      let result;
+      try {
+        [result] = await chrome.scripting.executeScript({
+          target: {tabId}, func: actOnPage, args: ["submit", p]
+        });
+      } catch (error) {
+        waiter.cancel();
+        throw error;
+      }
+      const navigation = await waiter.promise;
+      const currentTab = navigation.tab || await chrome.tabs.get(tabId);
+      return {
+        tabId, url: sanitizeUrl(currentTab.url || ""),
+        title: currentTab.title || "",
+        navigation_observed: !!(navigation.observed || navigation.changed),
+        ...(result.result || {})
+      };
     }
     case "page.geolocate": {
       const tabId = Number(p.tabId);
