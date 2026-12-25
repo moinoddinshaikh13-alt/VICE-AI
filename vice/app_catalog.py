@@ -1025,7 +1025,7 @@ def resolve_application(query: str, records: list[dict] | None = None) -> Catalo
                     token_scores = []
                     for candidate_token in candidate_tokens:
                         token_score = SequenceMatcher(None, token, candidate_token).ratio()
-                        if len(token) >= 4 and candidate_token.startswith(token):
+                        if len(token) >= 4 and candidate_token.startswith(token) and len(token) / len(candidate_token) >= 0.70:
                             token_score = max(token_score, 0.90)
                         token_scores.append(token_score)
                     current = max(token_scores, default=0.0)
@@ -1042,7 +1042,7 @@ def resolve_application(query: str, records: list[dict] | None = None) -> Catalo
                         token_scores = []
                         break
                     best_score, best_index, best_token = max(options)
-                    if len(token) >= 4 and best_token.startswith(token):
+                    if len(token) >= 4 and best_token.startswith(token) and len(token) / len(best_token) >= 0.50:
                         best_score = max(best_score, 0.90)
                     if best_score < 0.78:
                         token_scores = []
