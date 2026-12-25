@@ -379,7 +379,7 @@ class BrowserBridgeBrowser:
         if self._active_restricted:
             self._inventory.clear()
             return {
-                "url": "", "title": str(active.get("title") or "")[:300],
+                "url": "", "title": "Restricted tab",
                 "text": "This tab is restricted because it is private or local-network, local-file, or browser-internal. VICE will not inspect it.",
                 "headings": [], "tables": [], "forms": [], "elements": [],
                 "tabs": self.list_tabs(), "truncated": False,
