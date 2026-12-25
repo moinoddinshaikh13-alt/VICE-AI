@@ -11,6 +11,7 @@ class FakeBridge:
         self.last_command = None
         self.calls = []
         self.closed = False
+        self.connected = True
         self.port = 47831
         self.submit_url = "https://example.com/thanks"
         self.click_url = "https://example.com/docs"
@@ -19,7 +20,7 @@ class FakeBridge:
         return self
 
     def status(self):
-        return {"connected": True, "port": 47831}
+        return {"connected": self.connected, "port": 47831}
 
     @property
     def token(self):
@@ -137,6 +138,16 @@ class BrowserBridgeAdapterTests(unittest.TestCase):
         self.assertEqual(status["browser_mode"], "real_browser")
         self.assertTrue(status["bridge_connected"])
         self.assertFalse(status["persistent"])
+
+    def test_disconnect_clears_stale_tab_and_element_inventory(self):
+        self.browser.inspect()
+        self.assertIsNotNone(self.browser.describe_element("v1"))
+        self.fake.connected = False
+        status = self.browser.status()
+        self.assertFalse(status["bridge_connected"])
+        self.assertEqual(status["tabs"], [])
+        self.assertEqual(status["url"], "")
+        self.assertIsNone(self.browser.describe_element("v1"))
 
     def test_status_includes_current_browser_tabs_for_workspace(self):
         status = self.browser.status()
