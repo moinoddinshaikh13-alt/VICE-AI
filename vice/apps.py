@@ -74,9 +74,9 @@ def _record_application_candidate(name, command, **metadata):
         target = str(metadata.get("shortcut_target") or "").strip()
         arguments = str(metadata.get("shortcut_arguments") or "").strip()
         if ntpath.splitext(target)[1].casefold() in {".exe", ".com"}:
-            identity = "path:" + ntpath.normcase(ntpath.normpath(target)) + (" args:" + arguments.casefold() if arguments else "")
+            identity = "path:" + ntpath.normcase(ntpath.normpath(target)) + (" args:" + arguments if arguments else "")
         else:
-            identity = "shortcut-target:" + target.casefold() + (" args:" + arguments.casefold() if arguments else "")
+            identity = "shortcut-target:" + target.casefold() + (" args:" + arguments if arguments else "")
     elif ntpath.splitext(first)[1].casefold() in {".exe", ".lnk"}:
         # The executable identifies the application, but its launch arguments
         # can select a different mode/document/profile. Keep those actions
@@ -84,7 +84,7 @@ def _record_application_candidate(name, command, **metadata):
         arguments = " ".join(parts[1:]).strip()
         identity = "path:" + ntpath.normcase(ntpath.normpath(first))
         if arguments:
-            identity += " args:" + arguments.casefold()
+            identity += " args:" + arguments
     else:
         identity = "command:" + " ".join(parts).casefold()
     existing = _APP_CANDIDATE_BY_IDENTITY.get(identity)
