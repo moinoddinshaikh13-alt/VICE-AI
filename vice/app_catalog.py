@@ -284,11 +284,17 @@ def _resolve_shortcuts(paths: list[str]) -> list[dict]:
         if not name or not target:
             continue
         args = str(row.get("arguments") or "")[:1000]
+        aumid_match = re.fullmatch(r"shell:AppsFolder\\([A-Za-z0-9._!+-]{3,260})", args, re.I)
+        aumid = _safe_aumid(aumid_match.group(1)) if aumid_match else ""
         found.append({
             "name": name, "publisher": "", "source": "start_menu",
-            "shortcut_path": shortcut, "launch_targets": [{
+            "shortcut_path": shortcut,
+            "aumid": aumid,
+            "package_id": aumid,
+            "launch_targets": [{
                 "cmd": [target, *([args] if args else [])],
-                "kind": "executable", "priority": 10,
+                "kind": "aumid" if aumid else "executable",
+                "priority": 1 if aumid else 10,
             }],
         })
     return found
