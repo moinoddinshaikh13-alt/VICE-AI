@@ -371,10 +371,11 @@ function pressPageKey(key) {
   }
   if (tag === "input" && (active.type || "").toLowerCase() === "range" &&
       ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"].includes(key)) {
-    const min = Number.isFinite(Number(active.min)) ? Number(active.min) : 0;
-    const max = Number.isFinite(Number(active.max)) ? Number(active.max) : 100;
+    const min = active.min !== "" && Number.isFinite(Number(active.min)) ? Number(active.min) : 0;
+    const max = active.max !== "" && Number.isFinite(Number(active.max)) ? Number(active.max) : 100;
     const step = active.step === "any" ? 1 : Math.max(0.000001, Number(active.step) || 1);
-    let value = Number(active.value) || min;
+    const current = Number(active.value);
+    let value = Number.isFinite(current) ? current : min;
     if (key === "ArrowRight" || key === "ArrowUp") value += step;
     else if (key === "ArrowLeft" || key === "ArrowDown") value -= step;
     else if (key === "Home") value = min;
