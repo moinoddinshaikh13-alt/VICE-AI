@@ -226,7 +226,7 @@ def _discover_start_apps(package_data: dict) -> list[dict]:
             "name": name, "publisher": package.get("publisher", ""),
             "package_id": aumid, "aumid": aumid,
             "source": "start_apps",
-            "launch_targets": [{"cmd": ["explorer.exe", "shell:AppsFolder\\" + aumid], "kind": "aumid", "priority": 20}],
+            "launch_targets": [{"cmd": ["explorer.exe", "shell:AppsFolder\\" + aumid], "kind": "aumid", "priority": 1}],
         })
     return found
 
@@ -449,7 +449,7 @@ def _discover_system_apps() -> list[dict]:
             rows.append({
                 "name": name, "publisher": "Microsoft Corporation",
                 "package_id": aumid, "aumid": aumid, "source": "windows_system",
-                "launch_targets": [{"cmd": ["explorer.exe", "shell:AppsFolder\\" + aumid], "kind": "aumid", "priority": 15}],
+                "launch_targets": [{"cmd": ["explorer.exe", "shell:AppsFolder\\" + aumid], "kind": "aumid", "priority": 1}],
             })
     return rows
 
@@ -568,7 +568,7 @@ def _candidate_keys(candidate: dict) -> set[str]:
 def _canonical_id(keys: set[str], candidate: dict) -> str:
     preferred = sorted((k for k in keys if k.startswith(("aumid:", "product:", "name-publisher:"))))
     seed = preferred[0] if preferred else sorted(keys)[0] if keys else "name:" + normalize_name(candidate.get("name"))
-    return "app:" + hashlib.sha256(seed.encode("utf-8")).hexdigest()[:20]
+    return hashlib.sha256(seed.encode("utf-8")).hexdigest()
 
 def _merge_candidates(candidates: list[dict]) -> list[dict]:
     # Union-find reconciles records by strong identity hints. Publisher and
