@@ -569,6 +569,8 @@ def _legacy_alias_keys(record: dict) -> set[str]:
             )
             if path:
                 keys.add("path:" + path + ((" args:" + " ".join(parts[1:]).strip()) if len(parts) > 1 else ""))
+            elif suffix not in {".exe", ".com", ".lnk"}:
+                keys.add("command:" + " ".join(parts).casefold())
     if not keys:
         name = unicodedata.normalize("NFKC", str(record.get("name") or record.get("id") or "")).casefold().strip()
         if name:
