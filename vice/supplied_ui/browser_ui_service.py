@@ -273,31 +273,44 @@ class BrowserWorkspaceService:
                         r"turn\s+on|turn\s+off|scroll|switch\s+tab|close\s+tab|wait)\b",
                         request_text, re.I,
                     ))
+                    action_results = [
+                        item.get("result", {}) for item in completed
+                        if isinstance(item.get("result"), dict)
+                    ]
+                    requires_search = bool(re.search(r"\b(?:search|look\s+up)\b", request_text, re.I))
+                    requires_submission = bool(re.search(
+                        r"\b(?:submit(?:\s+(?:the\s+)?form)?|send\s+(?:the\s+)?(?:message|email)|"
+                        r"book|reserve|place\s+(?:the\s+)?order|purchase|pay|apply(?:\s+for)?)\b",
+                        request_text, re.I,
+                    ))
+                    requires_tab_close = bool(re.search(
+                        r"\bclose\b.{0,60}\btabs?\b", request_text, re.I
+                    ))
+                    terminal_evidence = bool(
+                        last_result.get("destination_verified")
+                        or last_result.get("query_verified")
+                        or last_result.get("media_playing")
+                        or last_result.get("location_verified")
+                        or last_result.get("tab_closed")
+                        or last_result.get("submission_confirmed")
+                        or (
+                            explicit_interaction_request
+                            and last_result.get("interaction_verified")
+                        )
+                    )
+                    required_evidence = []
+                    if requires_playback:
+                        required_evidence.append(any(item.get("media_playing") for item in action_results))
+                    if requires_location:
+                        required_evidence.append(any(item.get("location_verified") for item in action_results))
+                    if requires_search:
+                        required_evidence.append(any(item.get("query_verified") for item in action_results))
+                    if requires_submission:
+                        required_evidence.append(any(item.get("submission_confirmed") for item in action_results))
+                    if requires_tab_close:
+                        required_evidence.append(any(item.get("tab_closed") for item in action_results))
                     verified = bool(
-                        (
-                            bool(last_result.get("media_playing"))
-                            if requires_playback else
-                            bool(last_result.get("location_verified"))
-                            if requires_location else
-                            bool(
-                                last_result.get("destination_verified")
-                                or last_result.get("query_verified")
-                                or last_result.get("location_verified")
-                                or last_result.get("tab_closed")
-                                or (
-                                    explicit_interaction_request
-                                    and last_result.get("interaction_verified")
-                                )
-                            )
-                        )
-                        or bool(
-                            last_result.get("submission_attempted")
-                            and re.search(
-                                r"thank you|successfully submitted|submission received|response has been recorded|"
-                                r"order confirmed|booking confirmed|application submitted|message sent|changes saved",
-                                str(page.get("text") or ""), re.I,
-                            )
-                        )
+                        (terminal_evidence and all(required_evidence))
                         or (read_only_request and not completed)
                     )
                     completion_message = action.explanation
