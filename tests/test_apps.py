@@ -476,6 +476,22 @@ class CandidateLaunchArgumentIdentityTests(unittest.TestCase):
         apps._record_application_candidate("Client Unicode", [executable, "--unicode"])
         self.assertEqual(len(apps._APP_CANDIDATE_RECORDS), 2)
 
+    def test_shortcut_and_executable_candidates_merge_only_for_matching_arguments(self):
+        shortcut = "C:/Start Menu/Chrome.lnk"
+        target = "C:/Apps/Chrome/chrome.exe"
+        apps._record_application_candidate(
+            "Google Chrome", [shortcut], shortcut_target=target,
+            shortcut_arguments="--profile-directory=Default",
+        )
+        apps._record_application_candidate(
+            "Chrome", [target, "--profile-directory=Default"],
+        )
+        apps._record_application_candidate(
+            "Chrome Work", [target, "--profile-directory=Work"],
+        )
+        self.assertEqual(len(apps._APP_CANDIDATE_RECORDS), 2)
+        self.assertIn("Chrome", apps._APP_CANDIDATE_RECORDS[0].get("aliases", []))
+
     def test_same_executable_without_arguments_merges_as_one_identity(self):
         executable = "C:/Program Files/Vendor/client.exe"
         apps._record_application_candidate("Client", [executable])
