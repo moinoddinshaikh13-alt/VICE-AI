@@ -203,6 +203,7 @@ class BrowserIntentRoutingTests(unittest.TestCase):
         from vice.browser_planner import is_browser_workflow_request
         self.assertTrue(is_browser_workflow_request("Please summarize this page", browser_open=True))
         self.assertTrue(is_browser_workflow_request("Please go back", browser_open=True))
+        self.assertTrue(is_browser_workflow_request("Wait for the page to load", browser_open=True))
         self.assertFalse(is_browser_workflow_request("read my file", browser_open=True))
 
     def test_existing_safe_google_search_field_is_reused(self):
@@ -337,6 +338,20 @@ class BrowserIntentRoutingTests(unittest.TestCase):
             BrowserWorkflowPlanner(FakeClient(response)).next_action(
                 "Enable dark mode", page, []
             )
+
+    def test_planner_accepts_bounded_wait_for_dynamic_content(self):
+        page = {"url": "https://example.com", "title": "Example", "text": "", "elements": []}
+        action = BrowserWorkflowPlanner(FakeClient({
+            "operation": "wait", "target": "1500", "element_id": "",
+            "text": "", "explanation": "Wait for the page to finish rendering."
+        })).next_action("Wait for the page to load", page, [])
+        self.assertEqual(action.operation, "wait")
+        self.assertEqual(action.target, "1500")
+        with self.assertRaisesRegex(ValueError, "wait duration"):
+            BrowserWorkflowPlanner(FakeClient({
+                "operation": "wait", "target": "20000", "element_id": "",
+                "text": "", "explanation": "Wait."
+            })).next_action("Wait", page, [])
 
     def test_planner_validates_scroll_direction_and_keyboard_allowlist(self):
         page = {"url": "https://example.com", "title": "Example", "text": "", "elements": []}
