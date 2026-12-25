@@ -93,12 +93,23 @@ function getFormSubmissionDetails(submitter, form) {
       /\b(?:\+?\d[\d ().-]{8,}\d)\b/.test(value) ||
       /\b(?:\d[ -]*?){13,19}\b/.test(value))
   );
-  const hasBlockedField = !!form.querySelector(
-    'input[type="password"],input[type="file"]'
-  );
-  const sensitiveGet = method === "get" && !!form.querySelector(
-    'input[type="email"],input[type="tel"],input[name*="email" i],input[name*="phone" i],input[name*="address" i]'
-  );
+  // form.elements includes controls associated through the HTML form= attribute,
+  // even when those controls are not descendants of the form element.
+  const associatedFields = Array.from(form.elements || []);
+  const hasBlockedField = associatedFields.some(field => {
+    const type = String(field.type || field.getAttribute?.("type") || "").toLowerCase();
+    const name = String(field.name || field.getAttribute?.("name") || "");
+    const autocomplete = String(field.autocomplete || field.getAttribute?.("autocomplete") || "");
+    return ["password", "file"].includes(type) ||
+      /password|passcode|one[-_ ]?time|otp|secret|api[_-]?key|credit[_-]?card|cvv|cvc|bank[_-]?account|ssn/i
+        .test(name + " " + autocomplete);
+  });
+  const sensitiveGet = method === "get" && associatedFields.some(field => {
+    const type = String(field.type || field.getAttribute?.("type") || "").toLowerCase();
+    const name = String(field.name || field.getAttribute?.("name") || "");
+    return ["email", "tel"].includes(type) ||
+      /email|e-mail|phone|mobile|telephone|address/i.test(name);
+  });
   const allowed = !!(
     action && action.origin === location.origin &&
     !submitter.disabled &&
