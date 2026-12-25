@@ -23,6 +23,11 @@ MAX_MESSAGE_BYTES = 1_000_000
 DEFAULT_PORT = 47831
 
 
+class _ReusableThreadingHTTPServer(ThreadingHTTPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+
+
 def _vice_data_dir() -> Path:
     root = os.environ.get("LOCALAPPDATA")
     return (Path(root) / "ViceAI") if root else (Path.home() / ".vice-ai")
@@ -190,7 +195,7 @@ class BrowserBridgeServer:
                 else:
                     self._send(404, {"error": "not_found"})
 
-        self._server = ThreadingHTTPServer((self.host, self.port), Handler)
+        self._server = _ReusableThreadingHTTPServer((self.host, self.port), Handler)
         self.port = int(self._server.server_address[1])
         self._server.daemon_threads = True
         self._thread = Thread(target=self._server.serve_forever, name="VICEBrowserBridge", daemon=True)
