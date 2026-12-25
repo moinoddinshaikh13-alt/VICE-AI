@@ -18,7 +18,7 @@ class SuppliedUISkillsIntegrationContractTests(unittest.TestCase):
         self.assertNotIn("Structured report export pipeline · For future use", source)
         self.assertNotIn("Headless page inspection & task runner · For future use", source)
 
-    def test_browser_workspace_reuses_isolated_browser_and_policy_approval(self):
+    def test_browser_workspace_controls_real_browser_and_policy_approval(self):
         source = self.read("vice/supplied_ui/browser_ui_service.py")
         self.assertIn("from vice.browser_bridge_adapter import BrowserBridgeBrowser", source)
         self.assertIn("self.browser = BrowserBridgeBrowser(", source)
@@ -26,7 +26,9 @@ class SuppliedUISkillsIntegrationContractTests(unittest.TestCase):
         for operation in (
             "propose_browser_navigate", "propose_browser_click",
             "propose_browser_type", "propose_browser_search",
-            "propose_browser_history", "propose_browser_allow_domain",
+            "propose_browser_select", "propose_browser_toggle",
+            "propose_browser_scroll", "propose_browser_keypress",
+            "propose_browser_wait", "propose_browser_history", "propose_browser_allow_domain",
             "propose_browser_close",
         ):
             self.assertIn(operation, source)
@@ -34,12 +36,19 @@ class SuppliedUISkillsIntegrationContractTests(unittest.TestCase):
         self.assertIn("self.policy.reject", source)
         self.assertIn("self.browser.cancel()", source)
         self.assertIn("class BrowserTaskWorker(QThread)", source)
+        self.assertIn("self._paused_workflow", source)
+        self.assertIn("def wait_for_page", self.read("vice/browser_bridge_adapter.py"))
+        self.assertIn("select_allowed", self.read("browser-extension/service_worker.js"))
+        self.assertIn("toggle_allowed", self.read("browser-extension/service_worker.js"))
+        self.assertIn("optional_host_permissions", self.read("browser-extension/manifest.json"))
 
     def test_browser_commands_share_chat_voice_and_native_browser_control_paths(self):
         source = self.read("vice/supplied_ui/main_window.py")
         self.assertIn('self._start_browser_workflow(text, "chat", c)', source)
         self.assertIn('self._start_browser_workflow(text, "voice", chat_obj)', source)
         self.assertIn("is_explicit_browser_app_request(text)", source)
+        self.assertIn("_browser_pending_workflow_context", source)
+        self.assertIn("continue the workflow automatically after approval", source)
         self.assertIn("not force_local_browser_app", source)
 
     def test_document_workspace_uses_existing_policy_reader_and_citation_validator(self):
