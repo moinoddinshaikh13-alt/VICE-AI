@@ -138,6 +138,13 @@ class BrowserBridgeAdapterTests(unittest.TestCase):
         self.assertTrue(status["bridge_connected"])
         self.assertFalse(status["persistent"])
 
+    def test_status_includes_current_browser_tabs_for_workspace(self):
+        status = self.browser.status()
+        self.assertEqual(len(status["tabs"]), 1)
+        self.assertEqual(status["tabs"][0]["id"], 1)
+        self.assertTrue(status["tabs"][0]["focused"])
+        self.assertEqual(status["url"], "https://example.com/")
+
     def test_new_tab_is_created_in_connected_browser_and_marked_as_vice_owned(self):
         result = self.browser.open_new_tab("https://www.youtube.com/")
         self.assertEqual(result["tab_id"], 2)
