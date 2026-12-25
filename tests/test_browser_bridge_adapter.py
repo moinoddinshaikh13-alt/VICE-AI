@@ -9,6 +9,7 @@ class FakeBridge:
         self.tabs = [{"id": 1, "title": "Existing", "url": "https://example.com/",
                       "active": True, "windowId": 1}]
         self.last_command = None
+        self.calls = []
         self.closed = False
         self.port = 47831
 
@@ -24,6 +25,7 @@ class FakeBridge:
 
     def execute(self, operation, **params):
         self.last_command = (operation, params)
+        self.calls.append((operation, params))
         p = params
         if operation == "tabs.list":
             return {"tabs": [dict(item) for item in self.tabs]}
@@ -100,7 +102,7 @@ class BrowserBridgeAdapterTests(unittest.TestCase):
         result = self.browser.close_tab(2)
         self.assertTrue(result["closed"])
         self.assertFalse(self.browser.is_vice_created_tab(2))
-        self.assertEqual(self.fake.last_command[0], "tabs.close")
+        self.assertIn(("tabs.close", {"tabId": 2}), self.fake.calls)
 
     def test_inspection_returns_live_page_content_and_tab_inventory(self):
         snapshot = self.browser.inspect()
