@@ -362,6 +362,7 @@ class BrowserWorkflowIntegrationTests(unittest.TestCase):
         service = BrowserWorkspaceService(planner_client=client)
         service.browser = FakeBrowser()
         service.browser.navigate("https://start.example/")
+        service.browser.allowed.update({"www.google.com", "www.youtube.com"})
         try:
             result = service.run_workflow(
                 "Open Google and YouTube in separate tabs, switch to Google, then close the YouTube tab."
