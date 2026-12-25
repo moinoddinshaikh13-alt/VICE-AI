@@ -204,6 +204,10 @@ _UNSAFE_REGISTERED_APP_BASENAMES = {
     "mshta.exe", "rundll32.exe", "regsvr32.exe", "msiexec.exe",
     "installutil.exe", "reg.exe", "schtasks.exe", "taskkill.exe",
     "sc.exe", "net.exe", "net1.exe", "certutil.exe", "bitsadmin.exe",
+    # Registered helper processes are not standalone user applications.
+    "claude-ssh-askpass.exe", "windowspackagemanagerserver.exe", "winget.exe",
+    "msoadfsb.exe", "msoasb.exe", "msoxmled.exe", "sdxhelper.exe",
+    "skypeserver.exe", "xboxpcappadminserver.exe",
 }
 _UNSAFE_REGISTERED_APP_PATTERN = re.compile(
     r"(?:unins\d*|uninstall(?:er)?|uninst|setup|install(?:er)?|repair|"
@@ -213,7 +217,7 @@ _UNSAFE_REGISTERED_APP_PATTERN = re.compile(
 
 _UNSAFE_APP_LABEL_PATTERN = re.compile(
     r"\b(?:uninstall(?:er)?|unins\d*|uninst|remove|repair|setup|"
-    r"install(?:er)?|update(?:r)?|maintenance(?:tool)?)\b",
+    r"install(?:er)?|update(?:r)?|maintenance(?:tool)?|redistributable|redist)\b",
     re.I,
 )
 
