@@ -23,6 +23,11 @@ async function bridgeFetch(path, options = {}) {
 }
 
 function inspectPage() {
+  if (/^(mail\\.google\\.com|gmail\\.com)$/.test(location.hostname.toLowerCase())) {
+    return {url: location.origin + location.pathname, title: document.title.slice(0, 300),
+      text: "Gmail content is hidden by VICE's browser privacy guard. Ask explicitly before inspecting email content.",
+      elements: []};
+  }
   const visible = el => {
     const rect = el.getBoundingClientRect();
     const style = getComputedStyle(el);
@@ -127,8 +132,19 @@ async function runCommand(command) {
   switch (command.operation) {
     case "tabs.list": {
       const tabs = await chrome.tabs.query({});
+      const safeUrl = raw => {
+        try {
+          const u = new URL(raw);
+          for (const key of [...u.searchParams.keys()]) {
+            if (/token|auth|code|password|secret|session|state|key|credential/i.test(key))
+              u.searchParams.set(key, "[redacted]");
+          }
+          u.username = ""; u.password = "";
+          return u.href.slice(0, 1000);
+        } catch (_) { return ""; }
+      };
       return {tabs: tabs.map(t => ({id: t.id, title: (t.title || "").slice(0, 200),
-        url: (t.url || "").slice(0, 1000), active: !!t.active, windowId: t.windowId,
+        url: safeUrl(t.url || ""), active: !!t.active, windowId: t.windowId,
         status: t.status}))};
     }
     case "tabs.create": {
@@ -212,6 +228,10 @@ async function poll() {
   }
 }
 
+chrome.alarms.create("vice-reconnect", {periodInMinutes: 0.5});
+chrome.alarms.onAlarm.addListener(alarm => {
+  if (alarm.name === "vice-reconnect") poll();
+});
 chrome.runtime.onStartup.addListener(() => poll());
 chrome.runtime.onInstalled.addListener(() => poll());
 chrome.storage.onChanged.addListener(() => poll());
