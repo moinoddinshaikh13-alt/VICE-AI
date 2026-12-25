@@ -116,6 +116,83 @@ class CanonicalIdentityTests(unittest.TestCase):
         self.assertEqual(chosen.status, "matched")
         self.assertEqual(chosen.application["id"], records[1]["id"])
 
+    def test_eight_reported_windows_apps_each_collapse_to_one_canonical_record(self):
+        candidates = [
+            self.candidate("chrome", r"C:\ChromeA\chrome.exe", "Google LLC", "Google Chrome"),
+            self.candidate("Chrome", r"D:\ChromeB\chrome.exe", "Google LLC", "Google Chrome"),
+            {
+                "name": "Notepad", "publisher": "CN=Microsoft Corporation, O=Microsoft Corporation",
+                "aumid": "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App",
+                "launch_targets": [{"cmd": ["explorer.exe", r"shell:AppsFolder\Microsoft.WindowsNotepad_8wekyb3d8bbwe!App"], "priority": 20}],
+            },
+            self.candidate("notepad", r"C:\Windows\System32\notepad.exe", "Microsoft Corporation", "Notepad"),
+            self.candidate("Control Panel", r"C:\Windows\System32\control.exe", "Microsoft Corporation", "Control Panel"),
+            self.candidate("File Explorer", r"C:\Windows\explorer.exe", "Microsoft Corporation", "Windows Explorer"),
+            {
+                "name": "Calculator", "publisher": "CN=Microsoft Corporation",
+                "aumid": "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App",
+                "launch_targets": [{"cmd": ["explorer.exe", r"shell:AppsFolder\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"], "priority": 20}],
+            },
+            self.candidate("Calculator", r"C:\Windows\System32\calc.exe", "Microsoft Corporation", "Calculator"),
+            {
+                "name": "Photos", "publisher": "CN=Microsoft Corporation",
+                "aumid": "Microsoft.Photos_8wekyb3d8bbwe!App",
+                "launch_targets": [{"cmd": ["explorer.exe", r"shell:AppsFolder\Microsoft.Photos_8wekyb3d8bbwe!App"], "priority": 20}],
+            },
+            self.candidate("Photos", r"C:\Apps\OneDrive.App.exe", "Microsoft Corporation", "Microsoft Photos"),
+            {
+                "name": "Microsoft Store", "publisher": "CN=Microsoft Corporation",
+                "aumid": "Microsoft.WindowsStore_8wekyb3d8bbwe!App",
+                "launch_targets": [{"cmd": ["explorer.exe", r"shell:AppsFolder\Microsoft.WindowsStore_8wekyb3d8bbwe!App"], "priority": 20}],
+            },
+            {
+                "name": "Microsoft Store", "publisher": "Microsoft Corporation",
+                "aumid": "Microsoft.WindowsStore_8wekyb3d8bbwe!App",
+                "launch_targets": [{"cmd": ["explorer.exe", r"shell:AppsFolder\Microsoft.WindowsStore_8wekyb3d8bbwe!App"], "priority": 20}],
+            },
+            {
+                "name": "Paint", "publisher": "CN=Microsoft Corporation",
+                "aumid": "Microsoft.Paint_8wekyb3d8bbwe!App",
+                "launch_targets": [{"cmd": ["explorer.exe", r"shell:AppsFolder\Microsoft.Paint_8wekyb3d8bbwe!App"], "priority": 20}],
+            },
+            self.candidate("Paint", r"C:\Windows\System32\mspaint.exe", "Microsoft Corporation", "Paint"),
+        ]
+        records = catalog._merge_candidates(candidates)
+        self.assertEqual(len(records), 8)
+        expected = {
+            "chrome": "Google Chrome",
+            "notepad": "Notepad",
+            "control panel": "Control Panel",
+            "file explorer": "File Explorer",
+            "calc": "Calculator",
+            "photos": "Photos",
+            "microsoft store": "Microsoft Store",
+            "paint": "Paint",
+        }
+        for query, name in expected.items():
+            with self.subTest(query=query):
+                result = catalog.resolve_application(query, records)
+                self.assertEqual(result.status, "matched")
+                self.assertEqual(result.application["name"], name)
+
+    def test_old_path_and_aumid_alias_keys_are_migrated_into_new_catalogue(self):
+        record = {
+            "id": "app:new-canonical-id",
+            "name": "Notepad",
+            "launch_targets": [
+                {"cmd": [r"C:\Windows\System32\notepad.exe"], "priority": 1},
+                {"cmd": ["explorer.exe", r"shell:AppsFolder\Microsoft.WindowsNotepad_8wekyb3d8bbwe!App"], "priority": 20},
+            ],
+            "aliases": [],
+        }
+        saved = {
+            r"path:c:\windows\system32\notepad.exe": ["old notepad alias"],
+            "aumid:microsoft.windowsnotepad_8wekyb3d8bbwe!app": ["legacy packaged alias"],
+        }
+        applied = catalog.apply_saved_aliases([record], saved)[0]
+        self.assertIn("old notepad alias", applied["aliases"])
+        self.assertIn("legacy packaged alias", applied["aliases"])
+
     def test_known_aliases_are_preloaded_for_windows_apps(self):
         rows = [{
             "name": "Microsoft Store",
