@@ -12,6 +12,22 @@ from vice.supplied_ui.application_library import (
 
 
 class ApplicationLibraryTests(unittest.TestCase):
+    def test_same_aumid_collapses_different_windows_launch_commands(self):
+        entries = [
+            {"name": "Calculator", "cmd": ["explorer.exe", r"shell:AppsFolder\\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"], "package_id": "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"},
+            {"name": "Calculator", "cmd": ["C:/WindowsApps/Calculator/calc.exe"], "package_id": "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"},
+        ]
+        merged = merge_application_entries(entries)
+        self.assertEqual(len(merged), 1)
+        self.assertEqual(application_launch_identity(merged[0]), "aumid:microsoft.windowscalculator_8wekyb3d8bbwe!app")
+
+    def test_distinct_aumids_in_one_package_remain_distinct(self):
+        entries = [
+            {"name": "Example App", "cmd": ["explorer.exe", r"shell:AppsFolder\\Vendor.Example!Main"], "package_id": "Vendor.Example!Main"},
+            {"name": "Example App", "cmd": ["explorer.exe", r"shell:AppsFolder\\Vendor.Example!Settings"], "package_id": "Vendor.Example!Settings"},
+        ]
+        self.assertEqual(len(merge_application_entries(entries)), 2)
+
     def test_deduplicates_start_menu_registry_aliases_by_executable_identity(self):
         entries = [
             {"id": "Google Chrome", "name": "Google Chrome", "cmd": [r"C:\Apps\Chrome\chrome.exe"]},
