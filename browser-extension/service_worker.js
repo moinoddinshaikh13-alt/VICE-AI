@@ -35,9 +35,9 @@ function sanitizeTitle(raw, rawUrl) {
   try { host = new URL(rawUrl).hostname.toLowerCase(); } catch (_) {}
   if (MAIL_HOSTS.has(host)) return "Mail site (content hidden)";
   return String(raw || "")
-    .replace(/\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b/gi, "[email redacted]")
-    .replace(/\\b(?:\\+?\\d[\\d ().-]{8,}\\d)\\b/g, "[phone or account number redacted]")
-    .replace(/\\b(?:\\d[ -]*?){13,19}\\b/g, "[card number redacted]")
+    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[email redacted]")
+    .replace(/\b(?:\+?\d[\d ().-]{8,}\d)\b/g, "[phone or account number redacted]")
+    .replace(/\b(?:\d[ -]*?){13,19}\b/g, "[card number redacted]")
     .slice(0, 200);
 }
 
@@ -61,14 +61,13 @@ async function bridgeFetch(path, options = {}) {
 }
 
 function isPrivateMailHost(host) {
-  return /^(mail\.google\.com|gmail\.com|outlook\.live\.com|outlook\.office\.com|mail\.yahoo\.com|proton\.me|mail\.proton\.me|protonmail\.com)$/i.test(String(host || "").toLowerCase());
+  return MAIL_HOSTS.has(String(host || "").toLowerCase());
 }
-
 function inspectPage() {
   const safePageUrl = () => sanitizeUrl(location.href) || (location.origin + location.pathname);
   if (isPrivateMailHost(location.hostname)) {
-    return {url: safePageUrl(), title: "Private mail tab",
-      text: "Gmail content is hidden by VICE's browser privacy guard. Ask explicitly before inspecting email content.",
+    return {url: safePageUrl(), title: sanitizeTitle(document.title, location.href),
+      text: "Private email content is hidden by VICE's browser privacy guard.",
       elements: []};
   }
   const visible = el => {
@@ -478,8 +477,7 @@ async function runCommand(command) {
       const [focusedTab] = await chrome.tabs.query({active: true, lastFocusedWindow: true});
       return {tabs: tabs.map(t => ({
         id: t.id,
-        title: isPrivateMailHost((() => { try { return new URL(t.url || "").hostname; } catch (_) { return ""; } })())
-          ? "Private mail tab" : (t.title || "").slice(0, 200),
+        title: sanitizeTitle(t.title, t.url || ""),
         url: sanitizeUrl(t.url || ""),
         active: !!t.active,
         focused: !!focusedTab && t.id === focusedTab.id,
@@ -490,7 +488,8 @@ async function runCommand(command) {
     case "tabs.create": {
       const tab = await chrome.tabs.create({url: p.url || "about:blank", active: p.active !== false});
       const loaded = p.url ? await waitForTab(tab.id) : tab;
-      return {tabId: tab.id, url: sanitizeUrl(loaded.url || p.url || "about:blank"), title: loaded.title || ""};
+      return {tabId: tab.id, url: sanitizeUrl(loaded.url || p.url || "about:blank"),
+        title: sanitizeTitle(loaded.title, loaded.url || p.url || "about:blank")};
     }
     case "tabs.activate": {
       const tab = await chrome.tabs.get(Number(p.tabId));
