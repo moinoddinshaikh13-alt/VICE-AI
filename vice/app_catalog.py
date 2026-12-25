@@ -637,8 +637,15 @@ def _merge_candidates(candidates: list[dict]) -> list[dict]:
         shortcut_paths = []
         for candidate in group:
             label = _safe_label(candidate.get("name"))
-            if label and label.casefold() not in {x.casefold() for x in names}:
-                names.append(label)
+            candidate_labels = [label] if label else []
+            product_label = _safe_label(candidate.get("product_name"))
+            if label and product_label and SequenceMatcher(
+                None, normalize_name(label), normalize_name(product_label)
+            ).ratio() >= 0.55:
+                candidate_labels.append(product_label)
+            for candidate_label in candidate_labels:
+                if candidate_label.casefold() not in {x.casefold() for x in names}:
+                    names.append(candidate_label)
             raw_aliases = candidate.get("aliases", ())
             if isinstance(raw_aliases, str):
                 raw_aliases = (raw_aliases,)
