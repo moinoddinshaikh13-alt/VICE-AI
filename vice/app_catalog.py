@@ -550,6 +550,10 @@ def _legacy_alias_keys(record: dict) -> set[str]:
             path = _path_key(parts[0])
             if path:
                 keys.add("path:" + path + ((" args:" + " ".join(parts[1:]).strip()) if len(parts) > 1 else ""))
+    if not keys:
+        name = unicodedata.normalize("NFKC", str(record.get("name") or record.get("id") or "")).casefold().strip()
+        if name:
+            keys.add("name:" + name)
     return keys
 
 def _config_aliases() -> dict:
@@ -1024,9 +1028,16 @@ def resolve_application(query: str, records: list[dict] | None = None) -> Catalo
     return CatalogResolution("ambiguous", matches=tuple(winners.values()))
 
 def resolve_application_identity(identity: str, records: list[dict] | None = None) -> CatalogResolution:
+    token = str(identity or "").strip().casefold()
     inventory = _inventory_records(records)
     for item in inventory:
-        if str(item.get("id") or "") == str(identity or ""):
+        if str(item.get("id") or "").casefold() == token:
+            return CatalogResolution("matched", item)
+        legacy_tokens = {
+            hashlib.sha256(key.encode("utf-8", errors="replace")).hexdigest()
+            for key in _legacy_alias_keys(item)
+        }
+        if token in legacy_tokens:
             return CatalogResolution("matched", item)
     return CatalogResolution("stale")
 
