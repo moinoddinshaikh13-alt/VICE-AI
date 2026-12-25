@@ -109,32 +109,62 @@ function inspectPage() {
 
 function actOnPage(action, params) {
   const el = document.querySelector('[data-vice-element-id="' + CSS.escape(String(params.elementId || "")) + '"]');
-  if (action !== "inspect" && !el) throw new Error("The selected page element is no longer present. Inspect again.");
+  if (!el) throw new Error("The selected page element is no longer present. Inspect again.");
+  const tag = el.tagName.toLowerCase();
+  const type = (el.getAttribute("type") || "").toLowerCase();
+  const name = el.getAttribute("name") || "";
+  const text = ["input", "textarea", "select"].includes(tag) ? "" :
+    (el.innerText || el.textContent || "").replace(/\\s+/g, " ").trim();
+  const label = (el.getAttribute("aria-label") || text ||
+    el.getAttribute("placeholder") || el.getAttribute("title") ||
+    name || "").slice(0, 160);
+  const rawHref = tag === "a" ? (el.href || "") : "";
+  let sensitiveHref = false;
+  try {
+    const linkUrl = new URL(rawHref);
+    sensitiveHref = [...linkUrl.searchParams.keys()].some(key =>
+      /token|auth|code|password|secret|session|state|key|credential/i.test(key));
+  } catch (_) {}
+  const href = sensitiveHref ? "" : rawHref;
+  const risky = /password|passcode|otp|secret|token|payment|checkout|purchase|buy now|delete|remove|unsubscribe|sign in|log in|register|account|transfer|withdraw|bank|card|cvv|confirm|submit|save|update|edit|change|proceed|continue|accept|agree|authorize|enable|upload|download|subscribe|send message/i.test(label + " " + name);
+  const sensitive = /password|pass|secret|token|auth|otp|code|email|e-mail|phone|mobile|card|cvv|cvc|ssn|bank|account|address|payment|user.?name/i.test(label + " " + name);
+  const safeButton = /^(menu|search|show more|show less|expand|collapse|next|previous|prev|filter|sort|refresh|open menu|close menu|view details|play|pause|your location|current location|tab|tabs)$/i.test(label.trim());
+  const searchHost = /(^|\\.)(google\\.[a-z.]+|youtube\\.com|bing\\.com|duckduckgo\\.com)$/.test(location.hostname);
+  const form = el.closest("form");
+  let formAction = null;
+  try { formAction = form ? new URL(form.getAttribute("action") || location.href, location.href) : null; } catch (_) {}
+  const typeAllowed = !risky && !sensitive && !el.disabled && !el.readOnly &&
+    ((tag === "input" && ["text", "search"].includes(type)) || tag === "textarea");
+  const searchAllowed = typeAllowed && tag === "input" && searchHost &&
+    ["q", "query", "search_query"].includes(name.toLowerCase()) && form &&
+    (form.method || "get").toLowerCase() === "get" && formAction && formAction.origin === location.origin;
+  const targetBlank = tag === "a" && (el.target === "_blank" || el.hasAttribute("download"));
+  const clickAllowed = !risky && !sensitiveHref && !targetBlank && !el.disabled &&
+    ((tag === "a" && /^https?:/i.test(href)) ||
+     ((tag === "button" && type === "button" && safeButton) ||
+      (el.getAttribute("role") === "button" && safeButton && !el.closest("form"))));
+  if (label !== params.expectedLabel) throw new Error("The live element no longer matches the inspected label.");
   if (action === "click") {
-    const desc = inspectPage().elements.find(item => item.id === params.elementId);
-    if (!desc || !desc.click_allowed || desc.label !== params.expectedLabel || desc.href !== params.expectedHref)
-      throw new Error("The live element no longer matches the inspected safe element.");
+    if (!clickAllowed || href !== params.expectedHref)
+      throw new Error("The live element is not eligible for safe clicking.");
     el.click();
-    return {clicked: true, href: desc.href};
+    return {clicked: true, href};
   }
   if (action === "type" || action === "search") {
-    const desc = inspectPage().elements.find(item => item.id === params.elementId);
-    const allowed = action === "search" ? desc?.search_allowed : desc?.type_allowed;
-    if (!allowed || desc.label !== params.expectedLabel) throw new Error("The field is sensitive or no longer matches inspection.");
+    const allowed = action === "search" ? searchAllowed : typeAllowed;
+    if (!allowed) throw new Error("The field is sensitive or no longer matches inspection.");
     el.focus();
     el.value = String(params.text || "");
     el.dispatchEvent(new Event("input", {bubbles: true}));
     el.dispatchEvent(new Event("change", {bubbles: true}));
     if (action === "search") {
-      const form = el.closest("form");
-      const target = new URL(form.getAttribute("action") || location.href, location.href);
-      if (target.origin !== location.origin || (form.method || "get").toLowerCase() !== "get")
+      if (!form || formAction.origin !== location.origin || (form.method || "get").toLowerCase() !== "get")
         throw new Error("Only same-origin GET search forms may be submitted.");
       form.requestSubmit();
     }
     return {entered: true, submitted: action === "search"};
   }
-  return inspectPage();
+  throw new Error("Unsupported page interaction.");
 }
 
 async function waitForTab(tabId, timeout = 15000) {
