@@ -661,7 +661,7 @@ class BrowserWorkspaceService:
                         "media_count", "interaction_verified", "selected", "selected_label",
                         "selected_value", "checked", "toggled", "scroll_y", "scroll_height",
                         "direction", "key_pressed", "waited_ms", "wait_verified",
-                        "submission_attempted", "navigation_observed", "form_method", "form_action",
+                        "submission_attempted", "submission_confirmed", "navigation_observed", "form_method", "form_action",
                         "external_redirect_host", "entered", "submitted", "sensitive_field", "location_verified", "latitude", "longitude",
                         "accuracy_meters", "tab_closed",
                     )
@@ -690,7 +690,37 @@ class BrowserWorkspaceService:
                         "completed_actions": completed,
                     }
                     return response
+            pending_submission = next((
+                item for item in reversed(completed)
+                if item.get("operation") == "submit"
+                and isinstance(item.get("result"), dict)
+                and item["result"].get("submission_attempted")
+                and not item["result"].get("submission_confirmed")
+            ), None)
+            if pending_submission is not None:
+                browser.wait_for_page(1000)
             page = self.inspect()
+            if pending_submission is not None:
+                confirmation = bool(re.search(
+                    r"thank you|successfully submitted|submission received|response has been recorded|"
+                    r"order confirmed|booking confirmed|application submitted|message sent|changes saved|"
+                    r"your order has been placed|your message was sent|successfully sent",
+                    str(page.get("text") or ""), re.I,
+                ))
+                pending_submission["result"]["submission_confirmed"] = confirmation
+                if not confirmation:
+                    response["workflow"] = {
+                        "state": "unverified",
+                        "verified": False,
+                        "message": (
+                            "The form submission was attempted, but VICE could not find a recognizable "
+                            "confirmation on the resulting page. It stopped before taking another action."
+                        ),
+                        "url": page.get("url", ""),
+                        "title": page.get("title", ""),
+                        "completed_actions": completed,
+                    }
+                    return response
             response["workflow"] = self.run_workflow(
                 paused["request"], paused.get("context_messages"),
                 _completed_actions=completed, _page=page,
