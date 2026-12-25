@@ -258,5 +258,67 @@ class BrowserIntentRoutingTests(unittest.TestCase):
         self.assertTrue(is_browser_workflow_request("click the first result", browser_open=True))
 
 
+    def test_multi_tab_natural_language_request_routes_to_browser(self):
+        from vice.browser_planner import is_browser_workflow_request
+        request = (
+            "Open four tabs: search Google for nature wallpapers in 4K, "
+            "open YouTube, open Gmail, and open Google Maps."
+        )
+        self.assertTrue(is_browser_workflow_request(request))
+
+    def test_planner_can_create_a_new_tab_without_replacing_existing_tabs(self):
+        response = {
+            "operation": "new_tab", "target": "https://www.youtube.com/",
+            "element_id": "", "text": "", "explanation": "Open YouTube in a new tab."
+        }
+        client = FakeClient(response)
+        page = {
+            "url": "https://www.google.com/",
+            "title": "Google", "text": "",
+            "elements": [],
+            "tabs": [{"id": 10, "title": "Google", "url": "https://www.google.com/",
+                      "active": True, "vice_created": False}],
+        }
+        action = BrowserWorkflowPlanner(client).next_action(
+            "Open YouTube in a new tab", page, []
+        )
+        self.assertEqual(action.operation, "new_tab")
+        self.assertEqual(action.target, "https://www.youtube.com/")
+        self.assertIn("open_tabs", client.calls[0][0][0]["content"])
+
+    def test_planner_rejects_closing_a_preexisting_user_tab(self):
+        response = {
+            "operation": "close_tab", "target": "10",
+            "element_id": "", "text": "", "explanation": "Close selected tab."
+        }
+        page = {
+            "url": "https://www.google.com/", "title": "Google",
+            "text": "", "elements": [],
+            "tabs": [{"id": 10, "title": "Google", "url": "https://www.google.com/",
+                      "active": True, "vice_created": False}],
+        }
+        with self.assertRaisesRegex(ValueError, "pre-existing user tab"):
+            BrowserWorkflowPlanner(FakeClient(response)).next_action(
+                "Close that tab", page, []
+            )
+
+    def test_planner_allows_closing_a_vice_created_tab(self):
+        response = {
+            "operation": "close_tab", "target": "10",
+            "element_id": "", "text": "", "explanation": "Close the tab VICE opened."
+        }
+        page = {
+            "url": "https://www.google.com/", "title": "Google",
+            "text": "", "elements": [],
+            "tabs": [{"id": 10, "title": "Google", "url": "https://www.google.com/",
+                      "active": True, "vice_created": True}],
+        }
+        action = BrowserWorkflowPlanner(FakeClient(response)).next_action(
+            "Close the tab VICE opened", page, []
+        )
+        self.assertEqual(action.operation, "close_tab")
+        self.assertEqual(action.target, "10")
+
+
 if __name__ == "__main__":
     unittest.main()
