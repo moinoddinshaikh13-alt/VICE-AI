@@ -256,8 +256,8 @@ class PolicyBroker:
             raise ValueError("Text must contain 1–500 characters.")
         from .permission_policy import contains_sensitive_input
         if contains_sensitive_input(value) or re.search(
-            r"\\b(?:credit\\s+card|card\\s+number|routing\\s+number|iban|swift|"
-            r"pin\\s+code|security\\s+code|credential|api\\s+key)\\b",
+            r"\b(?:credit\s+card|card\s+number|routing\s+number|iban|swift|"
+            r"pin\s+code|security\s+code|credential|api\s+key)\b",
             value, re.I,
         ):
             raise PermissionError(
