@@ -32,6 +32,7 @@ class BrowserBridgeBrowser:
         self._inventory = {}
         self._current_url = ""
         self._active_tab_id = None
+        self._active_restricted = False
         self._navigation_count = 0
         self._owner_thread = None
 
@@ -99,7 +100,18 @@ class BrowserBridgeBrowser:
             self._inventory.clear()
             return None
         self._active_tab_id = int(active["id"])
-        self._current_url = str(active.get("url") or "")
+        raw_url = str(active.get("url") or "")
+        self._active_restricted = False
+        if raw_url.startswith(("http://", "https://")):
+            try:
+                self._current_url = validate_public_url(raw_url)
+            except Exception:
+                # Existing private/loopback tabs may remain open, but VICE must
+                # not inspect their content or pass their address to the planner.
+                self._current_url = ""
+                self._active_restricted = True
+        else:
+            self._current_url = raw_url
         return active
 
     def status(self):
@@ -166,10 +178,21 @@ class BrowserBridgeBrowser:
     def list_tabs(self):
         response = self._call("tabs.list", timeout=8)
         tabs = response.get("tabs") or []
-        return [
-            {**dict(item), "vice_created": int(item.get("id", -1)) in getattr(self, "_vice_opened_tab_ids", set())}
-            for item in tabs if isinstance(item, dict) and str(item.get("id", "")).isdigit()
-        ]
+        safe_tabs = []
+        for item in tabs:
+            if not isinstance(item, dict) or not str(item.get("id", "")).isdigit():
+                continue
+            entry = dict(item)
+            raw_url = str(entry.get("url") or "")
+            if raw_url.startswith(("http://", "https://")):
+                try:
+                    entry["url"] = validate_public_url(raw_url)
+                except Exception:
+                    entry["url"] = ""
+                    entry["restricted"] = True
+            entry["vice_created"] = int(item.get("id", -1)) in getattr(self, "_vice_opened_tab_ids", set())
+            safe_tabs.append(entry)
+        return safe_tabs
 
     def is_vice_created_tab(self, tab_id):
         return int(tab_id) in getattr(self, "_vice_opened_tab_ids", set())
@@ -279,6 +302,14 @@ class BrowserBridgeBrowser:
             return {
                 "url": "", "title": "", "text": "", "headings": [],
                 "tables": [], "forms": [], "elements": [],
+                "tabs": self.list_tabs(), "truncated": False,
+            }
+        if self._active_restricted:
+            self._inventory.clear()
+            return {
+                "url": "", "title": str(active.get("title") or "")[:300],
+                "text": "This tab points to a private or local-network address. VICE will not inspect it.",
+                "headings": [], "tables": [], "forms": [], "elements": [],
                 "tabs": self.list_tabs(), "truncated": False,
             }
         if not str(active.get("url") or "").startswith(("http://", "https://")):
