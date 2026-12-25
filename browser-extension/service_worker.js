@@ -5,6 +5,18 @@ async function settings() {
   return await chrome.storage.local.get({bridgeUrl: DEFAULT_BRIDGE, token: "", enabled: false});
 }
 
+function sanitizeUrl(raw) {
+  try {
+    const u = new URL(raw);
+    for (const key of [...u.searchParams.keys()]) {
+      if (/token|auth|code|password|secret|session|state|key|credential/i.test(key))
+        u.searchParams.set(key, "[redacted]");
+    }
+    u.username = ""; u.password = "";
+    return u.href.slice(0, 1000);
+  } catch (_) { return ""; }
+}
+
 async function bridgeFetch(path, options = {}) {
   const cfg = await settings();
   if (!cfg.enabled || !cfg.token) throw new Error("VICE browser bridge is not configured.");
@@ -23,17 +35,7 @@ async function bridgeFetch(path, options = {}) {
 }
 
 function inspectPage() {
-  const safePageUrl = () => {
-    try {
-      const u = new URL(location.href);
-      for (const key of [...u.searchParams.keys()]) {
-        if (/token|auth|code|password|secret|session|state|key|credential/i.test(key))
-          u.searchParams.set(key, "[redacted]");
-      }
-      u.username = ""; u.password = "";
-      return u.href.slice(0, 1000);
-    } catch (_) { return location.origin + location.pathname; }
-  };
+  const safePageUrl = () => sanitizeUrl(location.href) || (location.origin + location.pathname);
   if (/^(mail\\.google\\.com|gmail\\.com)$/.test(location.hostname.toLowerCase())) {
     return {url: safePageUrl(), title: document.title.slice(0, 300),
       text: "Gmail content is hidden by VICE's browser privacy guard. Ask explicitly before inspecting email content.",
@@ -181,31 +183,20 @@ async function runCommand(command) {
   switch (command.operation) {
     case "tabs.list": {
       const tabs = await chrome.tabs.query({});
-      const safeUrl = raw => {
-        try {
-          const u = new URL(raw);
-          for (const key of [...u.searchParams.keys()]) {
-            if (/token|auth|code|password|secret|session|state|key|credential/i.test(key))
-              u.searchParams.set(key, "[redacted]");
-          }
-          u.username = ""; u.password = "";
-          return u.href.slice(0, 1000);
-        } catch (_) { return ""; }
-      };
       return {tabs: tabs.map(t => ({id: t.id, title: (t.title || "").slice(0, 200),
-        url: safeUrl(t.url || ""), active: !!t.active, windowId: t.windowId,
+        url: sanitizeUrl(t.url || ""), active: !!t.active, windowId: t.windowId,
         status: t.status}))};
     }
     case "tabs.create": {
       const tab = await chrome.tabs.create({url: p.url || "about:blank", active: p.active !== false});
       const loaded = p.url ? await waitForTab(tab.id) : tab;
-      return {tabId: tab.id, url: loaded.url || p.url || "about:blank", title: loaded.title || ""};
+      return {tabId: tab.id, url: sanitizeUrl(loaded.url || p.url || "about:blank"), title: loaded.title || ""};
     }
     case "tabs.activate": {
       const tab = await chrome.tabs.get(Number(p.tabId));
       await chrome.tabs.update(tab.id, {active: true});
       await chrome.windows.update(tab.windowId, {focused: true});
-      return {tabId: tab.id, url: tab.url || "", activated: true};
+      return {tabId: tab.id, url: sanitizeUrl(tab.url || ""), activated: true};
     }
     case "tabs.close":
       await chrome.tabs.remove(Number(p.tabId));
@@ -216,7 +207,7 @@ async function runCommand(command) {
       const tabId = Number(p.tabId);
       await chrome.tabs.update(tabId, {url});
       const tab = await waitForTab(tabId);
-      return {tabId, url: tab.url || "", title: tab.title || "", status: "complete"};
+      return {tabId, url: sanitizeUrl(tab.url || ""), title: tab.title || "", status: "complete"};
     }
     case "page.inspect": {
       const tabId = Number(p.tabId);
@@ -261,7 +252,7 @@ async function runCommand(command) {
           media = mediaResult?.result || {};
         } catch (_) {}
       }
-      return {tabId, url: currentTab.url || "", title: currentTab.title || "",
+      return {tabId, url: sanitizeUrl(currentTab.url || ""), title: currentTab.title || "",
         navigation_observed: !!(navigation?.observed || navigation?.changed),
         ...media, ...(result.result || {})};
     }
@@ -311,7 +302,7 @@ async function runCommand(command) {
       }
       const navigation = await waiter.promise;
       const tab = navigation.tab || await chrome.tabs.get(tabId);
-      return {tabId, url: tab.url || "", title: tab.title || "",
+      return {tabId, url: sanitizeUrl(tab.url || ""), title: tab.title || "",
         destination_verified: !!(navigation.changed || navigation.observed)};
     }
     default:
