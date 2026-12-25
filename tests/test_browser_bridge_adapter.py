@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import patch
 
 from vice.browser_bridge_adapter import BrowserBridgeBrowser
+from vice.browser_automation import BrowserAutomationError
 
 
 class FakeBridge:
