@@ -159,9 +159,9 @@ class BrowserWorkflowPlanner:
             return BrowserNextAction("unsupported", explanation="The browser workflow reached its forty-action safety limit before VICE could confirm the goal was complete.")
         if not completed_actions:
             explicit_new_tab = re.fullmatch(
-                r"^\\s*(?:please\\s+)?open\\s+(?:a\\s+)?new\\s+tab\\s+(?:to|for)\\s+"
-                r"(?P<target>https?://[^\\s]+|www\\.[^\\s]+|[A-Za-z0-9.-]+\\.[A-Za-z]{2,}(?:/[^\\s]*)?)"
-                r"\\s*[.!?]*\\s*$",
+                r"^\s*(?:please\s+)?open\s+(?:a\s+)?new\s+tab\s+(?:to|for)\s+"
+                r"(?P<target>https?://[^\s]+|www\.[^\s]+|[A-Za-z0-9.-]+\.[A-Za-z]{2,}(?:/[^\s]*)?)"
+                r"\s*[.!?]*\s*$",
                 str(request), re.I,
             )
             if explicit_new_tab:
