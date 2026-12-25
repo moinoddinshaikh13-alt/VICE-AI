@@ -376,6 +376,24 @@ class BrowserBridgeBrowser:
         self._inventory.clear()
         return f"Text entered into '{expected_label}'. VICE did not submit the form."
 
+    def type_sensitive_text(self, element_id, expected_label, text):
+        self._assert_owner()
+        self._check_cancelled()
+        value = str(text)
+        if not value or len(value) > MAX_TYPED_CHARS:
+            raise BrowserAutomationError(f"Text must contain 1–{MAX_TYPED_CHARS} characters.")
+        item = self._inventory.get(str(element_id))
+        if (not item or not item.get("sensitive_type_allowed")
+                or item.get("label") != expected_label):
+            raise BrowserAutomationError("That sensitive field is not in the latest approved contact-field inventory.")
+        self._call(
+            "page.type_sensitive", tabId=self._active_tab_id,
+            elementId=str(element_id), expectedLabel=expected_label, text=value,
+        )
+        self._check_cancelled()
+        self._inventory.clear()
+        return {"entered": True, "sensitive_field": True, "interaction_verified": True}
+
     def search(self, element_id, expected_label, text):
         value = str(text).strip()
         item = self._inventory.get(str(element_id))
