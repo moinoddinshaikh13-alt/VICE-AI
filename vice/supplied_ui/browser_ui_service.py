@@ -349,10 +349,20 @@ class BrowserWorkspaceService:
             }
         for _index in range(MAX_BROWSER_WORKFLOW_STEPS):
             self.coordinator.require_running()
-            action = planner.next_action(
-                str(request), page, completed,
-                conversation_context=context_messages,
-            )
+            try:
+                action = planner.next_action(
+                    str(request), page, completed,
+                    conversation_context=context_messages,
+                )
+            except ValueError as exc:
+                # Planner-side privacy and schema validation are user-safe
+                # workflow stops, not uncaught worker exceptions.
+                return {
+                    "state": "stopped",
+                    "verified": False,
+                    "message": str(exc),
+                    "completed_actions": completed,
+                }
             # Emergency Stop may be pressed while the local model is planning.
             # Recheck before any planner-produced action or completion is accepted.
             self.coordinator.require_running()
