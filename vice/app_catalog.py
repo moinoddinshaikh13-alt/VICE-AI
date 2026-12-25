@@ -59,7 +59,7 @@ BUILTIN_ALIASES = {
     "videos": ("my videos", "videos folder", "video folder"),
     "desktop": ("my desktop", "desktop folder"),
     "settings": ("windows settings", "windows setting", "system settings"),
-    "whatsapp": ("whats app", "whatsapp desktop"),
+    "whatsapp": ("whatsapp desktop",),
     "telegram": ("telegram desktop",),
     "discord": ("discord app",),
     "steam": ("steam client",),
@@ -960,7 +960,10 @@ def _inventory_records(records=None) -> list[dict]:
         values = []
         for item in records:
             if isinstance(item, dict):
-                values.append(_record_with_identity(item))
+                prepared = dict(item)
+                if not prepared.get("aliases"):
+                    prepared["aliases"] = list(BUILTIN_ALIASES.get(normalize_name(prepared.get("name")), ()))
+                values.append(_record_with_identity(prepared))
             elif isinstance(item, str) and item.strip():
                 label = _safe_label(item)
                 if not label:
@@ -1112,11 +1115,19 @@ def resolve_application_choice(answer: str, pending: dict, records: list[dict] |
     options = pending.get("candidates", ()) if isinstance(pending, dict) else ()
     text = str(answer or "").strip()
     match = re.search(r"\b(\d{1,2})\b", text)
+    ordinal = re.search(r"\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)(?:\s+one)?\b", text)
     if match:
         index = int(match.group(1)) - 1
-        if 0 <= index < len(options):
-            identity = str(options[index].get("identity") or "")
-            return resolve_application_identity(identity, records)
+    elif ordinal:
+        index = {
+            "first": 0, "second": 1, "third": 2, "fourth": 3, "fifth": 4,
+            "sixth": 5, "seventh": 6, "eighth": 7, "ninth": 8, "tenth": 9,
+        }[ordinal.group(1)]
+    else:
+        index = -1
+    if 0 <= index < len(options):
+        identity = str(options[index].get("identity") or "")
+        return resolve_application_identity(identity, records)
     # Publisher is accepted only as a discriminator inside an already displayed
     # pending choice, never as a global application-search alias.
     inventory = _inventory_records(records)
