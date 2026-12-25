@@ -56,13 +56,15 @@ class FakeBrowser:
         item = self.describe_element(element_id)
         if not item or item.get("label") != expected_label or item.get("href") != expected_href:
             raise RuntimeError("stale fake element")
-        self.current_url = expected_href
-        self.navigations.append(expected_href)
+        if expected_href:
+            self.current_url = expected_href
+            self.navigations.append(expected_href)
         return {
-            "url": expected_href,
+            "url": self.current_url,
             "title": "Example result",
-            "destination_verified": True,
-            "navigation_attempted": True,
+            "destination_verified": bool(expected_href),
+            "navigation_attempted": bool(expected_href),
+            "interaction_verified": True,
         }
 
     def history(self, operation):
@@ -288,6 +290,32 @@ class BrowserWorkflowIntegrationTests(unittest.TestCase):
             self.assertEqual(result["state"], "verified")
             self.assertTrue(result["verified"])
             self.assertEqual(service.browser.current_url, "https://www.youtube.com/")
+        finally:
+            service.shutdown()
+
+    def test_approval_resumes_the_original_multi_step_browser_workflow(self):
+        client = FakePlannerClient([
+            {"operation": "click", "target": "", "element_id": "v1",
+             "text": "", "explanation": "Open the details panel."},
+            {"operation": "done", "target": "", "element_id": "",
+             "text": "", "explanation": "The details panel is open."},
+        ])
+        service = BrowserWorkspaceService(planner_client=client)
+        service.browser = FakeBrowser()
+        service.browser.navigate("https://example.com/")
+        service.browser.elements = [{
+            "id": "v1", "label": "Show details", "href": "",
+            "click_allowed": True, "requires_approval": True,
+        }]
+        try:
+            paused = service.run_workflow("Open the details panel")
+            self.assertEqual(paused["state"], "approval_required")
+            proposal = paused["proposal"]
+            approved = service.approve(proposal["action_id"], proposal["fingerprint"])
+            self.assertIn("workflow", approved)
+            self.assertEqual(approved["workflow"]["state"], "verified")
+            self.assertEqual(len(approved["workflow"]["completed_actions"]), 1)
+            self.assertEqual(len(client.calls), 2)
         finally:
             service.shutdown()
 
