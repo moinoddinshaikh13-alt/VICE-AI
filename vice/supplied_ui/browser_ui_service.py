@@ -226,6 +226,7 @@ class BrowserWorkspaceService:
                         or last_result.get("media_playing")
                         or last_result.get("location_verified")
                         or last_result.get("tab_closed")
+                        or last_result.get("interaction_verified")
                         or (read_only_request and not completed)
                     )
                     completion_message = action.explanation
@@ -348,8 +349,10 @@ class BrowserWorkspaceService:
                 for key in (
                     "url", "title", "status", "query_verified",
                     "result_count", "destination_verified", "navigation_attempted",
-                    "media_playing", "media_count",
-                    "location_verified", "latitude", "longitude", "accuracy_meters",
+                    "media_playing", "media_count", "interaction_verified",
+                    "selected", "selected_label", "selected_value", "checked", "toggled",
+                    "scroll_y", "scroll_height", "direction", "key_pressed",
+                    "entered", "location_verified", "latitude", "longitude", "accuracy_meters",
                     "tab_closed",
                 )
                 if isinstance(raw_result, dict) and key in raw_result
