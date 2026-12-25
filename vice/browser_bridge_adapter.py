@@ -88,12 +88,13 @@ class BrowserBridgeBrowser:
         tabs = response.get("tabs") or []
         # Respect the actual active tab, including about:blank and restricted
         # browser pages. Never silently switch VICE to a different user tab.
-        active = next((item for item in tabs if item.get("active")), None)
-        if active is None:
-            active = next((
-                item for item in tabs
-                if str(item.get("url", "")).startswith(("http://", "https://"))
-            ), None)
+        # The active tab flag is scoped to each browser window. Select only
+        # the active tab in the last-focused window; otherwise fail closed
+        # rather than acting on another window's tab.
+        active = next((
+            item for item in tabs
+            if item.get("active") and item.get("focused")
+        ), None)
         if active is None:
             self._active_tab_id = None
             self._current_url = ""
