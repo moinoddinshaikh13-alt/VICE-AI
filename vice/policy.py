@@ -3,6 +3,7 @@ from hashlib import sha256
 from time import monotonic
 from uuid import uuid4
 from pathlib import Path
+import re
 import json
 from . import database
 from .cancellation import EmergencyStopCoordinator
