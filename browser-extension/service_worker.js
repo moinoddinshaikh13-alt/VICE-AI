@@ -43,6 +43,10 @@ async function bridgeFetch(path, options = {}) {
   return await response.json();
 }
 
+function isPrivateMailHost(host) {
+  return /^(mail\\.google\\.com|gmail\\.com|outlook\\.live\\.com|outlook\\.office\\.com|mail\\.yahoo\\.com|proton\\.me|mail\\.proton\\.me|protonmail\\.com)$/i.test(String(host || "").toLowerCase());
+}
+
 function inspectPage() {
   const safePageUrl = () => sanitizeUrl(location.href) || (location.origin + location.pathname);
   if (/^(mail\.google\.com|gmail\.com|outlook\.live\.com|outlook\.office\.com|mail\.yahoo\.com|proton\.me|mail\.proton\.me|protonmail\.com)$/i.test(location.hostname.toLowerCase())) {
@@ -124,11 +128,11 @@ function inspectPage() {
     const isButton = tag === "button" ||
       ["button", "menuitem", "tab", "option", "combobox"].includes(role) ||
       (tag === "input" && ["button", "submit"].includes(type));
-    const clickAllowed = !sensitiveHref && !targetBlank && !el.disabled &&
-      ((tag === "a" && /^https?:/i.test(href)) || isButton);
-    const selectAllowed = tag === "select" && !sensitive && !el.disabled;
     const submitControl = (tag === "button" && type === "submit") ||
       (tag === "input" && type === "submit");
+    const clickAllowed = !submitControl && !sensitiveHref && !targetBlank && !el.disabled &&
+      ((tag === "a" && /^https?:/i.test(href)) || isButton);
+    const selectAllowed = tag === "select" && !sensitive && !el.disabled;
     const formMethod = form ? (form.method || "get").toLowerCase() : "";
     const submitAllowed = !!(submitControl && form && action &&
       action.origin === location.origin && ["get", "post"].includes(formMethod) &&
@@ -240,7 +244,9 @@ function actOnPage(action, params) {
   const isButton = tag === "button" ||
     ["button", "menuitem", "tab", "option", "combobox"].includes(role) ||
     (tag === "input" && ["button", "submit"].includes(type));
-  const clickAllowed = !sensitiveHref && !targetBlank && !el.disabled &&
+  const submitControl = (tag === "button" && type === "submit") ||
+    (tag === "input" && type === "submit");
+  const clickAllowed = !submitControl && !sensitiveHref && !targetBlank && !el.disabled &&
     ((tag === "a" && /^https?:/i.test(href)) || isButton);
   if (label !== params.expectedLabel) throw new Error("The live element no longer matches the inspected label.");
   if (action === "submit") {
@@ -254,6 +260,7 @@ function actOnPage(action, params) {
       form_action: sanitizeUrl(formAction.href)};
   }
   if (action === "click") {
+    if (submitControl) throw new Error("Form submit controls must use the separately approved submit action.");
     if (!clickAllowed || href !== params.expectedHref)
       throw new Error("The live element is not eligible for safe clicking.");
     el.click();
@@ -451,9 +458,17 @@ async function runCommand(command) {
   switch (command.operation) {
     case "tabs.list": {
       const tabs = await chrome.tabs.query({});
-      return {tabs: tabs.map(t => ({id: t.id, title: (t.title || "").slice(0, 200),
-        url: sanitizeUrl(t.url || ""), active: !!t.active, windowId: t.windowId,
-        status: t.status}))};
+      const [focusedTab] = await chrome.tabs.query({active: true, lastFocusedWindow: true});
+      return {tabs: tabs.map(t => ({
+        id: t.id,
+        title: isPrivateMailHost((() => { try { return new URL(t.url || "").hostname; } catch (_) { return ""; } })())
+          ? "Private mail tab" : (t.title || "").slice(0, 200),
+        url: sanitizeUrl(t.url || ""),
+        active: !!t.active,
+        focused: !!focusedTab && t.id === focusedTab.id,
+        windowId: t.windowId,
+        status: t.status
+      }))};
     }
     case "tabs.create": {
       const tab = await chrome.tabs.create({url: p.url || "about:blank", active: p.active !== false});
