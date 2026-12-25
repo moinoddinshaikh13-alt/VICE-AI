@@ -228,9 +228,8 @@ class BrowserBridgeServer:
         if cancel_event is not None and cancel_event.is_set():
             raise PermissionError("Browser action cancelled by VICE Emergency Stop.")
         request_id = str(uuid.uuid4())
-        pending = {"event": Event(), "result": None}
+        pending = {"event": Event(), "result": None, "claimed": False}
         with self._lock:
-            with self._lock:
             if len(self._pending) >= 64:
                 raise RuntimeError("Too many browser actions are waiting for the extension.")
             self._pending[request_id] = pending
