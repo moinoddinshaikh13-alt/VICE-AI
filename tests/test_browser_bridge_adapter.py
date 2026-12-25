@@ -166,6 +166,7 @@ class BrowserBridgeAdapterTests(unittest.TestCase):
 
     def test_external_link_redirect_is_reported_for_domain_approval(self):
         self.browser.inspect()
+        self.browser.allow_domain("example.com")
         self.fake.click_url = "https://outside.example.net/docs"
         result = self.browser.click("v1", "Docs", "https://example.com/docs")
         self.assertFalse(result["destination_verified"])
