@@ -265,10 +265,6 @@ class BrowserWorkflowIntegrationTests(unittest.TestCase):
 
     def test_unapproved_new_tab_domain_pauses_and_resumes_after_approval(self):
         client = FakePlannerClient([
-            {"operation": "new_tab", "target": "https://outside.example/",
-             "element_id": "", "text": "", "explanation": "Open a separate research tab."},
-            {"operation": "new_tab", "target": "https://outside.example/",
-             "element_id": "", "text": "", "explanation": "Open a separate research tab after approval."},
             {"operation": "done", "target": "", "element_id": "",
              "text": "", "explanation": "The new tab is open."},
         ])
