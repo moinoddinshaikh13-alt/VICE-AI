@@ -61,7 +61,7 @@ class SuppliedUISkillsIntegrationContractTests(unittest.TestCase):
         self.assertIn("sanitizeTitle", extension)
         self.assertIn("MAIL_HOSTS.has", extension)
         self.assertIn("Private email content is hidden by VICE's browser privacy guard.", extension)
-        self.assertIn("redactText((table.caption", extension)
+        self.assertIn("redactText(table.caption?.innerText", extension)
         adapter = self.read("vice/browser_bridge_adapter.py")
         self.assertIn('item.get("active") and item.get("focused")', adapter)
         self.assertNotIn('next((item for item in tabs if item.get("active")), None)', adapter)
