@@ -75,9 +75,9 @@ def normalize_name(value: object) -> str:
 
 def _publisher_key(value: object) -> str:
     key = normalize_name(value)
-    if key in {"microsoft", "microsoft store", "microsoft corporation", "microsoft windows"}:
+    if "microsoft corporation" in key or key in {"microsoft", "microsoft store", "microsoft windows"}:
         return "microsoft"
-    if key in {"google", "google llc", "google inc"}:
+    if "google llc" in key or key in {"google", "google inc"}:
         return "google"
     return key
 
@@ -533,8 +533,14 @@ def _merge_candidates(candidates: list[dict]) -> list[dict]:
     owners = {}
     for index, candidate in enumerate(candidates):
         for key in _candidate_keys(candidate):
-            if key in owners:
-                union(index, owners[key])
+            previous = owners.get(key)
+            if previous is not None:
+                if key.startswith("name-publisher:"):
+                    left_product = normalize_name(candidate.get("product_name"))
+                    right_product = normalize_name(candidates[previous].get("product_name"))
+                    if left_product and right_product and left_product != right_product:
+                        continue
+                union(index, previous)
             else:
                 owners[key] = index
     groups = {}
