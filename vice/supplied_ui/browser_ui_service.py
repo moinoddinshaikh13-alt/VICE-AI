@@ -15,7 +15,8 @@ from PySide6.QtCore import QThread, Signal
 
 _ALLOWED_BROWSER_OPERATIONS = frozenset({
     "status", "propose_navigate", "propose_allow_domain", "propose_click",
-    "propose_type", "propose_search", "propose_history", "propose_close",
+    "propose_type", "propose_search", "propose_history", "propose_select",
+    "propose_toggle", "propose_scroll", "propose_keypress", "propose_close",
     "propose_persistence", "propose_clear_profile", "inspect", "run_workflow",
     "approve", "reject", "emergency_stop", "resume",
 })
@@ -124,13 +125,15 @@ class BrowserWorkspaceService:
         href = proposal.parameters[3] if len(proposal.parameters) > 3 else ""
         # A verified, allowlisted informational link is ordinary navigation.
         # Sensitive destinations/actions and controls remain approval-gated.
-        if href and not _SENSITIVE_LINK_ACTION.search(f"{label} {href}"):
+        requires_approval = len(proposal.parameters) > 4 and proposal.parameters[4] == "approval"
+        if href and not requires_approval and not _SENSITIVE_LINK_ACTION.search(f"{label} {href}"):
             return self._execute_direct(proposal)
         return self._remember(proposal)
 
     def propose_type(self, element_id, text):
         browser = self._ensure_browser()
-        return self._remember(self.policy.propose_browser_type(str(element_id), str(text), browser))
+        proposal = self.policy.propose_browser_type(str(element_id), str(text), browser)
+        return self._execute_direct(proposal)
 
     def propose_search(self, element_id, text):
         browser = self._ensure_browser()
@@ -143,6 +146,26 @@ class BrowserWorkspaceService:
     def propose_history(self, operation):
         browser = self._ensure_browser()
         proposal = self.policy.propose_browser_history(str(operation), browser)
+        return self._execute_direct(proposal)
+
+    def propose_select(self, element_id, value):
+        browser = self._ensure_browser()
+        proposal = self.policy.propose_browser_select(str(element_id), str(value), browser)
+        return self._execute_direct(proposal)
+
+    def propose_toggle(self, element_id, checked):
+        browser = self._ensure_browser()
+        proposal = self.policy.propose_browser_toggle(str(element_id), bool(checked), browser)
+        return self._execute_direct(proposal)
+
+    def propose_scroll(self, direction, amount=600):
+        browser = self._ensure_browser()
+        proposal = self.policy.propose_browser_scroll(str(direction), int(amount), browser)
+        return self._execute_direct(proposal)
+
+    def propose_keypress(self, key):
+        browser = self._ensure_browser()
+        proposal = self.policy.propose_browser_keypress(str(key), browser)
         return self._execute_direct(proposal)
 
     def propose_persistence(self, enabled):
@@ -258,6 +281,14 @@ class BrowserWorkspaceService:
                     result = self.propose_search(action.element_id, action.text)
                 elif action.operation == "type":
                     result = self.propose_type(action.element_id, action.text)
+                elif action.operation == "select":
+                    result = self.propose_select(action.element_id, action.text)
+                elif action.operation == "toggle":
+                    result = self.propose_toggle(action.element_id, action.target == "on")
+                elif action.operation == "scroll":
+                    result = self.propose_scroll(action.target, int(action.text or 600))
+                elif action.operation == "keypress":
+                    result = self.propose_keypress(action.target)
                 else:
                     return {
                         "state": "stopped",
@@ -364,6 +395,14 @@ class BrowserWorkspaceService:
             result = browser.type_text(params[1], params[2], params[3])
         elif operation == "browser_search":
             result = browser.search(params[1], params[2], params[3])
+        elif operation == "browser_select":
+            result = browser.select_option(params[1], params[2], params[3])
+        elif operation == "browser_toggle":
+            result = browser.toggle_control(params[1], params[2], params[3] == "on")
+        elif operation == "browser_scroll":
+            result = browser.scroll(params[0], int(params[1]))
+        elif operation == "browser_keypress":
+            result = browser.press_key(params[0])
         elif operation == "browser_history":
             result = browser.history(params[0])
         elif operation == "browser_allow_domain":
