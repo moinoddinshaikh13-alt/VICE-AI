@@ -546,6 +546,27 @@ class BrowserWorkspaceService:
                 }
                 pending_action = dict(paused.get("pending_action") or {})
                 completed.append({**pending_action, "result": evidence})
+                if isinstance(result, dict) and result.get("external_redirect_host"):
+                    redirect_host = str(result["external_redirect_host"])
+                    proposal = self.propose_allow_domain(redirect_host)
+                    self._paused_workflow = {
+                        "request": paused["request"],
+                        "context_messages": paused.get("context_messages"),
+                        "completed": list(completed),
+                        "resume_mode": "replan",
+                        "pending_action": None,
+                    }
+                    response["workflow"] = {
+                        "state": "approval_required",
+                        "verified": False,
+                        "message": (
+                            "The approved form submission redirected to another website. "
+                            "VICE paused before inspecting that destination."
+                        ),
+                        "proposal": proposal,
+                        "completed_actions": completed,
+                    }
+                    return response
             page = self.inspect()
             response["workflow"] = self.run_workflow(
                 paused["request"], paused.get("context_messages"),
