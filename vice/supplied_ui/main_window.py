@@ -2424,7 +2424,7 @@ class ViceMainWindow(QMainWindow):
         self.browser_close_btn.clicked.connect(self._propose_browser_close)
         self.browser_reconnect_btn = QPushButton("Reconnect Extension")
         self.browser_reconnect_btn.setEnabled(False)
-        self.browser_reconnect_btn.clicked.connect(lambda: self._submit_browser("reconnect"))
+        self.browser_reconnect_btn.clicked.connect(self._reconnect_browser_extension)
         for button in (
             self.browser_inspect_btn, self.browser_allow_btn, self.browser_stop_btn,
             self.browser_close_btn, self.browser_reconnect_btn,
