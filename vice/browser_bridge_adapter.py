@@ -147,7 +147,7 @@ class BrowserBridgeBrowser:
         safe = self._validate_navigation_url(url)
         host = (urlparse(safe).hostname or "").lower().rstrip(".")
         if self._allowed_domains and not self.is_domain_allowed(host):
-            raise BrowserAutomationError(
+            raise PermissionError(
                 f"{host} is not on this browser session's domain allowlist. Approve {host} first."
             )
         if not self._allowed_domains:
