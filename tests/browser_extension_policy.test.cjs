@@ -130,6 +130,11 @@ test("tab inventory selects the active tab in the last-focused window and redact
     {
       id: 2, title: "Search for person@example.com",
       url: "https://example.com/search", active: true, windowId: 2
+    },
+    {
+      id: 3, title: "tax-return.pdf",
+      url: "file:///C:/Users/Person/Documents/tax-return.pdf",
+      active: false, windowId: 3
     }
   ];
   const context = loadWorker({}, {tabs, focusedTabId: 2});
@@ -139,6 +144,24 @@ test("tab inventory selects the active tab in the last-focused window and redact
   assert.equal(result.tabs[0].title, "Mail site (content hidden)");
   assert.equal(result.tabs[0].url, "https://mail.google.com/");
   assert.equal(result.tabs[1].title, "Search for [email redacted]");
+  assert.equal(result.tabs[2].url, "");
+  assert.equal(result.tabs[2].title, "Restricted browser page");
+});
+
+test("local files and browser-internal URLs are not exposed to the bridge", () => {
+  const context = loadWorker({});
+  assert.equal(
+    context.sanitizeUrl("file:///C:/Users/Person/Documents/tax-return.pdf"),
+    ""
+  );
+  assert.equal(
+    context.sanitizeTitle("tax-return.pdf", "file:///C:/Users/Person/Documents/tax-return.pdf"),
+    "Restricted browser page"
+  );
+  assert.equal(context.sanitizeUrl("chrome://settings/"), "");
+  assert.equal(context.sanitizeTitle("Settings", "chrome://settings/"), "Restricted browser page");
+  assert.equal(context.sanitizeUrl("about:blank"), "about:blank");
+  assert.equal(context.sanitizeTitle("", "about:blank"), "Blank tab");
 });
 
 test("tab and page titles hide webmail identity and redact common personal data", () => {
