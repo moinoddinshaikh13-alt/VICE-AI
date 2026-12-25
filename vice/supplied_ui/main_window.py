@@ -2383,8 +2383,8 @@ class ViceMainWindow(QMainWindow):
         status_lay.addWidget(QLabel("VICE real browser · your Chrome / Edge tabs"))
         agent_help = QLabel(
             "Use Chat or Voice for multi-step browser tasks: open and switch tabs, search websites, "
-            "inspect pages, interact with safe controls, and close tabs. This workspace shows the "
-            "connection, page inspection and approval controls."
+            "inspect pages, interact with safe controls, and close tabs. This workspace also lists "
+            "your open tabs and provides manual controls for common page actions and approvals."
         )
         agent_help.setWordWrap(True)
         agent_help.setStyleSheet("color: #94A3B8; font-size: 11px;")
@@ -2793,6 +2793,11 @@ class ViceMainWindow(QMainWindow):
             self.browser_bridge_setup_lbl.setText("Extension setup token (copy this into the extension options):\n" + setup_token)
         browser_name = str(status.get("connected_browser") or "browser")
         connection_text = f"Connected to your {browser_name}" if opened else "Extension not connected · install it and enable the connection"
+        for button in (
+            self.browser_open_btn, self.browser_new_tab_btn, self.browser_inspect_btn,
+            self.browser_allow_btn, self.browser_close_btn,
+        ):
+            button.setEnabled(opened)
         for button in (self.browser_back_btn, self.browser_forward_btn, self.browser_reload_btn):
             button.setEnabled(opened)
         self.browser_clear_profile_btn.setEnabled(not opened and not self._browser_persistent)
