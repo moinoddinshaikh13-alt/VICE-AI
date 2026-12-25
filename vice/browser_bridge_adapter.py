@@ -104,6 +104,7 @@ class BrowserBridgeBrowser:
             "navigations": self._navigation_count,
             "browser_mode": "real_browser",
             "bridge_connected": bool(bridge_status.get("connected")),
+            "connected_browser": str(bridge_status.get("browser") or ""),
             "bridge_port": self.bridge.port,
             "setup_token": self.bridge.token,
         }
