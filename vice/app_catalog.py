@@ -547,7 +547,11 @@ def _legacy_alias_keys(record: dict) -> set[str]:
         elif ntpath.basename(parts[0]).casefold() in {"explorer.exe", "explorer"} and len(parts) > 1:
             keys.add("explorer-target:" + " ".join(parts[1:]).strip().casefold())
         else:
-            path = _path_key(parts[0])
+            suffix = ntpath.splitext(parts[0])[1].casefold()
+            path = (
+                ntpath.normcase(ntpath.normpath(parts[0])).casefold()
+                if suffix in {".exe", ".com", ".lnk"} else _path_key(parts[0])
+            )
             if path:
                 keys.add("path:" + path + ((" args:" + " ".join(parts[1:]).strip()) if len(parts) > 1 else ""))
     if not keys:
@@ -882,7 +886,11 @@ def _record_with_identity(record: dict) -> dict:
             else:
                 seed = "explorer-target:" + destination.casefold()
         else:
-            path = _path_key(parts[0])
+            suffix = ntpath.splitext(parts[0])[1].casefold()
+            path = (
+                ntpath.normcase(ntpath.normpath(parts[0])).casefold()
+                if suffix in {".exe", ".com", ".lnk"} else _path_key(parts[0])
+            )
             if path:
                 seed = "path:" + path + ((" args:" + " ".join(parts[1:]).strip()) if len(parts) > 1 else "")
     if not seed:
