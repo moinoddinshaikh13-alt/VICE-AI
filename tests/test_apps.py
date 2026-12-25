@@ -429,6 +429,41 @@ class ApplicationRecordReconciliationTests(unittest.TestCase):
         self.assertEqual(records[0]["name"], "Google Chrome")
         self.assertIn("chrome", [value.casefold() for value in records[0]["aliases"]])
 
+    def test_shortcut_and_registry_route_reconcile_by_target_and_exact_arguments(self):
+        shortcut = "C:/Start Menu/Google Chrome.lnk"
+        executable = "C:/Apps/Chrome/chrome.exe"
+        records = self._discover(
+            [{
+                "id": "candidate:google-chrome",
+                "candidate_id": "candidate:google-chrome",
+                "name": "Google Chrome",
+                "cmd": [shortcut],
+                "shortcut_target": executable,
+                "shortcut_arguments": "--profile-directory=Default",
+                "source": "start_menu",
+            }],
+            {"chrome": [executable, "--profile-directory=Default"]},
+        )
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0]["name"], "Google Chrome")
+        self.assertIn("chrome", [value.casefold() for value in records[0]["aliases"]])
+
+    def test_shortcut_and_registry_routes_with_different_arguments_stay_distinct(self):
+        shortcut = "C:/Start Menu/Chrome Work.lnk"
+        executable = "C:/Apps/Chrome/chrome.exe"
+        records = self._discover(
+            [{
+                "id": "candidate:chrome-default",
+                "candidate_id": "candidate:chrome-default",
+                "name": "Chrome",
+                "cmd": [shortcut],
+                "shortcut_target": executable,
+                "shortcut_arguments": "--profile-directory=Default",
+            }],
+            {"Google Chrome": [executable, "--profile-directory=Work"]},
+        )
+        self.assertEqual(len(records), 2)
+
     def test_duplicate_candidate_metadata_conflicts_are_removed_not_guessed(self):
         executable = r"C:\\Apps\\Example\\example.exe"
         records = self._discover(
