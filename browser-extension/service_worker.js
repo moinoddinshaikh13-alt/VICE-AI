@@ -63,7 +63,14 @@ function inspectPage() {
     const type = (el.getAttribute("type") || "").toLowerCase();
     const name = el.getAttribute("name") || "";
     const label = labelOf(el);
-    const href = tag === "a" ? (el.href || "") : "";
+    const rawHref = tag === "a" ? (el.href || "") : "";
+    let sensitiveHref = false;
+    try {
+      const linkUrl = new URL(rawHref);
+      sensitiveHref = [...linkUrl.searchParams.keys()].some(key =>
+        /token|auth|code|password|secret|session|state|key|credential/i.test(key));
+    } catch (_) {}
+    const href = sensitiveHref ? "" : rawHref;
     const risky = /password|passcode|otp|secret|token|payment|checkout|purchase|buy now|delete|remove|unsubscribe|sign in|log in|register|account|transfer|withdraw|bank|card|cvv|confirm|submit|save|update|edit|change|proceed|continue|accept|agree|authorize|enable|upload|download|subscribe|send message/i.test(label + " " + name);
     const sensitive = /password|pass|secret|token|auth|otp|code|email|e-mail|phone|mobile|card|cvv|cvc|ssn|bank|account|address|payment|user.?name/i.test(label + " " + name);
     const safeButton = /^(menu|search|show more|show less|expand|collapse|next|previous|prev|filter|sort|refresh|open menu|close menu|view details|play|pause|your location|current location|tab|tabs)$/i.test(label.trim());
@@ -77,7 +84,7 @@ function inspectPage() {
       ["q", "query", "search_query"].includes(name.toLowerCase()) && form &&
       (form.method || "get").toLowerCase() === "get" && action && action.origin === location.origin;
     const targetBlank = tag === "a" && (el.target === "_blank" || el.hasAttribute("download"));
-    const clickAllowed = !risky && !targetBlank && !el.disabled &&
+    const clickAllowed = !risky && !sensitiveHref && !targetBlank && !el.disabled &&
       ((tag === "a" && /^https?:/i.test(href)) ||
        ((tag === "button" && type === "button" && safeButton) ||
         (el.getAttribute("role") === "button" && safeButton && !el.closest("form"))));
