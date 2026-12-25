@@ -7,9 +7,7 @@ from __future__ import annotations
 
 import ntpath
 import re
-import shutil
 import unicodedata
-from pathlib import Path
 
 _STEAM_GAME_URI = re.compile(r"^steam://rungameid/(\d+)$", re.I)
 _SUPPORT_LABEL = re.compile(
@@ -207,28 +205,3 @@ def filter_application_entries(entries, query="", include_support=False):
     return rank_application_entries(str(query), candidates)
 
 
-def application_icon_source(application):
-    """Return an existing local executable/shortcut/icon path for Qt shell extraction."""
-    parts = application_command_parts(
-        application.get("cmd", application.get("command"))
-        if isinstance(application, dict) else None
-    )
-    if not parts:
-        return ""
-    if len(parts) > 1 and "shell:appsfolder\\" in parts[1].casefold():
-        return ""
-    command = parts[0]
-    suffix = ntpath.splitext(command)[1].casefold()
-    if suffix not in {".exe", ".lnk", ".ico", ".png", ".jpg", ".jpeg"}:
-        return ""
-    candidate = Path(command).expanduser()
-    if not candidate.is_absolute():
-        resolved = shutil.which(command)
-        if resolved:
-            candidate = Path(resolved)
-    try:
-        if candidate.is_file() and not candidate.is_symlink():
-            return str(candidate)
-    except (OSError, ValueError):
-        pass
-    return ""
