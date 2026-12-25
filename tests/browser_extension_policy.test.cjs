@@ -108,6 +108,17 @@ test("approved form submission rejects submitter-level external destinations and
   );
   assert.equal(newWindow.allowed, false);
 
+  const sensitiveQueryForm = {
+    method: "post",
+    getAttribute: name => name === "action"
+      ? "/submit?recipient=person%40example.com" : null,
+    querySelector: () => null
+  };
+  assert.equal(
+    context.getFormSubmissionDetails(submitter({}), sensitiveQueryForm).allowed,
+    false
+  );
+
   const disabled = context.getFormSubmissionDetails({
     disabled: true,
     getAttribute: () => null
