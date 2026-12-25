@@ -2450,7 +2450,7 @@ class ViceMainWindow(QMainWindow):
         self.browser_clear_profile_btn.setEnabled(False)
         self.browser_clear_profile_btn.hide()
         self.browser_clear_profile_btn.setToolTip(
-            "Requires the browser closed and session persistence disabled. This permanently deletes stored cookies and site data."
+            "Requires the browser closed and session persistence disabled. This permanently deletes the stored VICE browser profile, including its cookies and site data."
         )
         self.browser_clear_profile_btn.setEnabled(False)
         persistence_row.addWidget(self.browser_persistence_chk, 1)
