@@ -1105,7 +1105,7 @@ class WindowsActionBroker:
         if self.stopped:
             return False, build_action_failure("emergency_stop")
         try:
-            records = self.discover_apps(refresh=True)
+            records = self.discover_apps(refresh=False)
             resolution = resolve_catalog_identity(candidate_identity, records) if candidate_identity else resolve_catalog_application(name_or_id, records)
             if candidate_identity and resolution.status == "matched" and resolution.application:
                 if normalize_catalog_name(resolution.application.get("name")) != normalize_catalog_name(name_or_id):
@@ -2609,7 +2609,7 @@ class WindowsActionBroker:
                     "Application choice explanation",
                 )
             choice = resolve_catalog_choice(
-                request, pending_question, self.discover_apps(refresh=True)
+                request, pending_question, self.discover_apps(refresh=False)
             )
             if choice.status == "matched" and choice.application:
                 from vice.task_planner import TaskStep
