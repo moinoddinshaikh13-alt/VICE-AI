@@ -244,6 +244,7 @@ class BrowserWorkflowPlanner:
                 "click_allowed": bool(item.get("click_allowed")),
                 "type_allowed": bool(item.get("type_allowed")),
                 "search_allowed": bool(item.get("search_allowed")),
+                "sensitive_type_allowed": bool(item.get("sensitive_type_allowed")),
                 "select_allowed": bool(item.get("select_allowed")),
                 "toggle_allowed": bool(item.get("toggle_allowed")),
                 "requires_approval": bool(item.get("requires_approval")),
@@ -319,9 +320,10 @@ class BrowserWorkflowPlanner:
         system = (
             "You are VICE's browser workflow planner. Return a JSON object with exactly "
             "operation,target,element_id,text,explanation. Choose ONE next action only. "
-            "Allowed operations: navigate, new_tab, switch_tab, close_tab, click, type, search, select, toggle, scroll, keypress, wait, history, locate, done, unsupported. "
+            "Allowed operations: navigate, new_tab, switch_tab, close_tab, click, type, type_sensitive, search, select, toggle, scroll, keypress, wait, history, locate, done, unsupported. "
             "Use only element IDs from safe_elements. click requires click_allowed=true. "
             "type requires type_allowed=true and text up to 300 chars; it only fills a field and never submits. "
+            "type_sensitive requires sensitive_type_allowed=true and the exact contact detail explicitly supplied in the current user request; it always pauses for user approval. Never invent or retrieve sensitive values from prior context. Passwords, OTPs, tokens, payment/card/bank credentials remain prohibited. "
             "search requires search_allowed=true and is limited to GET search forms on Google, YouTube, Bing or DuckDuckGo. "
             "Use headings and table rows to locate information and use scroll/wait followed by a fresh inspection when content is missing or still loading. "
             "select requires select_allowed=true and text must exactly match an enabled option label or value. "
@@ -360,7 +362,7 @@ class BrowserWorkflowPlanner:
         element_id = raw["element_id"]
         text = raw["text"]
         explanation = raw["explanation"]
-        if operation not in {"navigate", "new_tab", "switch_tab", "close_tab", "click", "type", "search", "select", "toggle", "scroll", "keypress", "wait", "history", "locate", "done", "unsupported"}:
+        if operation not in {"navigate", "new_tab", "switch_tab", "close_tab", "click", "type", "type_sensitive", "search", "select", "toggle", "scroll", "keypress", "wait", "history", "locate", "done", "unsupported"}:
             raise ValueError("Browser planner selected an unsupported action.")
         if not all(isinstance(v, str) for v in (target, element_id, text, explanation)):
             raise ValueError("Browser planner returned invalid action fields.")
@@ -387,6 +389,10 @@ class BrowserWorkflowPlanner:
             found = next((item for item in safe_elements if item["id"] == element_id), None)
             if not found or not found["type_allowed"] or target or not text:
                 raise ValueError("Browser planner selected a field that is not eligible for safe text entry.")
+        elif operation == "type_sensitive":
+            found = next((item for item in safe_elements if item["id"] == element_id), None)
+            if not found or not found["sensitive_type_allowed"] or target or not text:
+                raise ValueError("Browser planner selected a contact field that is not eligible for approved text entry.")
         elif operation == "search":
             found = next((item for item in safe_elements if item["id"] == element_id), None)
             if not found or not found["search_allowed"] or target or not text:
