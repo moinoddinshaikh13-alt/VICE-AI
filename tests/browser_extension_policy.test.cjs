@@ -384,6 +384,7 @@ test("page inspection is self-contained in Chrome's injected isolated world and 
     isContentEditable: false,
     target: "",
     getBoundingClientRect: () => ({width: 420, height: 40}),
+    setAttribute: () => {},
     getAttribute: name => ({
       type: "text",
       name: "q",
