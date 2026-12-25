@@ -89,9 +89,9 @@ function getFormSubmissionDetails(submitter, form) {
     [...action.searchParams.keys()].some(key =>
       /token|auth|code|password|secret|session|state|key|credential|email|phone|mobile|address|username|account/i.test(key)) ||
     [...action.searchParams.values()].some(value =>
-      /\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b/i.test(value) ||
-      /\\b(?:\\+?\\d[\\d ().-]{8,}\\d)\\b/.test(value) ||
-      /\\b(?:\\d[ -]*?){13,19}\\b/.test(value))
+      /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\\b/i.test(value) ||
+      /\b(?:\+?\d[\d ().-]{8,}\d)\\b/.test(value) ||
+      /\b(?:\d[ -]*?){13,19}\\b/.test(value))
   );
   const hasBlockedField = !!form.querySelector(
     'input[type="password"],input[type="file"]'
