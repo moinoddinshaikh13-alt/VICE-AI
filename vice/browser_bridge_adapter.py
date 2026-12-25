@@ -8,7 +8,7 @@ from .browser import validate_public_url
 from .browser_bridge import BrowserBridgeServer
 from .browser_automation import (
     BrowserAutomationError, MAX_NAVIGATIONS, MAX_TYPED_CHARS,
-    _HOST_REDIRECT_ALIASES,
+    _HOST_REDIRECT_ALIASES, _SEARCH_ENGINE_QUERY_KEYS,
 )
 
 
@@ -128,9 +128,11 @@ class BrowserBridgeBrowser:
         self._current_url = final_url
         self._navigation_count += 1
         self._inventory.clear()
+        evidence = self._search_evidence(final_url, safe)
         return {
             "url": final_url, "title": str(result.get("title") or "")[:300],
             "status": result.get("status"), "destination_verified": True,
+            **evidence,
             "message": "Opened in your connected Chrome or Edge tab.",
         }
 
@@ -192,8 +194,29 @@ class BrowserBridgeBrowser:
         self._inventory.clear()
         if target != "about:blank":
             self._navigation_count += 1
+        evidence = self._search_evidence(self._current_url, target) if target != "about:blank" else {}
         return {"url": self._current_url, "title": str(result.get("title") or ""),
-                "tab_id": self._active_tab_id, "destination_verified": True}
+                "tab_id": self._active_tab_id, "destination_verified": True, **evidence}
+
+    def _search_evidence(self, final_url, requested_url):
+        requested = urlparse(requested_url)
+        host = (requested.hostname or "").lower().rstrip(".")
+        key = _SEARCH_ENGINE_QUERY_KEYS.get(self._host_alias_group(host))
+        if not key:
+            return {}
+        from urllib.parse import parse_qs
+        requested_values = parse_qs(requested.query, keep_blank_values=True).get(key, [])
+        actual_values = parse_qs(urlparse(final_url).query, keep_blank_values=True).get(key, [])
+        if not requested_values or not actual_values or requested_values[0] != actual_values[0]:
+            raise BrowserAutomationError("The browser did not preserve the exact requested search query.")
+        snapshot = self.inspect()
+        visible_results = sum(
+            1 for item in snapshot.get("elements", [])
+            if item.get("click_allowed") and item.get("href")
+        )
+        if visible_results < 1:
+            raise BrowserAutomationError("The search page loaded but VICE could not verify visible results.")
+        return {"query_verified": True, "result_count": visible_results}
 
     def inspect_optional(self):
         self._assert_owner()
@@ -296,8 +319,18 @@ class BrowserBridgeBrowser:
                             expectedLabel=expected_label, text=value, timeout=25)
         self._current_url = str(result.get("url") or self._current_url)
         self._inventory.clear()
+        from urllib.parse import parse_qs
+        parsed = urlparse(self._current_url)
+        key = _SEARCH_ENGINE_QUERY_KEYS.get(self._host_alias_group(parsed.hostname or ""))
+        actual = parse_qs(parsed.query, keep_blank_values=True).get(key, []) if key else []
+        if not actual or actual[0] != value:
+            raise BrowserAutomationError("The search did not reach a results page containing the exact requested query.")
+        snapshot = self.inspect()
+        count = sum(1 for item in snapshot.get("elements", []) if item.get("click_allowed") and item.get("href"))
+        if count < 1:
+            raise BrowserAutomationError("The search page loaded but visible results could not be verified.")
         return {"url": self._current_url, "title": str(result.get("title") or ""),
-                "query_verified": True, "result_count": None}
+                "query_verified": True, "result_count": count}
 
     def history(self, operation):
         if operation not in {"back", "forward", "reload"}:
