@@ -48,6 +48,9 @@ class FakeBridge:
             return {
                 "url": "https://example.com/", "title": "Example",
                 "text": "Visible text",
+                "headings": [{"level": 1, "text": "Example heading"}],
+                "tables": [{"caption": "Data", "rows": [["A", "B"]]}],
+                "forms": [{"label": "Search", "method": "get", "fields": []}],
                 "elements": [{
                     "id": "v1", "tag": "a", "label": "Docs",
                     "href": "https://example.com/docs", "click_allowed": True,
@@ -132,6 +135,9 @@ class BrowserBridgeAdapterTests(unittest.TestCase):
         snapshot = self.browser.inspect()
         self.assertEqual(snapshot["text"], "Visible text")
         self.assertEqual(snapshot["elements"][0]["id"], "v1")
+        self.assertEqual(snapshot["headings"][0]["text"], "Example heading")
+        self.assertEqual(snapshot["tables"][0]["caption"], "Data")
+        self.assertEqual(snapshot["forms"][0]["label"], "Search")
         self.assertEqual(snapshot["tabs"][0]["id"], 1)
 
     def test_dropdown_selection_uses_inspected_option(self):
@@ -158,6 +164,19 @@ class BrowserBridgeAdapterTests(unittest.TestCase):
         self.assertEqual(result["key_pressed"], "Tab")
         with self.assertRaisesRegex(Exception, "not permitted"):
             self.browser.press_key("Enter")
+
+    def test_active_blank_tab_is_not_replaced_by_an_unrelated_existing_tab(self):
+        self.fake.tabs = [
+            {"id": 1, "title": "New Tab", "url": "about:blank",
+             "active": True, "windowId": 1},
+            {"id": 2, "title": "Existing", "url": "https://example.com/",
+             "active": False, "windowId": 1},
+        ]
+        snapshot = self.browser.inspect()
+        self.assertEqual(snapshot["url"], "about:blank")
+        self.assertEqual(snapshot["title"], "New Tab")
+        self.assertEqual(snapshot["elements"], [])
+        self.assertFalse(any(operation == "page.inspect" for operation, _ in self.fake.calls))
 
     def test_geolocation_is_only_reported_when_browser_confirms_it(self):
         result = self.browser.geolocate()
