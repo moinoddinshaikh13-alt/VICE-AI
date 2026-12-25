@@ -266,6 +266,24 @@ class BrowserIntentRoutingTests(unittest.TestCase):
         )
         self.assertTrue(is_browser_workflow_request(request))
 
+    def test_blank_new_tab_request_routes_to_browser(self):
+        from vice.browser_planner import is_browser_workflow_request
+        self.assertTrue(is_browser_workflow_request("Open a new tab", browser_open=True))
+
+    def test_planner_accepts_blank_new_tab_action(self):
+        response = {
+            "operation": "new_tab", "target": "about:blank",
+            "element_id": "", "text": "", "explanation": "Open a blank tab."
+        }
+        page = {"url": "", "title": "", "text": "", "elements": [],
+                "tabs": [{"id": 10, "title": "Existing", "url": "https://example.com/",
+                          "active": True, "vice_created": False}]}
+        action = BrowserWorkflowPlanner(FakeClient(response)).next_action(
+            "Open a new tab", page, []
+        )
+        self.assertEqual(action.operation, "new_tab")
+        self.assertEqual(action.target, "about:blank")
+
     def test_planner_can_create_a_new_tab_without_replacing_existing_tabs(self):
         response = {
             "operation": "new_tab", "target": "https://www.youtube.com/",
