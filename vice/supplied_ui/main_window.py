@@ -3047,7 +3047,10 @@ class ViceMainWindow(QMainWindow):
                 if element.get("requires_approval"):
                     permissions.append("approval required")
                 label = element.get("label") or "(unlabelled element)"
-                item = QListWidgetItem(f"{element.get('id')} · {label} · {', '.join(permissions) or 'read only'}")
+                destination = f" · {element.get('href')}" if element.get("href") else ""
+                item = QListWidgetItem(
+                    f"{element.get('id')} · {label} · {', '.join(permissions) or 'read only'}{destination}"
+                )
                 item.setData(Qt.ItemDataRole.UserRole, element)
                 self.browser_elements_list.addItem(item)
             preview_parts = [
