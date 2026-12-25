@@ -296,6 +296,7 @@ class BrowserWorkflowIntegrationTests(unittest.TestCase):
             self.assertFalse(service.status()["bridge_connected"])
 
             replacement = FakeBrowser()
+            replacement.current_url = "about:blank"
             with patch(
                 "vice.supplied_ui.browser_ui_service.BrowserBridgeBrowser",
                 return_value=replacement,
