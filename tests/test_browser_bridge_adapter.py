@@ -64,6 +64,11 @@ class FakeBridge:
                         {"label": "Other", "value": "OT", "disabled": True, "selected": False},
                     ],
                 }, {
+                    "id": "v4", "tag": "input", "type": "email", "label": "Email address",
+                    "href": "", "click_allowed": False, "type_allowed": False,
+                    "sensitive_type_allowed": True, "search_allowed": False,
+                    "select_allowed": False, "toggle_allowed": False,
+                }, {
                     "id": "v3", "tag": "input", "type": "checkbox", "label": "Dark mode",
                     "href": "", "click_allowed": False, "type_allowed": False,
                     "search_allowed": False, "select_allowed": False,
@@ -77,6 +82,8 @@ class FakeBridge:
             return {"selected": True, "selected_label": "India", "selected_value": "IN"}
         if operation == "page.toggle":
             return {"checked": p["checked"], "toggled": True}
+        if operation == "page.type_sensitive":
+            return {"entered": True, "sensitive_field": True}
         if operation == "page.scroll":
             return {"scroll_y": 900, "scroll_height": 2400}
         if operation == "page.keypress":
@@ -139,6 +146,13 @@ class BrowserBridgeAdapterTests(unittest.TestCase):
         self.assertEqual(snapshot["tables"][0]["caption"], "Data")
         self.assertEqual(snapshot["forms"][0]["label"], "Search")
         self.assertEqual(snapshot["tabs"][0]["id"], 1)
+
+    def test_sensitive_contact_field_requires_explicit_adapter_path(self):
+        self.browser.inspect()
+        result = self.browser.type_sensitive_text("v4", "Email address", "user@example.com")
+        self.assertTrue(result["sensitive_field"])
+        self.assertTrue(result["interaction_verified"])
+        self.assertEqual(self.fake.last_command[0], "page.type_sensitive")
 
     def test_dropdown_selection_uses_inspected_option(self):
         self.browser.inspect()
