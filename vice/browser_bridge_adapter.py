@@ -13,6 +13,14 @@ from .browser_automation import (
 )
 
 
+class _CombinedCancellationEvent:
+    def __init__(self, *events):
+        self.events = events
+
+    def is_set(self):
+        return any(event is not None and event.is_set() for event in self.events)
+
+
 class BrowserBridgeBrowser:
     """Implements the BrowserAutomation surface without opening a separate browser."""
 
@@ -70,7 +78,8 @@ class BrowserBridgeBrowser:
         self._check_cancelled()
         return self.bridge.execute(
             operation, timeout=timeout,
-            cancel_event=self._shared_cancel_event, **params
+            cancel_event=_CombinedCancellationEvent(self._cancel, self._shared_cancel_event),
+            **params
         )
 
     def _active_tab(self):
