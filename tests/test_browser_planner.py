@@ -282,7 +282,7 @@ class BrowserIntentRoutingTests(unittest.TestCase):
             "Open a new tab for outside.example", page, []
         )
         self.assertEqual(action.operation, "new_tab")
-        self.assertEqual(action.target, "https://outside.example")
+        self.assertEqual(action.target, "https://outside.example/")
 
     def test_planner_accepts_blank_new_tab_action(self):
         response = {
