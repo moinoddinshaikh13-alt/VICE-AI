@@ -719,8 +719,8 @@ class BrowserTaskWorker(QThread):
             return False
         self._cancel_requested.set()
         service = self._service
-        # BrowserAutomation.cancel() is explicitly thread-safe; no Playwright
-        # object or other browser method is touched from the UI thread.
+        # BrowserBridgeBrowser.cancel() is thread-safe; no bridge or browser
+        # command is issued from the UI thread.
         if service is not None and service.browser is not None:
             service.browser.cancel()
         return True
