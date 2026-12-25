@@ -884,7 +884,9 @@ def _record_with_identity(record: dict) -> dict:
             if path:
                 seed = "path:" + path + ((" args:" + " ".join(parts[1:]).strip()) if len(parts) > 1 else "")
     if not seed:
-        seed = "name-publisher:" + normalize_name(item.get("name")) + "|" + _publisher_key(item.get("publisher"))
+        name = normalize_name(item.get("name"))
+        publisher = _publisher_key(item.get("publisher"))
+        seed = ("name-publisher:" + name + "|" + publisher) if publisher else ("name:" + name)
     item["id"] = hashlib.sha256(seed.encode("utf-8")).hexdigest()
     return item
 
@@ -914,7 +916,9 @@ def _inventory_records(records=None) -> list[dict]:
             if isinstance(item, dict):
                 values.append(_record_with_identity(item))
             elif isinstance(item, str) and item.strip():
-                label = item.strip()
+                label = _safe_label(item)
+                if not label:
+                    continue
                 values.append(_record_with_identity({
                     "name": label,
                     "aliases": list(BUILTIN_ALIASES.get(normalize_name(label), ())),
@@ -984,13 +988,21 @@ def resolve_application(query: str, records: list[dict] | None = None) -> Catalo
             candidate_tokens = candidate.split()
             if len(query_tokens) == 1:
                 token = query_tokens[0]
-                token_scores = []
-                for candidate_token in candidate_tokens:
-                    token_score = SequenceMatcher(None, token, candidate_token).ratio()
-                    if len(token) >= 4 and candidate_token.startswith(token):
-                        token_score = max(token_score, 0.90)
-                    token_scores.append(token_score)
-                current = max(token_scores, default=0.0)
+                generic_suffixes = {"desktop", "app", "application", "launcher", "browser"}
+                if (
+                    len(token) >= 4 and len(candidate_tokens) > 1
+                    and candidate_tokens[0] == token
+                    and not set(candidate_tokens[1:]).issubset(generic_suffixes)
+                ):
+                    current = 0.0
+                else:
+                    token_scores = []
+                    for candidate_token in candidate_tokens:
+                        token_score = SequenceMatcher(None, token, candidate_token).ratio()
+                        if len(token) >= 4 and candidate_token.startswith(token):
+                            token_score = max(token_score, 0.90)
+                        token_scores.append(token_score)
+                    current = max(token_scores, default=0.0)
             else:
                 token_scores = []
                 used = set()
