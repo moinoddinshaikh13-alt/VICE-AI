@@ -15,6 +15,8 @@ async function settings() {
 function sanitizeUrl(raw) {
   try {
     const u = new URL(raw);
+    if (u.protocol === "about:" && u.href === "about:blank") return "about:blank";
+    if (u.protocol !== "http:" && u.protocol !== "https:") return "";
     if (MAIL_HOSTS.has(u.hostname.toLowerCase())) return u.origin + "/";
     for (const key of [...u.searchParams.keys()]) {
       if (/token|auth|code|password|secret|session|state|key|credential|email|phone|mobile|address|username|account/i.test(key))
@@ -34,6 +36,10 @@ const MAIL_HOSTS = new Set([
 function sanitizeTitle(raw, rawUrl) {
   let host = "";
   try { host = new URL(rawUrl).hostname.toLowerCase(); } catch (_) {}
+  let protocol = "";
+  try { protocol = new URL(rawUrl).protocol; } catch (_) {}
+  if (protocol === "about:" && String(rawUrl) === "about:blank") return "Blank tab";
+  if (protocol !== "http:" && protocol !== "https:") return "Restricted browser page";
   if (MAIL_HOSTS.has(host)) return "Mail site (content hidden)";
   return String(raw || "")
     .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[email redacted]")
@@ -97,7 +103,7 @@ function getFormSubmissionDetails(submitter, form) {
 }
 
 function inspectPage() {
-  const safePageUrl = () => sanitizeUrl(location.href) || (location.origin + location.pathname);
+  const safePageUrl = () => sanitizeUrl(location.href);
   if (isPrivateMailHost(location.hostname)) {
     return {url: safePageUrl(), title: sanitizeTitle(document.title, location.href),
       text: "Private email content is hidden by VICE's browser privacy guard.",
