@@ -107,6 +107,22 @@ class ApplicationLibraryTests(unittest.TestCase):
         self.assertEqual(len(merged), 1)
         self.assertIn("Example", merged[0].get("aliases", []))
 
+    def test_same_executable_with_distinct_arguments_keeps_distinct_launch_identities(self):
+        standard = {"name": "MySQL Client", "cmd": ["C:/MySQL/mysql.exe", "--defaults-file=standard.ini"]}
+        unicode = {"name": "MySQL Client Unicode", "cmd": ["c:/mysql/mysql.exe", "--defaults-file=unicode.ini"]}
+        self.assertNotEqual(
+            application_launch_identity(standard),
+            application_launch_identity(unicode),
+        )
+        self.assertEqual(len(merge_application_entries([standard, unicode])), 2)
+
+    def test_same_executable_without_arguments_still_deduplicates(self):
+        first = {"name": "Google Chrome", "cmd": ["C:/Apps/Chrome/chrome.exe"]}
+        second = {"name": "Chrome", "cmd": ["c:/apps/chrome/chrome.exe"]}
+        self.assertEqual(application_launch_identity(first), application_launch_identity(second))
+        self.assertEqual(len(merge_application_entries([first, second])), 1)
+
+
     def test_packaged_application_identity_uses_aumid(self):
         app = {"name": "Example", "cmd": ["explorer.exe", "shell:AppsFolder\\Publisher.App!Main"]}
         self.assertEqual(application_launch_identity(app), "aumid:publisher.app!main")
