@@ -85,8 +85,14 @@ function getFormSubmissionDetails(submitter, form) {
     submitter.getAttribute("formtarget") || form.getAttribute("target") ||
       document.querySelector?.("base[target]")?.getAttribute?.("target") || "_self"
   ).toLowerCase();
-  const sensitiveAction = action && [...action.searchParams.keys()].some(key =>
-    /token|auth|code|password|secret|session|state|key|credential|email|phone|mobile|address|username|account/i.test(key));
+  const sensitiveAction = action && (
+    [...action.searchParams.keys()].some(key =>
+      /token|auth|code|password|secret|session|state|key|credential|email|phone|mobile|address|username|account/i.test(key)) ||
+    [...action.searchParams.values()].some(value =>
+      /\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b/i.test(value) ||
+      /\\b(?:\\+?\\d[\\d ().-]{8,}\\d)\\b/.test(value) ||
+      /\\b(?:\\d[ -]*?){13,19}\\b/.test(value))
+  );
   const hasBlockedField = !!form.querySelector(
     'input[type="password"],input[type="file"]'
   );
@@ -353,7 +359,7 @@ function actOnPage(action, params) {
     el.dispatchEvent(new Event("input", {bubbles: true}));
     el.dispatchEvent(new Event("change", {bubbles: true}));
     return {selected: true, selected_label: redactText(option.label || option.textContent || "").trim(),
-      selected_value: String(option.value)};
+      selected_value: redactText(String(option.value))};
   }
   if (action === "toggle") {
     const fresh = inspectPage().elements.find(item => item.id === params.elementId);
