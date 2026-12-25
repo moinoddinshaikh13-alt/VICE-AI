@@ -67,6 +67,9 @@ class SuppliedUISkillsIntegrationContractTests(unittest.TestCase):
         self.assertIn("self.browser_tabs_list.setCurrentRow(focused_row)", ui)
         self.assertIn("self.browser_tabs_list = QListWidget()", ui)
         self.assertIn("self.browser_new_tab_btn", ui)
+        self.assertIn('QPushButton("Reconnect Extension")', ui)
+        self.assertIn('self.browser_reconnect_btn.clicked.connect(lambda: self._submit_browser("status"))', ui)
+        self.assertIn("self.browser_reconnect_btn.setEnabled(not opened)", ui)
         for wiring in (
             "self.browser_new_tab_btn.clicked.connect(self._propose_browser_new_tab)",
             "self.browser_switch_tab_btn.clicked.connect(self._switch_browser_tab)",
