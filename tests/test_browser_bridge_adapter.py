@@ -367,6 +367,18 @@ class BrowserBridgeAdapterTests(unittest.TestCase):
         self.assertEqual(snapshot["tabs"][0]["title"], "Restricted tab")
         self.assertFalse(any(operation == "page.inspect" for operation, _ in self.fake.calls))
 
+    def test_local_file_tab_path_and_title_are_hidden_from_planner(self):
+        self.fake.tabs = [{
+            "id": 3, "title": "tax-return.pdf",
+            "url": "file:///C:/Users/Person/Documents/tax-return.pdf",
+            "active": True, "focused": True, "windowId": 1,
+        }]
+        snapshot = self.browser.inspect()
+        self.assertEqual(snapshot["url"], "")
+        self.assertEqual(snapshot["title"], "Restricted tab")
+        self.assertNotIn("tax-return", str(snapshot))
+        self.assertFalse(any(operation == "page.inspect" for operation, _ in self.fake.calls))
+
     def test_active_blank_tab_is_not_replaced_by_an_unrelated_existing_tab(self):
         self.fake.tabs = [
             {"id": 1, "title": "New Tab", "url": "about:blank",
