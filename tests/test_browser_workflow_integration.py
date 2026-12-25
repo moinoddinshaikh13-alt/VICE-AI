@@ -18,6 +18,11 @@ class FakeBrowser:
         self.external_redirect_host = ""
         self.inspect_count = 0
         self.media_playing = False
+        self._tabs = [{"id": 10, "title": "Starting page", "url": "",
+                       "active": True, "vice_created": False}]
+        self._active_tab_id = 10
+        self._next_tab_id = 11
+        self._vice_created_tab_ids = set()
 
     def is_domain_allowed(self, domain):
         return domain in self.allowed
@@ -28,6 +33,10 @@ class FakeBrowser:
         from urllib.parse import urlparse
         self.allowed.add(urlparse(url).hostname or "")
         self.navigations.append(url)
+        active = next((tab for tab in self._tabs if tab["id"] == self._active_tab_id), None)
+        if active is not None:
+            active["url"] = url
+            active["title"] = "Example"
         return {
             "url": url, "title": "Example", "status": 200,
             "destination_verified": self.destination_verified,
@@ -40,18 +49,48 @@ class FakeBrowser:
         if urlparse(url).hostname:
             self.allowed.add(urlparse(url).hostname)
         self.navigations.append(url)
-        return {"url": url, "title": "New tab", "destination_verified": True}
+        tab_id = self._next_tab_id
+        self._next_tab_id += 1
+        for tab in self._tabs:
+            tab["active"] = False
+        self._tabs.append({
+            "id": tab_id, "title": "New tab", "url": url,
+            "active": True, "vice_created": True,
+        })
+        self._active_tab_id = tab_id
+        self._vice_created_tab_ids.add(tab_id)
+        return {"url": url, "title": "New tab", "tab_id": tab_id,
+                "destination_verified": True}
 
     def list_tabs(self):
-        return [{"id": 10, "title": "Example", "url": self.current_url,
-                 "active": True, "vice_created": True}]
+        return [dict(tab) for tab in self._tabs]
+
+    def is_vice_created_tab(self, tab_id):
+        return int(tab_id) in self._vice_created_tab_ids
 
     def switch_tab(self, tab_id):
-        return {"tab_id": int(tab_id), "url": self.current_url, "destination_verified": True}
+        target = int(tab_id)
+        tab = next((item for item in self._tabs if item["id"] == target), None)
+        if tab is None:
+            raise RuntimeError("unknown fake tab")
+        for item in self._tabs:
+            item["active"] = item["id"] == target
+        self._active_tab_id = target
+        self.current_url = tab["url"]
+        self.closed = False
+        return {"tab_id": target, "url": self.current_url, "destination_verified": True}
 
     def close_tab(self, tab_id):
-        self.closed = True
-        return {"tab_id": int(tab_id), "closed": True}
+        target = int(tab_id)
+        self._tabs = [item for item in self._tabs if item["id"] != target]
+        self._vice_created_tab_ids.discard(target)
+        if target == self._active_tab_id:
+            active = self._tabs[-1] if self._tabs else None
+            self._active_tab_id = active["id"] if active else None
+            self.current_url = active["url"] if active else ""
+            if active:
+                active["active"] = True
+        return {"tab_id": target, "closed": True, "tab_closed": True}
 
     def allow_domain(self, domain):
         self.allowed.add(domain)
@@ -129,6 +168,7 @@ class FakeBrowser:
             "title": "Example",
             "text": self.page_text,
             "elements": list(self.elements),
+            "tabs": self.list_tabs(),
         }
 
     def status(self):
@@ -251,6 +291,40 @@ class BrowserWorkflowIntegrationTests(unittest.TestCase):
             result = service.run_workflow("click the first result")
             self.assertEqual(result["state"], "unverified")
             self.assertFalse(result["verified"])
+        finally:
+            service.shutdown()
+
+    def test_multi_tab_workflow_opens_switches_and_closes_only_the_requested_tabs(self):
+        client = FakePlannerClient([
+            {"operation": "new_tab", "target": "https://www.google.com/",
+             "element_id": "", "text": "", "explanation": "Open Google in a new tab."},
+            {"operation": "new_tab", "target": "https://www.youtube.com/",
+             "element_id": "", "text": "", "explanation": "Open YouTube in another tab."},
+            {"operation": "switch_tab", "target": "11",
+             "element_id": "", "text": "", "explanation": "Switch to the Google tab."},
+            {"operation": "close_tab", "target": "12",
+             "element_id": "", "text": "", "explanation": "Close the YouTube tab VICE opened."},
+            {"operation": "done", "target": "", "element_id": "",
+             "text": "", "explanation": "The requested tabs are ready."},
+        ])
+        service = BrowserWorkspaceService(planner_client=client)
+        service.browser = FakeBrowser()
+        service.browser.navigate("https://start.example/")
+        try:
+            result = service.run_workflow(
+                "Open Google and YouTube in separate tabs, switch to Google, then close the YouTube tab."
+            )
+            self.assertEqual(result["state"], "verified")
+            self.assertEqual(
+                [item["operation"] for item in result["completed_actions"]],
+                ["new_tab", "new_tab", "switch_tab", "close_tab"],
+            )
+            self.assertEqual(service.browser._active_tab_id, 11)
+            self.assertEqual(
+                [tab["id"] for tab in service.browser.list_tabs()],
+                [10, 11],
+            )
+            self.assertEqual(service.browser.current_url, "https://www.google.com/")
         finally:
             service.shutdown()
 
