@@ -621,21 +621,22 @@ def _merge_candidates(candidates: list[dict]) -> list[dict]:
     result = []
     for group in groups.values():
         names = []
+        source_aliases = set()
         publishers = []
         targets = {}
         sources = set()
         package_ids = []
         for candidate in group:
-            candidate_labels = [candidate.get("name")]
+            label = _safe_label(candidate.get("name"))
+            if label and label.casefold() not in {x.casefold() for x in names}:
+                names.append(label)
             raw_aliases = candidate.get("aliases", ())
             if isinstance(raw_aliases, str):
                 raw_aliases = (raw_aliases,)
             if isinstance(raw_aliases, (list, tuple, set)):
-                candidate_labels.extend(raw_aliases)
-            for raw_label in candidate_labels:
-                label = _safe_label(raw_label)
-                if label and label.casefold() not in {x.casefold() for x in names}:
-                    names.append(label)
+                source_aliases.update(
+                    value for value in (_safe_label(item) for item in raw_aliases) if value
+                )
             publisher = str(candidate.get("publisher") or "").strip()
             if publisher and publisher.casefold() not in {x.casefold() for x in publishers}:
                 publishers.append(publisher)
@@ -658,7 +659,8 @@ def _merge_candidates(candidates: list[dict]) -> list[dict]:
         # Prefer the most descriptive display label; case-fold duplicates are
         # already removed. Keep all other source labels as aliases.
         primary = sorted(names, key=lambda value: (-len(value), value.casefold()))[0]
-        aliases = set(BUILTIN_ALIASES.get(normalize_name(primary), ()))
+        aliases = set(source_aliases)
+        aliases.update(BUILTIN_ALIASES.get(normalize_name(primary), ()))
         for label in names:
             if label.casefold() != primary.casefold():
                 aliases.add(label)
