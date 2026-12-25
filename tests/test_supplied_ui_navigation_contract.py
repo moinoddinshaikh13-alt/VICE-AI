@@ -58,7 +58,8 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn('QPushButton("Delete selected local files")', self.source)
         self.assertIn('def _delete_selected_managed_storage(self):', self.source)
         self.assertIn('delete_storage_category(selected)', self.source)
-        self.assertIn('VICE\'s isolated browser profile', self.source)
+        self.assertIn('Your existing browser tabs and sign-in sessions stay in Chrome / Edge', self.source)
+        self.assertNotIn('VICE\'s isolated browser profile', self.source)
         self.assertIn('elif job_id == "storage_delete":', self.source)
         self.assertIn('Do not delete them unless you have verified another recovery path.', self.source)
 
