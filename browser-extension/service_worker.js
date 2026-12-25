@@ -66,7 +66,7 @@ function inspectPage() {
     const href = tag === "a" ? (el.href || "") : "";
     const risky = /password|passcode|otp|secret|token|payment|checkout|purchase|buy now|delete|remove|unsubscribe|sign in|log in|register|account|transfer|withdraw|bank|card|cvv|confirm|submit|save|update|edit|change|proceed|continue|accept|agree|authorize|enable|upload|download|subscribe|send message/i.test(label + " " + name);
     const sensitive = /password|pass|secret|token|auth|otp|code|email|e-mail|phone|mobile|card|cvv|cvc|ssn|bank|account|address|payment|user.?name/i.test(label + " " + name);
-    const safeButton = /^(menu|search|show more|show less|expand|collapse|next|previous|prev|filter|sort|refresh|open menu|close menu|view details|play|pause|tab|tabs)$/i.test(label.trim());
+    const safeButton = /^(menu|search|show more|show less|expand|collapse|next|previous|prev|filter|sort|refresh|open menu|close menu|view details|play|pause|your location|current location|tab|tabs)$/i.test(label.trim());
     const searchHost = /(^|\.)(google\.[a-z.]+|youtube\.com|bing\.com|duckduckgo\.com)$/.test(location.hostname);
     const form = el.closest("form");
     let action = null;
@@ -79,8 +79,8 @@ function inspectPage() {
     const targetBlank = tag === "a" && (el.target === "_blank" || el.hasAttribute("download"));
     const clickAllowed = !risky && !targetBlank && !el.disabled &&
       ((tag === "a" && /^https?:/i.test(href)) ||
-       ((tag === "button" || el.getAttribute("role") === "button") &&
-        type === "button" && safeButton));
+       ((tag === "button" && type === "button" && safeButton) ||
+        (el.getAttribute("role") === "button" && safeButton && !el.closest("form"))));
     return {id, tag, type, label, name: name.slice(0, 80), href: href.slice(0, 500),
       click_allowed: !!clickAllowed, type_allowed: !!typeAllowed,
       search_allowed: !!searchAllowed, disabled: !!el.disabled};
@@ -200,8 +200,22 @@ async function runCommand(command) {
         try { await waitForTab(tabId, action === "search" ? 15000 : 5000); } catch (_) {}
       }
       const currentTab = await chrome.tabs.get(tabId);
+      let media = {};
+      if (action === "click" && !result.result?.href) {
+        try {
+          const [mediaResult] = await chrome.scripting.executeScript({
+            target: {tabId},
+            func: () => {
+              const players = Array.from(document.querySelectorAll("video,audio"));
+              return {media_count: players.length,
+                media_playing: players.some(item => !item.paused && !item.ended && item.readyState >= 2)};
+            }
+          });
+          media = mediaResult?.result || {};
+        } catch (_) {}
+      }
       return {tabId, url: currentTab.url || "", title: currentTab.title || "",
-        ...(result.result || {})};
+        ...media, ...(result.result || {})};
     }
     case "page.history": {
       const tabId = Number(p.tabId);
