@@ -164,6 +164,31 @@ test("local files and browser-internal URLs are not exposed to the bridge", () =
   assert.equal(context.sanitizeTitle("", "about:blank"), "Blank tab");
 });
 
+test("form eligibility honors the document base URL and inherited target", () => {
+  const crossOriginContext = loadWorker({
+    baseURI: "https://outside.example/base/",
+    querySelector: () => null
+  });
+  const form = {
+    method: "post",
+    getAttribute: name => name === "action" ? "/submit" : null,
+    querySelector: () => null
+  };
+  const submitter = {disabled: false, getAttribute: () => null};
+  const baseRedirect = crossOriginContext.getFormSubmissionDetails(submitter, form);
+  assert.equal(baseRedirect.action.origin, "https://outside.example");
+  assert.equal(baseRedirect.allowed, false);
+
+  const baseTargetContext = loadWorker({
+    baseURI: "https://example.com/",
+    querySelector: selector => selector === "base[target]"
+      ? {getAttribute: () => "_blank"} : null
+  });
+  const inheritedNewWindow = baseTargetContext.getFormSubmissionDetails(submitter, form);
+  assert.equal(inheritedNewWindow.target, "_blank");
+  assert.equal(inheritedNewWindow.allowed, false);
+});
+
 test("tab and page titles hide webmail identity and redact common personal data", () => {
   const context = loadWorker({});
   assert.equal(
