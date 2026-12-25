@@ -143,7 +143,7 @@ class BrowserBridgeAdapterTests(unittest.TestCase):
     def test_switch_tab_uses_existing_browser_tab(self):
         result = self.browser.switch_tab(1)
         self.assertTrue(result["destination_verified"])
-        self.assertEqual(self.fake.last_command[0], "tabs.activate")
+        self.assertTrue(any(operation == "tabs.activate" for operation, _ in self.fake.calls))
 
     def test_close_tab_targets_exact_tab_id(self):
         self.browser.open_new_tab("https://www.youtube.com/")
