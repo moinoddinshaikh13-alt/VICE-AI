@@ -388,7 +388,7 @@ class BrowserBridgeAdapterTests(unittest.TestCase):
         ]
         snapshot = self.browser.inspect()
         self.assertEqual(snapshot["url"], "about:blank")
-        self.assertEqual(snapshot["title"], "New Tab")
+        self.assertEqual(snapshot["title"], "Blank tab")
         self.assertEqual(snapshot["elements"], [])
         self.assertFalse(any(operation == "page.inspect" for operation, _ in self.fake.calls))
 
