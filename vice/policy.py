@@ -313,7 +313,8 @@ class PolicyBroker:
             raise PermissionError("The requested dropdown option is not in the inspected options.")
         return self._create(
             "browser_select", browser.current_url,
-            ["select", str(element_id), item.get("label", ""), selected],
+            ["select", str(element_id), item.get("label", ""), selected,
+             "approval" if item.get("requires_approval") else "safe"],
         )
 
     def propose_browser_toggle(self, element_id, checked, browser):
@@ -325,7 +326,8 @@ class PolicyBroker:
             raise ValueError("A radio button cannot be unchecked independently.")
         return self._create(
             "browser_toggle", browser.current_url,
-            ["toggle", str(element_id), item.get("label", ""), "on" if desired else "off"],
+            ["toggle", str(element_id), item.get("label", ""), "on" if desired else "off",
+             "approval" if item.get("requires_approval") else "safe"],
         )
 
     def propose_browser_scroll(self, direction, amount=600, browser=None):
