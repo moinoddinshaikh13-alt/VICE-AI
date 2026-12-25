@@ -117,6 +117,7 @@ class SuppliedUISkillsIntegrationContractTests(unittest.TestCase):
         self.assertIn('"mail.google.com", "gmail.com"', extension)
         self.assertIn("[email redacted]", extension)
         self.assertIn("[sensitive value redacted]", extension)
+        self.assertIn('"windows"', manifest)
         self.assertIn("optional_host_permissions", manifest)
         self.assertIn("chrome.permissions.request", options)
         self.assertIn("chrome.permissions.remove", options)
