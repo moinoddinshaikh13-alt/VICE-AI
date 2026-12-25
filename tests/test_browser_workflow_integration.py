@@ -78,6 +78,9 @@ class FakeBrowser:
         return {"selected": True, "selected_label": value, "selected_value": value,
                 "interaction_verified": True}
 
+    def type_sensitive_text(self, element_id, expected_label, text):
+        return {"entered": True, "sensitive_field": True, "interaction_verified": True}
+
     def toggle_control(self, element_id, expected_label, checked):
         return {"checked": bool(checked), "toggled": True, "interaction_verified": True}
 
@@ -290,6 +293,33 @@ class BrowserWorkflowIntegrationTests(unittest.TestCase):
             self.assertEqual(result["state"], "verified")
             self.assertTrue(result["verified"])
             self.assertEqual(service.browser.current_url, "https://www.youtube.com/")
+        finally:
+            service.shutdown()
+
+    def test_sensitive_contact_entry_pauses_then_resumes_after_approval(self):
+        client = FakePlannerClient([
+            {"operation": "type_sensitive", "target": "", "element_id": "v5",
+             "text": "user@example.com", "explanation": "Enter the supplied email."},
+            {"operation": "done", "target": "", "element_id": "",
+             "text": "", "explanation": "The email field was filled."},
+        ])
+        service = BrowserWorkspaceService(planner_client=client)
+        service.browser = FakeBrowser()
+        service.browser.navigate("https://example.com/form")
+        service.browser.elements = [{
+            "id": "v5", "label": "Email address", "tag": "input",
+            "type": "email", "sensitive_type_allowed": True,
+        }]
+        try:
+            paused = service.run_workflow("Fill the email field with user@example.com")
+            self.assertEqual(paused["state"], "approval_required")
+            approved = service.approve(
+                paused["proposal"]["action_id"], paused["proposal"]["fingerprint"]
+            )
+            self.assertEqual(approved["workflow"]["state"], "verified")
+            evidence = approved["workflow"]["completed_actions"][0]["result"]
+            self.assertTrue(evidence["sensitive_field"])
+            self.assertNotIn("user@example.com", str(evidence))
         finally:
             service.shutdown()
 
