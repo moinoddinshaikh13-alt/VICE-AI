@@ -287,5 +287,21 @@ class ApplicationResolverTests(unittest.TestCase):
                 )
                 self.assertNotEqual(result.status, "matched")
 
+
+    def test_known_windows_and_vendor_helper_executables_are_not_resolvable(self):
+        helpers = (
+            "claude-ssh-askpass.exe", "WindowsPackageManagerServer.exe", "winget.exe",
+            "msoadfsb.exe", "msoasb.exe", "msoxmled.exe", "SDXHelper.exe",
+            "skypeserver.exe", "XboxPcAppAdminServer.exe",
+        )
+        for executable in helpers:
+            with self.subTest(executable=executable):
+                result = resolve_application(
+                    "Example App",
+                    [{"name": "Example App", "cmd": ["C:/Program Files/Support/" + executable]}],
+                    aliases={},
+                )
+                self.assertEqual(result.status, "not_found")
+
 if __name__ == "__main__":
     unittest.main()
