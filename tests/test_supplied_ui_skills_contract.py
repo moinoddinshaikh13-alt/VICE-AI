@@ -54,7 +54,7 @@ class SuppliedUISkillsIntegrationContractTests(unittest.TestCase):
         self.assertIn("[sensitive value redacted]", extension)
         self.assertIn("optional_host_permissions", manifest)
         self.assertIn("chrome.permissions.request", options)
-        self.assertIn("input[type=\\"password\\"]", extension)
+        self.assertIn('input[type="password"]', extension)
 
     def test_browser_commands_share_chat_voice_and_native_browser_control_paths(self):
         source = self.read("vice/supplied_ui/main_window.py")
