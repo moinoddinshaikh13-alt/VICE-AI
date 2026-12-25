@@ -52,6 +52,11 @@ jobs:
           python -m pip install --no-deps -r pdf-requirements.txt
       - name: Compile application and test sources
         run: python -m compileall -q main.py launch_vice.py vice tests
+      - name: Validate VICE browser extension scripts and manifest
+        run: |
+          node --check browser-extension/service_worker.js
+          node --check browser-extension/options.js
+          python -c "import json; json.load(open('browser-extension/manifest.json', encoding='utf-8'))"
       - name: Generate read-only VICE RESET AST/config/process audit
         run: python scripts/vice_reset_ast_audit.py > vice-reset-ast-audit.json
       - name: Upload VICE RESET AST audit report
