@@ -280,7 +280,7 @@ class BrowserBridgeAdapterTests(unittest.TestCase):
     def test_private_network_tabs_are_not_inspected_or_exposed_to_planner(self):
         self.fake.tabs = [{
             "id": 1, "title": "Router Admin", "url": "http://192.168.1.1/",
-            "active": True, "windowId": 1,
+            "active": True, "focused": True, "windowId": 1,
         }]
         self.url_patch.stop()
         self.url_patch = patch(
@@ -301,7 +301,7 @@ class BrowserBridgeAdapterTests(unittest.TestCase):
     def test_active_blank_tab_is_not_replaced_by_an_unrelated_existing_tab(self):
         self.fake.tabs = [
             {"id": 1, "title": "New Tab", "url": "about:blank",
-             "active": True, "windowId": 1},
+             "active": True, "focused": True, "windowId": 1},
             {"id": 2, "title": "Existing", "url": "https://example.com/",
              "active": False, "windowId": 1},
         ]
