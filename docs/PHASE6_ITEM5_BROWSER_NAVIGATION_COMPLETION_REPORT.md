@@ -32,11 +32,11 @@ The Browser Agent is not yet universal. It does not currently automate arbitrary
 
 ## Validation
 
-- Fast validation [#51751379621](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51751379621) passed on exact source commit `818ad2167c8cddd26d96d0d5b728f616a1e8b4c9`: **2,245 tests passed, 19 skipped**. Browser extension JavaScript syntax and manifest validation passed. Sherpa real-model keyword/acoustic smoke passed.
-- Comprehensive validation [#51749761635](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51749761635) passed **13/13 jobs** on the previous source commit `32f680011db0584277e63df92da90c8c4fcc99e8`. It predates the final keyboard-navigation and framework-compatible field-entry changes.
-- Final comprehensive cross-platform validation has been triggered through `validation-milestones/phase6-item5-browser-agent-final.md` and is pending on source commit `818ad2167c8cddd26d96d0d5b728f616a1e8b4c9`.
-- Comprehensive Windows/Linux CI has not yet been established for the current expansion.
-- Physical Windows laptop acceptance remains deferred until the remaining Phase 6 items are implemented, as previously requested.
+- Fast validation [#51751379621](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51751379621) passed on source commit `818ad2167c8cddd26d96d0d5b728f616a1e8b4c9`: **2,245 tests passed, 19 skipped**. Browser extension JavaScript syntax and manifest validation passed. Sherpa real-model keyword/acoustic smoke passed.
+- Final comprehensive validation [#51751698503](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51751698503) passed **13/13 jobs** on source commit `7a08c93e39d2dea95a1a63390b79aaaaec0b1c7e`. Compared with the fast-validation source commit, this commit added only the validation-milestone document; no implementation files changed.
+- Comprehensive coverage included Linux Python 3.11–3.14, Windows Python 3.11–3.14 core/security matrices, Windows SQLCipher/DPAPI/ACL checks, Windows clean-install/package smoke, extension JavaScript syntax and manifest validation, dependency audit/SBOM, and Android companion build. The Windows core and Linux Python 3.14 jobs each ran **2,245 tests**; Windows clean-install/package smoke also ran **2,245 tests**.
+- The latest comprehensive run completed successfully with **13/13 jobs**, no failed jobs. The current branch has one later report-only commit; the tested implementation source is unchanged.
+- Physical Windows laptop acceptance remains deferred until the remaining Phase 6 items are implemented, as previously requested. This remains an outstanding exit criterion.
 
 ## Acceptance decision
 
