@@ -1117,7 +1117,7 @@ class WindowsActionBroker:
             if resolution.status == "ambiguous":
                 return False, build_action_failure(
                     "target_not_found",
-                    detail="Multiple distinct installed applications match: " + ", ".join(resolution.candidate_labels) + ".",
+                    detail="Multiple installed applications match: " + ", ".join(resolution.candidate_labels) + ".",
                     suggestion="Choose one exact application name; VICE will not guess.",
                 )
             if resolution.status != "matched" or not resolution.application:
