@@ -786,29 +786,53 @@ def discover_applications(refresh: bool = False, progress_callback=None) -> list
         ]
         return apply_saved_aliases(fresh)
 
+def _record_with_identity(record: dict) -> dict:
+    item = dict(record)
+    if str(item.get("id") or "").strip():
+        return item
+    aumid = _safe_aumid(item.get("aumid") or item.get("package_id"))
+    seed = "aumid:" + aumid.casefold() if aumid else ""
+    command = item.get("cmd", item.get("command"))
+    parts = [str(value).strip() for value in command if str(value).strip()] if isinstance(command, (list, tuple)) else ([str(command).strip()] if command else [])
+    if not seed and parts:
+        first = ntpath.basename(parts[0]).casefold()
+        if first in {"explorer.exe", "explorer"} and len(parts) > 1:
+            destination = " ".join(parts[1:]).strip()
+            if destination.casefold().startswith("shell:appsfolder\\"):
+                seed = "aumid:" + destination.split("\\", 1)[-1].casefold()
+            else:
+                seed = "explorer-target:" + destination.casefold()
+        else:
+            path = _path_key(parts[0])
+            if path:
+                seed = "path:" + path
+    if not seed:
+        seed = "name-publisher:" + normalize_name(item.get("name")) + "|" + _publisher_key(item.get("publisher"))
+    item["id"] = hashlib.sha256(seed.encode("utf-8")).hexdigest()
+    return item
+
 def _inventory_records(records=None) -> list[dict]:
     if records is None:
         return discover_applications()
     if isinstance(records, dict):
         if "name" in records and ("cmd" in records or "launch_targets" in records):
-            return [records]
+            return [_record_with_identity(records)]
         values = []
         for name, value in records.items():
             if isinstance(value, dict):
                 item = dict(value)
                 item.setdefault("name", str(name))
-                values.append(item)
             else:
                 command = list(value) if isinstance(value, (list, tuple)) else [str(value)]
                 label = str(name)
-                values.append({
+                item = {
                     "name": label, "cmd": command,
                     "aliases": list(BUILTIN_ALIASES.get(normalize_name(label), ())),
-                    "id": hashlib.sha256(normalize_name(label).encode("utf-8")).hexdigest(),
-                })
+                }
+            values.append(_record_with_identity(item))
         return values
     if isinstance(records, (list, tuple)):
-        return [item for item in records if isinstance(item, dict)]
+        return [_record_with_identity(item) for item in records if isinstance(item, dict)]
     return []
 
 @dataclass(frozen=True)
