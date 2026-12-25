@@ -17,6 +17,7 @@ class FakeBrowser:
         self.page_text = "Visible page content"
         self.external_redirect_host = ""
         self.inspect_count = 0
+        self.media_playing = False
 
     def is_domain_allowed(self, domain):
         return domain in self.allowed
@@ -72,6 +73,8 @@ class FakeBrowser:
             "destination_verified": bool(expected_href),
             "navigation_attempted": bool(expected_href),
             "interaction_verified": True,
+            "media_playing": self.media_playing,
+            "media_count": 1,
         }
 
     def history(self, operation):
@@ -346,6 +349,51 @@ class BrowserWorkflowIntegrationTests(unittest.TestCase):
             )
             self.assertEqual(second["workflow"]["state"], "verified")
             self.assertEqual(service.browser.inspect_count, 2)
+        finally:
+            service.shutdown()
+
+    def test_play_request_is_not_verified_until_media_is_actually_playing(self):
+        client = FakePlannerClient([
+            {"operation": "click", "target": "", "element_id": "v1",
+             "text": "", "explanation": "Press the video play control."},
+            {"operation": "done", "target": "", "element_id": "",
+             "text": "", "explanation": "The song should now be playing."},
+        ])
+        service = BrowserWorkspaceService(planner_client=client)
+        service.browser = FakeBrowser()
+        service.browser.current_url = "https://www.youtube.com/watch?v=example"
+        service.browser.allowed.add("youtube.com")
+        service.browser.elements = [{
+            "id": "v1", "label": "Play", "href": "",
+            "click_allowed": True, "requires_approval": False,
+        }]
+        try:
+            result = service.run_workflow("Open YouTube and play a song")
+            self.assertEqual(result["state"], "unverified")
+            self.assertFalse(result["verified"])
+        finally:
+            service.shutdown()
+
+    def test_play_request_verifies_when_media_playback_is_observed(self):
+        client = FakePlannerClient([
+            {"operation": "click", "target": "", "element_id": "v1",
+             "text": "", "explanation": "Press the video play control."},
+            {"operation": "done", "target": "", "element_id": "",
+             "text": "", "explanation": "The song is playing."},
+        ])
+        service = BrowserWorkspaceService(planner_client=client)
+        service.browser = FakeBrowser()
+        service.browser.current_url = "https://www.youtube.com/watch?v=example"
+        service.browser.allowed.add("youtube.com")
+        service.browser.media_playing = True
+        service.browser.elements = [{
+            "id": "v1", "label": "Play", "href": "",
+            "click_allowed": True, "requires_approval": False,
+        }]
+        try:
+            result = service.run_workflow("Open YouTube and play a song")
+            self.assertEqual(result["state"], "verified")
+            self.assertTrue(result["verified"])
         finally:
             service.shutdown()
 
