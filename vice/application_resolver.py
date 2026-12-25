@@ -409,7 +409,7 @@ def _token_similarity(query, candidate):
         return max(ratio, 0.91)
     return ratio if ratio >= 0.82 else 0.0
 
-def _ordered_token_score(query_tokens, candidate_tokens):
+def _ordered_token_score(query_tokens, candidate_tokens, *, allow_exact_token_prefix=False):
     # Do not let an exact app-name prefix silently select a distinct variant
     # such as "Notepad (old)". Familiar generic suffixes remain acceptable.
     generic_suffixes = {"desktop", "app", "application", "launcher", "browser"}
@@ -418,6 +418,7 @@ def _ordered_token_score(query_tokens, candidate_tokens):
         and len(candidate_tokens) > 1
         and candidate_tokens[0] == query_tokens[0]
         and not set(candidate_tokens[1:]).issubset(generic_suffixes)
+        and not allow_exact_token_prefix
     ):
         return 0.0
     best = 0.0
@@ -517,6 +518,22 @@ def resolve_application(query, inventory, *, aliases=None, min_score=0.84, ambig
         "inventory_alias": 5,
         "default_alias": 4,
     }
+    # If a short brand/product token is shared by multiple installed app
+    # names (for example, "OMEN"), do not discard the candidate where that
+    # token happens to be the first word. Doing so made the resolver silently
+    # choose a different product whose name contained the same token later.
+    exact_token_identities = set()
+    if len(target_tokens) == 1:
+        for record in records:
+            identity, texts = _record_texts(record, aliases)
+            if any(
+                target_tokens[0] in normalize_application_query(value).split()
+                for value, source in texts
+                if source in {"name", "saved_alias", "inventory_alias", "default_alias"}
+            ):
+                exact_token_identities.add(identity)
+    allow_exact_token_prefix = len(exact_token_identities) > 1
+
     scored, seen = [], set()
     for record in records:
         if not _is_safe_application(record):
@@ -538,7 +555,10 @@ def resolve_application(query, inventory, *, aliases=None, min_score=0.84, ambig
             elif len(target_compact) >= 3 and compact.endswith(target_compact):
                 score, priority = 0.96, 1
             else:
-                score = _ordered_token_score(target_tokens, normalized.split())
+                score = _ordered_token_score(
+                    target_tokens, normalized.split(),
+                    allow_exact_token_prefix=allow_exact_token_prefix,
+                )
                 priority = 0 if score >= float(min_score) else -1
             if score >= float(min_score) and (priority, score) > (best_priority, best_score):
                 best_priority, best_score, matched_on = priority, score, source
