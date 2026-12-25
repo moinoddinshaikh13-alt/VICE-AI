@@ -45,18 +45,25 @@ _BAD_EXE = re.compile(
 
 # Aliases are authored against canonical display names, not discovered metadata.
 BUILTIN_ALIASES = {
-    "google chrome": ("chrome", "chrome browser", "google browser"),
-    "notepad": ("windows notepad", "text editor"),
-    "control panel": ("control", "windows control panel"),
-    "file explorer": ("explorer", "windows explorer", "this pc explorer"),
+    "visual studio code": ("vs code", "vscode", "code", "this code", "code editor"),
+    "google chrome": ("chrome", "google browser", "chrome browser"),
     "calculator": ("calc", "windows calculator"),
+    "command prompt": ("cmd", "terminal command prompt"),
+    "file explorer": ("files", "explorer", "windows explorer", "this pc explorer"),
+    "control panel": ("control", "windows control panel"),
+    "notepad": ("windows notepad", "text editor"),
+    "recycle bin": ("trash", "deleted files", "where deleted files go", "thing where deleted files go", "the thing where deleted files go"),
+    "downloads": ("my downloads", "download folder", "downloads folder"),
+    "documents": ("my documents", "documents folder", "document folder"),
+    "pictures": ("my pictures", "pictures folder", "photos folder"),
+    "videos": ("my videos", "videos folder", "video folder"),
+    "desktop": ("my desktop", "desktop folder"),
+    "windows settings": ("windows setting", "settings", "system settings"),
     "photos": ("microsoft photos", "windows photos", "photo viewer"),
     "microsoft store": ("store", "windows store", "ms store"),
     "paint": ("microsoft paint", "mspaint", "windows paint"),
     "snipping tool": ("snip", "screenshot tool", "snippingtool"),
     "task manager": ("taskmgr", "windows task manager"),
-    "settings": ("windows settings", "system settings"),
-    "visual studio code": ("vs code", "vscode", "code editor"),
     "microsoft edge": ("edge", "edge browser"),
     "windows terminal": ("terminal", "wt"),
 }
@@ -71,9 +78,60 @@ _SYSTEM_APPS = (
     ("Snipping Tool", ("snippingtool.exe",), "Microsoft Corporation"),
 )
 
+_SPOKEN_TEENS = {
+    "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13,
+    "fourteen": 14, "fifteen": 15, "sixteen": 16, "seventeen": 17,
+    "eighteen": 18, "nineteen": 19,
+}
+_SPOKEN_TENS = {
+    "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
+    "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
+}
+_SPOKEN_UNITS = {
+    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+    "six": 6, "seven": 7, "eight": 8, "nine": 9,
+}
+
 def normalize_name(value: object) -> str:
     text = unicodedata.normalize("NFKC", str(value or "")).casefold()
-    return " ".join(re.findall(r"[^\W_]+", text, flags=re.UNICODE))
+    text = re.sub(r"(?<=[a-z])(?=\d)|(?<=\d)(?=[a-z])", " ", text)
+    raw_tokens = re.findall(r"[^\W_]+", text, flags=re.UNICODE)
+    tokens = []
+    index = 0
+    while index < len(raw_tokens):
+        token = raw_tokens[index]
+        if len(token) == 1 and token.isalpha():
+            end = index
+            letters = []
+            while end < len(raw_tokens) and len(raw_tokens[end]) == 1 and raw_tokens[end].isalpha():
+                letters.append(raw_tokens[end])
+                end += 1
+            tokens.append("".join(letters) if len(letters) > 1 else letters[0])
+            index = end
+            continue
+        tokens.append(token)
+        index += 1
+    normalized = []
+    index = 0
+    while index < len(tokens):
+        token = tokens[index]
+        if token in _SPOKEN_TENS:
+            number = _SPOKEN_TENS[token]
+            if index + 1 < len(tokens):
+                next_token = tokens[index + 1]
+                if next_token in _SPOKEN_UNITS:
+                    number += _SPOKEN_UNITS[next_token]
+                    index += 1
+                elif next_token.isdecimal() and 0 <= int(next_token) <= 9:
+                    number += int(next_token)
+                    index += 1
+            normalized.append(str(number))
+        elif token in _SPOKEN_TEENS:
+            normalized.append(str(_SPOKEN_TEENS[token]))
+        else:
+            normalized.append(token)
+        index += 1
+    return " ".join(normalized)
 
 def _publisher_key(value: object) -> str:
     key = normalize_name(value)
@@ -470,7 +528,14 @@ def _legacy_alias_keys(record: dict) -> set[str]:
         raw = str(shortcut or "").strip()
         if raw:
             keys.add("path:" + ntpath.normcase(ntpath.normpath(raw)).casefold())
-    for target in record.get("launch_targets", ()):
+    targets = list(record.get("launch_targets", ()))
+    legacy_command = record.get("cmd", record.get("command"))
+    if legacy_command:
+        targets.append({"cmd": legacy_command})
+    package_id = _safe_aumid(record.get("package_id"))
+    if package_id:
+        keys.add("aumid:" + package_id.casefold())
+    for target in targets:
         command = target.get("cmd") if isinstance(target, dict) else None
         if not isinstance(command, (list, tuple)) or not command:
             continue
@@ -794,7 +859,9 @@ def discover_applications(refresh: bool = False, progress_callback=None) -> list
 
 def _record_with_identity(record: dict) -> dict:
     item = dict(record)
-    if str(item.get("id") or "").strip():
+    existing_id = str(item.get("id") or "").strip().casefold()
+    if re.fullmatch(r"[a-f0-9]{64}", existing_id):
+        item["id"] = existing_id
         return item
     aumid = _safe_aumid(item.get("aumid") or item.get("package_id"))
     seed = "aumid:" + aumid.casefold() if aumid else ""
@@ -811,7 +878,7 @@ def _record_with_identity(record: dict) -> dict:
         else:
             path = _path_key(parts[0])
             if path:
-                seed = "path:" + path
+                seed = "path:" + path + ((" args:" + " ".join(parts[1:]).strip()) if len(parts) > 1 else "")
     if not seed:
         seed = "name-publisher:" + normalize_name(item.get("name")) + "|" + _publisher_key(item.get("publisher"))
     item["id"] = hashlib.sha256(seed.encode("utf-8")).hexdigest()
@@ -838,7 +905,17 @@ def _inventory_records(records=None) -> list[dict]:
             values.append(_record_with_identity(item))
         return values
     if isinstance(records, (list, tuple)):
-        return [_record_with_identity(item) for item in records if isinstance(item, dict)]
+        values = []
+        for item in records:
+            if isinstance(item, dict):
+                values.append(_record_with_identity(item))
+            elif isinstance(item, str) and item.strip():
+                label = item.strip()
+                values.append(_record_with_identity({
+                    "name": label,
+                    "aliases": list(BUILTIN_ALIASES.get(normalize_name(label), ())),
+                }))
+        return values
     return []
 
 @dataclass(frozen=True)
@@ -892,6 +969,7 @@ def resolve_application(query: str, records: list[dict] | None = None) -> Catalo
     if len(unique_aliases) > 1:
         return CatalogResolution("ambiguous", matches=tuple(unique_aliases.values()))
     scored = []
+    query_tokens = needle.split()
     for item in inventory:
         names = [item.get("name"), *(item.get("aliases") or ())]
         score = 0.0
@@ -899,11 +977,42 @@ def resolve_application(query: str, records: list[dict] | None = None) -> Catalo
             candidate = normalize_name(value)
             if not candidate:
                 continue
-            if needle in candidate or candidate in needle:
-                score = max(score, min(len(needle), len(candidate)) / max(len(needle), len(candidate)))
+            candidate_tokens = candidate.split()
+            if len(query_tokens) == 1:
+                token = query_tokens[0]
+                token_scores = []
+                for candidate_token in candidate_tokens:
+                    token_score = SequenceMatcher(None, token, candidate_token).ratio()
+                    if len(token) >= 4 and candidate_token.startswith(token):
+                        token_score = max(token_score, 0.90)
+                    token_scores.append(token_score)
+                current = max(token_scores, default=0.0)
             else:
-                score = max(score, SequenceMatcher(None, needle, candidate).ratio())
-        if score >= 0.86:
+                token_scores = []
+                used = set()
+                for token in query_tokens:
+                    options = [
+                        (SequenceMatcher(None, token, candidate_token).ratio(), index, candidate_token)
+                        for index, candidate_token in enumerate(candidate_tokens)
+                        if index not in used
+                    ]
+                    if not options:
+                        token_scores = []
+                        break
+                    best_score, best_index, best_token = max(options)
+                    if len(token) >= 4 and best_token.startswith(token):
+                        best_score = max(best_score, 0.90)
+                    if best_score < 0.78:
+                        token_scores = []
+                        break
+                    used.add(best_index)
+                    token_scores.append(best_score)
+                current = (
+                    sum(token_scores) / len(token_scores) - max(0, len(candidate_tokens) - len(query_tokens)) * 0.012
+                    if token_scores else 0.0
+                )
+            score = max(score, current)
+        if score >= 0.82:
             scored.append((score, item))
     scored.sort(key=lambda pair: (-pair[0], normalize_name(pair[1].get("name"))))
     if not scored:
