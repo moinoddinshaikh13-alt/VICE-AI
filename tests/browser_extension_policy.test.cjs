@@ -1,0 +1,83 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+const source = fs.readFileSync(
+  path.join(__dirname, "..", "browser-extension", "service_worker.js"),
+  "utf8"
+);
+
+function loadWorker(document) {
+  const noOpEvent = {addListener() {}};
+  const chrome = {
+    storage: {
+      local: {
+        get: async defaults => ({...defaults}),
+        set: async () => {}
+      },
+      onChanged: noOpEvent
+    },
+    alarms: {create() {}, onAlarm: noOpEvent},
+    runtime: {onStartup: noOpEvent, onInstalled: noOpEvent}
+  };
+  const context = {
+    chrome,
+    crypto: {randomUUID: () => "01234567-89ab-cdef-0123-456789abcdef"},
+    URL,
+    CSS: {escape: value => String(value)},
+    document,
+    location: {
+      href: "https://example.com/form",
+      origin: "https://example.com",
+      hostname: "example.com",
+      pathname: "/form"
+    },
+    navigator: {userAgent: "Chrome"},
+    setTimeout,
+    clearTimeout,
+    console
+  };
+  vm.createContext(context);
+  vm.runInContext(source, context, {filename: "service_worker.js"});
+  return context;
+}
+
+test("submit controls cannot bypass the separately approved form-submit path", () => {
+  let clicked = false;
+  let submitted = false;
+  const form = {
+    method: "post",
+    getAttribute: name => name === "action" ? "/submit" : null,
+    querySelector: () => null,
+    requestSubmit: () => { submitted = true; }
+  };
+  const submitButton = {
+    tagName: "BUTTON",
+    innerText: "Submit application",
+    textContent: "Submit application",
+    labels: [],
+    value: "",
+    disabled: false,
+    readOnly: false,
+    getAttribute: name => name === "type" ? "submit" : null,
+    closest: () => form,
+    hasAttribute: () => false,
+    click: () => { clicked = true; }
+  };
+  const context = loadWorker({
+    querySelector: () => submitButton
+  });
+
+  assert.throws(
+    () => context.actOnPage("click", {
+      elementId: "v1",
+      expectedLabel: "Submit application",
+      expectedHref: ""
+    }),
+    /separately approved submit action/
+  );
+  assert.equal(clicked, false);
+  assert.equal(submitted, false);
+});
