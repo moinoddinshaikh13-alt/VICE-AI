@@ -245,7 +245,8 @@ class PolicyBroker:
                 )
         return self._create(
             "browser_click", browser.current_url,
-            ["click", str(element_id), item.get("label", ""), item.get("href", "")]
+            ["click", str(element_id), item.get("label", ""), item.get("href", ""),
+             "approval" if item.get("requires_approval") else "safe"]
         )
 
     def propose_browser_type(self, element_id, text, browser):
@@ -271,6 +272,55 @@ class PolicyBroker:
             "browser_search", browser.current_url,
             ["search", str(element_id), item.get("label", ""), value]
         )
+
+    def propose_browser_select(self, element_id, value, browser):
+        selected = str(value)
+        if not selected or len(selected) > 160:
+            raise ValueError("Dropdown option must contain 1–160 characters.")
+        item = browser.describe_element(element_id)
+        if not item or not item.get("select_allowed"):
+            raise PermissionError("Dropdown is not in the latest safe selection inventory.")
+        if not any(
+            not option.get("disabled") and
+            (str(option.get("value")) == selected or str(option.get("label")) == selected)
+            for option in item.get("options", [])
+        ):
+            raise PermissionError("The requested dropdown option is not in the inspected options.")
+        return self._create(
+            "browser_select", browser.current_url,
+            ["select", str(element_id), item.get("label", ""), selected],
+        )
+
+    def propose_browser_toggle(self, element_id, checked, browser):
+        item = browser.describe_element(element_id)
+        if not item or not item.get("toggle_allowed"):
+            raise PermissionError("Checkbox or radio control is not in the latest safe inventory.")
+        desired = bool(checked)
+        if item.get("type") == "radio" and not desired:
+            raise ValueError("A radio button cannot be unchecked independently.")
+        return self._create(
+            "browser_toggle", browser.current_url,
+            ["toggle", str(element_id), item.get("label", ""), "on" if desired else "off"],
+        )
+
+    def propose_browser_scroll(self, direction, amount=600, browser=None):
+        if direction not in {"up", "down", "top", "bottom"}:
+            raise ValueError("Unsupported browser scroll direction.")
+        if browser is not None and not browser.current_url:
+            raise ValueError("No active browser page is available.")
+        distance = max(100, min(1200, int(amount)))
+        return self._create(
+            "browser_scroll", browser.current_url if browser else "Current browser page",
+            [direction, str(distance)],
+        )
+
+    def propose_browser_keypress(self, key, browser):
+        allowed = {"Tab", "Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"}
+        if key not in allowed:
+            raise ValueError("That key may submit or change data and is not available for automatic use.")
+        if not browser.current_url:
+            raise ValueError("No active browser page is available.")
+        return self._create("browser_keypress", browser.current_url, [key])
 
     def propose_browser_history(self, operation, browser):
         if operation not in {"back", "forward", "reload"}:
