@@ -61,14 +61,6 @@ async function bridgeFetch(path, options = {}) {
   return await response.json();
 }
 
-function redactCommonSensitiveText(value) {
-  return String(value || "")
-    .replace(/\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b/gi, "[email redacted]")
-    .replace(/\\b(?:\\+?\\d[\\d ().-]{8,}\\d)\\b/g, "[phone or account number redacted]")
-    .replace(/\\b(?:\\d[ -]*?){13,19}\\b/g, "[card number redacted]")
-    .replace(/[ \\t]+/g, " ").trim();
-}
-
 function isPrivateMailHost(host) {
   return MAIL_HOSTS.has(String(host || "").toLowerCase());
 }
@@ -96,6 +88,7 @@ function getFormSubmissionDetails(submitter, form) {
   );
   const allowed = !!(
     action && action.origin === location.origin &&
+    !submitter.disabled &&
     ["get", "post"].includes(method) &&
     (!target || target === "_self") &&
     !sensitiveAction && !hasBlockedField && !sensitiveGet
@@ -198,8 +191,8 @@ function inspectPage() {
     ) && !sensitive && !el.disabled;
     const requiresApproval = !!(risky || (isButton && !safeButton) || submitControl || (tag === "a" && targetBlank));
     const options = selectAllowed ? Array.from(el.options).slice(0, 80).map(option => ({
-      label: (option.label || option.textContent || "").replace(/\s+/g, " ").trim().slice(0, 120),
-      value: String(option.value).slice(0, 120),
+      label: redactText(option.label || option.textContent || "").replace(/\s+/g, " ").trim().slice(0, 120),
+      value: redactText(String(option.value)).slice(0, 120),
       selected: !!option.selected,
       disabled: !!option.disabled
     })) : [];
@@ -239,7 +232,7 @@ function inspectPage() {
         label: redactText(field.getAttribute("aria-label") ||
           (field.labels ? Array.from(field.labels).map(label => label.innerText || label.textContent || "").join(" ") : "") ||
           field.getAttribute("placeholder") || field.getAttribute("name") || "").replace(/\s+/g, " ").trim().slice(0, 120),
-        sensitive: /password|passcode|otp|secret|token|email|phone|mobile|card|cvv|ssn|bank|account/i
+        sensitive: /password|passcode|otp|secret|token|email|phone|mobile|address|username|user.?name|card|cvv|ssn|bank|account|payment/i
           .test((field.getAttribute("name") || "") + " " + (field.getAttribute("type") || "") + " " +
             (field.getAttribute("aria-label") || field.getAttribute("placeholder") || ""))
       }))
@@ -352,7 +345,7 @@ function actOnPage(action, params) {
     else el.value = option.value;
     el.dispatchEvent(new Event("input", {bubbles: true}));
     el.dispatchEvent(new Event("change", {bubbles: true}));
-    return {selected: true, selected_label: (option.label || option.textContent || "").trim(),
+    return {selected: true, selected_label: redactText(option.label || option.textContent || "").trim(),
       selected_value: String(option.value)};
   }
   if (action === "toggle") {
