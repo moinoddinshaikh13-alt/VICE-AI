@@ -737,14 +737,18 @@ def discover_applications(refresh: bool = False, progress_callback=None) -> list
                     candidate.setdefault("publisher", metadata["publisher"])
                 if metadata.get("version"):
                     candidate.setdefault("version", metadata["version"])
-        _CACHE = apply_saved_aliases(_merge_candidates(candidates))
+        _CACHE = _merge_candidates(candidates)
         _CACHE_AT = time.monotonic()
         if progress_callback:
             try:
                 progress_callback(f"Canonical catalogue ready · {len(_CACHE)} applications.")
             except Exception:
                 pass
-        return [dict(item, aliases=list(item.get("aliases", ())), launch_targets=[dict(t, cmd=list(t["cmd"])) for t in item.get("launch_targets", ())]) for item in _CACHE]
+        fresh = [
+            dict(item, aliases=list(item.get("aliases", ())), launch_targets=[dict(t, cmd=list(t["cmd"])) for t in item.get("launch_targets", ())])
+            for item in _CACHE
+        ]
+        return apply_saved_aliases(fresh)
 
 @dataclass(frozen=True)
 class CatalogResolution:
