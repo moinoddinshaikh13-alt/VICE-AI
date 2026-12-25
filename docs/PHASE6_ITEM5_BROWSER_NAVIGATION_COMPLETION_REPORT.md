@@ -57,8 +57,8 @@ The browser workspace was rechecked after the default-browser integration expose
 - Form submission eligibility now checks controls associated through the HTML `form=` attribute, not only descendant fields; password/file/credential controls cannot bypass the submission guard.
 - Reconnect, disconnect, UI wiring and privacy regressions have dedicated tests.
 
-**Fast validation:** [Run #51768790316](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51768790316) passed on source commit `7800ce588412c9fbe97e6e82031ffef9bd661fec`: **2,271 tests passed, 19 skipped**. Python compilation, browser-extension JavaScript syntax/manifest validation and Sherpa real-model keyword/acoustic smoke passed.
+**Fast validation:** [Run #51769392256](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51769392256) passed on source commit `0143c71b8737109acdbd9b7a3d17e75c2494e223`: **2,271 tests passed, 19 skipped**. Python compilation, browser-extension JavaScript syntax/manifest validation and Sherpa real-model keyword/acoustic smoke passed. This run also covers the final reconnect-button correction: reconnect now re-enables idle extension-heartbeat polling instead of leaving the workspace disconnected.
 
-This fast run is not the comprehensive cross-platform gate. The comprehensive workflow is being triggered by the current milestone commit. Record its final run ID and per-job result below after it finishes.
+The comprehensive cross-platform run triggered earlier on commit `53fdebb2fe2c016c5a65a5b34551919d0c891f6f` is not sufficient to validate this final reconnect correction. A fresh comprehensive run must be triggered on the final source commit after the earlier run completes.
 
 **Still not accepted as complete:** physical Windows laptop acceptance, realistic multi-site browser acceptance, and any remaining unsupported website-specific controls. Do not advance to the next Phase 6 item until the comprehensive run and later target-device acceptance are complete.
