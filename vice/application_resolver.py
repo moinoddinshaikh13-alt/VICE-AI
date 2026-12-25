@@ -448,13 +448,10 @@ def _record_texts(record, user_aliases):
     name = str(record.get("name") or record.get("id") or "").strip()
     identity = _stable_identity(record)
     texts = [(name, "name")]
-    for field in ("publisher", "version", "executable", "package_id", "shortcut_path", "install_location", "source"):
-        value = str(record.get(field) or "").strip()
-        if value:
-            texts.append((value, field))
-            if field in {"executable", "shortcut_path"}:
-                base = re.split(r"[\\/]", value)[-1]
-                texts.append((re.sub(r"\.[^.]+$", "", base), field))
+    # Publisher, version, package IDs, paths and discovery-source labels are
+    # descriptive metadata, never names a user means when asking to open an app.
+    # Matching these fields caused "open Microsoft Store" to match every app
+    # published by Microsoft Store and made metadata fragments accidental aliases.
     parts = record.get("cmd", record.get("command", []))
     if isinstance(parts, str):
         parts = [parts]
@@ -528,13 +525,6 @@ def resolve_application(query, inventory, *, aliases=None, min_score=0.84, ambig
         "inventory_alias": 5,
         "default_alias": 4,
         "command": 3,
-        "executable": 3,
-        "shortcut_path": 3,
-        "package_id": 3,
-        "publisher": 2,
-        "version": 2,
-        "source": 2,
-        "install_location": 2,
     }
     scored, seen = [], set()
     for record in records:
@@ -592,6 +582,10 @@ def rank_application_entries(query, entries, *, aliases=None):
     if result.matches:
         return [dict(x.application) for x in result.matches]
     needle = normalize_application_query(query)
-    return [x for x in records if needle and needle in normalize_application_query(" ".join(
-        str(x.get(field) or "") for field in ("name", "category", "publisher", "executable", "package_id")
-    ))]
+    return [
+        x for x in records
+        if needle and needle in normalize_application_query(" ".join(
+            [str(x.get("name") or "")]
+            + [str(value) for value in (x.get("aliases") or ())]
+        ))
+    ]
