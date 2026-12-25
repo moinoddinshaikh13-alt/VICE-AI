@@ -2980,6 +2980,12 @@ class ViceMainWindow(QMainWindow):
         if operation == "status":
             self._sync_browser_controls(result or {})
             return
+        if operation == "reconnect":
+            self._sync_browser_controls(result or {})
+            self.browser_status_lbl.setText(
+                "VICE restarted the browser bridge. Waiting for the extension to reconnect..."
+            )
+            return
         if operation == "run_workflow":
             context = self._browser_workflow_requests.pop(request_id, None)
             self._submit_browser("status")
