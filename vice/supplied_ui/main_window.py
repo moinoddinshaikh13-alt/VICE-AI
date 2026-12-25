@@ -2916,6 +2916,8 @@ class ViceMainWindow(QMainWindow):
                 self.voice_status_lbl.setText("Browser workflow stopped safely.")
             return
         self.browser_status_lbl.setText(f"{operation or 'Browser'} failed safely: {message}")
+        if operation == "approve":
+            self._browser_pending_workflow_context = None
         if operation.startswith("propose_") or operation in {"approve", "reject"}:
             self._sync_browser_controls(self._browser_status)
             self.browser_status_lbl.setText(f"{operation or 'Browser'} failed safely: {message}")
