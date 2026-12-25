@@ -61,6 +61,14 @@ async function bridgeFetch(path, options = {}) {
   return await response.json();
 }
 
+function redactCommonSensitiveText(value) {
+  return String(value || "")
+    .replace(/\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b/gi, "[email redacted]")
+    .replace(/\\b(?:\\+?\\d[\\d ().-]{8,}\\d)\\b/g, "[phone or account number redacted]")
+    .replace(/\\b(?:\\d[ -]*?){13,19}\\b/g, "[card number redacted]")
+    .replace(/[ \\t]+/g, " ").trim();
+}
+
 function isPrivateMailHost(host) {
   return MAIL_HOSTS.has(String(host || "").toLowerCase());
 }
