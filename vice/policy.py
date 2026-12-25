@@ -211,6 +211,9 @@ class PolicyBroker:
             )
         return self._create("browser_navigate", safe, ["new_tab" if new_tab else "navigate", safe])
 
+    def propose_browser_new_blank_tab(self):
+        return self._create("browser_tab_new", "New blank browser tab", ["new_blank"])
+
     def propose_browser_switch_tab(self, tab_id, browser):
         target = str(int(tab_id))
         if not any(str(item.get("id")) == target for item in browser.list_tabs()):
