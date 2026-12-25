@@ -1,7 +1,7 @@
 """Thread-affine browser workspace service for the supplied VICE UI.
 
-All BrowserAutomation and PolicyBroker operations are serialized on one worker
-thread. The UI receives only bounded proposal metadata and page inspection data.
+All real-browser bridge and PolicyBroker operations are serialized on one worker
+thread. The UI receives bounded proposal metadata and inspected page data.
 """
 from __future__ import annotations
 
@@ -77,8 +77,8 @@ class BrowserWorkspaceService:
         return self._proposal_payload(proposal)
 
     def status(self):
-        # Recreate only the lightweight adapter when a session was closed so
-        # its persisted preference remains visible without launching Playwright.
+        # Recreate the loopback bridge when VICE was disconnected; the user's
+        # Chrome/Edge process and its tabs are never launched or closed here.
         return self._ensure_browser().status()
 
     def _execute_direct(self, proposal):
@@ -160,7 +160,7 @@ class BrowserWorkspaceService:
 
     def inspect(self):
         if self.browser is None or not self.browser.status().get("open"):
-            raise RuntimeError("Open a URL in the VICE-managed browser first.")
+            raise RuntimeError("Connect the VICE extension and open a website in your normal browser first.")
         return self.browser.inspect()
 
     def run_workflow(self, request, context_messages=None):
@@ -372,7 +372,7 @@ class BrowserWorkspaceService:
             result = {"cleared_profile": browser.clear_persistent_profile()}
         elif operation == "browser_close":
             browser.shutdown()
-            result = {"message": "VICE-managed browser session closed."}
+            result = {"message": "VICE disconnected. Your Chrome/Edge browser and tabs remain open."}
         else:
             raise PermissionError("Unsupported browser operation.")
         return {"operation": operation, "result": result, "status": self.status()}
