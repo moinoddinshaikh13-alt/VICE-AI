@@ -1,0 +1,214 @@
+const DEFAULT_BRIDGE = "http://127.0.0.1:47831";
+let polling = false;
+
+async function settings() {
+  return await chrome.storage.local.get({bridgeUrl: DEFAULT_BRIDGE, token: "", enabled: false});
+}
+
+async function bridgeFetch(path, options = {}) {
+  const cfg = await settings();
+  if (!cfg.enabled || !cfg.token) throw new Error("VICE browser bridge is not configured.");
+  const response = await fetch(cfg.bridgeUrl + path, {
+    ...options,
+    headers: {
+      "Authorization": "Bearer " + cfg.token,
+      "Content-Type": "application/json",
+      ...(options.headers || {})
+    },
+    cache: "no-store"
+  });
+  if (response.status === 204) return null;
+  if (!response.ok) throw new Error("VICE bridge returned HTTP " + response.status);
+  return await response.json();
+}
+
+function inspectPage() {
+  const visible = el => {
+    const rect = el.getBoundingClientRect();
+    const style = getComputedStyle(el);
+    return rect.width > 0 && rect.height > 0 &&
+      style.display !== "none" && style.visibility !== "hidden";
+  };
+  const labelOf = el => {
+    const tag = el.tagName.toLowerCase();
+    const text = ["input", "textarea", "select"].includes(tag) ? "" :
+      (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim();
+    return (el.getAttribute("aria-label") || text ||
+      el.getAttribute("placeholder") || el.getAttribute("title") ||
+      el.getAttribute("name") || "").slice(0, 160);
+  };
+  const nodes = Array.from(document.querySelectorAll(
+    "a,button,input:not([type=file]):not([type=password]),textarea,select,[role=button]"
+  )).filter(visible).slice(0, 80);
+  const elements = nodes.map((el, index) => {
+    const id = "v" + (index + 1);
+    el.setAttribute("data-vice-element-id", id);
+    const tag = el.tagName.toLowerCase();
+    const type = (el.getAttribute("type") || "").toLowerCase();
+    const name = el.getAttribute("name") || "";
+    const label = labelOf(el);
+    const href = tag === "a" ? (el.href || "") : "";
+    const risky = /password|passcode|otp|secret|token|payment|checkout|purchase|buy now|delete|remove|unsubscribe|sign in|log in|register|account|transfer|withdraw|bank|card|cvv|confirm|submit|save|update|edit|change|proceed|continue|accept|agree|authorize|enable|upload|download|subscribe|send message/i.test(label + " " + name);
+    const sensitive = /password|pass|secret|token|auth|otp|code|email|e-mail|phone|mobile|card|cvv|cvc|ssn|bank|account|address|payment|user.?name/i.test(label + " " + name);
+    const safeButton = /^(menu|search|show more|show less|expand|collapse|next|previous|prev|filter|sort|refresh|open menu|close menu|view details|play|pause|tab|tabs)$/i.test(label.trim());
+    const searchHost = /(^|\.)(google\.[a-z.]+|youtube\.com|bing\.com|duckduckgo\.com)$/.test(location.hostname);
+    const form = el.closest("form");
+    let action = null;
+    try { action = form ? new URL(form.getAttribute("action") || location.href, location.href) : null; } catch (_) {}
+    const typeAllowed = !risky && !sensitive && !el.disabled && !el.readOnly &&
+      ((tag === "input" && ["text", "search"].includes(type)) || tag === "textarea");
+    const searchAllowed = typeAllowed && tag === "input" && searchHost &&
+      ["q", "query", "search_query"].includes(name.toLowerCase()) && form &&
+      (form.method || "get").toLowerCase() === "get" && action && action.origin === location.origin;
+    const targetBlank = tag === "a" && (el.target === "_blank" || el.hasAttribute("download"));
+    const clickAllowed = !risky && !targetBlank && !el.disabled &&
+      ((tag === "a" && /^https?:/i.test(href)) ||
+       ((tag === "button" || el.getAttribute("role") === "button") &&
+        type === "button" && safeButton));
+    return {id, tag, type, label, name: name.slice(0, 80), href: href.slice(0, 500),
+      click_allowed: !!clickAllowed, type_allowed: !!typeAllowed,
+      search_allowed: !!searchAllowed, disabled: !!el.disabled};
+  });
+  return {url: location.href, title: document.title.slice(0, 300),
+    text: (document.body?.innerText || "").slice(0, 12000), elements};
+}
+
+function actOnPage(action, params) {
+  const el = document.querySelector('[data-vice-element-id="' + CSS.escape(String(params.elementId || "")) + '"]');
+  if (action !== "inspect" && !el) throw new Error("The selected page element is no longer present. Inspect again.");
+  if (action === "click") {
+    const desc = inspectPage().elements.find(item => item.id === params.elementId);
+    if (!desc || !desc.click_allowed || desc.label !== params.expectedLabel || desc.href !== params.expectedHref)
+      throw new Error("The live element no longer matches the inspected safe element.");
+    el.click();
+    return {clicked: true, href: desc.href};
+  }
+  if (action === "type" || action === "search") {
+    const desc = inspectPage().elements.find(item => item.id === params.elementId);
+    const allowed = action === "search" ? desc?.search_allowed : desc?.type_allowed;
+    if (!allowed || desc.label !== params.expectedLabel) throw new Error("The field is sensitive or no longer matches inspection.");
+    el.focus();
+    el.value = String(params.text || "");
+    el.dispatchEvent(new Event("input", {bubbles: true}));
+    el.dispatchEvent(new Event("change", {bubbles: true}));
+    if (action === "search") {
+      const form = el.closest("form");
+      const target = new URL(form.getAttribute("action") || location.href, location.href);
+      if (target.origin !== location.origin || (form.method || "get").toLowerCase() !== "get")
+        throw new Error("Only same-origin GET search forms may be submitted.");
+      form.requestSubmit();
+    }
+    return {entered: true, submitted: action === "search"};
+  }
+  return inspectPage();
+}
+
+async function waitForTab(tabId, timeout = 15000) {
+  const existing = await chrome.tabs.get(tabId);
+  if (existing.status === "complete") return existing;
+  return await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      chrome.tabs.onUpdated.removeListener(listener);
+      reject(new Error("Timed out waiting for the browser tab to finish loading."));
+    }, timeout);
+    const listener = (updatedId, info, tab) => {
+      if (updatedId === tabId && info.status === "complete") {
+        clearTimeout(timer);
+        chrome.tabs.onUpdated.removeListener(listener);
+        resolve(tab);
+      }
+    };
+    chrome.tabs.onUpdated.addListener(listener);
+  });
+}
+
+async function runCommand(command) {
+  const p = command.params || {};
+  switch (command.operation) {
+    case "tabs.list": {
+      const tabs = await chrome.tabs.query({});
+      return {tabs: tabs.map(t => ({id: t.id, title: (t.title || "").slice(0, 200),
+        url: (t.url || "").slice(0, 1000), active: !!t.active, windowId: t.windowId,
+        status: t.status}))};
+    }
+    case "tabs.create": {
+      const tab = await chrome.tabs.create({url: p.url || "about:blank", active: p.active !== false});
+      if (p.url) await waitForTab(tab.id);
+      return {tabId: tab.id, url: tab.url || p.url || "about:blank", title: tab.title || ""};
+    }
+    case "tabs.activate": {
+      const tab = await chrome.tabs.get(Number(p.tabId));
+      await chrome.tabs.update(tab.id, {active: true});
+      await chrome.windows.update(tab.windowId, {focused: true});
+      return {tabId: tab.id, url: tab.url || "", activated: true};
+    }
+    case "tabs.close":
+      await chrome.tabs.remove(Number(p.tabId));
+      return {tabId: Number(p.tabId), closed: true};
+    case "tabs.navigate": {
+      const url = String(p.url || "");
+      if (!/^https?:\/\//i.test(url)) throw new Error("Only HTTP and HTTPS navigation is supported.");
+      const tabId = Number(p.tabId);
+      await chrome.tabs.update(tabId, {url});
+      const tab = await waitForTab(tabId);
+      return {tabId, url: tab.url || "", title: tab.title || "", status: "complete"};
+    }
+    case "page.inspect": {
+      const tabId = Number(p.tabId);
+      const [result] = await chrome.scripting.executeScript({target: {tabId}, func: inspectPage});
+      return result.result;
+    }
+    case "page.click":
+    case "page.type":
+    case "page.search": {
+      const tabId = Number(p.tabId);
+      const action = command.operation.split(".")[1];
+      const [result] = await chrome.scripting.executeScript({
+        target: {tabId}, func: actOnPage, args: [action, p]
+      });
+      if (action === "click" && result.result?.href) {
+        try { await waitForTab(tabId, 5000); } catch (_) {}
+      }
+      if (action === "search") await waitForTab(tabId);
+      return {tabId, ...(result.result || {})};
+    }
+    case "page.history": {
+      const tabId = Number(p.tabId);
+      if (p.direction === "back") await chrome.tabs.goBack(tabId);
+      else if (p.direction === "forward") await chrome.tabs.goForward(tabId);
+      else if (p.direction === "reload") await chrome.tabs.reload(tabId);
+      else throw new Error("Unsupported history action.");
+      const tab = await waitForTab(tabId);
+      return {tabId, url: tab.url || "", title: tab.title || "", destination_verified: true};
+    }
+    default:
+      throw new Error("Unsupported VICE browser command.");
+  }
+}
+
+async function poll() {
+  if (polling) return;
+  polling = true;
+  try {
+    while (true) {
+      const cfg = await settings();
+      if (!cfg.enabled || !cfg.token) break;
+      await bridgeFetch("/v1/heartbeat", {method: "POST", body: "{}"});
+      const command = await bridgeFetch("/v1/next");
+      if (!command) continue;
+      let result;
+      try { result = await runCommand(command); }
+      catch (error) { result = {error: String(error?.message || error).slice(0, 500)}; }
+      await bridgeFetch("/v1/result", {method: "POST", body: JSON.stringify({id: command.id, result})});
+    }
+  } catch (error) {
+    console.warn("VICE browser bridge:", error);
+  } finally {
+    polling = false;
+  }
+}
+
+chrome.runtime.onStartup.addListener(() => poll());
+chrome.runtime.onInstalled.addListener(() => poll());
+chrome.storage.onChanged.addListener(() => poll());
+poll();
