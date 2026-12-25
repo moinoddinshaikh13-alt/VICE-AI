@@ -145,8 +145,16 @@ class BrowserBridgeBrowser:
             if focused_id != self._active_tab_id or focused_url != self._current_url:
                 self._inventory.clear()
             self._active_tab_id = focused_id
-            self._current_url = focused_url
             self._active_restricted = bool(focused.get("restricted"))
+            if focused_url.startswith(("http://", "https://")):
+                try:
+                    self._current_url = validate_public_url(focused_url)
+                except Exception:
+                    self._current_url = ""
+                    self._active_restricted = True
+            else:
+                self._current_url = ""
+                self._active_restricted = True
         else:
             self._active_tab_id = None
             self._current_url = ""
