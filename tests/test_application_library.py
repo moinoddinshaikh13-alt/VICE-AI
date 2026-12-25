@@ -251,6 +251,55 @@ class ApplicationLibraryTests(unittest.TestCase):
         self.assertIn("self.broker.add_application_alias", source)
         self.assertIn("self.broker.remove_application_alias", source)
 
+    def test_verified_minimize_updates_last_app_and_recent_window_state(self):
+        from types import SimpleNamespace
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        app = {
+            "name": "Google Chrome", "title": "Google Chrome",
+            "hwnd": 101, "pid": 202, "verified": True,
+        }
+        state = {"last_app": app, "previous_app": None, "recent_windows": [app]}
+        saved = {}
+        broker._load_action_state = lambda _conversation_id: state
+        broker._save_action_state = lambda _conversation_id, updates: saved.update(updates) or True
+        proposal = SimpleNamespace(
+            target="Google Chrome",
+            parameters=("minimize", "Google Chrome", "101", "202", "", ""),
+        )
+        self.assertTrue(broker._persist_verified_action_result(
+            7, "window_action", proposal, "Window action 'minimize' verified for: Google Chrome",
+        ))
+        self.assertEqual(saved["last_app"]["last_window_action"], "minimize")
+        self.assertEqual(saved["recent_windows"][-1]["hwnd"], 101)
+
+    def test_verified_close_removes_closed_window_and_restores_recent_fallback(self):
+        from types import SimpleNamespace
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        chrome = {
+            "name": "Google Chrome", "title": "Google Chrome",
+            "hwnd": 101, "pid": 202, "verified": True,
+        }
+        edge = {
+            "name": "Microsoft Edge", "title": "Microsoft Edge",
+            "hwnd": 303, "pid": 404, "verified": True,
+        }
+        state = {"last_app": chrome, "previous_app": None, "recent_windows": [edge, chrome]}
+        saved = {}
+        broker._load_action_state = lambda _conversation_id: state
+        broker._save_action_state = lambda _conversation_id, updates: saved.update(updates) or True
+        proposal = SimpleNamespace(
+            target="Google Chrome",
+            parameters=("close", "Google Chrome", "101", "202", "", ""),
+        )
+        self.assertTrue(broker._persist_verified_action_result(
+            7, "window_action", proposal, "Window close verified for: Google Chrome",
+        ))
+        self.assertEqual(saved["last_app"]["name"], "Microsoft Edge")
+        self.assertEqual(
+            [(item["hwnd"], item["pid"]) for item in saved["recent_windows"]],
+            [(303, 404)],
+        )
+
     def test_rescan_forces_a_fresh_application_inventory(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         with patch("vice.supplied_ui.vice_backend.discover_application_records", return_value=[{"id": "Example App", "name": "Example App", "cmd": ["C:/Apps/Example.exe"]}]) as scan:
