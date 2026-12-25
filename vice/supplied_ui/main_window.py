@@ -580,17 +580,6 @@ SIDEBAR_ICON_SVGS = {
       <path d="M16.4 15.2h1.2a3.2 3.2 0 0 0 3.2-3.2v-.4" fill="none" stroke="__PRIMARY__" stroke-width="1.2" opacity=".75" stroke-linecap="round"/>
       <path d="m17.4 17.3 2.4 1.5v-2" fill="__PRIMARY__" opacity=".5"/>
     </svg>""",
-    "applications": """<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
-      <rect x="2.5" y="2.5" width="8" height="8" rx="2" fill="__PRIMARY__" opacity=".28"/>
-      <rect x="13.5" y="2.5" width="8" height="8" rx="2" fill="__PRIMARY__" opacity=".48"/>
-      <rect x="2.5" y="13.5" width="8" height="8" rx="2" fill="__PRIMARY__" opacity=".48"/>
-      <rect x="13.5" y="13.5" width="8" height="8" rx="2" fill="__PRIMARY__" opacity=".28"/>
-      <rect x="3" y="3" width="7" height="7" rx="1.7" fill="none" stroke="__PRIMARY__" stroke-width="1.15"/>
-      <rect x="14" y="3" width="7" height="7" rx="1.7" fill="none" stroke="__PRIMARY__" stroke-width="1.15"/>
-      <rect x="3" y="14" width="7" height="7" rx="1.7" fill="none" stroke="__PRIMARY__" stroke-width="1.15"/>
-      <rect x="14" y="14" width="7" height="7" rx="1.7" fill="none" stroke="__PRIMARY__" stroke-width="1.15"/>
-      <path d="M5 5h3M16 5h3M5 16h3M16 16h3" stroke="#FFFFFF" stroke-width=".7" opacity=".5" stroke-linecap="round"/>
-    </svg>""",
     "connectors": """<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
       <path d="m7 7 10 10M17 7 7 17" stroke="__PRIMARY__" stroke-width="3.2" opacity=".22" stroke-linecap="round"/>
       <path d="m7 7 10 10M17 7 7 17" stroke="__PRIMARY__" stroke-width="1.35" stroke-linecap="round"/>
@@ -1025,8 +1014,6 @@ class ViceMainWindow(QMainWindow):
         self._active_task_cancel_event = None
         self._background_workers = {}
         self._apps_inventory = []
-        self._apps_icon_provider = QFileIconProvider()
-        self._apps_icon_cache = {}
         self._gaming_transition_pending = False
         self._gaming_shutdown_requested = False
         self._gaming_transition_checkpoint = None
@@ -9293,23 +9280,6 @@ class ViceMainWindow(QMainWindow):
         if not self._start_background_job("apps", lambda: self.broker.discover_apps(refresh=True)):
             self.apps_rescan_btn.setEnabled(True)
 
-    def _application_icon(self, application):
-        from .application_library import application_icon_source, application_launch_identity
-        source = application_icon_source(application)
-        cache_key = source or application_launch_identity(application)
-        if cache_key in self._apps_icon_cache:
-            return self._apps_icon_cache[cache_key]
-        icon = QIcon()
-        if source:
-            if source.casefold().endswith((".exe", ".lnk")):
-                icon = self._apps_icon_provider.icon(QFileInfo(source))
-            else:
-                icon = QIcon(source)
-        if icon.isNull():
-            icon = self.style().standardIcon(QStyle.StandardPixmap.SP_ComputerIcon)
-        self._apps_icon_cache[cache_key] = icon
-        return icon
-
     def _show_app_context_menu(self, position):
         item = self.apps_list.itemAt(position)
         if item is None:
@@ -9368,7 +9338,7 @@ class ViceMainWindow(QMainWindow):
         for application in entries:
             name = str(application.get("name") or application.get("id") or "Application")
             category = str(application.get("category") or "Installed application")
-            item = QListWidgetItem(self._application_icon(application), name)
+            item = QListWidgetItem(name)
             item.setData(Qt.ItemDataRole.UserRole, application.get("id"))
             item.setData(Qt.ItemDataRole.UserRole + 1, application.get("cmd"))
             item.setData(Qt.ItemDataRole.UserRole + 2, name)
