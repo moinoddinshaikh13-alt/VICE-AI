@@ -91,6 +91,24 @@ class ApplicationResolverTests(unittest.TestCase):
         self.assertEqual(result.status, "matched")
         self.assertEqual(result.application["name"], "EA SPORTS FC 26")
 
+    def test_publisher_metadata_is_never_treated_as_an_application_name(self):
+        inventory = [
+            {"name": "Calculator", "cmd": ["calc.exe"], "publisher": "Microsoft Store", "source": "packaged_app"},
+            {"name": "Camera", "cmd": ["explorer.exe", "shell:AppsFolder\\Microsoft.Camera!App"], "publisher": "Microsoft Store", "source": "packaged_app"},
+            {"name": "ChatGPT", "cmd": ["explorer.exe", "shell:AppsFolder\\OpenAI.ChatGPT!App"], "publisher": "Microsoft Store", "source": "packaged_app"},
+        ]
+        result = resolve_application("Microsoft Store", inventory, aliases={})
+        self.assertEqual(result.status, "not_found")
+        self.assertEqual(rank_application_entries("Microsoft Store", inventory, aliases={}), [])
+
+    def test_executable_and_package_metadata_are_not_fuzzy_application_aliases(self):
+        inventory = [
+            {"name": "Calculator", "cmd": ["calc.exe"], "package_id": "Microsoft.WindowsCalculator!App"},
+            {"name": "Camera", "cmd": ["camera.exe"], "package_id": "Microsoft.WindowsCamera!App"},
+        ]
+        self.assertEqual(resolve_application("WindowsCalculator", inventory, aliases={}).status, "not_found")
+        self.assertEqual(resolve_application("camera.exe", inventory, aliases={}).status, "not_found")
+
     def test_publisher_version_and_package_metadata_are_preserved(self):
         records = build_application_records(
             {"Example Store App": ["explorer.exe", r"shell:AppsFolder\Publisher.Example!Main"]},
