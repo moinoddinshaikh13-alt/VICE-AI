@@ -4,6 +4,7 @@ from __future__ import annotations
 from urllib.parse import parse_qsl, urlparse
 import re
 import threading
+import time
 
 from .browser import validate_public_url
 from .browser_bridge import BrowserBridgeServer
@@ -161,6 +162,17 @@ class BrowserBridgeBrowser:
             "bridge_port": self.bridge.port,
             "setup_token": self.bridge.token,
         }
+
+    def wait_for_connection(self, timeout=20):
+        """Wait briefly for the extension in the user's default browser to connect."""
+        self._assert_owner()
+        deadline = time.monotonic() + max(1.0, min(45.0, float(timeout)))
+        while time.monotonic() < deadline:
+            self._check_cancelled()
+            if self.bridge.status().get("connected"):
+                return True
+            time.sleep(0.25)
+        return False
 
     @staticmethod
     def _validate_navigation_url(url):
