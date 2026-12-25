@@ -292,14 +292,15 @@ class BrowserWorkflowIntegrationTests(unittest.TestCase):
         try:
             disconnected = service.propose_close()
             self.assertFalse(disconnected["status"]["bridge_connected"])
-            self.assertIsNone(service.browser)
+            self.assertIsNotNone(service.browser)
+            self.assertFalse(service.status()["bridge_connected"])
 
             replacement = FakeBrowser()
             with patch(
                 "vice.supplied_ui.browser_ui_service.BrowserBridgeBrowser",
                 return_value=replacement,
             ):
-                reconnected = service.status()
+                reconnected = service.reconnect()
             self.assertTrue(reconnected["bridge_connected"])
             self.assertIs(service.browser, replacement)
         finally:
