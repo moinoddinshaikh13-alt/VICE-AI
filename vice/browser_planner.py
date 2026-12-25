@@ -106,6 +106,12 @@ def is_browser_workflow_request(request, *, browser_open=False):
         r"\b(?:google|youtube|gmail|maps|github|bing|duckduckgo)\b", text, re.I
     ):
         return True
+    if browser_open and re.search(
+        r"\b(?:close\s+(?:these|those|the|all|current|last)?\s*tabs?|"
+        r"close\s+tab\s+\d+|(?:switch|go|move)\s+to\s+(?:the\s+)?(?:first|second|third|fourth|fifth|\d+)(?:\s+tab)?|"
+        r"open\s+(?:a\s+)?new\s+tab)\b", text, re.I
+    ):
+        return True
     return bool(browser_open and re.match(
         r"^\s*(?:please\s+)?(?:search\b|click\b|type\b|fill\b|enter\b|"
         r"open\s+(?:the\s+)?(?:(?:first|second|third|fourth|fifth|\d+(?:st|nd|rd|th)?)\s+result|result\s+\d+)\b|"
