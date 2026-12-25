@@ -217,7 +217,7 @@ _UNSAFE_REGISTERED_APP_PATTERN = re.compile(
 
 _UNSAFE_APP_LABEL_PATTERN = re.compile(
     r"\b(?:uninstall(?:er)?|unins\d*|uninst|remove|repair|setup|"
-    r"install(?:er)?|update(?:r)?|maintenance(?:tool)?|redistributable|redist)\b",
+    r"install(?:er)?|update(?:r)?|maintenance(?:tool)?|redistributables?|redists?)\b",
     re.I,
 )
 
