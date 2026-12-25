@@ -212,7 +212,7 @@ class BrowserBridgeServer:
             return False
         now = monotonic()
         with self._lock:
-            connected = bool(self._last_heartbeat and now - self._last_heartbeat < 15)
+            connected = bool(self._last_heartbeat and now - self._last_heartbeat < 45)
             if connected and self._active_client_id != client_id:
                 return False
             self._active_client_id = client_id
@@ -228,12 +228,12 @@ class BrowserBridgeServer:
             return bool(
                 client_id == self._active_client_id
                 and self._last_heartbeat
-                and monotonic() - self._last_heartbeat < 15
+                and monotonic() - self._last_heartbeat < 45
             )
 
     def status(self):
         with self._lock:
-            connected = bool(self._last_heartbeat and monotonic() - self._last_heartbeat < 15)
+            connected = bool(self._last_heartbeat and monotonic() - self._last_heartbeat < 45)
             browser = self._active_browser if connected else ""
         return {"connected": connected, "browser": browser, "port": self.port}
 
