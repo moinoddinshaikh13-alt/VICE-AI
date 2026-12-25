@@ -2,7 +2,14 @@ const DEFAULT_BRIDGE = "http://127.0.0.1:47831";
 let polling = false;
 
 async function settings() {
-  return await chrome.storage.local.get({bridgeUrl: DEFAULT_BRIDGE, token: "", enabled: false});
+  const cfg = await chrome.storage.local.get({
+    bridgeUrl: DEFAULT_BRIDGE, token: "", enabled: false, clientId: ""
+  });
+  if (!cfg.clientId) {
+    cfg.clientId = crypto.randomUUID();
+    await chrome.storage.local.set({clientId: cfg.clientId});
+  }
+  return cfg;
 }
 
 function sanitizeUrl(raw) {
@@ -25,6 +32,8 @@ async function bridgeFetch(path, options = {}) {
     headers: {
       "Authorization": "Bearer " + cfg.token,
       "Content-Type": "application/json",
+      "X-VICE-Client": cfg.clientId,
+      "X-VICE-Browser": navigator.userAgent.includes("Edg/") ? "Edge" : "Chrome",
       ...(options.headers || {})
     },
     cache: "no-store"
