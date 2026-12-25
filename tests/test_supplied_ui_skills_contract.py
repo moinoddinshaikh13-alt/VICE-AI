@@ -101,7 +101,7 @@ class SuppliedUISkillsIntegrationContractTests(unittest.TestCase):
             "browser_scroll_up_btn", "browser_scroll_down_btn",
             "browser_wait_btn", "browser_tab_key_btn",
         ):
-            self.assertIn(control, source)
+            self.assertIn(control, ui)
         self.assertIn("optional_host_permissions", self.read("browser-extension/manifest.json"))
         extension = self.read("browser-extension/service_worker.js")
         self.assertIn("lastFocusedWindow: true", extension)
