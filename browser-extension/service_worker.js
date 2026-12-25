@@ -95,6 +95,10 @@ function inspectPage() {
     const editable = el.isContentEditable || el.getAttribute("role") === "textbox";
     const typeAllowed = !risky && !sensitive && !el.disabled && !el.readOnly &&
       ((tag === "input" && ["text", "search"].includes(type)) || tag === "textarea" || editable);
+    const sensitiveTypeAllowed = sensitive && !el.disabled && !el.readOnly &&
+      tag === "input" && ["email", "tel", "text"].includes(type) &&
+      /email|e-mail|phone|mobile|telephone|address|first.?name|last.?name|full.?name/i.test(label + " " + name) &&
+      !/password|otp|secret|token|card|cvv|bank|account|ssn|payment/i.test(label + " " + name);
     const searchAllowed = typeAllowed && tag === "input" && searchHost &&
       ["q", "query", "search_query"].includes(name.toLowerCase()) && form &&
       (form.method || "get").toLowerCase() === "get" && action && action.origin === location.origin;
@@ -120,7 +124,8 @@ function inspectPage() {
     return {id, tag, type, role: (el.getAttribute("role") || "").slice(0, 40),
       label, name: name.slice(0, 80), href: href.slice(0, 500),
       click_allowed: !!clickAllowed, requires_approval: requiresApproval,
-      type_allowed: !!typeAllowed, search_allowed: !!searchAllowed,
+      type_allowed: !!typeAllowed, sensitive_type_allowed: !!sensitiveTypeAllowed,
+      search_allowed: !!searchAllowed,
       select_allowed: !!selectAllowed, toggle_allowed: !!toggleAllowed,
       checked: toggleAllowed ? (typeof el.checked === "boolean" ? !!el.checked : el.getAttribute("aria-checked") === "true") : false,
       editable, options, disabled: !!el.disabled};
@@ -192,6 +197,10 @@ function actOnPage(action, params) {
   const editable = el.isContentEditable || role === "textbox";
   const typeAllowed = !risky && !sensitive && !el.disabled && !el.readOnly &&
     ((tag === "input" && ["text", "search"].includes(type)) || tag === "textarea" || editable);
+  const sensitiveTypeAllowed = sensitive && !el.disabled && !el.readOnly &&
+    tag === "input" && ["email", "tel", "text"].includes(type) &&
+    /email|e-mail|phone|mobile|telephone|address|first.?name|last.?name|full.?name/i.test(label + " " + name) &&
+    !/password|otp|secret|token|card|cvv|bank|account|ssn|payment/i.test(label + " " + name);
   const searchAllowed = typeAllowed && tag === "input" && searchHost &&
     ["q", "query", "search_query"].includes(name.toLowerCase()) && form &&
     (form.method || "get").toLowerCase() === "get" && formAction && formAction.origin === location.origin;
@@ -208,8 +217,9 @@ function actOnPage(action, params) {
     el.click();
     return {clicked: true, href};
   }
-  if (action === "type" || action === "search") {
-    const allowed = action === "search" ? searchAllowed : typeAllowed;
+  if (action === "type" || action === "type_sensitive" || action === "search") {
+    const allowed = action === "search" ? searchAllowed :
+      action === "type_sensitive" ? sensitiveTypeAllowed : typeAllowed;
     if (!allowed) throw new Error("The field is sensitive or no longer matches inspection.");
     el.focus();
     if (el.isContentEditable || el.getAttribute("role") === "textbox") {
@@ -225,7 +235,8 @@ function actOnPage(action, params) {
         throw new Error("Only same-origin GET search forms may be submitted.");
       form.requestSubmit();
     }
-    return {entered: true, submitted: action === "search"};
+    return {entered: true, sensitive_field: action === "type_sensitive",
+      submitted: action === "search"};
   }
   if (action === "select") {
     const fresh = inspectPage().elements.find(item => item.id === params.elementId);
@@ -365,6 +376,7 @@ async function runCommand(command) {
     }
     case "page.click":
     case "page.type":
+    case "page.type_sensitive":
     case "page.search": {
       const tabId = Number(p.tabId);
       const action = command.operation.split(".")[1];
