@@ -630,6 +630,24 @@ class BrowserWorkflowIntegrationTests(unittest.TestCase):
         finally:
             service.shutdown()
 
+    def test_sensitive_contact_entry_cannot_reuse_values_from_prior_messages(self):
+        client = FakePlannerClient([
+            {"operation": "type_sensitive", "target": "", "element_id": "v5",
+             "text": "user@example.com", "explanation": "Reuse the previously supplied email."},
+        ])
+        service = BrowserWorkspaceService(planner_client=client)
+        service.browser = FakeBrowser()
+        service.browser.navigate("https://example.com/form")
+        service.browser.elements = [{
+            "id": "v5", "label": "Email address", "tag": "input",
+            "type": "email", "sensitive_type_allowed": True,
+        }]
+        try:
+            with self.assertRaisesRegex(PermissionError, "verbatim in the current user request"):
+                service.run_workflow("Fill the email field with the address I gave you earlier")
+        finally:
+            service.shutdown()
+
     def test_sensitive_contact_entry_pauses_then_resumes_after_approval(self):
         client = FakePlannerClient([
             {"operation": "type_sensitive", "target": "", "element_id": "v5",
