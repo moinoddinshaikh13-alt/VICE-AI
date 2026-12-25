@@ -14,6 +14,12 @@
   "max_search_results": 50,
   "vosk_model_path": "models/vosk-model-small-en-us-0.15",
   "wake_word_model_path": "",
+  "wake_word_engine": "sherpa",
+  "wake_word_candidate_model_path": "",
+  "wake_word_openwakeword_melspec_path": "",
+  "wake_word_openwakeword_embedding_path": "",
+  "wake_word_candidate_threshold": null,
+  "wake_word_candidate_patience": 2,
   "voice_max_capture_seconds": 30,
   "voice_silence_seconds": 0.85,
   "voice_start_timeout_seconds": 8,
@@ -61,6 +67,6 @@
   "workflow_scheduler_enabled": false,
   "workflow_scheduler_paused": false,
   "workflow_scheduler_background_enabled": false,
-  "config_schema_version": 5,
+  "config_schema_version": 6,
   "system_prompt_schema_version": 1
 }
