@@ -22,7 +22,7 @@ both browser instances must not poll the same VICE command queue concurrently.
 
 ## What the extension can access
 
-The extension controls the active tab in the last-focused Chrome/Edge window; it does not guess between active tabs in other windows. Tab titles and visible page metadata are redacted for common private webmail sites. The extension requests tabs, scripting, storage and alarms permissions. HTTP/HTTPS
+The extension controls the active tab in the last-focused Chrome/Edge window; it does not guess between active tabs in other windows. Tab titles and visible page metadata are redacted for common private webmail sites. The extension requests tabs, windows, scripting, storage and alarms permissions. The windows permission is used only to focus the selected tab's browser window when you explicitly switch tabs. HTTP/HTTPS
 website access is an optional permission requested only after you enable the
 connection and press Save in the extension options. Chrome/Edge displays the
 website-access permission prompt; if you deny it, VICE stays disconnected.
