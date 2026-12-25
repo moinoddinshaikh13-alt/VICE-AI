@@ -61,7 +61,8 @@ function inspectPage() {
     const text = ["input", "textarea", "select"].includes(tag) ? "" :
       (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim();
     const associated = el.labels ? Array.from(el.labels).map(item => item.innerText || item.textContent || "").join(" ") : "";
-    return (el.getAttribute("aria-label") || associated || text ||
+    const value = tag === "input" && ["button", "submit"].includes((el.getAttribute("type") || "").toLowerCase()) ? el.value : "";
+    return (el.getAttribute("aria-label") || associated || text || value ||
       el.getAttribute("placeholder") || el.getAttribute("title") ||
       el.getAttribute("name") || "").replace(/\s+/g, " ").trim().slice(0, 160);
   };
@@ -101,7 +102,7 @@ function inspectPage() {
         /token|auth|code|password|secret|session|state|key|credential|email|phone|mobile|address|username|account/i.test(key));
     } catch (_) {}
     const href = sensitiveHref ? "" : rawHref;
-    const risky = /password|passcode|otp|secret|token|payment|checkout|purchase|buy now|delete|remove|unsubscribe|sign in|log in|register|account|transfer|withdraw|bank|card|cvv|confirm|submit|save|update|edit|change|proceed|continue|accept|agree|authorize|enable|upload|download|subscribe|send message|post|publish|follow|unfollow|like|share|comment|invite|block|report|connect|disconnect|revoke/i.test(label + " " + name);
+    const risky = /password|passcode|otp|secret|token|payment|checkout|purchase|buy now|delete|remove|unsubscribe|sign in|log in|register|account|transfer|withdraw|bank|card|cvv|confirm|submit|save|update|edit|change|proceed|continue|accept|agree|authorize|enable|upload|download|subscribe|send message|post|publish|follow|unfollow|like|share|comment|invite|block|report|connect|disconnect|revoke|subscription|membership|plan|renewal/i.test(label + " " + name);
     const sensitive = /password|pass|secret|token|auth|otp|code|email|e-mail|phone|mobile|card|cvv|cvc|ssn|bank|account|address|payment|user.?name/i.test(label + " " + name);
     const safeButton = /^(menu|search|show more|show less|expand|collapse|next|previous|prev|filter|sort|refresh|open menu|close menu|view details|play(?:\s+video)?(?:\s+\([^)]+\))?|pause(?:\s+video)?(?:\s+\([^)]+\))?|your location|current location|tab|tabs)$/i.test(label.trim());
     const searchHost = /(^|\.)(google\.[a-z.]+|youtube\.com|bing\.com|duckduckgo\.com)$/.test(location.hostname);
@@ -125,7 +126,7 @@ function inspectPage() {
       (tag === "input" && ["button", "submit"].includes(type));
     const clickAllowed = !sensitiveHref && !targetBlank && !el.disabled &&
       ((tag === "a" && /^https?:/i.test(href)) || isButton);
-    const selectAllowed = tag === "select" && !risky && !sensitive && !el.disabled;
+    const selectAllowed = tag === "select" && !sensitive && !el.disabled;
     const submitControl = (tag === "button" && type === "submit") ||
       (tag === "input" && type === "submit");
     const formMethod = form ? (form.method || "get").toLowerCase() : "";
@@ -140,7 +141,7 @@ function inspectPage() {
     const toggleAllowed = (
       (tag === "input" && ["checkbox", "radio"].includes(type)) ||
       ["checkbox", "radio", "switch"].includes(role)
-    ) && !risky && !sensitive && !el.disabled;
+    ) && !sensitive && !el.disabled;
     const requiresApproval = !!(risky || isButton || (tag === "a" && targetBlank));
     const options = selectAllowed ? Array.from(el.options).slice(0, 80).map(option => ({
       label: (option.label || option.textContent || "").replace(/\s+/g, " ").trim().slice(0, 120),
@@ -205,7 +206,8 @@ function actOnPage(action, params) {
   const text = ["input", "textarea", "select"].includes(tag) ? "" :
     (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim();
   const associated = el.labels ? Array.from(el.labels).map(item => item.innerText || item.textContent || "").join(" ") : "";
-  const label = (el.getAttribute("aria-label") || associated || text ||
+  const valueLabel = tag === "input" && ["button", "submit"].includes(type) ? el.value : "";
+  const label = (el.getAttribute("aria-label") || associated || text || valueLabel ||
     el.getAttribute("placeholder") || el.getAttribute("title") ||
     name || "").replace(/\s+/g, " ").trim().slice(0, 160);
   const rawHref = tag === "a" ? (el.href || "") : "";
@@ -216,7 +218,7 @@ function actOnPage(action, params) {
       /token|auth|code|password|secret|session|state|key|credential|email|phone|mobile|address|username|account/i.test(key));
   } catch (_) {}
   const href = sensitiveHref ? "" : rawHref;
-  const risky = /password|passcode|otp|secret|token|payment|checkout|purchase|buy now|delete|remove|unsubscribe|sign in|log in|register|account|transfer|withdraw|bank|card|cvv|confirm|submit|save|update|edit|change|proceed|continue|accept|agree|authorize|enable|upload|download|subscribe|send message|post|publish|follow|unfollow|like|share|comment|invite|block|report|connect|disconnect|revoke/i.test(label + " " + name);
+  const risky = /password|passcode|otp|secret|token|payment|checkout|purchase|buy now|delete|remove|unsubscribe|sign in|log in|register|account|transfer|withdraw|bank|card|cvv|confirm|submit|save|update|edit|change|proceed|continue|accept|agree|authorize|enable|upload|download|subscribe|send message|post|publish|follow|unfollow|like|share|comment|invite|block|report|connect|disconnect|revoke|subscription|membership|plan|renewal/i.test(label + " " + name);
   const sensitive = /password|pass|secret|token|auth|otp|code|email|e-mail|phone|mobile|card|cvv|cvc|ssn|bank|account|address|payment|user.?name/i.test(label + " " + name);
   const safeButton = /^(menu|search|show more|show less|expand|collapse|next|previous|prev|filter|sort|refresh|open menu|close menu|view details|play(?:\s+video)?(?:\s+\([^)]+\))?|pause(?:\s+video)?(?:\s+\([^)]+\))?|your location|current location|tab|tabs)$/i.test(label.trim());
   const searchHost = /(^|\.)(google\.[a-z.]+|youtube\.com|bing\.com|duckduckgo\.com)$/.test(location.hostname);
