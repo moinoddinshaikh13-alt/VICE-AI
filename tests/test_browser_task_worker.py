@@ -3,6 +3,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
 from vice.supplied_ui.browser_ui_service import BrowserTaskWorker
@@ -32,7 +33,7 @@ class BrowserTaskWorkerLifecycleTests(unittest.TestCase):
                 observations["shutdown_thread"] = threading.get_ident()
 
         worker = BrowserTaskWorker()
-        worker.completed.connect(lambda *_args: completed.set())
+        worker.completed.connect(lambda *_args: completed.set(), Qt.ConnectionType.DirectConnection)
         try:
             with patch(
                 "vice.supplied_ui.browser_ui_service.BrowserWorkspaceService",
@@ -71,7 +72,7 @@ class BrowserTaskWorkerLifecycleTests(unittest.TestCase):
                 observations["shutdown"] = threading.get_ident()
 
         worker = BrowserTaskWorker()
-        worker.failed.connect(lambda *_args: failed.set())
+        worker.failed.connect(lambda *_args: failed.set(), Qt.ConnectionType.DirectConnection)
         try:
             with patch(
                 "vice.supplied_ui.browser_ui_service.BrowserWorkspaceService",
