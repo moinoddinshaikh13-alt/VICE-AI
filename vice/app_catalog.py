@@ -763,11 +763,35 @@ def discover_applications(refresh: bool = False, progress_callback=None) -> list
         ]
         return apply_saved_aliases(fresh)
 
+def _inventory_records(records=None) -> list[dict]:
+    if records is None:
+        return discover_applications()
+    if isinstance(records, dict):
+        if "name" in records and ("cmd" in records or "launch_targets" in records):
+            return [records]
+        values = []
+        for name, value in records.items():
+            if isinstance(value, dict):
+                item = dict(value)
+                item.setdefault("name", str(name))
+                values.append(item)
+            else:
+                command = list(value) if isinstance(value, (list, tuple)) else [str(value)]
+                values.append({"name": str(name), "cmd": command, "id": hashlib.sha256(normalize_name(name).encode("utf-8")).hexdigest()})
+        return values
+    if isinstance(records, (list, tuple)):
+        return [item for item in records if isinstance(item, dict)]
+    return []
+
 @dataclass(frozen=True)
 class CatalogResolution:
     status: str
     application: dict | None = None
     matches: tuple[dict, ...] = ()
+
+    @property
+    def candidate_names(self):
+        return tuple(str(item.get("name") or item.get("id") or "") for item in self.matches)
 
     @property
     def candidate_labels(self):
@@ -790,7 +814,7 @@ def resolve_application(query: str, records: list[dict] | None = None) -> Catalo
     needle = normalize_name(query)
     if not needle:
         return CatalogResolution("not_found")
-    inventory = records if records is not None else discover_applications()
+    inventory = _inventory_records(records)
     exact_names = [
         item for item in inventory
         if normalize_name(item.get("name")) == needle
@@ -833,7 +857,7 @@ def resolve_application(query: str, records: list[dict] | None = None) -> Catalo
     return CatalogResolution("ambiguous", matches=tuple(winners.values()))
 
 def resolve_application_identity(identity: str, records: list[dict] | None = None) -> CatalogResolution:
-    inventory = records if records is not None else discover_applications()
+    inventory = _inventory_records(records)
     for item in inventory:
         if str(item.get("id") or "") == str(identity or ""):
             return CatalogResolution("matched", item)
@@ -850,7 +874,7 @@ def resolve_application_choice(answer: str, pending: dict, records: list[dict] |
             return resolve_application_identity(identity, records)
     # Publisher is accepted only as a discriminator inside an already displayed
     # pending choice, never as a global application-search alias.
-    inventory = records if records is not None else discover_applications()
+    inventory = _inventory_records(records)
     candidates = []
     answer = normalize_name(text)
     for option in options:
