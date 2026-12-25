@@ -17,19 +17,18 @@ from typing import Any
 from vice.config import load_config, save_config_updates
 from vice import database
 from vice.ai import OllamaClient
-from vice.apps import discover_applications, discover_application_records, discover_installed_games, get_discovered_game_names, get_application_metadata
-from vice.application_resolver import (
-    add_application_alias as persist_application_alias,
-    build_application_records,
-    get_application_aliases,
-    remove_application_alias as remove_saved_application_alias,
-    resolve_application,
+from vice.apps import discover_installed_games
+from vice.application_resolver import resolve_application as resolve_game_application
+from vice.app_catalog import (
+    add_application_alias as add_catalog_alias,
+    discover_applications as discover_canonical_apps,
+    get_application_aliases as get_catalog_aliases,
+    normalize_name as normalize_catalog_name,
+    remove_application_alias as remove_catalog_alias,
+    resolve_application as resolve_catalog_application,
+    resolve_application_choice as resolve_catalog_choice,
+    resolve_application_identity as resolve_catalog_identity,
 )
-from .application_library import application_launch_identity
-
-
-def _stable_alias_identity(record, *, game=False):
-    return game_launch_identity(record) if game else application_launch_identity(record)
 from .game_library import game_launch_identity, merge_game_entries
 from vice.policy import PolicyBroker
 from vice.cancellation import EmergencyStopCoordinator
@@ -1013,112 +1012,102 @@ class WindowsActionBroker:
         return bool(self._save_action_state(conversation_id, updates))
 
     def discover_apps(self, refresh=False):
-        records = discover_application_records(refresh=bool(refresh))
-        game_names = get_discovered_game_names()
-        for record in records:
-            is_game = bool(
-                record.get("is_game")
-                or str(record.get("name") or "").casefold() in game_names
-            )
-            record["is_game"] = is_game
-            record["category"] = "Installed game" if is_game else "Installed application"
-            record["installed"] = True
-        return records
+        """Return the independent canonical app catalogue; games stay in Gaming Mode."""
+        return discover_canonical_apps(refresh=bool(refresh))
 
     def add_application_alias(self, name_or_id, alias, *, game=False, candidate_identity=""):
-        records = self.discover_games() if game else self.discover_apps()
-        if candidate_identity and not game:
-            from vice.application_resolver import resolve_application_identity
-            resolution = resolve_application_identity(candidate_identity, records)
-        else:
-            resolution = resolve_application(name_or_id, records)
+        if game:
+            records = self.discover_games()
+            resolution = resolve_game_application(name_or_id, records)
+            if resolution.status != "matched" or not resolution.application:
+                return False, "I couldn't find one unique installed game for that alias."
+            target = resolution.application
+            collision = resolve_game_application(alias, records)
+            if collision.status == "ambiguous":
+                return False, "That alias already matches multiple installed games."
+            if collision.status == "matched" and collision.application and game_launch_identity(collision.application) != game_launch_identity(target):
+                return False, "That alias already identifies a different installed game."
+            from vice.application_resolver import add_application_alias as save_game_alias
+            try:
+                save_game_alias(target, alias)
+            except (ValueError, OSError) as exc:
+                return False, str(exc)
+            return True, f"Saved '{str(alias).strip()}' as another name for {target.get('name') or target.get('id')}."
+        records = self.discover_apps()
+        resolution = resolve_catalog_identity(candidate_identity, records) if candidate_identity else resolve_catalog_application(name_or_id, records)
         if resolution.status != "matched" or not resolution.application:
             if resolution.status == "ambiguous":
-                return False, "That name matches multiple items: " + ", ".join(resolution.candidate_labels)
-            return False, "I couldn't find one unique installed item for that alias."
-        target = resolution.application
-        identity = _stable_alias_identity(target, game=game)
-        collision = resolve_application(alias, records)
-        if collision.status == "ambiguous":
-            return False, "That alias already matches multiple installed items; choose a more distinctive alias."
-        if collision.status == "matched" and collision.application:
-            if _stable_alias_identity(collision.application, game=game) != identity:
-                return False, "That alias already identifies a different installed item."
+                return False, "That name matches multiple applications: " + ", ".join(resolution.candidate_labels)
+            return False, "I couldn't find one unique installed application for that alias."
         try:
-            persist_application_alias(target, alias)
+            add_catalog_alias(resolution.application, alias, records)
         except (ValueError, OSError) as exc:
             return False, str(exc)
-        return True, f"Saved '{str(alias).strip()}' as another name for {target.get('name') or target.get('id')}."
+        return True, f"Saved '{str(alias).strip()}' as another name for {resolution.application.get('name')}."
 
     def get_application_aliases(self, name_or_id, *, game=False, candidate_identity=""):
-        records = self.discover_games() if game else self.discover_apps()
-        if candidate_identity and not game:
-            from vice.application_resolver import resolve_application_identity
-            resolution = resolve_application_identity(candidate_identity, records)
-        else:
-            resolution = resolve_application(name_or_id, records)
-        if resolution.status != "matched" or not resolution.application:
-            return ()
-        from vice.application_resolver import _stable_identity
-        return tuple(get_application_aliases().get(_stable_identity(resolution.application), ()))
+        if game:
+            records = self.discover_games()
+            resolution = resolve_game_application(name_or_id, records)
+            if resolution.status != "matched" or not resolution.application:
+                return ()
+            from vice.application_resolver import get_application_aliases as get_game_aliases, _stable_identity
+            return tuple(get_game_aliases().get(_stable_identity(resolution.application), ()))
+        records = self.discover_apps()
+        resolution = resolve_catalog_identity(candidate_identity, records) if candidate_identity else resolve_catalog_application(name_or_id, records)
+        return get_catalog_aliases(resolution.application) if resolution.status == "matched" and resolution.application else ()
 
-    def remove_application_alias(
-        self, name_or_id, alias, *, game=False, candidate_identity=""
-    ):
-        records = self.discover_games() if game else self.discover_apps()
-        if candidate_identity and not game:
-            from vice.application_resolver import resolve_application_identity
-            resolution = resolve_application_identity(candidate_identity, records)
-        else:
-            resolution = resolve_application(name_or_id, records)
+    def remove_application_alias(self, name_or_id, alias, *, game=False, candidate_identity=""):
+        if game:
+            records = self.discover_games()
+            resolution = resolve_game_application(name_or_id, records)
+            if resolution.status != "matched" or not resolution.application:
+                return False, "I couldn't find one unique installed game for that alias."
+            from vice.application_resolver import remove_application_alias as remove_game_alias
+            try:
+                removed = remove_game_alias(resolution.application, alias)
+            except (ValueError, OSError) as exc:
+                return False, str(exc)
+            return (True, "Removed the saved game alias.") if removed else (False, "That alias was not saved for this game.")
+        records = self.discover_apps()
+        resolution = resolve_catalog_identity(candidate_identity, records) if candidate_identity else resolve_catalog_application(name_or_id, records)
         if resolution.status != "matched" or not resolution.application:
-            return False, "I couldn't find one unique installed item for that alias."
+            return False, "I couldn't find one unique installed application for that alias."
         try:
-            removed = remove_saved_application_alias(resolution.application, alias)
+            removed = remove_catalog_alias(resolution.application, alias)
         except (ValueError, OSError) as exc:
             return False, str(exc)
         if removed:
-            return True, f"Removed '{str(alias).strip()}' from {resolution.application.get('name') or resolution.application.get('id')}."
-        return False, "That spoken alias was not saved for this item."
+            return True, f"Removed '{str(alias).strip()}' from {resolution.application.get('name')}."
+        return False, "That spoken alias was not saved for this application."
 
-    def launch_app(
-        self, name_or_id: str, *, approved: bool = False, conversation_id=None,
-        user_request="", candidate_identity="",
-    ):
+    def launch_app(self, name_or_id: str, *, approved: bool = False, conversation_id=None,
+                   user_request="", candidate_identity=""):
         if self.stopped:
             return False, build_action_failure("emergency_stop")
         try:
             records = self.discover_apps(refresh=True)
-            if candidate_identity:
-                from vice.application_resolver import (
-                    normalize_application_query, resolve_application_identity,
-                )
-                resolution = resolve_application_identity(candidate_identity, records)
-                if (
-                    resolution.status == "matched" and resolution.application
-                    and normalize_application_query(
-                        resolution.application.get("name") or resolution.application.get("id")
-                    ) != normalize_application_query(name_or_id)
-                ):
+            resolution = resolve_catalog_identity(candidate_identity, records) if candidate_identity else resolve_catalog_application(name_or_id, records)
+            if candidate_identity and resolution.status == "matched" and resolution.application:
+                if normalize_catalog_name(resolution.application.get("name")) != normalize_catalog_name(name_or_id):
                     return False, build_action_failure(
                         "target_not_found",
-                        detail="The selected application identity no longer matches the requested display name.",
+                        detail="The selected canonical application no longer matches the requested display name.",
                         suggestion="Refresh the installed-app list and choose the intended application again.",
                     )
-            else:
-                resolution = resolve_application(name_or_id, records)
             if resolution.status == "ambiguous":
                 return False, build_action_failure(
                     "target_not_found",
-                    detail="Multiple installed applications match: " + ", ".join(resolution.candidate_labels) + ".",
+                    detail="Multiple distinct installed applications match: " + ", ".join(resolution.candidate_labels) + ".",
                     suggestion="Choose one exact application name; VICE will not guess.",
                 )
             if resolution.status != "matched" or not resolution.application:
-                return False, build_action_failure("target_not_found", detail="No verified installed application matched the requested name.")
-            matched_name = str(resolution.application.get("name") or resolution.application.get("id"))
-            command = resolution.application.get("cmd")
+                return False, build_action_failure("target_not_found", detail="No canonical installed application matched the requested name.")
+            application = resolution.application
+            matched_name = str(application.get("name") or application.get("id"))
+            command = list(application.get("cmd") or ())
             if not command:
-                return False, build_action_failure("target_not_found", detail="The matched application has no verified launch command.")
+                return False, build_action_failure("target_not_found", detail="The canonical application has no verified launch target.")
             proposal = self._policy.propose_open(matched_name, command)
             if not approved:
                 self._policy.reject(proposal.action_id)
@@ -1137,14 +1126,12 @@ class WindowsActionBroker:
             result = str(execution)
             if execution.verified:
                 self._persist_verified_action_result(conversation_id, "open_app", consumed, result)
-            if not execution.verified:
-                return False, build_action_outcome(
-                    "open_app", matched_name, success=True, verified=False,
-                    user_request=user_request, detail=result,
-                )
-            return True, build_action_outcome(
-                "open_app", matched_name, success=True, verified=True,
-                user_request=user_request, detail=result,
+            return (
+                True,
+                build_action_outcome("open_app", matched_name, success=True, verified=True, user_request=user_request, detail=result),
+            ) if execution.verified else (
+                False,
+                build_action_outcome("open_app", matched_name, success=True, verified=False, user_request=user_request, detail=result),
             )
         except Exception as exc:
             return False, build_action_failure(
@@ -1183,7 +1170,6 @@ class WindowsActionBroker:
             )
         try:
             from vice.task_planner import resolve_explicit_app_launch
-            from vice.application_resolver import resolve_application_identity, normalize_application_query
             for step in step_list:
                 if cancel_event is not None and cancel_event.is_set():
                     raise InterruptedError("Task planning was stopped during proposal preparation.")
@@ -1194,13 +1180,13 @@ class WindowsActionBroker:
                     records = self.discover_apps(refresh=True)
                     candidate_identity = str(getattr(step, "candidate_identity", "") or "").strip()
                     if candidate_identity:
-                        resolution = resolve_application_identity(candidate_identity, records)
+                        resolution = resolve_catalog_identity(candidate_identity, records)
                         if resolution.status == "matched" and resolution.application:
                             selected_name = str(resolution.application.get("name") or resolution.application.get("id") or "")
-                            if normalize_application_query(selected_name) != normalize_application_query(target):
-                                raise ValueError("The selected application identity no longer matches the displayed target.")
+                            if normalize_catalog_name(selected_name) != normalize_catalog_name(target):
+                                raise ValueError("The selected canonical application identity no longer matches the displayed target.")
                     else:
-                        resolution = resolve_application(target, records)
+                        resolution = resolve_catalog_application(target, records)
                     if resolution.status != "matched" or not resolution.application:
                         if resolution.status == "ambiguous":
                             raise ValueError(
@@ -2603,15 +2589,14 @@ class WindowsActionBroker:
                     + "\nReply with a number or publisher, or say 'cancel'.",
                     "Application choice explanation",
                 )
-            from vice.application_resolver import resolve_application_choice, application_identity_token
-            choice = resolve_application_choice(
+            choice = resolve_catalog_choice(
                 request, pending_question, self.discover_apps(refresh=True)
             )
             if choice.status == "matched" and choice.application:
                 from vice.task_planner import TaskStep
                 selected = choice.application
                 selected_name = str(selected.get("name") or selected.get("id") or "")
-                identity = application_identity_token(selected)
+                identity = str(selected.get('id') or '')
                 if not self._clear_pending_question(
                     conversation_id, pending_state, expected_pending=pending_question
                 ):
@@ -3247,7 +3232,7 @@ class WindowsActionBroker:
             return False, build_action_failure("emergency_stop")
         try:
             games = self.discover_games()
-            resolution = resolve_application(game_id, games)
+            resolution = resolve_game_application(game_id, games)
             if resolution.status == "ambiguous":
                 return False, build_action_failure(
                     "target_not_found",
