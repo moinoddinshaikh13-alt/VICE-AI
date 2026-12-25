@@ -217,6 +217,32 @@ async function runCommand(command) {
       return {tabId, url: currentTab.url || "", title: currentTab.title || "",
         ...media, ...(result.result || {})};
     }
+    case "page.geolocate": {
+      const tabId = Number(p.tabId);
+      const [result] = await chrome.scripting.executeScript({
+        target: {tabId},
+        func: () => new Promise(resolve => {
+          if (!navigator.geolocation) {
+            resolve({error: "This page does not support browser geolocation."});
+            return;
+          }
+          navigator.geolocation.getCurrentPosition(
+            position => resolve({
+              latitude: position.coords.latitude,
+              longitude: position.coords.longitude,
+              accuracy_meters: position.coords.accuracy,
+              location_verified: true
+            }),
+            error => resolve({error:
+              error.code === 1 ? "Location permission was denied. Allow location for this website in Chrome or Edge and try again." :
+              error.code === 2 ? "The browser could not determine your location." :
+              "The browser location request timed out."}),
+            {enableHighAccuracy: true, timeout: 15000, maximumAge: 0}
+          );
+        })
+      });
+      return result.result || {error: "The browser did not return location data."};
+    }
     case "page.history": {
       const tabId = Number(p.tabId);
       if (p.direction === "back") await chrome.tabs.goBack(tabId);
