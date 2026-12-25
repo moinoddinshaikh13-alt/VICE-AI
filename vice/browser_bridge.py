@@ -121,7 +121,7 @@ class BrowserBridgeServer:
                     self._send(404, {"error": "not_found"})
                     return
                 try:
-                    command = bridge._commands.get(timeout=20)
+                    command = bridge._commands.get(timeout=5)
                 except Empty:
                     self._send(204, {})
                     return
@@ -157,6 +157,7 @@ class BrowserBridgeServer:
                     self._send(404, {"error": "not_found"})
 
         self._server = ThreadingHTTPServer((self.host, self.port), Handler)
+        self.port = int(self._server.server_address[1])
         self._server.daemon_threads = True
         self._thread = Thread(target=self._server.serve_forever, name="VICEBrowserBridge", daemon=True)
         self._thread.start()
@@ -164,7 +165,7 @@ class BrowserBridgeServer:
 
     def status(self):
         return {
-            "connected": bool(self._last_heartbeat and monotonic() - self._last_heartbeat < 12),
+            "connected": bool(self._last_heartbeat and monotonic() - self._last_heartbeat < 15),
             "port": self.port,
         }
 
