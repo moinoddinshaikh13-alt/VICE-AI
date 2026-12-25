@@ -41,3 +41,24 @@ The Browser Agent is not yet universal. It does not currently automate arbitrary
 ## Acceptance decision
 
 **Do not mark Item 5 complete yet.** Completion requires fast validation and comprehensive CI on the exact source commit, broad browser acceptance tests, and later physical Windows laptop acceptance. A successful test suite is not proof that every website is supported.
+
+
+## Latest correction and validation — 2026-12-25
+
+The browser workspace was rechecked after the default-browser integration exposed disconnect/reconnect and UI-contract defects. The following corrections are now in the branch:
+
+- Disconnecting VICE stops only the local bridge; it does not close Chrome/Edge or the user's tabs.
+- A status refresh no longer silently recreates a deliberately disconnected bridge.
+- Reconnection is an explicit **Reconnect Extension** action, which restarts the local bridge and then waits for the extension heartbeat to return.
+- The browser workspace periodically refreshes tab/connection state while idle, but does not queue status requests over active workflows.
+- Inspected headings, tables, form metadata, visible page text and safe link destinations are rendered in the visible Browser Automation workspace.
+- Restricted/private/local/browser-internal tabs do not expose their raw URL or title to the planner/UI.
+- Generic query values containing email addresses, phone numbers or payment/account-like numbers are redacted or rejected before entering browser task context.
+- Form submission eligibility now checks controls associated through the HTML `form=` attribute, not only descendant fields; password/file/credential controls cannot bypass the submission guard.
+- Reconnect, disconnect, UI wiring and privacy regressions have dedicated tests.
+
+**Fast validation:** [Run #51768790316](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51768790316) passed on source commit `7800ce588412c9fbe97e6e82031ffef9bd661fec`: **2,271 tests passed, 19 skipped**. Python compilation, browser-extension JavaScript syntax/manifest validation and Sherpa real-model keyword/acoustic smoke passed.
+
+This fast run is not the comprehensive cross-platform gate. The comprehensive workflow is being triggered by the current milestone commit. Record its final run ID and per-job result below after it finishes.
+
+**Still not accepted as complete:** physical Windows laptop acceptance, realistic multi-site browser acceptance, and any remaining unsupported website-specific controls. Do not advance to the next Phase 6 item until the comprehensive run and later target-device acceptance are complete.
