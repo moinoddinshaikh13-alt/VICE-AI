@@ -260,12 +260,12 @@ class BrowserWorkspaceService:
         if not connected:
             website_request, website_url = resolve_known_website_request(str(request))
             direct_url = re.fullmatch(
-                r"\\s*(?:please\\s+)?(?:open|visit|go\\s+to|navigate\\s+to)\\s+"
-                r"(?P<url>https?://[^\\s]+|www\\.[^\\s]+)\\s*[.!?]*\\s*$",
+                r"\s*(?:please\s+)?(?:open|visit|go\s+to|navigate\s+to)\s+"
+                r"(?P<url>https?://[^\s]+|www\.[^\s]+)\s*[.!?]*\s*$",
                 str(request), re.I,
             )
             blank_tab_request = bool(re.fullmatch(
-                r"\\s*(?:please\\s+)?open\\s+(?:a\\s+)?new\\s+tab\\s*[.!?]*\\s*$",
+                r"\s*(?:please\s+)?open\s+(?:a\s+)?new\s+tab\s*[.!?]*\s*$",
                 str(request), re.I,
             ))
             bootstrap_target = website_url or search_url
@@ -359,7 +359,6 @@ class BrowserWorkspaceService:
             if action.operation in {"done", "unsupported"}:
                 if action.operation == "done" and page is not None:
                     last_result = completed[-1].get("result", {}) if completed else {}
-                    import re
                     request_text = str(request)
                     page_text = str(page.get("text") or "")
                     private_content_hidden = bool(re.search(
@@ -425,17 +424,15 @@ class BrowserWorkspaceService:
                     requires_tab_close = bool(re.search(
                         r"\bclose\b.{0,60}\btabs?\b", request_text, re.I
                     ))
-                    terminal_evidence = bool(
-                        last_result.get("destination_verified")
-                        or last_result.get("query_verified")
-                        or last_result.get("media_playing")
-                        or last_result.get("location_verified")
-                        or last_result.get("tab_closed")
-                        or last_result.get("submission_confirmed")
-                        or (
-                            explicit_interaction_request
-                            and last_result.get("interaction_verified")
-                        )
+                    terminal_evidence = any(
+                        item.get("destination_verified")
+                        or item.get("query_verified")
+                        or item.get("media_playing")
+                        or item.get("location_verified")
+                        or item.get("tab_closed")
+                        or item.get("submission_confirmed")
+                        or item.get("interaction_verified")
+                        for item in action_results
                     )
                     required_evidence = []
                     if requires_playback:
