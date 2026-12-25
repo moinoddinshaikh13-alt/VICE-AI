@@ -55,6 +55,44 @@ class BrowserTaskWorkerLifecycleTests(unittest.TestCase):
         self.assertFalse(worker.isRunning())
         self.assertIsNotNone(self._app)
 
+
+    def test_service_startup_failure_fails_queued_requests_and_closes_submission(self):
+        failed = threading.Event()
+        errors = []
+
+        worker = BrowserTaskWorker()
+        worker.failed.connect(
+            lambda request_id, message: (
+                errors.append((request_id, message)), failed.set()
+            ),
+            Qt.ConnectionType.DirectConnection,
+        )
+        worker.submit("queued-before-start", "status")
+        try:
+            with patch(
+                "vice.supplied_ui.browser_ui_service.BrowserWorkspaceService",
+                side_effect=RuntimeError("database unavailable"),
+            ):
+                worker.start()
+                self.assertTrue(
+                    failed.wait(5),
+                    "browser worker did not report its service startup failure",
+                )
+                self.assertTrue(
+                    worker.wait(5000),
+                    "browser worker did not exit after service startup failure",
+                )
+        finally:
+            if worker.isRunning():
+                worker.stop()
+                worker.wait(5000)
+
+        self.assertEqual(len(errors), 1)
+        self.assertEqual(errors[0][0], "queued-before-start")
+        self.assertIn("database unavailable", errors[0][1])
+        with self.assertRaisesRegex(RuntimeError, "stopping"):
+            worker.submit("late-request", "status")
+
     def test_worker_reports_service_errors_and_still_shuts_down_cleanly(self):
         failed = threading.Event()
         observations = {}
