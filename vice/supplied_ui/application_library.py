@@ -88,8 +88,8 @@ def application_launch_identity(application):
         target = str(application.get("shortcut_target") or "").strip()
         arguments = str(application.get("shortcut_arguments") or "").strip()
         if ntpath.splitext(target)[1].casefold() in {".exe", ".com"}:
-            return "path:" + ntpath.normcase(ntpath.normpath(target)) + (" args:" + arguments.casefold() if arguments else "")
-        return "shortcut-target:" + target.casefold() + (" args:" + arguments.casefold() if arguments else "")
+            return "path:" + ntpath.normcase(ntpath.normpath(target)) + (" args:" + arguments if arguments else "")
+        return "shortcut-target:" + target.casefold() + (" args:" + arguments if arguments else "")
 
     suffix = ntpath.splitext(first)[1].casefold()
     if suffix in {".exe", ".lnk"}:
@@ -97,7 +97,7 @@ def application_launch_identity(application):
         # while still collapsing case/path variants of the same plain launch.
         arguments = " ".join(parts[1:]).strip()
         identity = "path:" + ntpath.normcase(ntpath.normpath(first))
-        return identity + (" args:" + arguments.casefold() if arguments else "")
+        return identity + (" args:" + arguments if arguments else "")
     return "command:" + " ".join(parts).casefold()
 
 
