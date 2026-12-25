@@ -2822,6 +2822,8 @@ class ViceMainWindow(QMainWindow):
                     permissions.append("click")
                 if element.get("type_allowed"):
                     permissions.append("type")
+                if element.get("sensitive_type_allowed"):
+                    permissions.append("sensitive type (approval)")
                 if element.get("search_allowed"):
                     permissions.append("search")
                 if element.get("select_allowed"):
