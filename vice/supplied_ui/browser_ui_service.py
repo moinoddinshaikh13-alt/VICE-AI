@@ -302,7 +302,13 @@ class BrowserWorkspaceService:
                         item.get("result", {}) for item in completed
                         if isinstance(item.get("result"), dict)
                     ]
-                    requires_search = bool(re.search(r"\b(?:search|look\s+up)\b", request_text, re.I))
+                    requires_search = bool(
+                        re.search(r"\bsearch\b", request_text, re.I)
+                        or (
+                            re.search(r"\blook\s+up\b", request_text, re.I)
+                            and not requires_location
+                        )
+                    )
                     requires_submission = bool(re.search(
                         r"\b(?:submit(?:\s+(?:the\s+)?form)?|send\s+(?:the\s+)?(?:message|email)|"
                         r"book|reserve|place\s+(?:the\s+)?order|purchase|pay|apply(?:\s+for)?)\b",
