@@ -296,7 +296,9 @@ class BrowserBridgeBrowser:
             destination_verified = False
         return {"url": self._current_url, "title": str(result.get("title") or ""),
                 "destination_verified": destination_verified,
-                "navigation_attempted": bool(expected_href)}
+                "navigation_attempted": bool(expected_href),
+                "media_playing": bool(result.get("media_playing")),
+                "media_count": int(result.get("media_count") or 0)}
 
     def type_text(self, element_id, expected_label, text):
         value = str(text)
