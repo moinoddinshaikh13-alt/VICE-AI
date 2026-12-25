@@ -117,8 +117,11 @@ class BrowserBridgeBrowser:
                 # not inspect their content or pass their address to the planner.
                 self._current_url = ""
                 self._active_restricted = True
+        elif raw_url == "about:blank":
+            self._current_url = "about:blank"
+            self._active_restricted = False
         else:
-            # Never expose file:, chrome:, edge:, extension:, about: or other
+            # Never expose file:, chrome:, edge:, extension: or other
             # browser-internal addresses or titles to the planner/UI.
             self._current_url = ""
             self._active_restricted = True
@@ -152,6 +155,9 @@ class BrowserBridgeBrowser:
                 except Exception:
                     self._current_url = ""
                     self._active_restricted = True
+            elif focused_url == "about:blank":
+                self._current_url = "about:blank"
+                self._active_restricted = False
             else:
                 self._current_url = ""
                 self._active_restricted = True
@@ -374,6 +380,13 @@ class BrowserBridgeBrowser:
             return {
                 "url": "", "title": "", "text": "", "headings": [],
                 "tables": [], "forms": [], "elements": [],
+                "tabs": self.list_tabs(), "truncated": False,
+            }
+        if self._current_url == "about:blank" and not self._active_restricted:
+            self._inventory.clear()
+            return {
+                "url": "about:blank", "title": "Blank tab", "text": "",
+                "headings": [], "tables": [], "forms": [], "elements": [],
                 "tabs": self.list_tabs(), "truncated": False,
             }
         if self._active_restricted:
