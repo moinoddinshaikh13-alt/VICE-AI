@@ -290,6 +290,7 @@ class BrowserWorkspaceService:
                 for key in (
                     "url", "title", "status", "query_verified",
                     "result_count", "destination_verified", "navigation_attempted",
+                    "media_playing", "media_count",
                 )
                 if isinstance(raw_result, dict) and key in raw_result
             }
