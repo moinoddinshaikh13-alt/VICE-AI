@@ -460,6 +460,10 @@ def _discover_system_apps() -> list[dict]:
 def _legacy_alias_keys(record: dict) -> set[str]:
     """Read old VICE alias keys without consulting the old resolver."""
     keys = set()
+    for shortcut in record.get("shortcut_paths", ()):
+        raw = str(shortcut or "").strip()
+        if raw:
+            keys.add("path:" + ntpath.normcase(ntpath.normpath(raw)).casefold())
     for target in record.get("launch_targets", ()):
         command = target.get("cmd") if isinstance(target, dict) else None
         if not isinstance(command, (list, tuple)) or not command:
@@ -630,6 +634,7 @@ def _merge_candidates(candidates: list[dict]) -> list[dict]:
         package_ids = []
         product_names = []
         versions = []
+        shortcut_paths = []
         for candidate in group:
             label = _safe_label(candidate.get("name"))
             if label and label.casefold() not in {x.casefold() for x in names}:
@@ -657,6 +662,8 @@ def _merge_candidates(candidates: list[dict]) -> list[dict]:
                 product_names.append(str(candidate["product_name"]).strip())
             if candidate.get("version"):
                 versions.append(str(candidate["version"]).strip())
+            if candidate.get("shortcut_path"):
+                shortcut_paths.append(str(candidate["shortcut_path"]))
             for target in candidate.get("launch_targets", ()):
                 if not isinstance(target, dict):
                     continue
@@ -692,6 +699,7 @@ def _merge_candidates(candidates: list[dict]) -> list[dict]:
             "package_id": package_ids[0] if len(set(package_ids)) == 1 and package_ids else "",
             "product_name": product_names[0] if len(set(product_names)) == 1 and product_names else "",
             "version": versions[0] if len(set(versions)) == 1 and versions else "",
+            "shortcut_paths": sorted(set(shortcut_paths), key=str.casefold),
             "launch_targets": launch_targets,
             "cmd": list(selected["cmd"]),
             "source": ",".join(sorted(sources)),
