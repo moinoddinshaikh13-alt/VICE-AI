@@ -14,7 +14,7 @@ from PySide6.QtCore import QThread, Signal
 
 
 _ALLOWED_BROWSER_OPERATIONS = frozenset({
-    "status", "propose_navigate", "propose_allow_domain", "propose_click",
+    "status", "reconnect", "propose_navigate", "propose_allow_domain", "propose_click",
     "propose_type", "propose_sensitive_type", "propose_search", "propose_history", "propose_select",
     "propose_toggle", "propose_scroll", "propose_keypress", "propose_wait", "propose_submit", "propose_close",
     "propose_persistence", "propose_clear_profile", "inspect", "run_workflow",
@@ -80,8 +80,8 @@ class BrowserWorkspaceService:
         return self._proposal_payload(proposal)
 
     def status(self):
-        # Recreate the loopback bridge when VICE was disconnected; the user's
-        # Chrome/Edge process and its tabs are never launched or closed here.
+        # Start the bridge on first use, but never silently reconnect after the
+        # user explicitly disconnected it.
         browser = self._ensure_browser()
         status = browser.status()
         if status.get("bridge_connected") and "tabs" not in status:
@@ -92,6 +92,16 @@ class BrowserWorkspaceService:
         else:
             status.setdefault("tabs", [])
         return status
+
+    def reconnect(self):
+        if self.browser is not None:
+            try:
+                self.browser.shutdown()
+            except Exception:
+                pass
+            self.browser = None
+        browser = self._ensure_browser()
+        return browser.status()
 
     def _execute_direct(self, proposal):
         """Consume a validated proposal when the user directly invoked a safe browser control."""
@@ -808,7 +818,6 @@ class BrowserWorkspaceService:
         elif operation == "browser_close":
             disconnected_status = browser.status()
             browser.shutdown()
-            self.browser = None
             disconnected_status.update({
                 "open": False,
                 "bridge_connected": False,
