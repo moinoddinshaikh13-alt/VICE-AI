@@ -2837,7 +2837,7 @@ class WindowsActionBroker:
                         "Compound app search needs clarification",
                     )
                 try:
-                    from vice.application_resolver import application_identity_token
+                    from vice.app_catalog import application_identity_token
                     from vice.task_planner import TaskStep
                     app_record, search_url = search_plan
                     prepared = self.prepare_task_plan((
@@ -2845,7 +2845,7 @@ class WindowsActionBroker:
                             "open_app",
                             str(app_record.get("name") or app_record.get("id") or ""),
                             reason="Open the requested search in this exact installed browser",
-                            candidate_identity=application_identity_token(app_record),
+                            candidate_identity=str(app_record.get('id') or ''),
                             launch_url=search_url,
                         ),
                     ))
@@ -2869,14 +2869,14 @@ class WindowsActionBroker:
                         "Application names need clarification",
                     )
                 try:
-                    from vice.application_resolver import application_identity_token
+                    from vice.app_catalog import application_identity_token
                     from vice.task_planner import TaskStep
                     prepared = self.prepare_task_plan(tuple(
                         TaskStep(
                             "open_app",
                             str(record.get("name") or record.get("id") or ""),
                             reason="Ordered explicit multi-app request",
-                            candidate_identity=application_identity_token(record),
+                            candidate_identity=str(record.get('id') or ''),
                         )
                         for record in app_names
                     ))
@@ -2901,16 +2901,16 @@ class WindowsActionBroker:
             except Exception:
                 app_resolution = None
             if app_resolution is not None and app_resolution.status == "matched" and app_resolution.application:
-                from vice.application_resolver import application_identity_token
+                from vice.app_catalog import application_identity_token
                 selected = app_resolution.application
                 app_name = str(selected.get("name") or selected.get("id") or "")
-                identity = application_identity_token(selected)
+                identity = str(selected.get('id') or '')
                 return (
                     f"Opening {app_name}.",
                     f"APP_LAUNCH:{identity}:{app_name}",
                 )
             if app_resolution is not None and app_resolution.status == "ambiguous":
-                from vice.application_resolver import application_identity_token
+                from vice.app_catalog import application_identity_token
                 candidates = [
                     {
                         "identity": application_identity_token(candidate.application),
