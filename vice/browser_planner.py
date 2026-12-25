@@ -158,6 +158,29 @@ class BrowserWorkflowPlanner:
         if len(completed_actions) >= MAX_BROWSER_WORKFLOW_STEPS:
             return BrowserNextAction("unsupported", explanation="The browser workflow reached its forty-action safety limit before VICE could confirm the goal was complete.")
         if not completed_actions:
+            explicit_new_tab = re.fullmatch(
+                r"^\\s*(?:please\\s+)?open\\s+(?:a\\s+)?new\\s+tab\\s+(?:to|for)\\s+"
+                r"(?P<target>https?://[^\\s]+|www\\.[^\\s]+|[A-Za-z0-9.-]+\\.[A-Za-z]{2,}(?:/[^\\s]*)?)"
+                r"\\s*[.!?]*\\s*$",
+                str(request), re.I,
+            )
+            if explicit_new_tab:
+                target = explicit_new_tab.group("target").rstrip(".,!?")
+                if target.startswith("www."):
+                    target = "https://" + target
+                elif not target.startswith(("http://", "https://")):
+                    target = "https://" + target
+                parsed_target = urlparse(target)
+                if (
+                    parsed_target.scheme.lower() in {"http", "https"}
+                    and parsed_target.hostname
+                    and not parsed_target.username
+                    and not parsed_target.password
+                ):
+                    return BrowserNextAction(
+                        "new_tab", target,
+                        explanation="Open the exact user-specified website in a separate browser tab."
+                    )
             website_request, website_url = resolve_known_website_request(request)
             if website_request:
                 if website_url:
