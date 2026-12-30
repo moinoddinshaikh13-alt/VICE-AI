@@ -29,11 +29,13 @@ class CanonicalIdentityTests(unittest.TestCase):
                 "path": r"C:\Users\Test\Start Menu\Programs\Photos.lnk",
                 "target": str(executable),
                 "arguments": r"shell:AppsFolder\Microsoft.Photos_8wekyb3d8bbwe!App",
+                "working_directory": r"C:\Users\Test\Photos",
             }]):
                 records = catalog._resolve_shortcuts([r"C:\Users\Test\Start Menu\Programs\Photos.lnk"])
         self.assertEqual(len(records), 1)
         self.assertEqual(records[0]["aumid"], "Microsoft.Photos_8wekyb3d8bbwe!App")
         self.assertEqual(records[0]["launch_targets"][0]["kind"], "aumid")
+        self.assertEqual(records[0]["launch_targets"][0]["working_directory"], r"C:\Users\Test\Photos")
 
     def test_same_executable_from_different_sources_becomes_one_application(self):
         records = catalog._merge_candidates([
