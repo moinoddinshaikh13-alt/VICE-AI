@@ -594,12 +594,15 @@ def execute_approved(proposal, browser=None, cancel_event=None):
             expected_app_user_model_id=expected_app_user_model_id,
         )
         _check_cancelled(cancel_event, may_have_side_effect=True)
-        database.log_event(proposal.action_id, "executed", result)
-        # Window-control adapters return only after checking the requested
-        # postcondition (closed, minimized, maximized, restored or foreground).
-        # Keep the outcome structured so the backend persists verified
-        # last_app/previous_app/recent_windows state after the action.
-        return ActionExecutionResult(ActionExecutionResult.COMPLETED_VERIFIED, result)
+        if isinstance(result, tuple) and len(result) == 2:
+            verified, message = bool(result[0]), str(result[1])
+        else:
+            verified, message = True, str(result)
+        database.log_event(proposal.action_id, "executed" if verified else "unverified", message)
+        return ActionExecutionResult(
+            ActionExecutionResult.COMPLETED_VERIFIED if verified else ActionExecutionResult.ACCEPTED_UNVERIFIED,
+            message,
+        )
 
     if proposal.operation == "desktop_type_text":
         from .windows_control import type_text
