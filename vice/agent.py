@@ -7,7 +7,7 @@ import subprocess
 import time
 from pathlib import Path
 from . import database
-from .app_manager import launch_application, verify_process_launch
+from .app_manager import launch_application, launch_verification_timeout, verify_process_launch
 from .documents import extract_document_text
 
 
@@ -155,7 +155,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
             and Path(command[1]).is_dir()
         ):
             from .apps import verify_explorer_folder_open
-            verified_folder = verify_explorer_folder_open(command[1], timeout_seconds=6.0)
+            verified_folder = verify_explorer_folder_open(command[1], timeout_seconds=launch_verification_timeout(proposal))
             if verified_folder is True:
                 message = f"File Explorer opened and verified the requested folder: {command[1]}."
                 event = "executed"
@@ -209,7 +209,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
             if app_user_model_id:
                 window_match_options["application_user_model_id"] = app_user_model_id
         window = wait_for_new_application_window(
-            before_windows, proposal.target, timeout_seconds=6.0,
+            before_windows, proposal.target, timeout_seconds=launch_verification_timeout(proposal),
             **window_match_options,
         )
         if isinstance(window, dict) and window.get("ambiguous"):
