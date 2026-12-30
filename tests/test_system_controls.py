@@ -174,6 +174,19 @@ class SystemControlCommandParsingTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "not uniquely available"):
             _select_exact_window_handle([10], 11)
 
+
+    def test_close_process_exit_state_detects_running_and_exited_processes(self):
+        from unittest.mock import patch, MagicMock
+        from vice.system_controls import _process_exit_state
+        process = MagicMock()
+        process.is_running.return_value = True
+        process.status.return_value = "running"
+        with patch("psutil.Process", return_value=process):
+            self.assertFalse(_process_exit_state(123))
+        process.is_running.return_value = False
+        with patch("psutil.Process", return_value=process):
+            self.assertTrue(_process_exit_state(123))
+
     def test_confirmation_dialog_is_not_reported_as_a_clean_close(self):
         from vice.system_controls import _is_close_confirmation_window
         self.assertTrue(_is_close_confirmation_window({
