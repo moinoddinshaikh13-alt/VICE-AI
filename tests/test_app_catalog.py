@@ -702,5 +702,18 @@ class CanonicalIdentityTests(unittest.TestCase):
         ]
         self.assertEqual(catalog._merge_candidates(candidates), [])
 
+
+    def test_builtin_alias_inventory_does_not_store_the_canonical_name_as_its_own_alias(self):
+        record = {
+            "id": "whatsapp-id",
+            "name": "WhatsApp",
+            "aliases": ["WhatsApp", "WhatsApp Desktop"],
+            "cmd": [r"C:\\Apps\\WhatsApp.exe"],
+        }
+        catalog.apply_saved_aliases([record], saved={})
+        normalized = {catalog.normalize_name(value) for value in record["aliases"]}
+        self.assertNotIn("whatsapp", normalized)
+        self.assertIn("whatsapp desktop", normalized)
+
 if __name__ == "__main__":
     unittest.main()
