@@ -386,5 +386,15 @@ class SystemControlCommandParsingTests(unittest.TestCase):
                 self.assertIsNone(parse_system_control_command(request))
 
 
+
+    def test_fullscreen_verification_requires_exact_monitor_bounds(self):
+        from types import SimpleNamespace
+        from vice.system_controls import _window_rect_matches_monitor
+        monitor = SimpleNamespace(left=0, top=0, right=1920, bottom=1080)
+        fullscreen = SimpleNamespace(left=0, top=0, right=1920, bottom=1080)
+        maximized = SimpleNamespace(left=0, top=0, right=1920, bottom=1040)
+        self.assertTrue(_window_rect_matches_monitor(fullscreen, monitor))
+        self.assertFalse(_window_rect_matches_monitor(maximized, monitor))
+
 if __name__ == "__main__":
     unittest.main()
