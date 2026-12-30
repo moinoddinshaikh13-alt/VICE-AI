@@ -1150,10 +1150,10 @@ class WindowsActionBroker:
                 self._persist_verified_action_result(conversation_id, "open_app", consumed, result)
             return (
                 True,
-                build_action_outcome("open_app", matched_name, success=True, verified=True, user_request=user_request, detail=result),
+                build_action_outcome("open_app", matched_name, success=execution.verified, verified=True, user_request=user_request, detail=result),
             ) if execution.verified else (
                 False,
-                build_action_outcome("open_app", matched_name, success=True, verified=False, user_request=user_request, detail=result),
+                build_action_outcome("open_app", matched_name, success=False, verified=False, user_request=user_request, detail=result),
             )
         except Exception as exc:
             return False, build_action_failure(
