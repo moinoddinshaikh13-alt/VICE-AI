@@ -843,3 +843,42 @@ Current branch HEAD at this update: 7249a5a51b670db810cb972bf7a9ccab1c1811a9.
 - Pending: comprehensive Linux/Windows Python matrix, Windows security acceptance, dependency audits/SBOM, Android companion build, Windows clean-install/package smoke; physical target-PC acceptance.
 - Stop point: milestone commit `60dd6ed69d920b79ae91cfc25246875e3e9fb8db`.
 - Next: monitor every comprehensive workflow job, fix any failure, and update this log with the final verified matrix results.
+
+
+## Final comprehensive validation completed (2026-12-31)
+
+### Workflow result
+- Workflow: VICE validation, run #2306.
+- Run ID: `52826700749`.
+- Validated milestone commit: `60dd6ed69d920b79ae91cfc25246875e3e9fb8db`.
+- Branch: `vice-reset`.
+- Overall workflow conclusion: **SUCCESS**.
+- All 13 jobs completed successfully.
+
+### Verified jobs
+- Linux Python 3.11, 3.12, 3.13 and 3.14: all passed.
+- Windows Python 3.11, 3.12, 3.13 and 3.14 with SQLCipher, DPAPI and ACL acceptance: all passed.
+- Windows Python 3.14 core compatibility: passed.
+- Linux dependency lock, audit and SBOM: passed.
+- Windows dependency audit and SBOM: passed.
+- Android companion assembleDebug: passed.
+- Windows clean-install smoke and Phase 1 package: passed. Installer exercised in a disposable Windows runner directory; test package and checksum artifact uploaded successfully (artifact ID `18272828931`).
+
+### Regression counts and notes
+- Each Windows Python/security matrix job reports `Ran 2399 tests` with successful job conclusion.
+- The focused integrated regression suite on resolver/permission commit `418d3dcf79ea8765dbfd9e041928cd3f155e7233` passed: 2,399 tests, 19 skipped, 0 failures.
+- Sherpa acoustic checks can skip the synthetic Hey VICE sample when the eSpeak known-keyword control does not validate synthetic audio; upstream model/stream validation passed in the focused run.
+- The installer smoke log contains a command-line diagnostic about an unsupported `--duration` option, but the installer smoke step, package upload, and complete job all concluded successfully. Do not interpret that diagnostic alone as a job failure.
+
+### Requirement/status update
+- [x] Validate the Emergency Stop race at the real agent side-effect gate.
+- [x] Validate native close/UIPI access denial without bypass.
+- [x] Validate activation denial and process-termination AccessDenied without forceful fallback.
+- [x] Migrate the default legacy resolver API through the canonical catalog while preserving compatibility behavior; regression suite passes.
+- [x] Complete comprehensive Linux/Windows Python, security, dependency/SBOM, Android and Windows clean-install/package CI matrix.
+- [ ] Physical acceptance on the user's target Windows PC: real installed-app discovery, aliases, actual launch verification, already-open app/window choices, close, minimize and restore. CI runner tests do not establish behavior on the user's PC.
+- [ ] Any remaining legacy resolver non-default-parameter compatibility path should only be removed after public API callers and compatibility obligations are explicitly reviewed; it remains intentionally preserved.
+
+### Stop point and next step
+- Stop point: all remote CI jobs for run #2306 passed; no further source changes were made as part of this validation.
+- Next: perform target-device acceptance on the user's Windows PC and record actual observations, failures and evidence here. Do not mark physical acceptance complete until verified on that device.
