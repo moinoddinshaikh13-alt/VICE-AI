@@ -339,7 +339,7 @@ def _application_executable_match(
             expected_root = ntpath.normcase(ntpath.dirname(ntpath.dirname(expected_path)))
             actual_normalized = ntpath.normcase(ntpath.normpath(actual_path))
             shell_host = actual_name in {"control.exe", "explorer.exe", "rundll32.exe"}
-            under_windows_root = actual_normalized.startswith(expected_root.rstrip("\\\\") + "\\\\")
+            under_windows_root = actual_normalized.startswith(expected_root.rstrip("\\") + "\\")
             title = " ".join(re.findall(r"[a-z0-9]+", str(item.get("title") or "").casefold()))
             if shell_host and under_windows_root and title == "control panel":
                 return True
