@@ -187,11 +187,11 @@ class ApplicationManager:
         application = resolution.application
         return resolution, self.propose_launch_record(application, query)
 
-    def propose_launch_record(self, application: dict, query: str = ""):
+    def propose_launch_record(self, application: dict, query: str = "", *, command_override=None):
         """Create an approval proposal from one already-resolved catalog record."""
         if not isinstance(application, dict):
             raise ValueError("A resolved application record is required.")
-        raw = application.get("cmd", application.get("command", ()))
+        raw = command_override if command_override is not None else application.get("cmd", application.get("command", ()))
         command = (
             [str(value).strip() for value in raw if str(value).strip()]
             if isinstance(raw, (list, tuple)) else [str(raw).strip()] if raw else []
