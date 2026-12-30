@@ -115,8 +115,8 @@ Consolidate VICE application discovery, identity, aliases, resolution, launch ex
 ## Commit log
 
 ### Initial tracking-file commit
-- Commit: pending creation.
-- Changes: add this working log and requirements checklist.
+- Commit: `8896d647387fe20e0dff82424e2e241bf1185b69` (created this tracking file).
+- Changes: added this working log and requirements checklist.
 - Reason: establish a durable source of truth before implementation.
 - Test result: documentation-only change; no tests run.
 - Next step: inspect full implementations and call paths in the catalog, legacy discovery, resolver, backend, pairing server, agent, system controls, and approval/emergency-stop pipeline; then implement in small, testable commits and update this file after each commit.
