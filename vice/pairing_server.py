@@ -19,7 +19,7 @@ from . import database
 from .pairing import PairingManager, new_device_credentials, token_hash, verify_signature
 from .policy import PolicyBroker
 from .tls import ensure_certificate, rotate_certificate
-from .app_catalog import discover_applications, resolve_application
+from .app_manager import ApplicationManager
 from .agent import execute_approved
 from .system_intelligence import system_report, storage_report
 from .step_up_auth import normalize_step_up_public_key, step_up_message, verify_step_up_signature
@@ -102,6 +102,7 @@ class VicePairingServer:
         self.pair_code = None
         self.fingerprint = None
         self.broker = PolicyBroker()
+        self.app_manager = ApplicationManager(self.broker)
         self.pending_actions = {}
         self.action_lock = threading.RLock()
         self.device_action_locks = {}
@@ -358,7 +359,7 @@ class VicePairingServer:
                     device = self._authenticate()
                     if not device:
                         return
-                    apps = discover_applications()
+                    apps = owner.app_manager.discover()
                     self._send(200, {"apps":sorted(
                         str(item.get("name")) for item in apps if item.get("name")
                     )})
@@ -663,7 +664,7 @@ class VicePairingServer:
                 if operation != "open_app" or not isinstance(app_name, str) or not app_name.strip():
                     raise ValueError("Only allowlisted app launch proposals are supported.")
                 apps = discover_applications()
-                resolution = resolve_application(app_name, apps)
+                resolution = owner.app_manager.resolve(app_name, apps)
                 if resolution.status != "matched" or not resolution.application:
                     if resolution.status == "ambiguous":
                         raise ValueError(
@@ -682,7 +683,7 @@ class VicePairingServer:
                         raise PermissionError("This paired phone has been revoked.")
                     if not current_device.get("step_up_public_key"):
                         raise PermissionError("Re-pair this phone with biometric step-up authentication enabled.")
-                    proposal = owner.broker.propose_open(key, command)
+                    proposal = owner.app_manager.propose_launch_record(application, key)
                     challenge = secrets.token_urlsafe(32)
                     with owner.action_lock:
                         now = time.monotonic()
@@ -747,7 +748,7 @@ class VicePairingServer:
                     cancel_token = owner.broker.coordinator.execution_token(
                         generation=proposal.generation
                     )
-                    result = execute_approved(proposal, cancel_event=cancel_token)
+                    result = owner.app_manager.execute_approved(proposal, cancel_token)
                     self._send(200, {"ok":True,"result":result})
 
             def _reject_action(self, device, payload):
