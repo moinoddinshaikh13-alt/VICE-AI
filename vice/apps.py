@@ -52,6 +52,36 @@ def _record_application_metadata(name, **values):
 
 
 
+def _candidate_identity_from_record(record):
+    """Rebuild the exact launch identity used by legacy candidate registration."""
+    if not isinstance(record, dict):
+        return ""
+    raw = record.get("cmd", record.get("command", ()))
+    parts = (
+        [str(raw).strip()] if isinstance(raw, (str, Path))
+        else [str(item).strip() for item in (raw or ()) if str(item).strip()]
+    )
+    if not parts:
+        return ""
+    first = parts[0]
+    if len(parts) > 1 and "shell:appsfolder\\" in parts[1].casefold():
+        return "aumid:" + parts[1].split("\\", 1)[-1].casefold()
+    if ntpath.basename(first).casefold() in {"explorer.exe", "explorer"} and len(parts) > 1:
+        return "explorer:" + " ".join(parts[1:]).casefold()
+    if re.fullmatch(r"steam://rungameid/\d+", first, re.I):
+        return first.casefold()
+    if record.get("shortcut_target"):
+        target = str(record.get("shortcut_target") or "").strip()
+        arguments = str(record.get("shortcut_arguments") or "").strip()
+        if ntpath.splitext(target)[1].casefold() in {".exe", ".com"}:
+            return "path:" + ntpath.normcase(ntpath.normpath(target)) + (" args:" + arguments if arguments else "")
+        return "shortcut-target:" + target.casefold() + (" args:" + arguments if arguments else "")
+    if ntpath.splitext(first)[1].casefold() in {".exe", ".lnk"}:
+        arguments = " ".join(parts[1:]).strip()
+        return "path:" + ntpath.normcase(ntpath.normpath(first)) + (" args:" + arguments if arguments else "")
+    return "command:" + " ".join(parts).casefold()
+
+
 def _record_application_candidate(name, command, **metadata):
     """Keep distinct launch identities even when Windows display names collide."""
     label = str(name or "").strip()
@@ -142,9 +172,7 @@ def discover_application_records(refresh=False, progress_callback=None):
         candidate_conflicts = set(_APP_CANDIDATE_METADATA_CONFLICTS)
         game_names = set(_APP_DISCOVERED_GAME_NAMES)
     from vice.app_catalog import _inventory_records
-    from vice.supplied_ui.application_library import (
-        application_launch_identity, merge_application_entries,
-    )
+    from vice.supplied_ui.application_library import merge_application_entries
     legacy_records = _inventory_records(discovered)
     for record in legacy_records:
         key = str(record.get("name") or "").casefold()
@@ -154,7 +182,7 @@ def discover_application_records(refresh=False, progress_callback=None):
         if key in game_names:
             record["is_game"] = True
     for record in legacy_records + candidates:
-        identity = application_launch_identity(record)
+        identity = _candidate_identity_from_record(record)
         for conflict_identity, field in candidate_conflicts:
             if identity == conflict_identity:
                 record.pop(field, None)
