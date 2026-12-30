@@ -1119,8 +1119,8 @@ class NaturalLanguageTaskPlanner:
                     if expected_text.casefold() == control_name.casefold():
                         raise ValueError("Expected visible text must differ from the invoked control name.")
             if operation == "window_action":
-                if destination not in {"close", "minimize", "maximize", "restore", "activate"}:
-                    raise ValueError("Window action must be close, minimize, maximize, restore or activate.")
+                if destination not in {"close", "minimize", "maximize", "restore", "activate", "new_tab", "close_tab", "fullscreen", "terminate"}:
+                    raise ValueError("Window action must be close, minimize, maximize, restore, activate, new_tab, close_tab, fullscreen or terminate.")
                 if len(target) > 180 or any(ord(char) < 32 for char in target):
                     raise ValueError("Window action requires an exact visible window title.")
             elif operation not in {"copy_file", "move_file", "rename_file", "ui_control_action", "ui_visual_click"} and destination:
