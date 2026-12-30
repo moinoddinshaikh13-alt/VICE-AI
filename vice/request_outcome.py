@@ -37,14 +37,16 @@ class RequestOutcome(tuple):
         from vice.action_outcome import ActionOutcomeStatus
         mapping = {
             "action_plan": ActionOutcomeStatus.PENDING_APPROVAL,
-            "unsupported_capability": ActionOutcomeStatus.NOT_SUPPORTED,
+            "unsupported_capability": ActionOutcomeStatus.UNSUPPORTED,
             "policy_blocked": ActionOutcomeStatus.FAILED,
             "unavailable_service": ActionOutcomeStatus.FAILED,
-            "cancelled": ActionOutcomeStatus.FAILED,
+            "cancelled": ActionOutcomeStatus.CANCELLED,
             "error": ActionOutcomeStatus.FAILED,
         }
         if self.kind == "error" and self.reason_code == "action_unverified":
-            return ActionOutcomeStatus.UNVERIFIED
+            return ActionOutcomeStatus.ACCEPTED_UNVERIFIED
+        if self.kind == "clarification" and self.reason_code == "ambiguous_target":
+            return ActionOutcomeStatus.AMBIGUOUS
         return mapping.get(self.kind)
 
     def as_dict(self):
