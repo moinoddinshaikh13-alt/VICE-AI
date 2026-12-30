@@ -1746,7 +1746,7 @@ def resolve_application(query: str, records: list[dict] | None = None) -> Catalo
         if close_targets:
             best_score = max(score for score, _ in close_targets)
             best_targets = {target for score, target in close_targets if best_score - score <= 0.02}
-            if best_score >= 0.88 and len(best_targets) == 1:
+            if best_score >= 0.84 and len(best_targets) == 1:
                 canonical_target = next(iter(best_targets))
     if canonical_target:
         canonical_matches = [
