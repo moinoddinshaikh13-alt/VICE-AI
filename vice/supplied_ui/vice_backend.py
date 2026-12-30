@@ -1109,6 +1109,7 @@ class WindowsActionBroker:
             command = list(application.get("cmd") or ())
             if not command:
                 return False, build_action_failure("target_not_found", detail="The canonical application has no verified launch target.")
+            from vice.task_planner import application_launch_mode
             launch_mode = application_launch_mode(user_request)
             proposal = (
                 self._active_app_manager().propose_launch_record(application, matched_name, launch_mode=launch_mode)
