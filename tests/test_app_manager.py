@@ -73,11 +73,12 @@ class ApplicationManagerTests(unittest.TestCase):
         with patch("vice.database.log_event"):
             proposal = self.manager.propose_launch_record(record, "Shortcut App")
         self.assertEqual(proposal.working_directory, r"C:\\Users\\Test\\Shortcut App")
-        changed = self.policy.propose_open(
-            "Shortcut App", proposal.parameters,
-            application_id="shortcut-app", launch_kind="executable",
-            working_directory=r"C:\\Different",
-        )
+        with patch("vice.database.log_event"):
+            changed = self.policy.propose_open(
+                "Shortcut App", proposal.parameters,
+                application_id="shortcut-app", launch_kind="executable",
+                working_directory=r"C:\\Different",
+            )
         self.assertNotEqual(proposal.fingerprint, changed.fingerprint)
 
     def test_orphaned_aliases_remain_visible_but_uninstalled(self):
