@@ -40,6 +40,33 @@ class CanonicalIdentityTests(unittest.TestCase):
         self.assertEqual(len(records), 1)
         self.assertIn("Chrome", records[0]["aliases"])
 
+
+    def test_legacy_aumid_shell_command_preserves_packaged_identity(self):
+        records = catalog._merge_candidates([
+            {"name": "Shared App", "cmd": ["explorer.exe", r"shell:AppsFolder\\VendorA.App!App"]},
+            {"name": "Shared App", "cmd": ["explorer.exe", r"shell:AppsFolder\\VendorB.App!App"]},
+        ])
+        self.assertEqual(len(records), 2)
+        self.assertEqual(
+            {item["package_id"] for item in records},
+            {"", ""},
+        )
+        self.assertEqual(len({item["id"] for item in records}), 2)
+
+    def test_legacy_executable_arguments_remain_part_of_launch_identity(self):
+        records = catalog._merge_candidates([
+            {"name": "Browser Default", "cmd": [r"C:\\Apps\\browser.exe", "--profile-directory=Default"]},
+            {"name": "Browser Work", "cmd": [r"C:\\Apps\\browser.exe", "--profile-directory=Work"]},
+        ])
+        self.assertEqual(len(records), 2)
+        self.assertEqual(
+            {tuple(item["cmd"]) for item in records},
+            {
+                (r"C:\\Apps\\browser.exe", "--profile-directory=Default"),
+                (r"C:\\Apps\\browser.exe", "--profile-directory=Work"),
+            },
+        )
+
     def test_start_menu_packaged_shortcut_uses_aumid_identity(self):
         import tempfile
         from pathlib import Path
