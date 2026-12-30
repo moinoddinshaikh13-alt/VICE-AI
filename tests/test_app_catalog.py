@@ -759,6 +759,24 @@ class CanonicalIdentityTests(unittest.TestCase):
         self.assertEqual(catalog._merge_candidates(candidates), [])
 
 
+
+    def test_builtin_aliases_are_shorthand_not_redundant_display_name_variants(self):
+        for canonical, aliases in catalog.BUILTIN_ALIASES.items():
+            canonical_normalized = catalog.normalize_name(canonical)
+            for alias in aliases:
+                with self.subTest(canonical=canonical, alias=alias):
+                    self.assertNotEqual(catalog.normalize_name(alias), canonical_normalized)
+                    self.assertFalse(
+                        catalog.normalize_name(alias).startswith(canonical_normalized + " "),
+                        "A built-in alias must not merely append a generic product descriptor.",
+                    )
+        self.assertNotIn("whatsapp", catalog.BUILTIN_ALIASES)
+        self.assertNotIn("telegram", catalog.BUILTIN_ALIASES)
+        self.assertNotIn("discord", catalog.BUILTIN_ALIASES)
+        self.assertNotIn("zoom", catalog.BUILTIN_ALIASES)
+        self.assertEqual(catalog.BUILTIN_ALIASES["valorant"], ("valo",))
+        self.assertEqual(catalog.BUILTIN_ALIASES["microsoft store"], ("store",))
+
     def test_builtin_alias_inventory_does_not_store_the_canonical_name_as_its_own_alias(self):
         record = {
             "id": "whatsapp-id",
