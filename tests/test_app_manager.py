@@ -58,6 +58,27 @@ class ApplicationManagerTests(unittest.TestCase):
         self.assertEqual(proposal.parameters[-1], "https://example.test")
         self.assertEqual(proposal.identity, "web-editor|executable")
 
+
+    def test_shortcut_working_directory_is_bound_to_approval_and_execution(self):
+        record = {
+            "id": "shortcut-app",
+            "name": "Shortcut App",
+            "launch_targets": [{
+                "cmd": [r"C:\\Program Files\\Shortcut App\\app.exe"],
+                "kind": "executable",
+                "working_directory": r"C:\\Users\\Test\\Shortcut App",
+            }],
+        }
+        with patch("vice.database.log_event"):
+            proposal = self.manager.propose_launch_record(record, "Shortcut App")
+        self.assertEqual(proposal.working_directory, r"C:\\Users\\Test\\Shortcut App")
+        changed = self.policy.propose_open(
+            "Shortcut App", proposal.parameters,
+            application_id="shortcut-app", launch_kind="executable",
+            working_directory=r"C:\\Different",
+        )
+        self.assertNotEqual(proposal.fingerprint, changed.fingerprint)
+
     def test_orphaned_aliases_remain_visible_but_uninstalled(self):
         records = [{"id": "installed-id", "name": "Installed App", "aliases": []}]
         saved = {
