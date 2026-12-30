@@ -515,3 +515,17 @@ Latest branch HEAD for this update: 9b2e7136fd10e7dec039480645047c9ae9ab34af.
 - G6/G7 remain open: actual Windows installed-app/game acceptance and the comprehensive package/CI matrix cannot be established by the current Linux-hosted test suite.
 
 Current branch HEAD at this update: d18cfcbe6c6702ec68144e3d0f205895d855fcdd.
+## Follow-up correction — runtime resolver references and metadata conflict safety (2026-12-30)
+
+### Validation failure found
+- Run `52807153016` tested 2,390 cases and failed 3 tests (19 skipped). The failures exposed two remaining runtime imports of the legacy resolver in the app/game UI filters, post-merge metadata being re-applied after a conflict had been deliberately removed, and a lost natural-language Recycle Bin phrase alias.
+
+### Corrective batch
+- Commit `2d0bef36f710edf779100276873722737f7ee614` updates `vice/supplied_ui/main_window.py`, `vice/apps.py`, and `vice/app_catalog.py` together.
+- App and game filtering now call `vice.app_catalog` directly. Stable selection identity uses the canonical catalog record ID; runtime UI modules no longer import `vice.application_resolver`.
+- The legacy adapter no longer reapplies metadata after reconciliation, preventing a conflicting publisher/version from being resurrected after the merge layer removed it.
+- Restored the two natural-language Recycle Bin phrases that are useful voice descriptions, while keeping the built-in alias list free of redundant generic app-name expansions.
+
+### Validation
+- GitHub Actions run `52807610126` is queued for commit `2d0bef36f710edf779100276873722737f7ee614`. No result is claimed yet.
+- Next step: inspect the full suite, including the three previously failing tests, then continue the remaining incomplete checklist requirements.
