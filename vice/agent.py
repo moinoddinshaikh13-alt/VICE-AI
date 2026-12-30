@@ -89,10 +89,64 @@ def execute_approved(proposal, browser=None, cancel_event=None):
 
     if proposal.operation == "open_application":
         _check_cancelled(cancel_event)
-        from .system_controls import snapshot_visible_windows, wait_for_new_application_window
+        from .system_controls import (
+            _application_executable_match,
+            list_visible_windows,
+            snapshot_visible_windows,
+            wait_for_new_application_window,
+            window_action,
+        )
+        command = list(proposal.parameters)
+        executable_path = str(command[0]) if command else None
+        packaged_app_launch = bool(
+            len(command) >= 2
+            and ntpath.basename(str(command[0])).casefold() in {"explorer.exe", "explorer"}
+            and str(command[1]).casefold().startswith("shell:appsfolder\\")
+        )
+        expected_aumid = (
+            str(command[1]).split("\\", 1)[-1].strip()
+            if packaged_app_launch else None
+        )
+        # Reuse a verified existing application window before creating another
+        # process/window. This is based on executable/AUMID identity, never a
+        # loose shared title token such as "Control Panel".
+        try:
+            existing = [
+                item for item in list_visible_windows()
+                if _application_executable_match(
+                    item,
+                    executable_path=None if packaged_app_launch else executable_path,
+                    application_user_model_id=expected_aumid,
+                )
+            ]
+        except Exception:
+            existing = []
+        if len(existing) == 1:
+            item = existing[0]
+            _mark_side_effect_started(cancel_event)
+            activated = window_action(
+                "activate", str(item.get("title") or ""),
+                expected_hwnd=int(item["hwnd"]), expected_pid=int(item["pid"]),
+                expected_process_path=str(item.get("process_path") or "") or None,
+                expected_app_user_model_id=str(item.get("app_user_model_id") or "") or None,
+            )
+            message = (
+                f"Application is already open and its existing window was activated: "
+                f"{item['title']} (PID {item['pid']}, HWND {item['hwnd']}). "
+                "No duplicate application window was launched."
+            )
+            database.log_event(proposal.action_id, "executed", message)
+            return ActionExecutionResult(ActionExecutionResult.COMPLETED_VERIFIED, message)
+        if len(existing) > 1:
+            labels = "; ".join(str(item.get("title") or "Untitled window") for item in existing[:5])
+            message = (
+                f"More than one existing window belongs to {proposal.target}: {labels}. "
+                "VICE did not launch another instance or choose a window."
+            )
+            database.log_event(proposal.action_id, "unverified", message)
+            return ActionExecutionResult(ActionExecutionResult.ACCEPTED_UNVERIFIED, message)
         before_windows = snapshot_visible_windows()
         _mark_side_effect_started(cancel_event)
-        command = list(proposal.parameters)
         process = launch_application(command)
         _check_cancelled(cancel_event, may_have_side_effect=True)
         if (
