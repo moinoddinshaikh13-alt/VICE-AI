@@ -185,6 +185,9 @@ def discover_application_records(refresh=False, progress_callback=None):
                 if identity == conflict_identity:
                     record.pop(field, None)
         records = _merge_candidates(legacy_records + candidates)
+        for record in records:
+            if not record.get("publisher"):
+                record.pop("publisher", None)
     else:
         # Canonical records are already reconciled by app_catalog. Return them
         # unchanged so the compatibility layer cannot create a second identity.
