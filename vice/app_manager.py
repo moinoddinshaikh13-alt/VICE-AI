@@ -50,8 +50,10 @@ def launch_application(command, working_directory=None):
             # is not a new Explorer process that can be independently verified.
             os.startfile(values[1] if len(values) > 1 else values[0])
             return None
-    cwd = str(working_directory or "").strip() or None
-    return subprocess.Popen(values, shell=False, cwd=cwd)
+    cwd = str(working_directory or "").strip()
+    if cwd:
+        return subprocess.Popen(values, shell=False, cwd=cwd)
+    return subprocess.Popen(values, shell=False)
 
 
 def verify_process_launch(process, wait_seconds=0.8):
