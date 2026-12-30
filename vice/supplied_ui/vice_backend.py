@@ -1439,7 +1439,10 @@ class WindowsActionBroker:
 
             combined_cancel = _CombinedCancelEvent()
             try:
-                result = execute_approved(approved, cancel_event=combined_cancel)
+                if approved.operation in {"open_application", "window_action"}:
+                    result = self._app_manager.execute_approved(approved, combined_cancel)
+                else:
+                    result = execute_approved(approved, cancel_event=combined_cancel)
             except InterruptedError as exc:
                 if combined_cancel.side_effect_started:
                     exc.may_have_side_effect = True
