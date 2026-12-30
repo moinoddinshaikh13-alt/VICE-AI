@@ -353,3 +353,24 @@ Check run `52783835899` and inspect failures if any. Once validation passes, con
 - Run #1888: 2,366 tests passed, 0 failures, 0 errors, 19 skipped; Sherpa real-model smoke passed.
 - No additional production change was made during this audit. The canonical resolver remains authoritative for execution; the legacy resolver is deliberately retained as a tested compatibility fallback, not claimed as deleted.
 - Physical Windows acceptance is still outstanding. CI does not validate actual installed-app inventory, launch behavior, foreground-window identity, headset removal/recovery, or wake-word latency on the user's machine.
+
+
+## Current work update — explicit discovery-cache invalidation (2026-12-30)
+
+### Changes
+- Added `vice.app_catalog.invalidate_discovery_cache()`, which clears the cached installed-application snapshot and timestamp under the existing cache lock.
+- This provides an explicit lifecycle hook for install/uninstall and discovery-source changes, in addition to the existing `discover_applications(refresh=True)` path.
+- Added a regression test that seeds a stale snapshot, invokes invalidation, and verifies both cache fields are reset.
+
+### Commits
+- `5ffd8b6591b64838362e4bf0ccadfcecdbb20284` — expose canonical discovery cache invalidation.
+- `a680595c5a0c78952834491c23ec78afc19f0090` — test explicit cache invalidation.
+
+### Validation
+- GitHub Actions fast validation for the source commit: run #1889 (`52789744787`) was in progress when this entry was written; its keyword/acoustic smoke job was cancelled when the test commit superseded it.
+- Fast validation for the source + regression test commit: run #1890 (`52789767162`) was pending at the time of this entry.
+- No passing result is claimed yet.
+
+### Remaining
+- The cache invalidation hook is available, but no install/uninstall workflow currently calls it; callers that mutate installed-app state must invoke it or request `refresh=True`.
+- The larger open requirements in sections A–G remain open unless explicitly checked above. In particular, legacy compatibility modules are not yet thin shims, Windows-only behavior and physical acceptance remain unverified, and the full Phase 6 acceptance gate is not met.
