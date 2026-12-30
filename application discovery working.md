@@ -644,3 +644,35 @@ Current branch HEAD at this update: 7249a5a51b670db810cb972bf7a9ccab1c1811a9.
 - Previous source/test commit `a9163eb550a110919174e29637d2ca329a6c8dec` added direct runtime assertions for the seven lifecycle UI messages. Its fast-validation workflow is being monitored separately.
 - Current stop point: two focused regression tests have been committed, covering the actual seven-state message mapping and an Emergency Stop race at the manager/executor boundary.
 - Next: inspect both CI results, fix any failures, then continue the remaining implementation and test gaps. A7, E7, G2, G3, G4, G6 and G7 must not be declared complete prematurely.
+
+
+## Continued completion work — CI pass and Chat/Voice lifecycle delivery (2026-12-31)
+
+### Validation checkpoint
+- Fast validation run `52819577068` (run #1968) completed successfully.
+- Both jobs passed:
+  - Sherpa real-model keyword and acoustic smoke.
+  - Fast Python safety and action contracts, including compilation, browser extension validation, AST/config/process audit, and the complete Python regression suite.
+- This run validates commits through `f9b96d9bd4bc608f3e81061e8c99b89ddfeda392`; it predates the new Chat/Voice handler test below.
+- The earlier comprehensive run `52810894395` (run #2305) remains the last 13/13 cross-platform/package matrix, but it predates the recent test-only commits.
+
+### New change
+- Commit: `cc43d212724526e5dc278d29147d25918909abc2`.
+- Added `test_chat_and_voice_completion_handlers_apply_each_lifecycle_message` to `tests/test_phase4_outcome_integration.py`.
+- The test invokes the real `ViceMainWindow._finish_chat_request` and `_finish_voice_request` handlers using minimal test doubles, iterating all seven canonical action statuses. It asserts the correct lifecycle status-bar message is delivered on both surfaces and that each completion callback is reached.
+- Reason: direct message-mapping coverage alone did not prove that both actual Chat and Voice completion handlers pass the outcome into the shared status renderer.
+
+### Requirement status
+- [x] G4 — direct UI status mapping for all seven statuses (validated by run #1968).
+- [x] G4 — Chat and Voice completion handlers deliver all seven status messages (test committed; validation pending).
+- [ ] G4 — worker-failure path must also be verified for status delivery and cancellation/stale-generation behavior.
+- [ ] G2 — continue reviewing executor-side cancellation linearization and multi-step plan cancellation, beyond the manager boundary race test.
+- [ ] A7 — legacy resolver compatibility surface still contains its historical matching implementation; preserve all public contracts while reducing duplicated resolution logic.
+- [ ] E7 — expand tests for each window operation's access-denied/UIPI outcome and verification behavior; physical elevated-process acceptance remains separate.
+- [ ] G3 — identify and close remaining Windows-specific app/window acceptance gaps.
+- [ ] G6 — physical acceptance on the target Windows PC remains pending.
+- [ ] G7 — rerun the complete 13-job matrix against final source after implementation work is complete.
+
+### Stop point and next step
+- Stop point: fast validation passed; Chat/Voice seven-status handler test committed.
+- Next: validate commit `cc43d212724526e5dc278d29147d25918909abc2`, fix any regression, then cover worker-failure delivery and the remaining G2/E7/A7/G3 gaps. Do not mark the project complete based on this checkpoint.
