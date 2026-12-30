@@ -210,6 +210,15 @@ def filter_application_entries(entries, query="", include_support=False):
     ]
     if not str(query or "").strip():
         return candidates
+    # Prefer the same canonical resolver used by approved launch requests.
+    # Keep the legacy ranker as a compatibility fallback for UI-only fuzzy
+    # searches that the canonical catalogue deliberately declines to guess.
+    from vice.app_catalog import resolve_application
+    canonical = resolve_application(str(query), candidates)
+    if canonical.status == "matched" and canonical.application:
+        return [canonical.application]
+    if canonical.status == "ambiguous":
+        return list(canonical.matches)
     from vice.application_resolver import rank_application_entries
     return rank_application_entries(str(query), candidates)
 
