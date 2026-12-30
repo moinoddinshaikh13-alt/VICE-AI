@@ -303,6 +303,25 @@ class ApplicationLaunchPostconditionTests(unittest.TestCase):
 
 
 class WindowCloseApprovalTests(unittest.TestCase):
+    def test_unverified_browser_tab_action_keeps_accepted_unverified_status(self):
+        proposal = ActionProposal(
+            action_id="window-new-tab",
+            operation="window_action",
+            target="Google Chrome",
+            parameters=("new_tab", "Google Chrome", "123", "456", r"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", ""),
+            fingerprint="test",
+            expires_at=9999999999,
+            generation=0,
+        )
+        with patch("vice.system_controls.window_action", return_value=(
+            False, "Browser new tab shortcut was sent, but the tab count could not be verified."
+        )), patch("vice.database.log_event") as log:
+            result = execute_approved(proposal)
+        self.assertEqual(result.outcome_status, ActionExecutionResult.ACCEPTED_UNVERIFIED)
+        self.assertFalse(result.verified)
+        self.assertIn("could not be verified", str(result))
+        log.assert_called_once()
+
     def test_close_window_action_uses_normal_window_adapter_and_logs_result(self):
         proposal = ActionProposal(
             action_id="window-close", operation="window_action",
