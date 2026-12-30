@@ -172,24 +172,25 @@ def discover_application_records(refresh=False, progress_callback=None):
         candidate_conflicts = set(_APP_CANDIDATE_METADATA_CONFLICTS)
         game_names = set(_APP_DISCOVERED_GAME_NAMES)
     if candidates:
-        from vice.app_catalog import _inventory_records
-        from vice.supplied_ui.application_library import merge_application_entries
+        from vice.app_catalog import _inventory_records, _merge_candidates
         legacy_records = _inventory_records(discovered)
+        for record in legacy_records:
+            key = str(record.get("name") or "").casefold()
+            for field, value in metadata.get(key, {}).items():
+                if (key, field) not in metadata_conflicts and record.get(field) in (None, "") and value not in (None, ""):
+                    record[field] = value
         for record in legacy_records + candidates:
             identity = _candidate_identity_from_record(record)
             for conflict_identity, field in candidate_conflicts:
                 if identity == conflict_identity:
                     record.pop(field, None)
-        records = merge_application_entries(legacy_records + candidates)
+        records = _merge_candidates(legacy_records + candidates)
     else:
         # Canonical records are already reconciled by app_catalog. Return them
         # unchanged so the compatibility layer cannot create a second identity.
         records = [dict(item) for item in discovered if isinstance(item, dict)]
     for record in records:
         key = str(record.get("name") or "").casefold()
-        for field, value in metadata.get(key, {}).items():
-            if (key, field) not in metadata_conflicts and record.get(field) in (None, "") and value not in (None, ""):
-                record[field] = value
         if key in game_names:
             record["is_game"] = True
         record["installed"] = True

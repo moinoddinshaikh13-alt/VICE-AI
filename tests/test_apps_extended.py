@@ -125,7 +125,7 @@ class PackagedApplicationDiscoveryTests(unittest.TestCase):
             records = discover_application_records()
         self.assertEqual(len(records), 2)
         self.assertEqual({item["publisher"] for item in records}, {"Vendor A", "Vendor B"})
-        self.assertEqual(len({item["candidate_id"] for item in records}), 2)
+        self.assertEqual(len({item["id"] for item in records}), 2)
 
 
     def test_explorer_folder_verification_uses_encoded_powershell_and_exact_marker(self):
