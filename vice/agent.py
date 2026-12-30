@@ -149,7 +149,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
             return ActionExecutionResult(ActionExecutionResult.ACCEPTED_UNVERIFIED, message)
         before_windows = snapshot_visible_windows()
         _mark_side_effect_started(cancel_event)
-        process = launch_application(command)
+        process = launch_application(command, working_directory=getattr(proposal, "working_directory", ""))
         _check_cancelled(cancel_event, may_have_side_effect=True)
         if (
             len(command) >= 2
