@@ -37,6 +37,34 @@ class ApprovedFileOperationVerificationTests(unittest.TestCase):
         wait.assert_called_once()
 
 
+
+    def test_approved_launch_passes_bound_working_directory(self):
+        from types import SimpleNamespace
+        proposal = SimpleNamespace(
+            action_id="shortcut-working-directory",
+            operation="open_application",
+            target="Shortcut App",
+            parameters=(r"C:\\Program Files\\Shortcut App\\app.exe",),
+            launch_mode="default",
+            identity="shortcut-app|executable",
+            generation=0,
+            working_directory=r"C:\\Users\\Test\\Shortcut App",
+        )
+        process = SimpleNamespace(pid=1234)
+        with (
+            patch("vice.system_controls.snapshot_visible_windows", return_value=[]),
+            patch("vice.agent.launch_application", return_value=process) as launch,
+            patch("vice.system_controls.wait_for_new_application_window", return_value=None),
+            patch("vice.agent.verify_process_launch", return_value=True),
+            patch("vice.database.log_event"),
+        ):
+            result = execute_approved(proposal)
+        self.assertTrue(result.verified)
+        launch.assert_called_once_with(
+            [r"C:\\Program Files\\Shortcut App\\app.exe"],
+            working_directory=r"C:\\Users\\Test\\Shortcut App",
+        )
+
     def proposal(self, operation, target, *parameters):
         return ActionProposal(
             action_id="test-action",
