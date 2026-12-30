@@ -1300,7 +1300,7 @@ def verify_explorer_folder_open(folder_path, timeout_seconds=5.0):
     if not powershell:
         return None
     try:
-        seconds = max(0.5, min(float(timeout_seconds), 10.0))
+        seconds = max(0.5, min(float(timeout_seconds), 30.0))
     except (TypeError, ValueError):
         seconds = 5.0
     target_b64 = base64.b64encode(str(target).encode("utf-8")).decode("ascii")
