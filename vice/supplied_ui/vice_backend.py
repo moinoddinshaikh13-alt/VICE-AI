@@ -1109,7 +1109,12 @@ class WindowsActionBroker:
             command = list(application.get("cmd") or ())
             if not command:
                 return False, build_action_failure("target_not_found", detail="The canonical application has no verified launch target.")
-            proposal = self._active_app_manager().propose_launch_record(application, matched_name) if self._active_app_manager() is not None else self._policy.propose_open(matched_name, command)
+            launch_mode = application_launch_mode(user_request)
+            proposal = (
+                self._active_app_manager().propose_launch_record(application, matched_name, launch_mode=launch_mode)
+                if self._active_app_manager() is not None
+                else self._policy.propose_open(matched_name, command, launch_mode=launch_mode)
+            )
             if not approved:
                 self._policy.reject(proposal.action_id)
                 return False, build_action_failure(
@@ -1170,7 +1175,7 @@ class WindowsActionBroker:
                 "after the intended target window is active. No plan steps were proposed."
             )
         try:
-            from vice.task_planner import resolve_explicit_app_launch
+            from vice.task_planner import application_launch_mode, resolve_explicit_app_launch
             for step in step_list:
                 if cancel_event is not None and cancel_event.is_set():
                     raise InterruptedError("Task planning was stopped during proposal preparation.")
