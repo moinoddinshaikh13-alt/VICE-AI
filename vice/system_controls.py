@@ -84,6 +84,12 @@ def _native_window_api():
     user32 = ctypes.WinDLL("user32", use_last_error=True)
     user32.EnumWindows.argtypes = [ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM), wintypes.LPARAM]
     user32.EnumWindows.restype = wintypes.BOOL
+    user32.EnumChildWindows.argtypes = [
+        wintypes.HWND,
+        ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM),
+        wintypes.LPARAM,
+    ]
+    user32.EnumChildWindows.restype = wintypes.BOOL
     user32.IsWindowVisible.argtypes = [wintypes.HWND]
     user32.IsWindowVisible.restype = wintypes.BOOL
     user32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
@@ -186,18 +192,53 @@ def _native_window_identity(hwnd, user32):
     user32.GetWindowThreadProcessId(hwnd, ctypes.byref(process_id))
     if not buffer.value or not int(process_id.value):
         return None
-    image_path = _process_image_path(int(process_id.value))
+    parent_pid = int(process_id.value)
+    image_path = _process_image_path(parent_pid)
+    app_user_model_id = _process_application_user_model_id(parent_pid)
     class_buffer = ctypes.create_unicode_buffer(256)
     try:
         user32.GetClassNameW(hwnd, class_buffer, len(class_buffer))
         class_name = str(class_buffer.value or "")
     except Exception:
         class_name = ""
+
+    # UWP top-level frames are commonly owned by ApplicationFrameHost.exe.
+    # Enumerate child HWNDs and prefer the actual packaged app process/AUMID;
+    # keep the top-level HWND for later window actions.
+    child_identities = []
+    callback_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    @callback_type
+    def collect_child(child_hwnd, _):
+        child_pid = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(child_hwnd, ctypes.byref(child_pid))
+        child_value = int(child_pid.value)
+        if child_value and child_value != parent_pid:
+            child_path = _process_image_path(child_value)
+            child_aumid = _process_application_user_model_id(child_value)
+            if child_aumid or (
+                child_path
+                and ntpath.basename(child_path).casefold() != "applicationframehost.exe"
+            ):
+                child_identities.append((child_value, child_path, child_aumid))
+        return True
+
+    try:
+        user32.EnumChildWindows(hwnd, collect_child, 0)
+    except Exception:
+        pass
+    packaged_children = [item for item in child_identities if item[2]]
+    if len(packaged_children) == 1:
+        parent_pid, image_path, app_user_model_id = packaged_children[0]
+    elif not app_user_model_id and len(child_identities) == 1:
+        parent_pid, image_path, app_user_model_id = child_identities[0]
+
     return {
-        "title": str(buffer.value), "hwnd": int(hwnd), "pid": int(process_id.value),
+        "title": str(buffer.value), "hwnd": int(hwnd), "pid": int(parent_pid),
+        "window_pid": int(process_id.value),
         "process_path": image_path,
         "process_name": ntpath.basename(image_path) if image_path else None,
-        "app_user_model_id": _process_application_user_model_id(int(process_id.value)),
+        "app_user_model_id": app_user_model_id,
         "class_name": class_name,
     }
 
