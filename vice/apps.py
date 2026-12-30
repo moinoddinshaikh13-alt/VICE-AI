@@ -1269,23 +1269,9 @@ def discover_applications(refresh=False, progress_callback=None):
 
 
 def launch_application(command):
-    if not command:
-        raise ValueError("Empty launch command.")
-    values = [str(x) for x in command]
-    if sys.platform == "win32":
-        first = values[0].lower()
-        if len(values) == 1 and (
-            first.endswith(".lnk") or first.startswith("ms-settings:") or first.startswith("shell:")
-            or re.fullmatch(r"steam://rungameid/\d+", first)
-        ):
-            os.startfile(values[0])
-            return None
-        if ntpath.basename(first) in {"explorer.exe", "explorer"}:
-            # Explorer reuses its existing process; its short-lived launcher PID
-            # is not evidence that the requested folder/app failed to open.
-            os.startfile(values[1] if len(values) > 1 else values[0])
-            return None
-    return subprocess.Popen(values, shell=False)
+    """Compatibility shim; canonical launch execution is owned by ApplicationManager."""
+    from .app_manager import launch_application as manager_launch
+    return manager_launch(command)
 
 
 def launch_result_is_process_verified(result):
@@ -1360,25 +1346,6 @@ def verify_explorer_folder_open(folder_path, timeout_seconds=5.0):
 
 
 def verify_process_launch(process, wait_seconds=0.8):
-    """
-    Check that a spawned process survives a short startup window.
-
-    Returns True when it remains running for the full window, False when it
-    exits during that window, and None when process-level verification is
-    unavailable (for example, a Windows ShellExecute/Explorer launch).
-    """
-    if process is None:
-        return None
-    try:
-        timeout = max(0.0, float(wait_seconds))
-        deadline = time.monotonic() + timeout
-        while True:
-            code = process.poll()
-            if code is not None:
-                return False
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                return True
-            time.sleep(min(0.05, remaining))
-    except Exception:
-        return None
+    """Compatibility shim; canonical process verification is owned by ApplicationManager."""
+    from .app_manager import verify_process_launch as manager_verify
+    return manager_verify(process, wait_seconds=wait_seconds)
