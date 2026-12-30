@@ -810,7 +810,7 @@ def _candidate_keys(candidate: dict) -> set[str]:
         if first in {"explorer.exe", "explorer"} and len(command) > 1:
             destination = " ".join(str(value) for value in command[1:]).strip()
             if destination.casefold().startswith("shell:appsfolder\\"):
-                aumid_value = _safe_aumid(destination.split("\\\\", 1)[-1])
+                aumid_value = _safe_aumid(destination.split("\\", 1)[-1])
                 if aumid_value:
                     keys.add("aumid:" + aumid_value.casefold())
                 continue
