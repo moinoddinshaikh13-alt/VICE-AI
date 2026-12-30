@@ -298,3 +298,29 @@ Check run `52783835899` and inspect failures if any. Once validation passes, con
 - Browser extension validation, AST/config/process audit, and Sherpa real-model wake-word smoke also passed.
 - This validates the canonical game-discovery change, canonical-first launcher search, and restored legacy adapter compatibility.
 - The tracking file itself was updated after the tested code commit; no production source changed after this passing run.
+
+
+## Current work update — ambiguous application outcomes (2026-12-30)
+
+### Changes
+1. `vice/request_outcome.py`
+   - Legacy broker messages that explicitly say multiple installed applications/games match, or otherwise identify an ambiguous target, now map to a typed `clarification` outcome with reason code `ambiguous_target`.
+   - The lifecycle state is consequently `AMBIGUOUS`, not generic `FAILED`.
+   - This applies to the shared Chat/Voice request pipeline while preserving the two-value tuple API.
+
+2. `tests/test_request_outcomes.py`
+   - Added a regression test covering legacy ambiguous-application output, reason code, and canonical lifecycle state.
+
+### Commits
+- `f04cb5e319d0ce11bb836f8a951c58a0a429da2c` — classify legacy ambiguous target results.
+- `e2568a2291efa4e2fa5cb42cf219647068dddbb0` — add regression test.
+
+### Validation
+- Previous canonical discovery/search batch: run #1886 passed, 2,365 tests passed, 0 failures, 0 errors, 19 skipped.
+- This ambiguity correction requires a new full regression run; result pending.
+
+### Remaining
+- [ ] Validate ambiguity mapping.
+- [ ] Continue compatibility-safe consolidation of legacy resolver APIs.
+- [ ] Complete remaining backend/voice lifecycle edge-case audit.
+- [ ] Complete physical Windows acceptance; CI cannot substitute for real Windows interaction tests.
