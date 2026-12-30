@@ -459,7 +459,7 @@ class ActionFeedbackTests(unittest.TestCase):
     def test_unverified_plan_step_never_becomes_a_success_claim(self):
         from vice.action_feedback import build_task_plan_outcome
         plan = [{"operation": "open_app", "target": "Notepad"}]
-        raw = "\\x1eVICE_STEP_1\\x1eApplication process started, but the matching window was not verified."
+        raw = "\x1eVICE_STEP_1\x1eApplication process started, but the matching window was not verified."
         message = build_task_plan_outcome(plan, raw)
         self.assertIn("could not verify", message.casefold())
         self.assertNotIn("Done", message)
@@ -468,7 +468,7 @@ class ActionFeedbackTests(unittest.TestCase):
     def test_detailed_unverified_plan_step_is_labelled_as_an_attempt(self):
         from vice.action_feedback import build_task_plan_outcome
         plan = [{"operation": "open_app", "target": "Notepad"}]
-        raw = "\\x1eVICE_STEP_1\\x1eThe application may have launched, but its window is unverified."
+        raw = "\x1eVICE_STEP_1\x1eThe application may have launched, but its window is unverified."
         message = build_task_plan_outcome(
             plan, raw, user_request="Explain what happened in detail."
         )
