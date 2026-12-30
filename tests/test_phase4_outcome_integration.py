@@ -188,6 +188,7 @@ class PhaseFourOutcomeIntegrationTests(unittest.TestCase):
                         _set_generation_controls=Mock(),
                         _on_voice_error=Mock(),
                         _active_stream_label=None,
+                        chat_stream_lay=object(),
                         _add_bubble=Mock(),
                         _notify_event=Mock(),
                         _record_request_action_result=Mock(),
