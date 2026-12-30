@@ -438,13 +438,13 @@ def build_task_plan_outcome(plan, result, *, user_request=""):
         failed_step = plan[failed_index] if failed_index < total else {}
         infinitive = _describe_plan_step(failed_step, past=False) or "complete the next action"
         reason = safe_user_error(raw, fallback="")
-        message = f"Verified {verified_count} of {total} steps. I couldn't {infinitive}; the remaining steps were not run."
+        message = f"Completed {verified_count} of {total} steps with verification. I couldn't {infinitive}; the remaining steps were not run."
         if unverified_steps:
             message += f" {len(unverified_steps)} earlier step(s) were attempted but remain unverified."
         return f"{message} {reason}" if reason and reason not in raw else message
     if stopped:
         if verified_count:
-            message = f"Stopped after {verified_count} of {total} verified steps. The remaining steps were not run."
+            message = f"Stopped after {verified_count} of {total} steps (verified). The remaining steps were not run."
             if unverified_steps:
                 message += f" {len(unverified_steps)} earlier step(s) remain unverified."
             return message
