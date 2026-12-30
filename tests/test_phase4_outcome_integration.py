@@ -121,5 +121,44 @@ class PhaseFourOutcomeIntegrationTests(unittest.TestCase):
                 status_bar.showMessage.assert_called_once_with(message, 5000)
 
 
+    def test_chat_and_voice_completion_handlers_apply_each_lifecycle_message(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from vice.supplied_ui.main_window import ViceMainWindow
+
+        expected = {
+            ActionOutcomeStatus.COMPLETED_VERIFIED: "Action completed and its result was verified.",
+            ActionOutcomeStatus.ACCEPTED_UNVERIFIED: "The action may have run, but its result is not verified.",
+            ActionOutcomeStatus.FAILED: "The action did not complete successfully.",
+            ActionOutcomeStatus.CANCELLED: "The action was cancelled; no further steps were run.",
+            ActionOutcomeStatus.PENDING_APPROVAL: "Action prepared; awaiting approval.",
+            ActionOutcomeStatus.AMBIGUOUS: "VICE found multiple possible targets; choose the exact one.",
+            ActionOutcomeStatus.UNSUPPORTED: "This operation is not supported by VICE.",
+        }
+
+        def make_window():
+            status_bar = Mock()
+            return SimpleNamespace(
+                statusBar=lambda: status_bar,
+                _set_generation_controls=Mock(),
+                _on_chat_reply=Mock(),
+                _on_voice_done=Mock(),
+                _decode_self_interface_action_note=Mock(return_value=None),
+            ), status_bar
+
+        for status, message in expected.items():
+            outcome = SimpleNamespace(kind="action", action_status=status)
+            with self.subTest(surface="chat", status=status.value):
+                window, status_bar = make_window()
+                ViceMainWindow._finish_chat_request(window, {}, "reply", outcome=outcome)
+                status_bar.showMessage.assert_called_once_with(message, 5000)
+                window._on_chat_reply.assert_called_once()
+            with self.subTest(surface="voice", status=status.value):
+                window, status_bar = make_window()
+                ViceMainWindow._finish_voice_request(window, "prompt", "reply", "", outcome=outcome)
+                status_bar.showMessage.assert_called_once_with(message, 5000)
+                window._on_voice_done.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()
