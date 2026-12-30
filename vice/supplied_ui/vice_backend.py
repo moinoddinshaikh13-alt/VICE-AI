@@ -3214,7 +3214,12 @@ class WindowsActionBroker:
                     discovered[str(record.get("name") or "")] = list(record["cmd"])
         except Exception:
             discovered = {}
-        return merge_game_entries(saved, discovered)
+        games = merge_game_entries(saved, discovered)
+        for game in games:
+            if isinstance(game, dict):
+                game["is_game"] = True
+                game["category"] = "Installed game"
+        return games
 
     def add_custom_game(self, name, command):
         title, target = str(name or "").strip(), str(command or "").strip()
