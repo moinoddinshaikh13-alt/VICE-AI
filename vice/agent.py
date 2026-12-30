@@ -7,7 +7,7 @@ import subprocess
 import time
 from pathlib import Path
 from . import database
-from .app_manager import launch_application, launch_verification_timeout, verify_explorer_folder_open, verify_process_launch
+from .app_manager import execute_window_action, launch_application, launch_verification_timeout, verify_explorer_folder_open, verify_process_launch
 from .documents import extract_document_text
 
 
