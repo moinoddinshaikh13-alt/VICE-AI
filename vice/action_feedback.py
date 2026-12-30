@@ -360,6 +360,8 @@ def _step_result_is_unverified(value):
         "not verified", "not independently verified",
         "verification failed", "could not be confirmed",
         "couldn't be confirmed", "result was not confirmed",
+        "not independently read back", "was not read back", "not read back",
+        "not observed", "could not observe", "couldn't observe",
     ))
 
 
