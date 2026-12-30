@@ -87,6 +87,29 @@ class SystemControlCommandParsingTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "More than one"):
                 resolve_visible_window("Notepad")
 
+    def test_packaged_window_prefers_unique_child_process_identity(self):
+        from vice.system_controls import _choose_child_process_identity
+        result = _choose_child_process_identity(
+            100, r"C:\\Windows\\System32\\ApplicationFrameHost.exe", "",
+            [
+                (200, r"C:\\Program Files\\App\\App.exe", "Vendor.App!App"),
+                (200, r"C:\\Program Files\\App\\App.exe", "Vendor.App!App"),
+            ],
+        )
+        self.assertEqual(result, (200, r"C:\\Program Files\\App\\App.exe", "Vendor.App!App"))
+
+    def test_packaged_window_does_not_guess_between_multiple_child_processes(self):
+        from vice.system_controls import _choose_child_process_identity
+        parent = (100, r"C:\\Windows\\System32\\ApplicationFrameHost.exe", "")
+        result = _choose_child_process_identity(
+            *parent,
+            [
+                (200, r"C:\\Program Files\\AppA\\AppA.exe", "Vendor.AppA!App"),
+                (201, r"C:\\Program Files\\AppB\\AppB.exe", "Vendor.AppB!App"),
+            ],
+        )
+        self.assertEqual(result, parent)
+
     def test_approved_window_identity_rejects_reused_hwnd_for_different_process(self):
         from vice.system_controls import _matches_approved_window_identity
         live = {"pid": 101, "title": "Document - Notepad",
