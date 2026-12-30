@@ -160,5 +160,45 @@ class PhaseFourOutcomeIntegrationTests(unittest.TestCase):
                 window._on_voice_done.assert_called_once()
 
 
+    def test_worker_failure_handler_preserves_lifecycle_status_for_chat_and_voice(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from vice.supplied_ui.main_window import ViceMainWindow
+
+        expected = {
+            ActionOutcomeStatus.COMPLETED_VERIFIED: "Action completed and its result was verified.",
+            ActionOutcomeStatus.ACCEPTED_UNVERIFIED: "The action may have run, but its result is not verified.",
+            ActionOutcomeStatus.FAILED: "The action did not complete successfully.",
+            ActionOutcomeStatus.CANCELLED: "The action was cancelled; no further steps were run.",
+            ActionOutcomeStatus.PENDING_APPROVAL: "Action prepared; awaiting approval.",
+            ActionOutcomeStatus.AMBIGUOUS: "VICE found multiple possible targets; choose the exact one.",
+            ActionOutcomeStatus.UNSUPPORTED: "This operation is not supported by VICE.",
+        }
+
+        for status, message in expected.items():
+            for surface in ("chat", "voice"):
+                with self.subTest(status=status.value, surface=surface):
+                    status_bar = Mock()
+                    window = SimpleNamespace(
+                        statusBar=lambda: status_bar,
+                        _request_generation=7,
+                        _set_generation_controls=Mock(),
+                        _on_voice_error=Mock(),
+                        _active_stream_label=None,
+                        _add_bubble=Mock(),
+                        _notify_event=Mock(),
+                        _record_request_action_result=Mock(),
+                    )
+                    outcome = SimpleNamespace(kind="error", action_status=status)
+                    ViceMainWindow._handle_request_worker_failure(
+                        window, {}, surface, 7, "worker failed", outcome=outcome
+                    )
+                    status_bar.showMessage.assert_called_once_with(message, 5000)
+                    if surface == "voice":
+                        window._on_voice_error.assert_called_once()
+                    else:
+                        window._add_bubble.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()
