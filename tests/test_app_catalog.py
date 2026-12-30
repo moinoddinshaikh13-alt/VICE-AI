@@ -75,6 +75,16 @@ class CanonicalIdentityTests(unittest.TestCase):
         ])
         self.assertEqual(len(records), 2)
 
+    def test_duplicate_notepad_registrations_with_same_publisher_collapse_even_if_product_metadata_differs(self):
+        records = [
+            self.candidate("Notepad", r"C:\\Windows\\System32\\notepad.exe", "Microsoft Corporation", "Notepad"),
+            self.candidate("notepad", r"C:\\Program Files\\WindowsApps\\Notepad.exe", "Microsoft Corporation", "Microsoft Notepad"),
+        ]
+        merged = catalog._merge_candidates(records)
+        matches = [item for item in merged if catalog.normalize_name(item["name"]) == "notepad"]
+        self.assertEqual(len(matches), 1)
+        self.assertEqual(catalog.resolve_application("notepad", merged).status, "matched")
+
     def test_aumid_and_desktop_record_merge_by_canonical_name_and_publisher(self):
         records = catalog._merge_candidates([
             {
