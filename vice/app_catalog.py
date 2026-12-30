@@ -986,7 +986,6 @@ def _merge_candidates(candidates: list[dict]) -> list[dict]:
             "args": selected_command[1:],
             "working_directory": str(selected.get("working_directory") or "").strip()[:500],
             "aliases": sorted(aliases, key=str.casefold),
-            "publisher": publishers[0] if len(publishers) == 1 else "",
             "publishers": sorted(publishers, key=str.casefold),
             "package_id": package_ids[0] if len(set(package_ids)) == 1 and package_ids else "",
             "product_name": product_names[0] if len(set(product_names)) == 1 and product_names else "",
@@ -999,6 +998,8 @@ def _merge_candidates(candidates: list[dict]) -> list[dict]:
             "is_game": any(bool(item.get("is_game")) for item in group),
             "category": "Installed game" if any(bool(item.get("is_game")) for item in group) else "Installed application",
         }
+        if len(publishers) == 1:
+            record["publisher"] = publishers[0]
         result.append(record)
     result.sort(key=lambda item: (normalize_name(item["name"]), item["id"]))
     return result
