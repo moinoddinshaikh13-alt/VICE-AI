@@ -96,6 +96,9 @@ def execute_approved(proposal, browser=None, cancel_event=None):
             wait_for_new_application_window,
         )
         command = list(proposal.parameters)
+        launch_mode = str(getattr(proposal, "launch_mode", "default") or "default").casefold()
+        if launch_mode not in {"default", "new_window"}:
+            raise PermissionError("The approved application launch mode is unsupported.")
         executable_path = str(command[0]) if command else None
         packaged_app_launch = bool(
             len(command) >= 2
@@ -110,7 +113,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         # process/window. This is based on executable/AUMID identity, never a
         # loose shared title token such as "Control Panel".
         try:
-            existing = [
+            existing = [] if launch_mode == "new_window" else [
                 item for item in list_visible_windows()
                 if _application_executable_match(
                     item,
@@ -215,6 +218,12 @@ def execute_approved(proposal, browser=None, cancel_event=None):
             message = (
                 f"Launch request for {proposal.target} produced multiple possible windows ({labels}). "
                 "VICE cannot safely identify which one belongs to this request."
+            )
+            event = "unverified"
+        elif window and window.get("already_open") and launch_mode == "new_window":
+            message = (
+                f"VICE detected only an existing window for {proposal.target}; "
+                "it could not verify that a separate new window was created."
             )
             event = "unverified"
         elif window and window.get("already_open"):
