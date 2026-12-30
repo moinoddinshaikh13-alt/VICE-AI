@@ -392,7 +392,7 @@ class PairingServerIntegrationTests(unittest.TestCase):
             "POST", "/v1/action/propose", body, device_id, token,
             {"Content-Type":"application/json"},
         )
-        with patch("vice.pairing_server.discover_applications", return_value=[{"id":"notepad-test","name":"Notepad","cmd":["notepad.exe"]}]):
+        with patch("vice.app_manager.discover_applications", return_value=[{"id":"notepad-test","name":"Notepad","cmd":["notepad.exe"]}]):
             status, proposal = self.request("POST", "/v1/action/propose", body, propose_headers)
         self.assertEqual(status, 200)
         approve_body = json.dumps(self.approval_payload(device_id, proposal)).encode()
@@ -554,7 +554,7 @@ class PairingServerIntegrationTests(unittest.TestCase):
         body = json.dumps({"operation":"open_app","app":"notepad"}).encode()
         headers = self.auth_headers("POST", "/v1/action/propose", body, device_id, token,
                                     {"Content-Type":"application/json"})
-        with patch("vice.pairing_server.discover_applications", return_value=[{"id":"notepad-test","name":"Notepad","cmd":["notepad.exe"]}]), \
+        with patch("vice.app_manager.discover_applications", return_value=[{"id":"notepad-test","name":"Notepad","cmd":["notepad.exe"]}]), \
              patch("vice.pairing_server.execute_approved", return_value="Launch verified") as execute:
             status, proposal = self.request("POST", "/v1/action/propose", body, headers)
             self.assertEqual(status, 200)
@@ -579,7 +579,7 @@ class PairingServerIntegrationTests(unittest.TestCase):
         body = json.dumps({"operation":"open_app", "app":"notepad"}).encode()
         headers = self.auth_headers("POST", "/v1/action/propose", body, device_id, token,
                                     {"Content-Type":"application/json"})
-        with patch("vice.pairing_server.discover_applications", return_value=[{"id":"notepad-test","name":"Notepad","cmd":["notepad.exe"]}]), \
+        with patch("vice.app_manager.discover_applications", return_value=[{"id":"notepad-test","name":"Notepad","cmd":["notepad.exe"]}]), \
              patch("vice.pairing_server.execute_approved", return_value="Launch verified") as execute:
             status, proposal = self.request("POST", "/v1/action/propose", body, headers)
             self.assertEqual(status, 200)
@@ -632,7 +632,7 @@ class PairingServerIntegrationTests(unittest.TestCase):
         body = json.dumps({"operation":"open_app","app":"notepad"}).encode()
         headers = self.auth_headers("POST", "/v1/action/propose", body, first_id, first_token,
                                     {"Content-Type":"application/json"})
-        with patch("vice.pairing_server.discover_applications", return_value=[{"id":"notepad-test","name":"Notepad","cmd":["notepad.exe"]}]):
+        with patch("vice.app_manager.discover_applications", return_value=[{"id":"notepad-test","name":"Notepad","cmd":["notepad.exe"]}]):
             status, proposal = self.request("POST", "/v1/action/propose", body, headers)
             self.assertEqual(status, 200)
         approve_body = json.dumps(
@@ -649,7 +649,7 @@ class PairingServerIntegrationTests(unittest.TestCase):
         body = json.dumps({"operation":"open_app", "app":"notepad"}).encode()
         headers = self.auth_headers("POST", "/v1/action/propose", body, device_id, token,
                                     {"Content-Type":"application/json"})
-        with patch("vice.pairing_server.discover_applications", return_value=[{"id":"notepad-test","name":"Notepad","cmd":["notepad.exe"]}]), \
+        with patch("vice.app_manager.discover_applications", return_value=[{"id":"notepad-test","name":"Notepad","cmd":["notepad.exe"]}]), \
              patch("vice.pairing_server.time.monotonic", return_value=100.0):
             status, proposal = self.request("POST", "/v1/action/propose", body, headers)
         self.assertEqual(status, 200)
@@ -669,7 +669,7 @@ class PairingServerIntegrationTests(unittest.TestCase):
         body = json.dumps({"operation":"open_app", "app":"notepad"}).encode()
         headers = self.auth_headers("POST", "/v1/action/propose", body, device_id, token,
                                     {"Content-Type":"application/json"})
-        with patch("vice.pairing_server.discover_applications", return_value=[{"id":"notepad-test","name":"Notepad","cmd":["notepad.exe"]}]):
+        with patch("vice.app_manager.discover_applications", return_value=[{"id":"notepad-test","name":"Notepad","cmd":["notepad.exe"]}]):
             status, proposal = self.request("POST", "/v1/action/propose", body, headers)
         self.assertEqual(status, 200)
         reject_body = json.dumps({"action_id": proposal["action_id"]}).encode()
@@ -689,7 +689,7 @@ class PairingServerIntegrationTests(unittest.TestCase):
             "POST", "/v1/action/propose", body, device_id, token,
             {"Content-Type":"application/json"},
         )
-        with patch("vice.pairing_server.discover_applications", return_value=[{"id":"notepad-test","name":"Notepad","cmd":["notepad.exe"]}]):
+        with patch("vice.app_manager.discover_applications", return_value=[{"id":"notepad-test","name":"Notepad","cmd":["notepad.exe"]}]):
             status, proposal = self.request("POST", "/v1/action/propose", body, propose_headers)
         self.assertEqual(status, 200)
 
@@ -733,7 +733,7 @@ class PairingServerIntegrationTests(unittest.TestCase):
         body = json.dumps({"operation":"open_app","app":"notepad"}).encode()
         headers = self.auth_headers("POST", "/v1/action/propose", body, device_id, token,
                                     {"Content-Type":"application/json"})
-        with patch("vice.pairing_server.discover_applications", return_value=[{"id":"notepad-test","name":"Notepad","cmd":["notepad.exe"]}]):
+        with patch("vice.app_manager.discover_applications", return_value=[{"id":"notepad-test","name":"Notepad","cmd":["notepad.exe"]}]):
             status, _ = self.request("POST", "/v1/action/propose", body, headers)
         self.assertEqual(status, 409)
 
@@ -821,7 +821,7 @@ class PairingServerIntegrationTests(unittest.TestCase):
         body = json.dumps({"operation":"open_app","app":"notepad"}).encode()
         headers = self.auth_headers("POST", "/v1/action/propose", body, device_id, token,
                                     {"Content-Type":"application/json"})
-        with patch("vice.pairing_server.discover_applications", return_value=[{"id":"notepad-test","name":"Notepad","cmd":["notepad.exe"]}]):
+        with patch("vice.app_manager.discover_applications", return_value=[{"id":"notepad-test","name":"Notepad","cmd":["notepad.exe"]}]):
             status, proposal = self.request("POST", "/v1/action/propose", body, headers)
         self.assertEqual(status, 200)
         approve_body = json.dumps(self.approval_payload(device_id, proposal)).encode()
