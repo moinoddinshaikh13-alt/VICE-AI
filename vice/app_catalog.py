@@ -891,6 +891,8 @@ def _merge_candidates(candidates: list[dict]) -> list[dict]:
                 command = target.get("cmd")
                 if not isinstance(command, (list, tuple)) or not command:
                     continue
+                if _BAD_EXE.fullmatch(ntpath.basename(str(command[0]).strip())):
+                    continue
                 normalized = tuple(str(x) for x in command)
                 old = targets.get(normalized)
                 if old is None or int(target.get("priority", 50)) < int(old.get("priority", 50)):
