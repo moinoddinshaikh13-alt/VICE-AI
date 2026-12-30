@@ -65,8 +65,17 @@ class RequestOutcome(tuple):
         lowered_note = note.casefold()
         lowered_text = text.casefold()
 
+        ambiguous_target = any(marker in lowered_text for marker in (
+            "multiple installed applications match",
+            "multiple games match",
+            "multiple possible targets",
+            "ambiguous target",
+            "matches multiple installed",
+        ))
         if note.startswith("SELF_UI:"):
             kind = "self_interface"
+        elif ambiguous_target:
+            kind = "clarification"
         elif note.startswith(("TASK_PLAN:", "APP_LAUNCH:")):
             kind = "action_plan"
         elif note == "TASK_CANCELLED":
@@ -102,7 +111,9 @@ class RequestOutcome(tuple):
         else:
             kind = "answer"
 
-        if note.startswith("SELF_UI:"):
+        if ambiguous_target:
+            reason = "ambiguous_target"
+        elif note.startswith("SELF_UI:"):
             reason = "self_interface"
         elif note.startswith("TASK_PLAN:"):
             reason = "action_plan"
