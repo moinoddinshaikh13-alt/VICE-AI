@@ -936,6 +936,7 @@ def _record_with_identity(record: dict) -> dict:
     existing_id = str(item.get("id") or "").strip().casefold()
     if re.fullmatch(r"[a-f0-9]{64}", existing_id):
         item["id"] = existing_id
+        item["aliases"] = _safe_record_aliases(item, item.get("aliases") or ())
         return item
     aumid = _safe_aumid(item.get("aumid") or item.get("package_id"))
     seed = "aumid:" + aumid.casefold() if aumid else ""
