@@ -97,5 +97,29 @@ class PhaseFourOutcomeIntegrationTests(unittest.TestCase):
                 ]
                 self.assertTrue(calls, f"{name} must apply the shared seven-state outcome status")
 
+
+    def test_all_seven_lifecycle_statuses_render_the_exact_user_facing_message(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from vice.supplied_ui.main_window import ViceMainWindow
+
+        expected = {
+            ActionOutcomeStatus.COMPLETED_VERIFIED: "Action completed and its result was verified.",
+            ActionOutcomeStatus.ACCEPTED_UNVERIFIED: "The action may have run, but its result is not verified.",
+            ActionOutcomeStatus.FAILED: "The action did not complete successfully.",
+            ActionOutcomeStatus.CANCELLED: "The action was cancelled; no further steps were run.",
+            ActionOutcomeStatus.PENDING_APPROVAL: "Action prepared; awaiting approval.",
+            ActionOutcomeStatus.AMBIGUOUS: "VICE found multiple possible targets; choose the exact one.",
+            ActionOutcomeStatus.UNSUPPORTED: "This operation is not supported by VICE.",
+        }
+        for status, message in expected.items():
+            with self.subTest(status=status.value):
+                status_bar = Mock()
+                instance = SimpleNamespace(statusBar=lambda: status_bar)
+                outcome = SimpleNamespace(kind="action", action_status=status)
+                ViceMainWindow._apply_request_outcome_status(instance, outcome)
+                status_bar.showMessage.assert_called_once_with(message, 5000)
+
+
 if __name__ == "__main__":
     unittest.main()
