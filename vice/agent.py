@@ -7,7 +7,7 @@ import subprocess
 import time
 from pathlib import Path
 from . import database
-from .apps import launch_application, verify_process_launch
+from .app_manager import launch_application, verify_process_launch
 from .documents import extract_document_text
 
 
