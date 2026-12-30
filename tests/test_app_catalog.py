@@ -614,5 +614,77 @@ class CanonicalIdentityTests(unittest.TestCase):
         self.assertEqual(catalog._CACHE_AT, 0.0)
 
 
+
+    def test_start_menu_discovery_scans_current_user_and_all_users(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            user = base / "user"
+            machine = base / "machine"
+            user_root = user / "Microsoft/Windows/Start Menu/Programs"
+            machine_root = machine / "Microsoft/Windows/Start Menu/Programs"
+            user_root.mkdir(parents=True)
+            machine_root.mkdir(parents=True)
+            user_shortcut = user_root / "User App.lnk"
+            machine_shortcut = machine_root / "Machine App.lnk"
+            user_shortcut.touch()
+            machine_shortcut.touch()
+            with patch.dict("os.environ", {"APPDATA": str(user), "PROGRAMDATA": str(machine)}):
+                paths = catalog._start_menu_shortcuts()
+        self.assertEqual(set(paths), {str(user_shortcut), str(machine_shortcut)})
+
+    def test_get_start_apps_records_package_identity_and_publisher(self):
+        aumid = "Microsoft.Photos_8wekyb3d8bbwe!App"
+        with patch("vice.app_catalog._run_powershell", return_value=[{
+            "Name": "Photos", "AppID": aumid,
+        }]):
+            records = catalog._discover_start_apps({
+                "microsoft.photos_8wekyb3d8bbwe": {"publisher": "Microsoft Corporation"},
+            })
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0]["aumid"], aumid)
+        self.assertEqual(records[0]["publisher"], "Microsoft Corporation")
+        self.assertEqual(records[0]["launch_targets"][0]["kind"], "aumid")
+
+    def test_registry_and_app_paths_scan_both_hives_and_bitness_views(self):
+        from unittest.mock import patch
+        class FakeWinreg:
+            HKEY_CURRENT_USER = "HKCU"
+            HKEY_LOCAL_MACHINE = "HKLM"
+            KEY_READ = 1
+            KEY_WOW64_64KEY = 2
+            KEY_WOW64_32KEY = 4
+            def __init__(self):
+                self.calls = []
+            def OpenKey(self, hive, path, *args):
+                self.calls.append((hive, path, args))
+                return (hive, path)
+            def QueryInfoKey(self, key):
+                return (0, 0, 0)
+            def CloseKey(self, key):
+                return None
+        fake = FakeWinreg()
+        with patch("vice.app_catalog.sys.platform", "win32"), patch.dict("sys.modules", {"winreg": fake}):
+            self.assertEqual(catalog._discover_registry_apps(), [])
+            registry_calls = list(fake.calls)
+            fake.calls.clear()
+            self.assertEqual(catalog._discover_app_paths(), [])
+            app_path_calls = list(fake.calls)
+        expected = {
+            ("HKCU", 1 | 2), ("HKCU", 1 | 4),
+            ("HKLM", 1 | 2), ("HKLM", 1 | 4),
+        }
+        self.assertEqual(
+            {(hive, args[-1]) for hive, _path, args in registry_calls},
+            expected,
+        )
+        self.assertEqual(
+            {(hive, args[-1]) for hive, _path, args in app_path_calls},
+            expected,
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
