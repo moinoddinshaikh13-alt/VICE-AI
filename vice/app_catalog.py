@@ -1093,6 +1093,19 @@ def resolve_application(query: str, records: list[dict] | None = None) -> Catalo
     if len(unique_names) > 1:
         return CatalogResolution("ambiguous", matches=tuple(unique_names.values()))
 
+    # "FC" is a family shorthand, not a unique product identity. If more
+    # than one EA SPORTS FC edition is installed, ask which edition.
+    if needle == "fc":
+        fc_family = [
+            item for item in inventory
+            if normalize_name(item.get("name")).startswith("ea sports fc ")
+        ]
+        fc_unique = {str(item.get("id")): item for item in fc_family}
+        if len(fc_unique) > 1:
+            return CatalogResolution("ambiguous", matches=tuple(fc_unique.values()))
+        if len(fc_unique) == 1:
+            return CatalogResolution("matched", next(iter(fc_unique.values())))
+
     # Reserved built-in aliases identify one canonical application. Resolve
     # them before fuzzy name matching so "control panel" cannot be captured
     # by NVIDIA Control Panel or XAMPP Control Panel.
@@ -1123,19 +1136,6 @@ def resolve_application(query: str, records: list[dict] | None = None) -> Catalo
         if len(unique_canonical) > 1:
             return CatalogResolution("ambiguous", matches=tuple(unique_canonical.values()))
         return CatalogResolution("not_found")
-
-    # "FC" is a family shorthand, not a unique product identity. If more
-    # than one EA SPORTS FC edition is installed, ask which edition.
-    if needle == "fc":
-        fc_family = [
-            item for item in inventory
-            if normalize_name(item.get("name")).startswith("ea sports fc ")
-        ]
-        fc_unique = {str(item.get("id")): item for item in fc_family}
-        if len(fc_unique) > 1:
-            return CatalogResolution("ambiguous", matches=tuple(fc_unique.values()))
-        if len(fc_unique) == 1:
-            return CatalogResolution("matched", next(iter(fc_unique.values())))
 
     exact_aliases = [
         item for item in inventory
