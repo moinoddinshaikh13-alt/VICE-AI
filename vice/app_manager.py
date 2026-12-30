@@ -21,6 +21,7 @@ from .app_catalog import (
     add_application_alias,
     discover_applications,
     get_application_aliases,
+    get_orphaned_application_aliases,
     remove_application_alias,
     resolve_application,
     resolve_application_identity,
@@ -178,6 +179,21 @@ class ApplicationManager:
 
     def remove_alias(self, record: dict, alias: str) -> bool:
         return remove_application_alias(record, alias)
+
+    def alias_inventory(self, records: Iterable[dict] | None = None) -> dict:
+        """Return installed aliases and orphaned saved aliases without resolving orphans."""
+        inventory = list(records) if records is not None else self.discover()
+        installed = [
+            {
+                "id": str(record.get("id") or ""),
+                "name": str(record.get("name") or ""),
+                "aliases": list(record.get("aliases") or ()),
+                "installed": True,
+            }
+            for record in inventory if isinstance(record, dict)
+        ]
+        orphaned = get_orphaned_application_aliases(inventory)
+        return {"installed": installed, "orphaned": orphaned}
 
     def propose_launch(self, query: str, records: Iterable[dict] | None = None):
         """Resolve one unique installed target and create an approval-bound proposal."""
