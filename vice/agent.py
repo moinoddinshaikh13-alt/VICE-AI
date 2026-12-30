@@ -7,7 +7,7 @@ import subprocess
 import time
 from pathlib import Path
 from . import database
-from .app_manager import launch_application, launch_verification_timeout, verify_process_launch
+from .app_manager import launch_application, launch_verification_timeout, verify_explorer_folder_open, verify_process_launch
 from .documents import extract_document_text
 
 
@@ -154,7 +154,6 @@ def execute_approved(proposal, browser=None, cancel_event=None):
             and ntpath.basename(str(command[0])).casefold() in {"explorer.exe", "explorer"}
             and Path(command[1]).is_dir()
         ):
-            from .app_manager import verify_explorer_folder_open
             verified_folder = verify_explorer_folder_open(command[1], timeout_seconds=launch_verification_timeout(proposal))
             if verified_folder is True:
                 message = f"File Explorer opened and verified the requested folder: {command[1]}."
