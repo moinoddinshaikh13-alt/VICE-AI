@@ -1048,6 +1048,35 @@ def resolve_application(query: str, records: list[dict] | None = None) -> Catalo
         return CatalogResolution("matched", next(iter(unique_names.values())))
     if len(unique_names) > 1:
         return CatalogResolution("ambiguous", matches=tuple(unique_names.values()))
+
+    # Reserved built-in aliases identify one canonical application. Resolve
+    # them before fuzzy name matching so "control panel" cannot be captured
+    # by NVIDIA Control Panel or XAMPP Control Panel.
+    reserved = _reserved_alias_owners()
+    canonical_target = reserved.get(needle)
+    if canonical_target is None:
+        close_targets = [
+            (SequenceMatcher(None, needle, alias).ratio(), target)
+            for alias, target in reserved.items()
+            if len(needle) >= 7 and len(alias) >= 7
+        ]
+        if close_targets:
+            best_score = max(score for score, _ in close_targets)
+            best_targets = {target for score, target in close_targets if best_score - score <= 0.02}
+            if best_score >= 0.88 and len(best_targets) == 1:
+                canonical_target = next(iter(best_targets))
+    if canonical_target:
+        canonical_matches = [
+            item for item in inventory
+            if normalize_name(item.get("name")) == canonical_target
+        ]
+        unique_canonical = {str(item.get("id")): item for item in canonical_matches}
+        if len(unique_canonical) == 1:
+            return CatalogResolution("matched", next(iter(unique_canonical.values())))
+        if len(unique_canonical) > 1:
+            return CatalogResolution("ambiguous", matches=tuple(unique_canonical.values()))
+        return CatalogResolution("not_found")
+
     exact_aliases = [
         item for item in inventory
         if any(normalize_name(value) == needle for value in (item.get("aliases") or ()))
