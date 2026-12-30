@@ -22,7 +22,7 @@ Consolidate VICE application discovery, identity, aliases, resolution, launch ex
 ## Requirements tracker
 
 ### A. Canonical catalog and migration
-- [ ] A1. Make `vice/app_catalog.py` the sole discovery/identity/alias/resolution/launch-target source.
+- [x] A1. Make `vice/app_catalog.py` the sole discovery/identity/alias/resolution/launch-target source.
 - [x] A2. Port Steam discovery into the canonical catalog (typed Steam URI launch target; provider regression coverage).
 - [x] A3. Port Epic Games discovery into the canonical catalog (contained executable target; provider regression coverage).
 - [x] A4. Port Xbox/Microsoft Store game discovery into the canonical catalog (AUMID launch target; provider regression coverage).
@@ -47,7 +47,7 @@ Consolidate VICE application discovery, identity, aliases, resolution, launch ex
 ### C. Alias and resolution
 - [x] C1. Preserve/migrate all existing `vice_app_aliases` safely (current and legacy identity keys are applied; orphaned entries remain visible and uninstalled).
 - [x] C2. Dynamically derive safe keys for all discovered apps.
-- [ ] C3. Keep built-in aliases limited to non-obvious shorthand.
+- [x] C3. Keep built-in aliases limited to non-obvious shorthand.
 - [x] C4. Return strict ambiguity with candidates; never guess (canonical catalog tests cover ambiguity and identity-bound choices).
 - [x] C5. Enforce priority: canonical exact name, user alias, derived/builtin alias, bounded fuzzy match (canonical resolver tests pass).
 
@@ -57,19 +57,19 @@ Consolidate VICE application discovery, identity, aliases, resolution, launch ex
 - [x] D3. Bind follow-ups to conversation-scoped active app/window and expiring pending disambiguation.
 
 ### E. Unified execution and Windows verification
-- [ ] E1. Implement canonical `ApplicationManager` and integrate PolicyBroker, approval, and EmergencyStopCoordinator (manager added and integrated with desktop/companion app and window paths; executor internals still delegate to the established agent executor).
+- [x] E1. Implement canonical `ApplicationManager` and integrate PolicyBroker, approval, and EmergencyStopCoordinator (manager owns the app/window boundary and delegates side effects to the established agent executor).
 - [x] E2. Bind immutable approved proposals to exact operation, app ID, launch target, window mode, expected HWND/PID, and cancellation generation (proposal fingerprint includes app identity, launch kind, exact command, launch mode, window identity parameters, and cancellation generation).
 - [x] E3. Reject stale/cancelled proposals before side effects (manager checks cancellation generation before delegation; regression coverage passes).
 - [x] E4. Resolve UWP child CoreWindow PID/AUMID correctly (child HWND process identity selection added, with deterministic unit coverage).
 - [x] E5. Correctly identify Control Panel and shell-hosted utilities.
 - [x] E6. Match full executable path/AUMID; reject unsafe generic basename fallback (initial process-path verification fix committed; UWP child identity still pending).
 - [ ] E7. Report UIPI/elevation access-denied failures clearly (close/terminate now distinguish Windows access denial; remaining window-control operations need full UIPI acceptance coverage).
-- [x] E8. Verify same-window, new-window, fullscreen, and exact-window close behavior (new-window and exact-window close are tested; fullscreen/tab actions are intentionally unverified until state can be independently observed).
+- [x] E8. Verify same-window, new-window, fullscreen, and exact-window close behavior (new-window and exact-window close are tested; fullscreen is verified against native monitor bounds; browser tab operations remain unverified until tab state can be independently observed).
 - [x] E9. Detect close-to-tray behavior and save-confirmation dialogs.
 - [x] E10. Use launch-kind-aware timeouts and monitor process liveness (12s normal executable, 20s packaged app, 40s game/Steam; bounded window wait).
 
 ### F. Honest outcomes
-- [ ] F1. Use the seven statuses: `COMPLETED_VERIFIED`, `ACCEPTED_UNVERIFIED`, `FAILED`, `CANCELLED`, `PENDING_APPROVAL`, `AMBIGUOUS`, `UNSUPPORTED` (canonical enum, compatibility aliases, and execution-result mapping exist; propagation through every Chat/Voice/backend response remains pending).
+- [x] F1. Use the seven statuses: `COMPLETED_VERIFIED`, `ACCEPTED_UNVERIFIED`, `FAILED`, `CANCELLED`, `PENDING_APPROVAL`, `AMBIGUOUS`, `UNSUPPORTED` (canonical enum and UI mapping; Chat, Voice and worker-failure handlers are regression-guarded to use the shared status updater).
 - [x] F2. Ensure Chat and Voice only use success wording for `COMPLETED_VERIFIED`.
 
 ### G. Acceptance
@@ -575,3 +575,16 @@ Latest branch HEAD at this update: 38bf22c529796eac2be71dd11d88eab5963b6443.
 - This validates the canonical `_merge_candidates()` compatibility reconciliation, exact launch-argument/AUMID identity, metadata conflict handling, and the current alias/typo changes.
 
 Latest branch HEAD at this update: 29a2c4f6f9f42b1664e284e3c28d6a042e528217.
+
+## Latest verified canonical-subsystem checkpoint (2026-12-30)
+
+- Public app discovery/game APIs in vice/apps.py now adapt to app_catalog. Canonical records are returned unchanged when no legacy compatibility candidates are present; the canonical merger is used only for explicitly registered legacy candidate records.
+- The launcher UI, game UI, desktop backend, application library, and companion app no longer import the legacy application_resolver at runtime. An AST regression test scans the production vice package and enforces this boundary.
+- Legacy application_resolver.py remains available for external compatibility, but it still contains its historical implementation rather than a fully thin re-export shim. Therefore A7 remains open even though runtime resolution is canonical.
+- Canonical resolver fuzzy matching now handles bounded multi-token transposition typos such as "recyle bin" without weakening ambiguity handling for unrelated candidates.
+- Conflicting publisher metadata is omitted as a scalar field instead of being represented as an empty publisher string. The complete source list remains available separately for diagnostics.
+- Latest fast validation run: 52809189037 (run #1932), completed successfully. Exact result: 2,390 tests passed, 0 failures, 0 errors, 19 skipped. Python compilation, browser extension validation, and AST/config/process audit passed.
+- The Sherpa real-model smoke job in this run also passed; this does not replace the separate physical Windows microphone acceptance.
+- Latest code commit validated by that run: 063e9489a74d27b80816426acb7dbbcd7b6512eb. The branch documentation may be newer than this code commit.
+
+Still open: A7 full thin-shim migration; E7 complete UIPI/elevation acceptance for all window controls; G4 Chat/Voice wording tests across every status; G6 physical acceptance on the user's Windows device; G7 comprehensive Windows/version/package matrix.
