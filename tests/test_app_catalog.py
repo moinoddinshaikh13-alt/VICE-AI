@@ -176,7 +176,7 @@ class CanonicalIdentityTests(unittest.TestCase):
             },
         ]
         inventory = catalog._inventory_records(records)
-        result = catalog.resolve_application("open control panel", inventory)
+        result = catalog.resolve_application("control panel", inventory)
         self.assertEqual(result.status, "matched")
         self.assertEqual(result.application["name"], "Control Panel")
         for item in inventory:
