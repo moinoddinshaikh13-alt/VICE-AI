@@ -688,3 +688,12 @@ Current branch HEAD at this update: 7249a5a51b670db810cb972bf7a9ccab1c1811a9.
 - G4 remains open until the new tests pass and the outcome behavior is reviewed for stale generations and cancellation.
 - Stop point: direct status mapping, normal Chat/Voice completion delivery, and worker-failure Chat/Voice delivery now have focused regression tests committed.
 - Next: validate the new test commit, then continue reviewing action executor cancellation gates, window-control permission/error coverage, and the remaining resolver compatibility surface.
+
+
+### Worker-failure lifecycle test fixture correction
+- Code/test commit: `8f23bdb6ecc713669686d6ced74cc863d79e3515`.
+- Change: corrected the worker-failure handler test double to provide the real shared outcome-status updater dependency used by the production handler. The previous fixture omitted this method, so the test failed before reaching its intended assertions; this was a test-fixture defect, not a production-handler failure.
+- Validation: GitHub Actions run #1970 failed in the Python regression suite with 28 errors, all attributable to the missing test-double method in this new test; the Sherpa real-model/acoustic job passed. The corrected test has not yet been rerun.
+- Status: G4 remains open until the corrected full suite passes. No production behavior was changed in this commit.
+- Stop point: awaiting a fresh fast validation run for commit `8f23bdb6ecc713669686d6ced74cc863d79e3515`.
+- Next: rerun the fast Python suite; then continue the real agent cancellation-boundary test, native window-control error-path audit, and resolver compatibility migration. Keep Windows physical acceptance open until performed on the target PC.
