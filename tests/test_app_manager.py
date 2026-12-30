@@ -1,0 +1,68 @@
+import unittest
+from unittest.mock import patch
+
+from vice.app_manager import ApplicationManager
+from vice.cancellation import EmergencyStopCoordinator
+from vice.policy import PolicyBroker
+
+
+class ApplicationManagerTests(unittest.TestCase):
+    def setUp(self):
+        self.coordinator = EmergencyStopCoordinator()
+        self.policy = PolicyBroker(coordinator=self.coordinator)
+        self.manager = ApplicationManager(self.policy, coordinator=self.coordinator)
+
+    def test_propose_launch_uses_exact_canonical_target(self):
+        records = [{
+            "id": "stable-app-id",
+            "name": "Example Editor",
+            "cmd": [r"C:\\Program Files\\Example\\editor.exe"],
+            "is_game": False,
+        }]
+        with patch("vice.database.log_event"):
+            resolution, proposal = self.manager.propose_launch("example editor", records)
+        self.assertEqual(resolution.status, "matched")
+        self.assertIsNotNone(proposal)
+        self.assertEqual(proposal.operation, "open_application")
+        self.assertEqual(proposal.target, "Example Editor")
+        self.assertEqual(proposal.parameters, (r"C:\\Program Files\\Example\\editor.exe",))
+
+    def test_ambiguous_launch_does_not_create_proposal(self):
+        records = [
+            {"id": "one", "name": "Example Editor", "cmd": ["C:/One/editor.exe"]},
+            {"id": "two", "name": "Example Editor", "cmd": ["D:/Two/editor.exe"]},
+        ]
+        with patch("vice.database.log_event") as log_event:
+            resolution, proposal = self.manager.propose_launch("Example Editor", records)
+        self.assertEqual(resolution.status, "ambiguous")
+        self.assertIsNone(proposal)
+        log_event.assert_not_called()
+
+    def test_game_record_command_is_supported_for_approved_launch(self):
+        with patch("vice.database.log_event"):
+            proposal = self.manager.propose_launch_record({
+                "id": "game-one",
+                "name": "Example Game",
+                "command": ["steam://rungameid/12345"],
+            })
+        self.assertEqual(proposal.parameters, ("steam://rungameid/12345",))
+
+    def test_stale_generation_is_rejected_before_executor(self):
+        with patch("vice.database.log_event"):
+            proposal = self.policy.propose_open("Example Editor", ["editor.exe"])
+        self.coordinator.stop()
+        self.coordinator.resume()
+        with patch("vice.agent.execute_approved") as executor:
+            with self.assertRaisesRegex(InterruptedError, "Emergency Stop"):
+                self.manager.execute_approved(proposal)
+        executor.assert_not_called()
+
+    def test_manager_rejects_non_application_operations(self):
+        class Proposal:
+            operation = "copy_file"
+        with self.assertRaisesRegex(PermissionError, "only executes"):
+            self.manager.execute_approved(Proposal())
+
+
+if __name__ == "__main__":
+    unittest.main()
