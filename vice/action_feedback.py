@@ -352,6 +352,17 @@ def _extract_plan_step_results(raw):
     return parsed
 
 
+def _step_result_is_unverified(value):
+    """Recognize executor wording that explicitly says a side effect was not verified."""
+    lowered = str(value or "").casefold()
+    return any(marker in lowered for marker in (
+        "unverified", "could not verify", "couldn't verify",
+        "not verified", "not independently verified",
+        "verification failed", "could not be confirmed",
+        "couldn't be confirmed", "result was not confirmed",
+    ))
+
+
 def build_task_plan_outcome(plan, result, *, user_request=""):
     """Summarize outcomes while preserving requested file/web content and explicit detail."""
     if not isinstance(plan, list) or not plan:
@@ -381,13 +392,19 @@ def build_task_plan_outcome(plan, result, *, user_request=""):
         for index, item in enumerate(plan, start=1):
             if index not in step_results:
                 continue
-            description = _describe_plan_step(item, past=True) or "completed the requested action"
-            section = f"{index}. {description[:1].upper() + description[1:]}."
             operation = str(item.get("operation") or "").casefold()
             value = step_results[index]
+            content_operation = operation in {"read_file", "search_files", "summarize_file", "read_public_webpage", "ocr_image"}
+            unverified = not content_operation and _step_result_is_unverified(value)
+            description = _describe_plan_step(item, past=not unverified) or "completed the requested action"
+            if unverified:
+                attempted = _describe_plan_step(item, past=False) or "complete the requested action"
+                section = f"{index}. Attempted to {attempted}."
+            else:
+                section = f"{index}. {description[:1].upper() + description[1:]}."
             # Content operations are the requested deliverable. For other
             # operations, keep the action summary and never expose executor logs.
-            if operation in {"read_file", "search_files", "summarize_file", "read_public_webpage", "ocr_image"}:
+            if content_operation:
                 section += "\n" + value[:12000]
             elif wants_detailed_response(user_request) and value and not re.match(
                 r"^(?:[\w.]+(?:Error|Exception):|Traceback)", value, re.IGNORECASE
@@ -417,6 +434,20 @@ def build_task_plan_outcome(plan, result, *, user_request=""):
         if completed_count:
             return f"Stopped after {completed_count} of {total} steps. The remaining steps were not run."
         return f"Stopped before any of the {total} steps ran."
+    unverified_steps = [
+        index for index, item in enumerate(plan, start=1)
+        if index in step_results
+        and isinstance(item, dict)
+        and str(item.get("operation") or "").casefold() not in {
+            "read_file", "search_files", "summarize_file", "read_public_webpage", "ocr_image"
+        }
+        and _step_result_is_unverified(step_results[index])
+    ]
+    if unverified_steps:
+        return (
+            f"VICE attempted the requested task, but could not verify "
+            f"{len(unverified_steps)} of {total} steps. Check the current state before retrying."
+        )
     if any(token in lowered for token in ("could not complete", "not confirmed", "failed", "error:")):
         return f"VICE couldn't confirm completion of the requested task. Check the current state before retrying."
     if completed_count == total:
