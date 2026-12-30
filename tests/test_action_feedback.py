@@ -475,5 +475,14 @@ class ActionFeedbackTests(unittest.TestCase):
         self.assertIn("Attempted to open Notepad", message)
         self.assertNotIn("Opened Notepad", message)
 
+
+    def test_text_entry_without_readback_is_not_reported_as_completed(self):
+        from vice.action_feedback import build_task_plan_outcome
+        plan = [{"operation": "desktop_type_text", "target": "hello"}]
+        raw = "\x1eVICE_STEP_1\x1eThe target application text was not independently read back."
+        message = build_task_plan_outcome(plan, raw)
+        self.assertIn("could not verify", message.casefold())
+        self.assertNotIn("Done", message)
+
 if __name__ == "__main__":
     unittest.main()
