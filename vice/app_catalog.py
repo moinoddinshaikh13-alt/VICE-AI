@@ -609,6 +609,7 @@ def _validated_alias(value: object) -> str:
 def _reserved_alias_owners() -> dict[str, str]:
     owners = {}
     for canonical_name, aliases in BUILTIN_ALIASES.items():
+        owners[normalize_name(canonical_name)] = canonical_name
         for alias in aliases:
             owners[normalize_name(alias)] = canonical_name
     return owners
