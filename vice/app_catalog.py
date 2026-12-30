@@ -39,7 +39,7 @@ _BAD_LABEL = re.compile(
 _BAD_EXE = re.compile(
     r"^(?:cmd|powershell|pwsh|wscript|cscript|mshta|rundll32|regsvr32|"
     r"msiexec|installutil|reg|schtasks|taskkill|sc|net|net1|certutil|"
-    r"bitsadmin|unins\d*|uninstall(?:er)?|setup|installer|repair|.*updater|"
+    r"bitsadmin|unins\d*|uninstall(?:er)?|setup|installer|repair|.*updater|.*update|"
     r"maintenance(?:tool)?|crashpad_handler|crashreporter|werfault|wermgr|"
     r"winget|windowspackagemanagerserver|steamwebhelper|msedgewebview2|webviewhost|squirrel|"
     r"vc_redist.*|vcredist.*|vc_runtime.*|.*helper.*)\.exe$", re.I
