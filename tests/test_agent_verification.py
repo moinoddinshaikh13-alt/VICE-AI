@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from vice.agent import ActionExecutionResult, execute_approved
+from vice.action_outcome import ActionOutcomeStatus
 from vice.policy import ActionProposal
 
 
@@ -30,7 +31,7 @@ class ApprovedFileOperationVerificationTests(unittest.TestCase):
             patch("vice.database.log_event"),
         ):
             result = execute_approved(proposal)
-        self.assertEqual(result.outcome_status, ActionExecutionResult.ACCEPTED_UNVERIFIED)
+        self.assertEqual(result.outcome_status, ActionOutcomeStatus.ACCEPTED_UNVERIFIED)
         self.assertFalse(result.verified)
         launch.assert_called_once_with(["editor.exe"])
         wait.assert_called_once()
@@ -316,7 +317,7 @@ class WindowCloseApprovalTests(unittest.TestCase):
             False, "Browser new tab shortcut was sent, but the tab count could not be verified."
         )), patch("vice.database.log_event") as log:
             result = execute_approved(proposal)
-        self.assertEqual(result.outcome_status, ActionExecutionResult.ACCEPTED_UNVERIFIED)
+        self.assertEqual(result.outcome_status, ActionOutcomeStatus.ACCEPTED_UNVERIFIED)
         self.assertFalse(result.verified)
         self.assertIn("could not be verified", str(result))
         log.assert_called_once()
