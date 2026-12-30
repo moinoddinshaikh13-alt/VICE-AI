@@ -597,3 +597,38 @@ Still open: A7 full thin-shim migration; E7 complete UIPI/elevation acceptance f
 - A1, C3, E1, E8, F1, F2, G1 and G5 are currently marked complete in the tracker. A7, E7, G2, G3, G4, G6 and G7 remain open. The key blockers are the full legacy resolver shim cleanup, remaining UIPI/elevation coverage, complete seven-status Chat/Voice wording tests, and physical Windows acceptance.
 
 Current branch HEAD at this update: 7249a5a51b670db810cb972bf7a9ccab1c1811a9.
+
+
+## Continued completion work — seven-state UI message verification (2026-12-31)
+
+### Repository position
+- Branch: `vice-reset`
+- Starting code baseline: `26b1fa69f01acd4eef9f3981fd5f7101dc4f6529`
+- Latest source/test commit: `a9163eb550a110919174e29637d2ca329a6c8dec`
+- This is an active development pass. Application Discovery is **not complete**.
+
+### Changes made
+- Added `test_all_seven_lifecycle_statuses_render_the_exact_user_facing_message` to `tests/test_phase4_outcome_integration.py`.
+- The test exercises the real `ViceMainWindow._apply_request_outcome_status` method with a minimal status-bar double and asserts the exact message and timeout for all seven canonical lifecycle statuses.
+- This strengthens G4 beyond checking that labels merely exist in source: it now verifies the runtime message mapping itself.
+- Commit: `a9163eb550a110919174e29637d2ca329a6c8dec`.
+- Reason: previous G4 tests asserted outcome classification and source presence, but did not call the real UI status method to verify its user-visible message for every status.
+
+### Validation
+- The latest prior comprehensive matrix, run `52810894395` (run #2305), completed successfully: **13/13 jobs passed**, including Windows Python 3.11–3.14 regression/security jobs, Linux Python 3.11–3.14, Android companion assembly, dependency audits/SBOM, and Windows clean-install/package smoke.
+- That matrix predates commit `a9163eb550a110919174e29637d2ca329a6c8dec`; it does **not** validate this new test yet.
+- A workflow run for the new commit was not yet returned by the GitHub run lookup at the time of this update. Do not claim this test has passed until its run completes.
+
+### Requirement status after this change
+- [x] G4 — add direct runtime assertions for all seven lifecycle message mappings (new test committed; validation pending).
+- [ ] G4 — verify Chat and Voice completion/failure paths deliver the correct status under execution, cancellation, ambiguity, approval, and unsupported outcomes; existing handler wiring tests are present but the full behavior matrix remains to be reviewed.
+- [ ] A7 — finish compatibility-shim consolidation without breaking the legacy resolver API contracts.
+- [ ] E7 — complete access-denied/UIPI handling and coverage for minimize, maximize, restore, activate, close, and terminate.
+- [ ] G2 — complete immutable proposal, stale approval, and Emergency Stop race regression coverage.
+- [ ] G3 — complete Windows-specific regression coverage for UWP, shell-hosted utilities, process collisions, elevation, close-to-tray/modal behavior, and launch timeouts.
+- [ ] G6 — physical acceptance of real installed apps and game launchers on the target Windows device.
+- [ ] G7 — keep the comprehensive CI/package matrix green on the final implementation commit; run #2305 is the current prior baseline, not final sign-off.
+
+### Stop point and next step
+- Stop point: direct seven-status UI message test committed; its CI result is pending.
+- Next: inspect the new commit's workflow, fix any failure, then continue with G2/G3/G4/E7 and A7 in focused batches. Do not mark the subsystem complete until every software requirement has passing coverage and the separate physical Windows acceptance has been recorded.
