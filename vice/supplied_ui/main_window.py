@@ -8053,11 +8053,13 @@ class ViceMainWindow(QMainWindow):
         message = messages.get(str(getattr(outcome, "kind", "") or ""))
         action_status = getattr(outcome, "action_status", None)
         lifecycle_messages = {
-            "PENDING_APPROVAL": "Action prepared; awaiting approval.",
+            "COMPLETED_VERIFIED": "Action completed and its result was verified.",
+            "ACCEPTED_UNVERIFIED": "The action may have run, but its result is not verified.",
             "FAILED": "The action did not complete successfully.",
-            "NOT_SUPPORTED": "This capability is not supported in the current interface.",
-            "UNVERIFIED": "The action may have run, but its result is not verified.",
-            "VERIFIED_SUCCESS": "Action completed and its result was verified.",
+            "CANCELLED": "The action was cancelled; no further steps were run.",
+            "PENDING_APPROVAL": "Action prepared; awaiting approval.",
+            "AMBIGUOUS": "VICE found multiple possible targets; choose the exact one.",
+            "UNSUPPORTED": "This operation is not supported by VICE.",
         }
         if action_status is not None:
             message = lifecycle_messages.get(str(getattr(action_status, "value", action_status)), message)
