@@ -1208,13 +1208,13 @@ class WindowsActionBroker:
                             raise ValueError("A compound search URL can only be passed to a verified desktop browser executable.")
                         launch_command.append(launch_url)
                     manager = self._active_app_manager()
-                proposal = (
-                    manager.propose_launch_record(
-                        resolution.application, app_name, command_override=launch_command,
+                    proposal = (
+                        manager.propose_launch_record(
+                            resolution.application, app_name, command_override=launch_command,
+                        )
+                        if manager is not None
+                        else self._policy.propose_open(app_name, launch_command)
                     )
-                    if manager is not None
-                    else self._policy.propose_open(app_name, launch_command)
-                )
                     preview = (
                         f"Launch installed application: {app_name} and open the approved search URL"
                         if launch_url else f"Launch installed application: {app_name}"
