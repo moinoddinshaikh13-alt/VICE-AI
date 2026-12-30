@@ -831,8 +831,7 @@ class WindowsActionBroker:
                 # Capture the live process/package identity for future window
                 # actions. HWND/PID/title alone can be recycled by Windows.
                 try:
-                    from vice.system_controls import list_visible_windows
-                    live_windows = list_visible_windows()
+                    live_windows = self._app_manager.visible_windows()
                     live = next((
                         item for item in live_windows
                         if int(item.get("hwnd", -1)) == new_app["hwnd"]
@@ -1321,7 +1320,7 @@ class WindowsActionBroker:
                                 recent_identity = recent
                                 break
                     try:
-                        proposal = self._policy.propose_window_action(
+                        proposal = self._app_manager.propose_window_action(
                             destination, target, window_identity=recent_identity,
                         )
                     except RuntimeError:
