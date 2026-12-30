@@ -55,11 +55,21 @@ class ApplicationManager:
         if resolution.status != "matched" or not resolution.application:
             return resolution, None
         application = resolution.application
-        command = list(application.get("cmd") or ())
-        if not command:
-            return resolution, None
-        return resolution, self.policy.propose_open(
-            str(application.get("name") or query).strip(), command
+        return resolution, self.propose_launch_record(application, query)
+
+    def propose_launch_record(self, application: dict, query: str = ""):
+        """Create an approval proposal from one already-resolved catalog record."""
+        if not isinstance(application, dict):
+            raise ValueError("A resolved application record is required.")
+        raw = application.get("cmd", application.get("command", ()))
+        command = (
+            [str(value).strip() for value in raw if str(value).strip()]
+            if isinstance(raw, (list, tuple)) else [str(raw).strip()] if raw else []
+        )
+        if not command or not command[0]:
+            return None
+        return self.policy.propose_open(
+            str(application.get("name") or query or "Application").strip(), command
         )
 
     def propose_window_action(self, action: str, query: str, window_identity=None):
