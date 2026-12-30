@@ -19,6 +19,27 @@ class CanonicalIdentityTests(unittest.TestCase):
             **extra,
         }
 
+
+    def test_legacy_cmd_only_records_are_retained_by_canonical_reconciliation(self):
+        records = catalog._merge_candidates([
+            {"name": "Vendor A App", "cmd": [r"C:\\VendorA\\App.exe"], "source": "legacy"},
+            {"name": "Vendor B App", "cmd": [r"C:\\VendorB\\App.exe"], "source": "legacy"},
+        ])
+        self.assertEqual(len(records), 2)
+        self.assertEqual(
+            {item["name"] for item in records},
+            {"Vendor A App", "Vendor B App"},
+        )
+        self.assertTrue(all(item["launch_targets"] for item in records))
+
+    def test_legacy_duplicate_cmd_only_records_merge_by_executable_identity(self):
+        records = catalog._merge_candidates([
+            {"name": "Google Chrome", "cmd": [r"C:\\Apps\\Chrome\\chrome.exe"]},
+            {"name": "Chrome", "cmd": [r"c:\\apps\\chrome\\chrome.exe"]},
+        ])
+        self.assertEqual(len(records), 1)
+        self.assertIn("Chrome", records[0]["aliases"])
+
     def test_start_menu_packaged_shortcut_uses_aumid_identity(self):
         import tempfile
         from pathlib import Path
