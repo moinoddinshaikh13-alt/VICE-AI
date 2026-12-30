@@ -474,3 +474,16 @@ Latest branch HEAD for this update: 9b2e7136fd10e7dec039480645047c9ae9ab34af.
 - GitHub Actions run 52803046259 (run #1917) completed successfully: 2,383 Python tests passed, 0 failures, 0 errors, 19 skipped. Python compile, browser extension validation, and AST/config/process audit passed.
 - Existing Sherpa smoke in the same run passed its upstream English sample check; its generated eSpeak Hey VICE acoustic sample remained skipped because the sample did not pass the known-keyword acoustic control. No wake-word code was changed for this task.
 - The current branch still has the A1/A7 compatibility-adapter migration, full C3 alias audit, E1 execution-ownership extraction, E7 complete UIPI acceptance, F1 end-to-end lifecycle propagation, and G6/G7 device/full validation acceptance outstanding.
+## Regression correction — legacy command-only inventory records (2026-12-30)
+
+### Failure found
+- Run `52804992827` failed in 8 tests after canonical-only launcher search was introduced. The failures were not caused by the fuzzy prefix threshold itself: the canonical reconciliation adapter passed both canonical and compatibility records into `_merge_candidates`, but `_merge_candidates` only consumed `launch_targets` and silently discarded older records that supplied only `cmd`/`command`.
+- This broke compatibility candidate reconciliation, duplicate packaged-app identity preservation, and the installed-game compatibility mapping.
+
+### Fix committed
+- `f81325c8bf8adb7afa1ec1800ddd11d40a702d03` — added `_candidate_launch_targets()` to normalize both canonical `launch_targets` and legacy `cmd`/`command` records, and used it for identity-key collection and merged target construction. Shell, URI, AUMID, and executable launch kinds are inferred conservatively for legacy records.
+- `721bc22279fa375bd956e69e0eea65b8cea6b56e` — added regression tests proving command-only records are retained, distinct executable identities stay separate, and duplicate executable records still merge with aliases.
+
+### Validation
+- Follow-up GitHub Actions run `52805807905` is pending/in progress at the time of this entry. No passing result is claimed yet.
+- Next step: inspect the complete suite result; fix any further regressions before proceeding with the remaining checklist items.
