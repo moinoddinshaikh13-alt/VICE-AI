@@ -139,25 +139,31 @@ def discover_application_records(refresh=False, progress_callback=None):
         candidates = [dict(item) for item in _APP_CANDIDATE_RECORDS]
         metadata = {key: dict(value) for key, value in _APP_METADATA_CACHE.items()}
         metadata_conflicts = set(_APP_METADATA_CONFLICTS)
+        candidate_conflicts = set(_APP_CANDIDATE_METADATA_CONFLICTS)
         game_names = set(_APP_DISCOVERED_GAME_NAMES)
     from vice.app_catalog import _inventory_records
-    from vice.supplied_ui.application_library import merge_application_entries
+    from vice.supplied_ui.application_library import (
+        application_launch_identity, merge_application_entries,
+    )
     legacy_records = _inventory_records(discovered)
     for record in legacy_records:
         key = str(record.get("name") or "").casefold()
-        if key not in metadata_conflicts:
-            for field, value in metadata.get(key, {}).items():
-                if record.get(field) in (None, "") and value not in (None, ""):
-                    record[field] = value
+        for field, value in metadata.get(key, {}).items():
+            if (key, field) not in metadata_conflicts and record.get(field) in (None, "") and value not in (None, ""):
+                record[field] = value
         if key in game_names:
             record["is_game"] = True
+    for record in legacy_records + candidates:
+        identity = application_launch_identity(record)
+        for conflict_identity, field in candidate_conflicts:
+            if identity == conflict_identity:
+                record.pop(field, None)
     records = merge_application_entries(legacy_records + candidates)
     for record in records:
         key = str(record.get("name") or "").casefold()
-        if key not in metadata_conflicts:
-            for field, value in metadata.get(key, {}).items():
-                if record.get(field) in (None, "") and value not in (None, ""):
-                    record[field] = value
+        for field, value in metadata.get(key, {}).items():
+            if (key, field) not in metadata_conflicts and record.get(field) in (None, "") and value not in (None, ""):
+                record[field] = value
         if key in game_names:
             record["is_game"] = True
         record["installed"] = True
