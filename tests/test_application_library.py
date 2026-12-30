@@ -514,5 +514,27 @@ class ApplicationLibraryTests(unittest.TestCase):
             results = filter_application_entries(entries, "PAI")
         self.assertEqual([item["name"] for item in results], ["Paint"])
 
+
+    def test_legacy_application_resolver_is_not_imported_by_runtime_modules(self):
+        import ast
+        from pathlib import Path
+        root = Path(__file__).resolve().parents[1] / "vice"
+        imports = []
+        for path in root.rglob("*.py"):
+            if path.name == "application_resolver.py":
+                continue
+            try:
+                tree = ast.parse(path.read_text(encoding="utf-8"))
+            except (OSError, SyntaxError):
+                continue
+            for node in ast.walk(tree):
+                if isinstance(node, ast.ImportFrom) and str(node.module or "").endswith("application_resolver"):
+                    imports.append(f"{path.relative_to(root)}:{node.lineno}")
+                elif isinstance(node, ast.Import):
+                    for alias in node.names:
+                        if alias.name.endswith("application_resolver"):
+                            imports.append(f"{path.relative_to(root)}:{node.lineno}")
+        self.assertEqual(imports, [], "Runtime modules must use the canonical app_catalog resolver")
+
 if __name__ == "__main__":
     unittest.main()
