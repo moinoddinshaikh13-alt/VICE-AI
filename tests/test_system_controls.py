@@ -149,7 +149,7 @@ class SystemControlCommandParsingTests(unittest.TestCase):
     def test_approved_window_identity_rejects_missing_expected_package_identity(self):
         from vice.system_controls import _matches_approved_window_identity
         live = {"pid": 100, "title": "WhatsApp",
-                "process_path": r"C:\\Windows\\explorer.exe", "app_user_model_id": ""}
+                "process_path": r"C:\Windows\explorer.exe", "app_user_model_id": ""}
         self.assertFalse(_matches_approved_window_identity(
             live, 10, "WhatsApp", 10, 100,
             expected_app_user_model_id="Vendor.WhatsApp!App",
@@ -274,11 +274,11 @@ class SystemControlCommandParsingTests(unittest.TestCase):
         from unittest.mock import patch
         from vice.system_controls import wait_for_new_application_window
         existing = {"hwnd": 2, "pid": 20, "title": "File Explorer", "process_name": "explorer.exe",
-                    "process_path": r"C:\\Windows\\explorer.exe"}
+                    "process_path": r"C:\Windows\explorer.exe"}
         with patch("vice.system_controls.list_visible_windows", return_value=[existing]):
             result = wait_for_new_application_window(
                 {(2, 20, "File Explorer")}, "Packaged App", timeout_seconds=0,
-                executable_path=r"C:\\Windows\\explorer.exe",
+                executable_path=r"C:\Windows\explorer.exe",
             )
         self.assertIsNone(result)
 
@@ -289,7 +289,7 @@ class SystemControlCommandParsingTests(unittest.TestCase):
         with patch("vice.system_controls.list_visible_windows", return_value=[existing]):
             result = wait_for_new_application_window(
                 {(22, 220, "WhatsApp")}, "WhatsApp", timeout_seconds=0,
-                executable_path=r"C:\\Windows\\explorer.exe",
+                executable_path=r"C:\Windows\explorer.exe",
             )
         self.assertTrue(result["already_open"])
         self.assertEqual(result["hwnd"], 22)
@@ -327,7 +327,7 @@ class SystemControlCommandParsingTests(unittest.TestCase):
         with patch("vice.system_controls.list_visible_windows", return_value=[existing]):
             result = wait_for_new_application_window(
                 {(23, 230, "WhatsApp Settings")}, "WhatsApp Desktop", timeout_seconds=0,
-                executable_path=r"C:\\Windows\\explorer.exe",
+                executable_path=r"C:\Windows\explorer.exe",
             )
         self.assertIsNone(result)
 
@@ -399,11 +399,11 @@ class SystemControlCommandParsingTests(unittest.TestCase):
 
     def test_control_panel_shell_host_matches_only_exact_control_panel_window(self):
         from vice.system_controls import _application_executable_match
-        expected = r"C:\\Windows\\System32\\control.exe"
+        expected = r"C:\Windows\System32\control.exe"
         shell_window = {
             "title": "Control Panel",
             "pid": 456,
-            "process_path": r"C:\\Windows\\explorer.exe",
+            "process_path": r"C:\Windows\explorer.exe",
             "app_user_model_id": "",
         }
         self.assertTrue(_application_executable_match(
@@ -413,7 +413,7 @@ class SystemControlCommandParsingTests(unittest.TestCase):
         self.assertFalse(_application_executable_match(
             wrong_title, executable_path=expected, expected_application_name="Control Panel"
         ))
-        wrong_host = dict(shell_window, process_path=r"C:\\Other\\explorer.exe")
+        wrong_host = dict(shell_window, process_path=r"C:\Other\explorer.exe")
         self.assertFalse(_application_executable_match(
             wrong_host, executable_path=expected, expected_application_name="Control Panel"
         ))
