@@ -111,7 +111,7 @@ class PackagedApplicationDiscoveryTests(unittest.TestCase):
             apps, "_APP_CANDIDATE_BY_IDENTITY", {}
         ), patch.object(apps, "_APP_METADATA_CACHE", {}), patch.object(
             apps, "_APP_DISCOVERED_GAME_NAMES", set()
-        ), patch("vice.apps.discover_applications", return_value={
+        ), patch("vice.app_catalog.discover_applications", return_value={
             "Example App": ["C:/VendorA/Example.exe"],
         }):
             apps._record_application_candidate(
