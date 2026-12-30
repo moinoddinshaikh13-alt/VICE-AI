@@ -59,7 +59,7 @@ BUILTIN_ALIASES = {
     "videos": ("my videos", "videos folder", "video folder"),
     "desktop": ("my desktop", "desktop folder"),
     "settings": ("windows settings", "windows setting", "system settings"),
-    "whatsapp": ("whatsapp desktop",),
+    "whatsapp": ("whatsapp", "whatsapp desktop"),
     "telegram": ("telegram desktop",),
     "discord": ("discord app",),
     "steam": ("steam client",),
