@@ -1068,7 +1068,10 @@ def resolve_application(query: str, records: list[dict] | None = None) -> Catalo
     if canonical_target:
         canonical_matches = [
             item for item in inventory
-            if normalize_name(item.get("name")) == canonical_target
+            if (
+                normalize_name(item.get("name")) == canonical_target
+                or normalize_name(item.get("name")).startswith(canonical_target + " ")
+            )
         ]
         unique_canonical = {str(item.get("id")): item for item in canonical_matches}
         if len(unique_canonical) == 1:
