@@ -64,7 +64,7 @@ class PackagedApplicationDiscoveryTests(unittest.TestCase):
             apps._APP_METADATA_CACHE = {}
             apps._APP_METADATA_CONFLICTS = set()
             apps._APP_DISCOVERED_GAME_NAMES = set()
-            with patch("vice.apps.discover_applications", return_value={}):
+            with patch("vice.app_catalog.discover_applications", return_value=[]):
                 apps._record_application_candidate(
                     "Shared App", ["explorer.exe", r"shell:AppsFolder\VendorA.App!App"],
                     source="packaged_app", package_id="VendorA.App!App",
