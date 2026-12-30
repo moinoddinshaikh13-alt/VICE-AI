@@ -31,7 +31,8 @@ class     def test_new_window_mode_does_not_reuse_an_existing_window_as_success(
             patch("vice.database.log_event"),
         ):
             result = execute_approved(proposal)
-        self.assertEqual(str(result), ActionExecutionResult.ACCEPTED_UNVERIFIED)
+        self.assertEqual(result.outcome_status, ActionExecutionResult.ACCEPTED_UNVERIFIED)
+        self.assertFalse(result.verified)
         launch.assert_called_once_with(["editor.exe"])
         wait.assert_called_once()
 
