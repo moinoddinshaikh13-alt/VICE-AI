@@ -62,7 +62,7 @@ Consolidate VICE application discovery, identity, aliases, resolution, launch ex
 - [ ] E3. Reject stale/cancelled proposals before side effects.
 - [ ] E4. Resolve UWP child CoreWindow PID/AUMID correctly.
 - [ ] E5. Correctly identify Control Panel and shell-hosted utilities.
-- [ ] E6. Match full executable path/AUMID; reject unsafe generic basename fallback.
+- [x] E6. Match full executable path/AUMID; reject unsafe generic basename fallback (initial process-path verification fix committed; UWP child identity still pending).
 - [ ] E7. Report UIPI/elevation access-denied failures clearly.
 - [ ] E8. Verify same-window, new-window, fullscreen, and exact-window close behavior.
 - [ ] E9. Detect close-to-tray behavior and save-confirmation dialogs.
@@ -73,7 +73,7 @@ Consolidate VICE application discovery, identity, aliases, resolution, launch ex
 - [ ] F2. Ensure Chat and Voice only use success wording for `COMPLETED_VERIFIED`.
 
 ### G. Acceptance
-- [ ] G1. Unit/regression coverage for discovery, dedupe, lifecycle, aliases, ambiguity, and intent routing.
+- [ ] G1. Unit/regression coverage for discovery, dedupe, lifecycle, aliases, ambiguity, and intent routing (added two focused process-identity regression tests; full coverage pending).
 - [ ] G2. Tests for immutable proposals, stale approvals, and Emergency Stop races.
 - [ ] G3. Windows-specific tests for UWP, shell-hosted utilities, generic exe collisions, elevation, close-to-tray/modal, and timeouts.
 - [ ] G4. Chat and Voice wording tests for all seven statuses.
@@ -108,11 +108,20 @@ Consolidate VICE application discovery, identity, aliases, resolution, launch ex
 - [x] Read and decomposed the complete supplied specification.
 - [x] Identified the repository and inspected the `vice-reset` branch.
 - [x] Completed initial cross-module structural audit.
-- [ ] No implementation changes made yet.
-- [ ] No tests run yet.
+- [x] Initial implementation slice started: strict executable-path verification and regression tests.
+- [ ] Tests are running in GitHub Actions; results not yet available.
 - [ ] No requirements marked complete beyond audit setup.
 
 ## Commit log
+
+### Exact process identity verification
+- Commit: `075b50f0bd738340fbdbd7345d4f3aaffbd49dcf`
+- Changes: `_application_executable_match` now requires exact normalized executable paths when an executable path is supplied; PID no longer overrides a conflicting path; packaged apps require exact AUMID.
+- Reason: basename-only matching could incorrectly attribute an unrelated process with the same executable filename to a requested app, leading to false launch verification.
+- Tests: added two regression tests in `tests/test_system_controls.py` in commit `9cf8a87a0678809272bb591758356af752fe1795` for same-basename/different-directory and PID/path mismatch cases.
+- Validation: GitHub Actions fast validation run `52771281384` was queued at last check; no pass/fail result claimed yet.
+- Status: initial E6 fix committed; child-window/UWP identity remains pending.
+
 
 ### Initial tracking-file commit
 - Commit: `8896d647387fe20e0dff82424e2e241bf1185b69` (created this tracking file).
