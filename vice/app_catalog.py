@@ -1101,6 +1101,20 @@ def resolve_application(query: str, records: list[dict] | None = None) -> Catalo
         shared_exact_token = len(exact_token_ids) > 1
     for item in inventory:
         names = [item.get("name"), *(item.get("aliases") or ())]
+        # Never treat a maintenance, backup, or explicitly obsolete variant
+        # as the canonical app when the user omitted that qualifier.
+        canonical_name = normalize_name(item.get("name"))
+        canonical_tokens = canonical_name.split()
+        unsafe_qualifiers = {
+            "old", "legacy", "backup", "uninstall", "uninstaller",
+            "repair", "setup", "installer", "portable",
+        }
+        if (
+            len(query_tokens) < len(canonical_tokens)
+            and set(canonical_tokens) - set(query_tokens)
+            and (set(canonical_tokens) - set(query_tokens)) & unsafe_qualifiers
+        ):
+            continue
         score = 0.0
         for value in names:
             candidate = normalize_name(value)
