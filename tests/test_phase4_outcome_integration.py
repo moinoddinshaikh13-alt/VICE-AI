@@ -39,7 +39,7 @@ class PhaseFourOutcomeIntegrationTests(unittest.TestCase):
     def test_ui_surfaces_canonical_lifecycle_states(self):
         from pathlib import Path
         source = (Path(__file__).resolve().parents[1] / "vice/supplied_ui/main_window.py").read_text(encoding="utf-8")
-        for state in ("PENDING_APPROVAL", "FAILED", "NOT_SUPPORTED", "UNVERIFIED", "VERIFIED_SUCCESS"):
+        for state in ("COMPLETED_VERIFIED", "ACCEPTED_UNVERIFIED", "FAILED", "CANCELLED", "PENDING_APPROVAL", "AMBIGUOUS", "UNSUPPORTED"):
             with self.subTest(state=state):
                 self.assertIn(f'"{state}":', source)
         self.assertIn('action_status = getattr(outcome, "action_status", None)', source)
