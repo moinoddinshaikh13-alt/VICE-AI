@@ -497,7 +497,7 @@ def _is_safe_application(record):
             return False
     return True
 
-def resolve_application(query, inventory, *, aliases=None, min_score=0.84, ambiguity_margin=0.07):
+def _resolve_application_legacy(query, inventory, *, aliases=None, min_score=0.84, ambiguity_margin=0.07):
     """Resolve by exact name/alias priority, then bounded fuzzy matching.
 
     Exact installed names outrank aliases; saved and inventory aliases outrank
@@ -583,6 +583,75 @@ def resolve_application(query, inventory, *, aliases=None, min_score=0.84, ambig
     ):
         return ApplicationResolution("ambiguous", matches=matches)
     return ApplicationResolution("matched", dict(top[0].application), matches)
+
+
+
+def resolve_application(query, inventory, *, aliases=None, min_score=0.84, ambiguity_margin=0.07):
+    """Compatibility adapter over the canonical app catalogue.
+
+    The public legacy signature and result dataclasses remain stable. Default
+    resolution is delegated to app_catalog so runtime and compatibility callers
+    share one matching/alias policy. Non-default tuning arguments retain the
+    historical resolver behavior for callers that explicitly depend on them.
+    """
+    if float(min_score) != 0.84 or float(ambiguity_margin) != 0.07:
+        return _resolve_application_legacy(
+            query, inventory, aliases=aliases,
+            min_score=min_score, ambiguity_margin=ambiguity_margin,
+        )
+
+    from vice.app_catalog import resolve_application as resolve_canonical
+
+    user_aliases = get_application_aliases() if aliases is None else aliases
+    if not isinstance(user_aliases, Mapping):
+        user_aliases = {}
+    records = build_application_records(
+        inventory if isinstance(inventory, (Mapping, list, tuple)) else []
+    )
+    canonical_records = []
+    for record in records:
+        if not _is_safe_application(record):
+            continue
+        item = dict(record)
+        identity = _stable_identity(item)
+        saved = user_aliases.get(identity, ())
+        if isinstance(saved, str):
+            saved = (saved,)
+        existing = item.get("aliases", ())
+        if isinstance(existing, str):
+            existing = (existing,)
+        item["aliases"] = list(dict.fromkeys(
+            [str(value) for value in existing if str(value).strip()]
+            + [str(value) for value in saved if str(value).strip()]
+        ))
+        canonical_records.append(item)
+
+    result = resolve_canonical(query, canonical_records)
+    if result.status not in {"matched", "ambiguous"}:
+        return ApplicationResolution(result.status)
+
+    selected = (
+        [result.application] if result.status == "matched" and result.application
+        else list(result.matches)
+    )
+    candidates = []
+    target = normalize_application_query(query)
+    for item in selected:
+        record = dict(item)
+        identity, texts = _record_texts(record, user_aliases)
+        matched_on = "fuzzy"
+        score = 0.90
+        for value, source in texts:
+            if normalize_application_query(value) == target:
+                matched_on = source
+                score = 1.0
+                break
+        candidates.append(ApplicationCandidate(record, score, matched_on))
+    return ApplicationResolution(
+        result.status,
+        candidates[0].application if result.status == "matched" and candidates else None,
+        tuple(candidates),
+    )
 
 
 def rank_application_entries(query, entries, *, aliases=None):
