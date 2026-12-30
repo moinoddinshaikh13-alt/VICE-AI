@@ -686,5 +686,21 @@ class CanonicalIdentityTests(unittest.TestCase):
         )
 
 
+
+    def test_canonical_filter_rejects_redistributables_and_helper_binaries(self):
+        candidates = [
+            {
+                "name": "Microsoft Visual C++ 2015-2022 Redistributable",
+                "publisher": "Microsoft Corporation",
+                "launch_targets": [{"cmd": [r"C:\\Windows\\System32\\vcredist.exe"], "kind": "executable"}],
+            },
+            {
+                "name": "Example App Background Helper",
+                "publisher": "Example Inc.",
+                "launch_targets": [{"cmd": [r"C:\\Apps\\Example\\example_helper.exe"], "kind": "executable"}],
+            },
+        ]
+        self.assertEqual(catalog._merge_candidates(candidates), [])
+
 if __name__ == "__main__":
     unittest.main()
