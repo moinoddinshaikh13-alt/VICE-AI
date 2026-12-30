@@ -183,6 +183,33 @@ class CanonicalIdentityTests(unittest.TestCase):
             if item["name"] != "Control Panel":
                 self.assertNotIn("control panel", [catalog.normalize_name(x) for x in item["aliases"]])
 
+    def test_control_panel_alias_beats_apps_containing_control_panel_in_their_names(self):
+        records = [
+            {"id": "a" * 64, "name": "NVIDIA Control Panel", "cmd": ["nvcplui.exe"]},
+            {"id": "b" * 64, "name": "XAMPP Control Panel", "cmd": ["xampp-control.exe"]},
+            {"id": "c" * 64, "name": "Control Panel", "cmd": ["control.exe"]},
+        ]
+        result = catalog.resolve_application("control panel", records)
+        self.assertEqual(result.status, "matched")
+        self.assertEqual(result.application["name"], "Control Panel")
+
+    def test_control_panel_typo_resolves_to_canonical_windows_app(self):
+        records = [
+            {"id": "a" * 64, "name": "NVIDIA Control Panel", "cmd": ["nvcplui.exe"]},
+            {"id": "b" * 64, "name": "XAMPP Control Panel", "cmd": ["xampp-control.exe"]},
+            {"id": "c" * 64, "name": "Control Panel", "cmd": ["control.exe"]},
+        ]
+        result = catalog.resolve_application("control paenl", records)
+        self.assertEqual(result.status, "matched")
+        self.assertEqual(result.application["name"], "Control Panel")
+
+    def test_reserved_alias_does_not_select_similarly_named_wrong_app_if_target_missing(self):
+        records = [
+            {"id": "a" * 64, "name": "NVIDIA Control Panel", "cmd": ["nvcplui.exe"]},
+            {"id": "b" * 64, "name": "XAMPP Control Panel", "cmd": ["xampp-control.exe"]},
+        ]
+        self.assertEqual(catalog.resolve_application("control panel", records).status, "not_found")
+
     def test_saved_reserved_alias_is_not_migrated_to_wrong_application(self):
         record = {
             "id": "a" * 64,
