@@ -52,5 +52,29 @@ class PhaseFourOutcomeIntegrationTests(unittest.TestCase):
         )
 
 
+    def test_all_seven_action_lifecycle_states_reach_the_ui_with_canonical_values(self):
+        cases = (
+            (RequestOutcome("action_plan", "Approval required.", "TASK_PLAN:[...]"), ActionOutcomeStatus.PENDING_APPROVAL),
+            (RequestOutcome("unsupported_capability", "Not supported.", "Unknown command"), ActionOutcomeStatus.UNSUPPORTED),
+            (RequestOutcome("policy_blocked", "Blocked.", "Action not executed"), ActionOutcomeStatus.FAILED),
+            (RequestOutcome("unavailable_service", "Offline.", "Unavailable"), ActionOutcomeStatus.FAILED),
+            (RequestOutcome("cancelled", "Cancelled.", "TASK_CANCELLED"), ActionOutcomeStatus.CANCELLED),
+            (RequestOutcome("clarification", "Choose one.", "Ambiguous target", reason_code="ambiguous_target"), ActionOutcomeStatus.AMBIGUOUS),
+            (RequestOutcome("error", "Not verified.", "REQUEST_UNVERIFIED", reason_code="action_unverified"), ActionOutcomeStatus.ACCEPTED_UNVERIFIED),
+        )
+        for outcome, expected in cases:
+            with self.subTest(kind=outcome.kind, expected=expected.value):
+                self.assertIs(outcome.action_status, expected)
+
+    def test_ui_lifecycle_labels_use_canonical_enum_values(self):
+        from pathlib import Path
+        source = (Path(__file__).resolve().parents[1] / "vice/supplied_ui/main_window.py").read_text(encoding="utf-8")
+        for state in (
+            "COMPLETED_VERIFIED", "ACCEPTED_UNVERIFIED", "FAILED", "CANCELLED",
+            "PENDING_APPROVAL", "AMBIGUOUS", "UNSUPPORTED",
+        ):
+            with self.subTest(state=state):
+                self.assertIn(f'"{state}":', source)
+
 if __name__ == "__main__":
     unittest.main()
