@@ -706,3 +706,28 @@ Current branch HEAD at this update: 7249a5a51b670db810cb972bf7a9ccab1c1811a9.
 - Status: G4 remains open until the full regression suite passes. No production behavior changed.
 - Stop point: rerun fast validation for `dfe2ee4fecfcde8a275a1167f7bb545528fa55ed`.
 - Next: after validation, continue actual executor cancellation-gate tests, native window-control failure-path coverage, and legacy resolver compatibility. Windows physical acceptance remains distinct and cannot be signed off by Linux CI.
+
+
+## Current work update — lifecycle fixture correction (2026-12-31)
+
+### Commit
+- Code commit: `a3bb211842ac36e1f0713b0c1c1241ae3bb248e6`.
+- Changed `tests/test_phase4_outcome_integration.py`: added the missing `_apply_request_outcome_status` method to the lightweight Chat/Voice completion-handler test fixture.
+- Reason: CI run #1972 showed that the worker-failure fixture had been corrected, but the separate completion-handler fixture still lacked the method called by the real Chat and Voice handlers. This was a test-fixture defect, not a production-code failure.
+
+### Validation
+- Run #1972: Sherpa real-model keyword/acoustic smoke passed.
+- Full Python regression suite: 2,394 tests run, 19 skipped, 14 errors. All 14 errors came from the completion-handler fixture missing `_apply_request_outcome_status`.
+- The new commit triggers a fresh full validation. No pass is claimed yet.
+
+### Status and next step
+- [x] Correct the worker-failure fixture.
+- [x] Correct the separate Chat/Voice completion fixture.
+- [ ] Confirm the full regression suite passes on the new commit.
+- [ ] Continue the execution-boundary Emergency Stop race test, native window-control failure-path coverage, and legacy resolver compatibility audit.
+- [ ] Complete the final full CI matrix.
+- [ ] Physical Windows acceptance remains open; CI cannot establish real installed-app discovery or native Windows behavior on the user's machine.
+
+### Stop point and continuation
+- Current head: `a3bb211842ac36e1f0713b0c1c1241ae3bb248e6`.
+- Continue from the CI result for this commit, then proceed directly to the next incomplete requirement. Do not mark the project complete while any remotely testable requirement remains open.
