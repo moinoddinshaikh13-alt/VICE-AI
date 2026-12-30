@@ -193,6 +193,43 @@ class CanonicalIdentityTests(unittest.TestCase):
             if item["name"] != "Control Panel":
                 self.assertNotIn("control panel", [catalog.normalize_name(x) for x in item["aliases"]])
 
+    def test_requested_productivity_and_game_aliases_resolve(self):
+        records = [
+            {"id": "a" * 64, "name": "Microsoft Word", "aliases": ["winword"], "cmd": ["winword.exe"]},
+            {"id": "b" * 64, "name": "Microsoft Excel", "aliases": ["excel"], "cmd": ["excel.exe"]},
+            {"id": "c" * 64, "name": "Microsoft PowerPoint", "aliases": ["powerpnt"], "cmd": ["powerpnt.exe"]},
+            {"id": "d" * 64, "name": "Visual Studio Code", "aliases": ["code"], "cmd": ["code.exe"]},
+            {"id": "e" * 64, "name": "EA SPORTS FC 26", "cmd": ["fc26.exe"]},
+            {"id": "f" * 64, "name": "VALORANT", "cmd": ["valorant.exe"]},
+            {"id": "g" * 64, "name": "Calculator", "cmd": ["calc.exe"]},
+        ]
+        expected = {
+            "word": "Microsoft Word",
+            "excel": "Microsoft Excel",
+            "powerpoint": "Microsoft PowerPoint",
+            "vscode": "Visual Studio Code",
+            "fc": "EA SPORTS FC 26",
+            "fc26": "EA SPORTS FC 26",
+            "valo": "VALORANT",
+            "calc": "Calculator",
+        }
+        for alias, name in expected.items():
+            with self.subTest(alias=alias):
+                result = catalog.resolve_application(alias, records)
+                self.assertEqual(result.status, "matched")
+                self.assertEqual(result.application["name"], name)
+
+    def test_discovered_executable_stem_is_added_as_alias(self):
+        records = catalog._merge_candidates([
+            {
+                "name": "Vendor Product Display Name",
+                "publisher": "Example Publisher",
+                "launch_targets": [{"cmd": [r"C:\\Program Files\\Vendor\\vendorapp.exe"], "priority": 1}],
+            }
+        ])
+        self.assertEqual(len(records), 1)
+        self.assertIn("vendorapp", [catalog.normalize_name(x) for x in records[0]["aliases"]])
+
     def test_unqualified_request_never_selects_obsolete_app_variant(self):
         records = [
             {"id": "a" * 64, "name": "Notepad (old)", "cmd": ["old-notepad.exe"]},
