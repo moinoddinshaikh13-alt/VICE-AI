@@ -374,6 +374,16 @@ def build_task_plan_outcome(plan, result, *, user_request=""):
     step_results = _extract_plan_step_results(raw)
     completed_count = len(step_results)
     total = len(plan)
+    unverified_steps = [
+        index for index, item in enumerate(plan, start=1)
+        if index in step_results
+        and isinstance(item, dict)
+        and str(item.get("operation") or "").casefold() not in {
+            "read_file", "search_files", "summarize_file", "read_public_webpage", "ocr_image"
+        }
+        and _step_result_is_unverified(step_results[index])
+    ]
+    verified_count = completed_count - len(unverified_steps)
     lowered = raw.casefold()
     content_requested = any(
         str(item.get("operation") or "").casefold() in {
@@ -428,21 +438,19 @@ def build_task_plan_outcome(plan, result, *, user_request=""):
         failed_step = plan[failed_index] if failed_index < total else {}
         infinitive = _describe_plan_step(failed_step, past=False) or "complete the next action"
         reason = safe_user_error(raw, fallback="")
-        message = f"Completed {completed_count} of {total} steps. I couldn't {infinitive}; the remaining steps were not run."
+        message = f"Verified {verified_count} of {total} steps. I couldn't {infinitive}; the remaining steps were not run."
+        if unverified_steps:
+            message += f" {len(unverified_steps)} earlier step(s) were attempted but remain unverified."
         return f"{message} {reason}" if reason and reason not in raw else message
     if stopped:
-        if completed_count:
-            return f"Stopped after {completed_count} of {total} steps. The remaining steps were not run."
+        if verified_count:
+            message = f"Stopped after {verified_count} of {total} verified steps. The remaining steps were not run."
+            if unverified_steps:
+                message += f" {len(unverified_steps)} earlier step(s) remain unverified."
+            return message
+        if unverified_steps:
+            return f"Stopped after attempting {len(unverified_steps)} of {total} steps; none of those attempts was verified."
         return f"Stopped before any of the {total} steps ran."
-    unverified_steps = [
-        index for index, item in enumerate(plan, start=1)
-        if index in step_results
-        and isinstance(item, dict)
-        and str(item.get("operation") or "").casefold() not in {
-            "read_file", "search_files", "summarize_file", "read_public_webpage", "ocr_image"
-        }
-        and _step_result_is_unverified(step_results[index])
-    ]
     if unverified_steps:
         return (
             f"VICE attempted the requested task, but could not verify "
