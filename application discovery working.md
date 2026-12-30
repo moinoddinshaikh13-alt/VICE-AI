@@ -697,3 +697,12 @@ Current branch HEAD at this update: 7249a5a51b670db810cb972bf7a9ccab1c1811a9.
 - Status: G4 remains open until the corrected full suite passes. No production behavior was changed in this commit.
 - Stop point: awaiting a fresh fast validation run for commit `8f23bdb6ecc713669686d6ced74cc863d79e3515`.
 - Next: rerun the fast Python suite; then continue the real agent cancellation-boundary test, native window-control error-path audit, and resolver compatibility migration. Keep Windows physical acceptance open until performed on the target PC.
+
+
+### Worker-failure test fixture follow-up
+- Code/test commit: `dfe2ee4fecfcde8a275a1167f7bb545528fa55ed`.
+- Change: added the missing `chat_stream_lay` test-double attribute. The previous correction exposed a second fixture-only missing attribute when exercising chat-surface worker failures; production code correctly uses the real chat layout.
+- Validation: run #1971 completed with the Sherpa job passing, but the full Python suite failed (2,394 tests; 21 errors, 19 skipped) due to this new test fixture's missing `chat_stream_lay` attribute. No production test failures were identified in the captured tail. The corrected fixture is awaiting rerun.
+- Status: G4 remains open until the full regression suite passes. No production behavior changed.
+- Stop point: rerun fast validation for `dfe2ee4fecfcde8a275a1167f7bb545528fa55ed`.
+- Next: after validation, continue actual executor cancellation-gate tests, native window-control failure-path coverage, and legacy resolver compatibility. Windows physical acceptance remains distinct and cannot be signed off by Linux CI.
