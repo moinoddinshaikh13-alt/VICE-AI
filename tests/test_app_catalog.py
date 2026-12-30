@@ -47,11 +47,14 @@ class CanonicalIdentityTests(unittest.TestCase):
             {"name": "Shared App", "cmd": ["explorer.exe", r"shell:AppsFolder\\VendorB.App!App"]},
         ])
         self.assertEqual(len(records), 2)
-        self.assertEqual(
-            {item["package_id"] for item in records},
-            {"", ""},
-        )
         self.assertEqual(len({item["id"] for item in records}), 2)
+        self.assertEqual(
+            {tuple(item["cmd"]) for item in records},
+            {
+                ("explorer.exe", r"shell:AppsFolder\\VendorA.App!App"),
+                ("explorer.exe", r"shell:AppsFolder\\VendorB.App!App"),
+            },
+        )
 
     def test_legacy_executable_arguments_remain_part_of_launch_identity(self):
         records = catalog._merge_candidates([
