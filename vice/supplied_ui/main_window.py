@@ -6822,8 +6822,18 @@ class ViceMainWindow(QMainWindow):
 
     def _filter_games(self, query):
         needle = str(query or "").strip()
-        from vice.application_resolver import rank_application_entries
-        ranked = rank_application_entries(needle, getattr(self, "_games_inventory", []))
+        from vice.app_catalog import resolve_application
+        inventory = getattr(self, "_games_inventory", [])
+        if not needle:
+            ranked = list(inventory)
+        else:
+            resolution = resolve_application(needle, inventory)
+            ranked = (
+                [resolution.application]
+                if resolution.status == "matched" and resolution.application
+                else list(resolution.matches) if resolution.status == "ambiguous"
+                else []
+            )
         matched_ids = {
             str(game.get("id") or game.get("name") or "").casefold()
             for game in ranked
@@ -9328,7 +9338,6 @@ class ViceMainWindow(QMainWindow):
         self.statusBar().showMessage(message, 8000)
 
     def _filter_apps(self, query=""):
-        from vice.application_resolver import application_identity_token
         from .application_library import filter_application_entries
         needle = self.apps_search.text() if query is None else str(query)
         entries = filter_application_entries(
@@ -9344,7 +9353,7 @@ class ViceMainWindow(QMainWindow):
             item.setData(Qt.ItemDataRole.UserRole, application.get("id"))
             item.setData(Qt.ItemDataRole.UserRole + 1, application.get("cmd"))
             item.setData(Qt.ItemDataRole.UserRole + 2, name)
-            item.setData(Qt.ItemDataRole.UserRole + 3, application_identity_token(application))
+            item.setData(Qt.ItemDataRole.UserRole + 3, str(application.get("id") or ""))
             item.setToolTip(f"{name}\\n{category}\\nClick to launch.")
             item.setSizeHint(QSize(128, 116))
             self.apps_list.addItem(item)

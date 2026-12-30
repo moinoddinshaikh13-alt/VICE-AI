@@ -161,9 +161,9 @@ def discover_application_records(refresh=False, progress_callback=None):
     records = merge_application_entries(legacy_records + candidates)
     for record in records:
         key = str(record.get("name") or "").casefold()
-        for field, value in metadata.get(key, {}).items():
-            if (key, field) not in metadata_conflicts and record.get(field) in (None, "") and value not in (None, ""):
-                record[field] = value
+        # Metadata was applied to source records before reconciliation.
+        # Do not reapply it after merge: that would resurrect a publisher or
+        # version that merge_application_entries deliberately removed as a conflict.
         if key in game_names:
             record["is_game"] = True
         record["installed"] = True

@@ -55,7 +55,7 @@ BUILTIN_ALIASES = {
     "command prompt": ("cmd",),
     "file explorer": ("files", "explorer"),
     "control panel": ("control",),
-    "recycle bin": ("trash",),
+    "recycle bin": ("trash", "where deleted files go", "thing where deleted files go"),
     "downloads": ("my downloads",),
     "documents": ("my documents",),
     "pictures": ("my pictures",),
