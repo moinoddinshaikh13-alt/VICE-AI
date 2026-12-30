@@ -796,6 +796,12 @@ def _candidate_keys(candidate: dict) -> set[str]:
     name = normalize_name(candidate.get("name"))
     if name and publisher:
         keys.add("name-publisher:" + name + "|" + publisher)
+    shortcut_target = str(candidate.get("shortcut_target") or "").strip()
+    if shortcut_target:
+        shortcut_path = _path_key(shortcut_target)
+        if shortcut_path:
+            shortcut_args = str(candidate.get("shortcut_arguments") or "").strip()
+            keys.add("path:" + shortcut_path + ((" args:" + shortcut_args) if shortcut_args else ""))
     for target in _candidate_launch_targets(candidate):
         command = target.get("cmd") if isinstance(target, dict) else None
         if not isinstance(command, (list, tuple)) or not command:
@@ -804,12 +810,18 @@ def _candidate_keys(candidate: dict) -> set[str]:
         if first in {"explorer.exe", "explorer"} and len(command) > 1:
             destination = " ".join(str(value) for value in command[1:]).strip()
             if destination.casefold().startswith("shell:appsfolder\\"):
+                aumid_value = _safe_aumid(destination.split("\\\\", 1)[-1])
+                if aumid_value:
+                    keys.add("aumid:" + aumid_value.casefold())
                 continue
             keys.add("explorer-target:" + destination.casefold())
             continue
         path = _path_key(command[0])
         if path:
-            keys.add("path:" + path)
+            arguments = " ".join(str(value) for value in command[1:]).strip()
+            keys.add("path:" + path + ((" args:" + arguments) if arguments else ""))
+        elif "://" in str(command[0]):
+            keys.add("uri:" + " ".join(str(value) for value in command).casefold())
     product = normalize_name(candidate.get("product_name"))
     if product and publisher:
         keys.add("product:" + product + "|" + publisher + "|" + _variant_key(candidate.get("name")))
