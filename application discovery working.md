@@ -324,3 +324,12 @@ Check run `52783835899` and inspect failures if any. Once validation passes, con
 - [ ] Continue compatibility-safe consolidation of legacy resolver APIs.
 - [ ] Complete remaining backend/voice lifecycle edge-case audit.
 - [ ] Complete physical Windows acceptance; CI cannot substitute for real Windows interaction tests.
+
+
+## Validation result — ambiguous application outcome mapping (2026-12-30)
+
+- GitHub Actions run #1888 (`52786291155`), testing commit `e2568a2291efa4e2fa5cb42cf219647068dddbb0`: **passed**.
+- Fast Python safety/action-contract suite: **2,366 tests passed, 0 failures, 0 errors, 19 skipped**.
+- Sherpa real-model keyword/acoustic smoke: passed.
+- This validates legacy ambiguous-target classification and the preceding canonical discovery/launcher compatibility work on the tested commit.
+- The tracking update itself is documentation-only. No claim is made that resolver consolidation or physical Windows acceptance is complete.
