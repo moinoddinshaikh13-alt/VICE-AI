@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 from vice.app_manager import ApplicationManager, launch_verification_timeout
 from vice.app_catalog import get_orphaned_application_aliases
+from vice.task_planner import application_launch_mode
 from vice.cancellation import EmergencyStopCoordinator
 from vice.policy import PolicyBroker
 
@@ -88,6 +89,20 @@ class ApplicationManagerTests(unittest.TestCase):
                 "command": ["steam://rungameid/12345"],
             })
         self.assertEqual(proposal.parameters, ("steam://rungameid/12345",))
+
+    def test_explicit_new_window_phrase_selects_new_window_mode(self):
+        self.assertEqual(application_launch_mode("open Chrome in a new window"), "new_window")
+        self.assertEqual(application_launch_mode("open Chrome"), "default")
+
+    def test_explicit_new_window_mode_is_fingerprinted(self):
+        with patch("vice.database.log_event"):
+            default = self.policy.propose_open("Example Editor", ["editor.exe"], application_id="app-id")
+            separate = self.policy.propose_open(
+                "Example Editor", ["editor.exe"], application_id="app-id", launch_mode="new_window"
+            )
+        self.assertEqual(default.launch_mode, "default")
+        self.assertEqual(separate.launch_mode, "new_window")
+        self.assertNotEqual(default.fingerprint, separate.fingerprint)
 
     def test_launch_verification_timeout_is_kind_aware_and_bounded(self):
         self.assertEqual(launch_verification_timeout(type("P", (), {
