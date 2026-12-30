@@ -119,6 +119,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
                     item,
                     executable_path=None if packaged_app_launch else executable_path,
                     application_user_model_id=expected_aumid,
+                    expected_application_name=proposal.target,
                 )
             ]
         except Exception:
