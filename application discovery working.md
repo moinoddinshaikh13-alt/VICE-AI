@@ -742,3 +742,15 @@ Current branch HEAD at this update: 7249a5a51b670db810cb972bf7a9ccab1c1811a9.
 - New production change has not yet been rerun through CI. A focused regression test is the next step.
 - Status: G4 remains open pending focused stale-generation coverage and full CI. No physical Windows acceptance is implied.
 - Next: add a test that calls the real worker-failure handler with a stale generation and proves the status updater is not called while the cancellation result is recorded; run focused and full CI.
+
+
+### Stale worker outcome regression test
+- Test commit: `e8e6a930f8d03d3998e41b088ab590bffe6f7bf4`.
+- Added `test_stale_worker_failure_does_not_overwrite_current_request_status`, invoking the real worker-failure handler with an outdated generation.
+- The test asserts the stale outcome does not call the lifecycle status updater and instead records the Emergency Stop cancellation result for the original chat.
+- Reason: lock in the production fix from `db4f1ad7f3341bae0eaf555e51ccf73c77bc5ae4` and prevent regressions where late worker callbacks overwrite newer UI state.
+- Validation: pending CI for this test commit.
+- Completed: stale worker outcome isolation implemented and directly covered.
+- Pending: CI validation; actual executor side-effect race; native window-control UIPI failure coverage; compatibility-shim migration; final CI matrix; physical Windows acceptance.
+- Stop point: test commit `e8e6a930f8d03d3998e41b088ab590bffe6f7bf4`.
+- Next: validate this commit, then continue with the real `vice.agent.execute_approved` cancellation gate test.
