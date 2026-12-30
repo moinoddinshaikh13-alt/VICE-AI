@@ -731,3 +731,14 @@ Current branch HEAD at this update: 7249a5a51b670db810cb972bf7a9ccab1c1811a9.
 ### Stop point and continuation
 - Current head: `a3bb211842ac36e1f0713b0c1c1241ae3bb248e6`.
 - Continue from the CI result for this commit, then proceed directly to the next incomplete requirement. Do not mark the project complete while any remotely testable requirement remains open.
+
+
+## Continued completion — stale worker outcome isolation (2026-12-31)
+
+- Production commit: `db4f1ad7f3341bae0eaf555e51ccf73c77bc5ae4`.
+- Change: `_handle_request_worker_failure` now checks the worker generation before applying its request/action lifecycle status. Stale generations still record the cancellation result, but no longer overwrite the status bar or `last_request_outcome` belonging to a newer request.
+- Reason: the prior ordering called `_apply_request_outcome_status(outcome)` before detecting a stale generation. A late worker failure from an Emergency Stop-cancelled request could therefore replace the current request's UI status even though its error callback was correctly suppressed.
+- Validation baseline: immediately preceding commit `a3bb211842ac36e1f0713b0c1c1241ae3bb248e6` passed run #1973: Sherpa real-model acoustic smoke passed; full Python regression suite ran 2,394 tests, 19 skipped, 0 errors.
+- New production change has not yet been rerun through CI. A focused regression test is the next step.
+- Status: G4 remains open pending focused stale-generation coverage and full CI. No physical Windows acceptance is implied.
+- Next: add a test that calls the real worker-failure handler with a stale generation and proves the status updater is not called while the cancellation result is recorded; run focused and full CI.
