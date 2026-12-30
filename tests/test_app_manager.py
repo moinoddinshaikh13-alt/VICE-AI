@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import patch
 
 from vice.app_manager import ApplicationManager, launch_verification_timeout
+from vice.app_catalog import get_orphaned_application_aliases
 from vice.cancellation import EmergencyStopCoordinator
 from vice.policy import PolicyBroker
 
@@ -40,6 +41,33 @@ class ApplicationManagerTests(unittest.TestCase):
         self.assertNotEqual(first.fingerprint, second.fingerprint)
         self.assertEqual(first.identity, "app-one|executable")
         self.assertEqual(second.identity, "app-two|executable")
+
+    def test_launch_proposal_can_bind_a_validated_extra_argument(self):
+        record = {
+            "id": "web-editor",
+            "name": "Example Editor",
+            "cmd": [r"C:\\Program Files\\Example\\editor.exe"],
+            "launch_targets": [{"cmd": [r"C:\\Program Files\\Example\\editor.exe"], "kind": "executable"}],
+        }
+        with patch("vice.database.log_event"):
+            proposal = self.manager.propose_launch_record(
+                record, "Example Editor",
+                command_override=[r"C:\\Program Files\\Example\\editor.exe", "https://example.test"],
+            )
+        self.assertEqual(proposal.parameters[-1], "https://example.test")
+        self.assertEqual(proposal.identity, "web-editor|executable")
+
+    def test_orphaned_aliases_remain_visible_but_uninstalled(self):
+        records = [{"id": "installed-id", "name": "Installed App", "aliases": []}]
+        saved = {
+            "installed-id": ["current alias"],
+            "removed-app-id": ["old spoken name"],
+        }
+        orphaned = get_orphaned_application_aliases(records, saved)
+        self.assertEqual(len(orphaned), 1)
+        self.assertEqual(orphaned[0]["id"], "removed-app-id")
+        self.assertEqual(orphaned[0]["aliases"], ["old spoken name"])
+        self.assertFalse(orphaned[0]["installed"])
 
     def test_ambiguous_launch_does_not_create_proposal(self):
         records = [
