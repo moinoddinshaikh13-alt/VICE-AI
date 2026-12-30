@@ -699,6 +699,11 @@ class CanonicalIdentityTests(unittest.TestCase):
                 "publisher": "Example Inc.",
                 "launch_targets": [{"cmd": [r"C:\\Apps\\Example\\example_helper.exe"], "kind": "executable"}],
             },
+            {
+                "name": "Example App",
+                "publisher": "Example Inc.",
+                "launch_targets": [{"cmd": [r"C:\\Apps\\GoogleUpdate.exe"], "kind": "executable"}],
+            },
         ]
         self.assertEqual(catalog._merge_candidates(candidates), [])
 
