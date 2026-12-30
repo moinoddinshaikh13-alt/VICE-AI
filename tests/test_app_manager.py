@@ -157,5 +157,24 @@ class ApplicationManagerTests(unittest.TestCase):
             self.manager.execute_approved(Proposal())
 
 
+    def test_emergency_stop_racing_after_manager_check_cancels_executor_before_side_effect(self):
+        with patch("vice.database.log_event"):
+            proposal = self.policy.propose_open("Example Editor", ["editor.exe"])
+
+        side_effects = []
+
+        def racing_executor(approved, *, cancel_event):
+            # Model Emergency Stop arriving after ApplicationManager's initial
+            # generation check but before the executor performs the OS action.
+            self.coordinator.stop()
+            if cancel_event.is_set():
+                raise InterruptedError("Emergency Stop cancelled the pending execution.")
+            side_effects.append(approved.target)
+
+        with self.assertRaisesRegex(InterruptedError, "Emergency Stop"):
+            self.manager.execute_approved(proposal, executor=racing_executor)
+        self.assertEqual(side_effects, [])
+
+
 if __name__ == "__main__":
     unittest.main()
