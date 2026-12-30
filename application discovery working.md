@@ -290,3 +290,11 @@ Check run `52783835899` and inspect failures if any. Once validation passes, con
   - `681029ce36c0a13b3a7a9ec6961c74cc2ec7f07f` — update gaming-mode fixtures.
   - `23a2dbeb03108c13732c3152450256dc502e8b08` — retain the existing legacy metadata test hook.
 - Validation: pending on the newest branch head. Run #1884's failure is not considered resolved until the next full regression suite passes.
+
+
+### Validation result — canonical discovery and launcher search
+- Latest full fast validation: run `52785856330` (#1886), commit `681029ce36c0a13b3a7a9ec6961c74cc2ec7f07f` — **passed**.
+- Regression suite: **2,365 tests passed, 0 failures, 0 errors, 19 skipped**.
+- Browser extension validation, AST/config/process audit, and Sherpa real-model wake-word smoke also passed.
+- This validates the canonical game-discovery change, canonical-first launcher search, and restored legacy adapter compatibility.
+- The tracking file itself was updated after the tested code commit; no production source changed after this passing run.
