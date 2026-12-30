@@ -1061,7 +1061,7 @@ def _discover_steam_apps():
                     ):
                         continue
                     if bool(_safe_label(name)):
-                        found.setdefault(name.casefold(), [f"steam://rungameid/{app_id}"])
+                        found.setdefault(name, [f"steam://rungameid/{app_id}"])
                 except (OSError, RuntimeError, ValueError):
                     continue
     return found
@@ -1174,7 +1174,7 @@ def _discover_epic_games():
                     parsed = _parse_epic_manifest(manifest, payload)
                     if parsed:
                         name, command = parsed
-                        found.setdefault(name.casefold(), command)
+                        found.setdefault(name, command)
                 except (OSError, ValueError, TypeError, RuntimeError):
                     continue
         except OSError:
@@ -1341,7 +1341,7 @@ def _discover_xbox_games_from_roots(roots, start_apps=None):
                             launch_command = [str(registered[0]), target]
 
                 if launch_command:
-                    found.setdefault(display_name.casefold(), launch_command)
+                    found.setdefault(display_name, launch_command)
                     break
 
     return found
@@ -1390,7 +1390,7 @@ def _discover_ea_games():
                                 install_dir = winreg.QueryValueEx(game_key, "Install Dir")[0]
                             executable = _resolve_ea_game_executable(sub_name, install_dir)
                             if executable:
-                                found.setdefault(sub_name.casefold(), [executable])
+                                found.setdefault(sub_name, [executable])
                         except (OSError, ValueError, TypeError):
                             continue
                 finally:
