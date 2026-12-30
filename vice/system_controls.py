@@ -113,6 +113,10 @@ def _native_window_api():
     user32.SetForegroundWindow.argtypes = [wintypes.HWND]
     user32.SetForegroundWindow.restype = wintypes.BOOL
     user32.GetForegroundWindow.restype = wintypes.HWND
+    user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+    user32.GetWindowRect.restype = wintypes.BOOL
+    user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
+    user32.MonitorFromWindow.restype = wintypes.HANDLE
     return ctypes, wintypes, user32
 
 
@@ -504,6 +508,41 @@ def _is_close_confirmation_window(item):
     ))
 
 
+def _window_rect_matches_monitor(window_rect, monitor_rect):
+    """Return whether a window exactly covers its monitor, not just its work area."""
+    try:
+        return all(
+            int(getattr(window_rect, field)) == int(getattr(monitor_rect, field))
+            for field in ("left", "top", "right", "bottom")
+        )
+    except (AttributeError, TypeError, ValueError):
+        return False
+
+
+def _window_is_fullscreen(hwnd, user32, ctypes, wintypes):
+    """Verify borderless monitor coverage using the actual monitor bounds."""
+    class MonitorInfo(ctypes.Structure):
+        _fields_ = [
+            ("cbSize", wintypes.DWORD),
+            ("rcMonitor", wintypes.RECT),
+            ("rcWork", wintypes.RECT),
+            ("dwFlags", wintypes.DWORD),
+        ]
+    window_rect = wintypes.RECT()
+    monitor_info = MonitorInfo()
+    monitor_info.cbSize = ctypes.sizeof(MonitorInfo)
+    monitor = user32.MonitorFromWindow(hwnd, 2)  # MONITOR_DEFAULTTONEAREST
+    if not monitor:
+        return False
+    user32.GetMonitorInfoW.argtypes = [wintypes.HANDLE, ctypes.POINTER(MonitorInfo)]
+    user32.GetMonitorInfoW.restype = wintypes.BOOL
+    if not user32.GetWindowRect(hwnd, ctypes.byref(window_rect)):
+        return False
+    if not user32.GetMonitorInfoW(monitor, ctypes.byref(monitor_info)):
+        return False
+    return _window_rect_matches_monitor(window_rect, monitor_info.rcMonitor)
+
+
 def _process_exit_state(pid):
     """Return True when a process exited, False when it remains, or None if unknown."""
     try:
@@ -587,9 +626,16 @@ def _native_window_action(
         if user32.GetForegroundWindow() != hwnd:
             raise PermissionError("The foreground window changed before the approved shortcut; no keystrokes were sent.")
         if action == "fullscreen":
+            if _window_is_fullscreen(hwnd, user32, ctypes, wintypes):
+                return (True, f"Fullscreen is already active for '{title}'.")
             user32.keybd_event(0x7A, 0, 0, 0)
             user32.keybd_event(0x7A, 0, 0x0002, 0)
-            return (False, f"Fullscreen shortcut was sent to '{title}', but VICE cannot independently verify fullscreen state.")
+            fullscreen_deadline = time.monotonic() + max(0.5, min(float(verification_timeout), 5.0))
+            while time.monotonic() < fullscreen_deadline:
+                if _window_is_fullscreen(hwnd, user32, ctypes, wintypes):
+                    return (True, f"Fullscreen state verified for '{title}'.")
+                time.sleep(0.1)
+            return (False, f"Fullscreen shortcut was sent to '{title}', but monitor-sized fullscreen state was not observed.")
         shortcut = (0x11, 0x54 if action == "new_tab" else 0x57)
         for key in shortcut:
             user32.keybd_event(key, 0, 0, 0)
