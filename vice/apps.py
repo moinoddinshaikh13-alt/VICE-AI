@@ -126,35 +126,40 @@ def _record_application_candidate(name, command, **metadata):
 
 
 def discover_application_records(refresh=False, progress_callback=None):
-    """Compatibility adapter over the canonical application catalogue."""
-    from vice.app_catalog import (
-        discover_applications as discover_canonical,
-        _inventory_records,
-        _merge_candidates,
-    )
+    """Compatibility adapter over the canonical application catalogue.
+
+    Canonical records are returned unchanged so duplicate names with distinct
+    AUMIDs/launch identities remain distinct. The legacy record reconciler is
+    invoked only when an older in-process scanner has explicitly registered
+    compatibility candidates.
+    """
+    from vice.app_catalog import discover_applications as discover_canonical
     discovered = discover_canonical(refresh=refresh, progress_callback=progress_callback)
-    canonical_records = _inventory_records(discovered)
     with _APP_CACHE_LOCK:
         candidates = [dict(item) for item in _APP_CANDIDATE_RECORDS]
         metadata = {key: dict(value) for key, value in _APP_METADATA_CACHE.items()}
         metadata_conflicts = set(_APP_METADATA_CONFLICTS)
         game_names = set(_APP_DISCOVERED_GAME_NAMES)
-    for record in canonical_records:
+    if candidates:
+        from vice.application_resolver import build_application_records, merge_application_records
+        legacy_records = build_application_records(discovered, metadata, game_names)
+        records = merge_application_records(candidates, legacy_records)
+    else:
+        records = [dict(item) for item in discovered if isinstance(item, dict)]
+    for record in records:
         key = str(record.get("name") or "").casefold()
-        if key in game_names:
-            record["is_game"] = True
         if key not in metadata_conflicts:
             for field, value in metadata.get(key, {}).items():
                 if record.get(field) in (None, "") and value not in (None, ""):
                     record[field] = value
-    merged = _merge_candidates(canonical_records + candidates)
-    for record in merged:
+        if key in game_names:
+            record["is_game"] = True
         record["installed"] = True
-        is_game = bool(record.get("is_game") or str(record.get("name") or "").casefold() in game_names)
+        is_game = bool(record.get("is_game") or key in game_names)
         record["is_game"] = is_game
         record["category"] = "Installed game" if is_game else "Installed application"
     return sorted(
-        merged,
+        records,
         key=lambda item: (
             str(item.get("name") or "").casefold(),
             str(item.get("publisher") or "").casefold(),
@@ -163,7 +168,6 @@ def discover_application_records(refresh=False, progress_callback=None):
             str(item.get("id") or ""),
         ),
     )
-
 
 def get_application_metadata(name=None):
     """Return compatibility metadata, preferring the canonical installed inventory."""
