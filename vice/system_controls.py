@@ -314,7 +314,8 @@ def _window_matches_query(item, query):
 
 
 def _application_executable_match(
-    item, executable_path=None, process_id=None, application_user_model_id=None
+    item, executable_path=None, process_id=None, application_user_model_id=None,
+    expected_application_name=None
 ):
     expected_aumid = str(application_user_model_id or "").strip()
     actual_aumid = str(item.get("app_user_model_id") or "").strip()
@@ -327,11 +328,23 @@ def _application_executable_match(
         if ntpath.splitext(expected_path)[1].casefold() != ".exe":
             return False
         expected_name = ntpath.basename(expected_path).casefold()
-        # Explorer is a generic shell host; it cannot identify which packaged app was opened.
-        if expected_name == "explorer.exe":
-            return False
         actual_path = str(item.get("process_path") or "").strip()
         if not actual_path:
+            return False
+        if (
+            expected_name == "control.exe"
+            and " ".join(re.findall(r"[a-z0-9]+", str(expected_application_name or "").casefold())) == "control panel"
+        ):
+            actual_name = ntpath.basename(actual_path).casefold()
+            expected_root = ntpath.normcase(ntpath.dirname(ntpath.dirname(expected_path)))
+            actual_normalized = ntpath.normcase(ntpath.normpath(actual_path))
+            shell_host = actual_name in {"control.exe", "explorer.exe", "rundll32.exe"}
+            under_windows_root = actual_normalized.startswith(expected_root.rstrip("\\\\") + "\\\\")
+            title = " ".join(re.findall(r"[a-z0-9]+", str(item.get("title") or "").casefold()))
+            if shell_host and under_windows_root and title == "control panel":
+                return True
+        # Explorer is a generic shell host for other apps; it cannot identify them.
+        if expected_name == "explorer.exe":
             return False
         return (
             ntpath.normcase(ntpath.normpath(actual_path))
@@ -347,7 +360,7 @@ def _application_executable_match(
 
 def wait_for_new_application_window(
     before, app_name, timeout_seconds=6.0, *, executable_path=None, process_id=None,
-    application_user_model_id=None
+    application_user_model_id=None, expected_application_name=None
 ):
     """Detect a new app window, or a verified existing-window handoff by executable identity."""
     if before is None:
@@ -368,6 +381,7 @@ def wait_for_new_application_window(
             executable_match = _application_executable_match(
                 item, executable_path=executable_path, process_id=process_id,
                 application_user_model_id=application_user_model_id,
+                expected_application_name=expected_application_name or app_name,
             )
             title_tokens = set(re.findall(r"[a-z0-9]+", identity[2].casefold()))
             # Require every meaningful app-name token in the title. A single
