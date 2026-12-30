@@ -1,0 +1,125 @@
+# VICE Application Discovery Working Log
+
+## Project
+Consolidate VICE application discovery, identity, aliases, resolution, launch execution, window control, and user-facing outcomes into one canonical subsystem.
+
+## Working branch and baseline
+- Repository: `moinoddinshaikh13-alt/VICE-AI`
+- Branch inspected: `vice-reset`
+- Baseline is the current `vice-reset` branch state fetched for this audit on 2026-12-30.
+- This log is maintained in the repository root and must be updated after every commit.
+
+## Source of truth / working rules
+- `vice/app_catalog.py` must become the only source of discovery, canonical identity, aliases, resolution, and launch-target metadata.
+- `vice/app_manager.py` must own approved execution and window operations.
+- `vice/apps.py` and `vice/application_resolver.py` must become compatibility shims, not independent implementations.
+- Preserve existing Chat, Voice, approval, security, Gaming Mode, browser automation, and Emergency Stop boundaries.
+- Read the complete current file before modifying it; avoid unnecessary rewrites.
+- Do not claim an operation succeeded unless its typed outcome is `COMPLETED_VERIFIED`.
+- Do not mark a requirement complete until implementation and relevant tests verify it.
+- After each commit, append the commit SHA, changes, reason, test results, status updates, and next step here.
+
+## Requirements tracker
+
+### A. Canonical catalog and migration
+- [ ] A1. Make `vice/app_catalog.py` the sole discovery/identity/alias/resolution/launch-target source.
+- [ ] A2. Port Steam discovery into the canonical catalog.
+- [ ] A3. Port Epic Games discovery into the canonical catalog.
+- [ ] A4. Port Xbox/Microsoft Store game discovery into the canonical catalog.
+- [ ] A5. Port EA App game discovery into the canonical catalog.
+- [ ] A6. Emit typed, consistent discovery records including source, display name, executable, launch command/kind, args, working directory, package/publisher/version, game flag, and edition key.
+- [ ] A7. Convert `vice/apps.py` and `vice/application_resolver.py` to thin compatibility shims.
+- [ ] A8. Migrate backend app and game flows to the canonical catalog.
+- [ ] A9. Migrate pairing-server discovery to the canonical catalog.
+
+### B. Dynamic discovery and lifecycle
+- [ ] B1. Cover Start Menu shortcuts for current user and all users.
+- [ ] B2. Cover Get-StartApps/Appx packaged apps and AUMIDs.
+- [ ] B3. Cover HKCU/HKLM uninstall registry views (32-bit and 64-bit).
+- [ ] B4. Cover App Paths, per-user installs, machine-wide installs, and built-in Windows utilities.
+- [ ] B5. Cover Steam, Epic, Xbox, and EA game launchers.
+- [ ] B6. Add refresh/invalidation and clean uninstall handling.
+- [ ] B7. Preserve orphaned user aliases as `installed: false`.
+- [ ] B8. Apply consistent filtering for uninstallers, updaters, crash reporters, redistributables, and helper binaries.
+- [ ] B9. Deduplicate registrations while preserving distinct products/editions and ranked launch targets.
+- [ ] B10. Launch protected WindowsApps applications only through `shell:AppsFolder\\<AUMID>`.
+
+### C. Alias and resolution
+- [ ] C1. Preserve/migrate all existing `vice_app_aliases` safely.
+- [ ] C2. Dynamically derive safe keys for all discovered apps.
+- [ ] C3. Keep built-in aliases limited to non-obvious shorthand.
+- [ ] C4. Return strict ambiguity with candidates; never guess.
+- [ ] C5. Enforce priority: canonical exact name, user alias, derived/builtin alias, bounded fuzzy match.
+
+### D. Intent classification and contextual references
+- [ ] D1. Bare app mentions never launch.
+- [ ] D2. Distinguish mention, open/focus, new window, new tab, fullscreen, maximize/minimize/restore, activate, close window, close tab, and terminate.
+- [ ] D3. Bind follow-ups to conversation-scoped active app/window and expiring pending disambiguation.
+
+### E. Unified execution and Windows verification
+- [ ] E1. Implement canonical `ApplicationManager` and integrate PolicyBroker, approval, and EmergencyStopCoordinator.
+- [ ] E2. Bind immutable approved proposals to exact operation, app ID, launch target, window mode, expected HWND/PID, and cancellation generation.
+- [ ] E3. Reject stale/cancelled proposals before side effects.
+- [ ] E4. Resolve UWP child CoreWindow PID/AUMID correctly.
+- [ ] E5. Correctly identify Control Panel and shell-hosted utilities.
+- [ ] E6. Match full executable path/AUMID; reject unsafe generic basename fallback.
+- [ ] E7. Report UIPI/elevation access-denied failures clearly.
+- [ ] E8. Verify same-window, new-window, fullscreen, and exact-window close behavior.
+- [ ] E9. Detect close-to-tray behavior and save-confirmation dialogs.
+- [ ] E10. Use launch-kind-aware timeouts and monitor process liveness.
+
+### F. Honest outcomes
+- [ ] F1. Use the seven statuses: `COMPLETED_VERIFIED`, `ACCEPTED_UNVERIFIED`, `FAILED`, `CANCELLED`, `PENDING_APPROVAL`, `AMBIGUOUS`, `UNSUPPORTED`.
+- [ ] F2. Ensure Chat and Voice only use success wording for `COMPLETED_VERIFIED`.
+
+### G. Acceptance
+- [ ] G1. Unit/regression coverage for discovery, dedupe, lifecycle, aliases, ambiguity, and intent routing.
+- [ ] G2. Tests for immutable proposals, stale approvals, and Emergency Stop races.
+- [ ] G3. Windows-specific tests for UWP, shell-hosted utilities, generic exe collisions, elevation, close-to-tray/modal, and timeouts.
+- [ ] G4. Chat and Voice wording tests for all seven statuses.
+- [ ] G5. Full test suite with exact pass/fail/skip counts.
+- [ ] G6. Real Windows acceptance on installed apps and game launchers.
+- [ ] G7. Confirm no regressions to security, Gaming Mode, browser automation, or existing passing suites.
+
+## Initial repository audit (2026-12-30)
+
+### Confirmed current state
+- `vice/app_catalog.py` exists (1,290 lines) and contains dynamic Start Apps, shortcut, registry, App Paths, and system-app discovery, plus canonical identity/alias/resolution logic.
+- `vice/app_catalog.py` does not currently contain Steam/Epic/Xbox/EA discovery providers. Those implementations remain in `vice/apps.py`.
+- `vice/apps.py` remains a substantial independent implementation (1,385 lines) with discovery, game providers, launch execution, and process verification.
+- `vice/application_resolver.py` remains a substantial independent resolver/alias implementation (603 lines), not a shim.
+- `vice/app_manager.py` was not found on `vice-reset`.
+- `vice/supplied_ui/vice_backend.py` imports legacy game discovery from `vice.apps`, imports game resolution from `vice.application_resolver`, and separately imports app discovery/resolution from `vice.app_catalog`. This confirms split app/game paths.
+- `vice/pairing_server.py` imports `discover_applications` from `vice.apps`, not the canonical catalog.
+- `vice/agent.py` still imports launch and process verification from `vice.apps`. Its approved execution path uses a fixed 6-second timeout for some verification calls.
+- `vice/system_controls.py` has window identity and matching logic, but the requested child CoreWindow, shell-hosted Control Panel, generic basename, and elevation behavior still require targeted code inspection and tests.
+- Existing tests include dedicated catalog, legacy resolver, apps/game discovery, and system-controls suites. They currently validate multiple implementations rather than a fully unified subsystem.
+
+### Initial findings against the supplied specification
+1. The catalog is only partially canonical: game providers and execution remain in legacy modules.
+2. The resolver is duplicated, not delegated.
+3. The backend mixes canonical app handling with legacy game discovery/resolution.
+4. Pairing-server discovery still uses the legacy module.
+5. The required ApplicationManager does not exist on the inspected branch.
+6. The fixed timeout remains in the agent path.
+7. Current tests do not yet demonstrate the full requested manager/outcome/operation contract.
+
+### Status
+- [x] Read and decomposed the complete supplied specification.
+- [x] Identified the repository and inspected the `vice-reset` branch.
+- [x] Completed initial cross-module structural audit.
+- [ ] No implementation changes made yet.
+- [ ] No tests run yet.
+- [ ] No requirements marked complete beyond audit setup.
+
+## Commit log
+
+### Initial tracking-file commit
+- Commit: pending creation.
+- Changes: add this working log and requirements checklist.
+- Reason: establish a durable source of truth before implementation.
+- Test result: documentation-only change; no tests run.
+- Next step: inspect full implementations and call paths in the catalog, legacy discovery, resolver, backend, pairing server, agent, system controls, and approval/emergency-stop pipeline; then implement in small, testable commits and update this file after each commit.
+
+## Current position
+We are at the audit/baseline stage. Do not begin broad rewrites until the complete relevant files and their call paths have been inspected. The first implementation slice should consolidate typed discovery records and game providers into the canonical catalog while preserving compatibility and adding regression tests.
