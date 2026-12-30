@@ -131,8 +131,8 @@ class VerifyProcessLaunchTests(unittest.TestCase):
             def poll(self):
                 return None
 
-        with patch("vice.apps.time.monotonic", side_effect=[0.0, 0.05, 0.1, 0.15, 0.2]), patch(
-            "vice.apps.time.sleep"
+        with patch("vice.app_manager.time.monotonic", side_effect=[0.0, 0.05, 0.1, 0.15, 0.2]), patch(
+            "vice.app_manager.time.sleep"
         ) as sleep:
             self.assertTrue(verify_process_launch(RunningProcess(), wait_seconds=0.2))
         self.assertEqual(sleep.call_count, 3)
@@ -146,8 +146,8 @@ class VerifyProcessLaunchTests(unittest.TestCase):
                 self.calls += 1
                 return None if self.calls == 1 else 0
 
-        with patch("vice.apps.time.monotonic", side_effect=[0.0, 0.05]), patch(
-            "vice.apps.time.sleep"
+        with patch("vice.app_manager.time.monotonic", side_effect=[0.0, 0.05]), patch(
+            "vice.app_manager.time.sleep"
         ):
             self.assertFalse(verify_process_launch(ShortLivedProcess(), wait_seconds=0.8))
 
@@ -354,9 +354,9 @@ class XboxGameDiscoveryTests(unittest.TestCase):
 class ExplorerLaunchTests(unittest.TestCase):
     def test_absolute_explorer_executable_uses_shell_execute_without_false_failure(self):
         executable = r"C:\Windows\explorer.exe"
-        with patch("vice.apps.sys.platform", "win32"), patch(
-            "vice.apps.os.startfile", create=True
-        ) as startfile, patch("vice.apps.subprocess.Popen") as popen:
+        with patch("vice.app_manager.sys.platform", "win32"), patch(
+            "vice.app_manager.os.startfile", create=True
+        ) as startfile, patch("vice.app_manager.subprocess.Popen") as popen:
             result = launch_application([executable])
 
         self.assertIsNone(result)
@@ -367,9 +367,9 @@ class ExplorerLaunchTests(unittest.TestCase):
     def test_explorer_folder_target_still_uses_shell_execute(self):
         executable = r"C:\Windows\explorer.exe"
         folder = r"C:\Users\Test\Downloads"
-        with patch("vice.apps.sys.platform", "win32"), patch(
-            "vice.apps.os.startfile", create=True
-        ) as startfile, patch("vice.apps.subprocess.Popen") as popen:
+        with patch("vice.app_manager.sys.platform", "win32"), patch(
+            "vice.app_manager.os.startfile", create=True
+        ) as startfile, patch("vice.app_manager.subprocess.Popen") as popen:
             result = launch_application([executable, folder])
 
         self.assertIsNone(result)
