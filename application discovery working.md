@@ -467,3 +467,10 @@ Check run `52783835899` and inspect failures if any. Once validation passes, con
 - G6/G7 remain outstanding: installed-app/game acceptance on the actual Windows device and the comprehensive multi-version/Windows package validation milestone have not yet been run.
 
 Latest branch HEAD for this update: 9b2e7136fd10e7dec039480645047c9ae9ab34af.
+## Latest validation update — Control Panel and shell-hosted window identity (2026-12-30)
+
+- Control Panel matching is now narrowly bound to the canonical Control Panel request, exact visible title, and a known shell-host executable located under the Windows directory. Other Explorer-hosted apps are not matched through this exception.
+- The exact fullscreen monitor-bounds verifier, Control Panel shell-host matching, and their regression tests are included in branch HEAD 9b2e7136fd10e7dec039480645047c9ae9ab34af.
+- GitHub Actions run 52803046259 (run #1917) completed successfully: 2,383 Python tests passed, 0 failures, 0 errors, 19 skipped. Python compile, browser extension validation, and AST/config/process audit passed.
+- Existing Sherpa smoke in the same run passed its upstream English sample check; its generated eSpeak Hey VICE acoustic sample remained skipped because the sample did not pass the known-keyword acoustic control. No wake-word code was changed for this task.
+- The current branch still has the A1/A7 compatibility-adapter migration, full C3 alias audit, E1 execution-ownership extraction, E7 complete UIPI acceptance, F1 end-to-end lifecycle propagation, and G6/G7 device/full validation acceptance outstanding.
