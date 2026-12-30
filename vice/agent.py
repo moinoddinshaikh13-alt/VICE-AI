@@ -94,7 +94,6 @@ def execute_approved(proposal, browser=None, cancel_event=None):
             list_visible_windows,
             snapshot_visible_windows,
             wait_for_new_application_window,
-            window_action,
         )
         command = list(proposal.parameters)
         executable_path = str(command[0]) if command else None
@@ -124,7 +123,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         if len(existing) == 1:
             item = existing[0]
             _mark_side_effect_started(cancel_event)
-            activated = window_action(
+            activated = execute_window_action(
                 "activate", str(item.get("title") or ""),
                 expected_hwnd=int(item["hwnd"]), expected_pid=int(item["pid"]),
                 expected_process_path=str(item.get("process_path") or "") or None,
@@ -580,7 +579,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         )
         _check_cancelled(cancel_event)
         _mark_side_effect_started(cancel_event)
-        result = window_action(
+        result = execute_window_action(
             action, title, expected_hwnd=expected_hwnd, expected_pid=expected_pid,
             expected_process_path=expected_process_path,
             expected_app_user_model_id=expected_app_user_model_id,
