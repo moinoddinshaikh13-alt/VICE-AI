@@ -560,3 +560,9 @@ Latest branch HEAD at this update: 38bf22c529796eac2be71dd11d88eab5963b6443.
 - This reduces the remaining duplicate identity logic in the runtime compatibility path. The old resolver module remains an external compatibility API, but no runtime modules import it.
 - GitHub Actions run `52808735011` for commit `b9847b3b2c8d3adea07870447c91edf6297ccc4e` is pending. No test result is claimed yet.
 - Current branch HEAD at this update: b9847b3b2c8d3adea07870447c91edf6297ccc4e.
+## Reconciliation contract correction — empty conflicted publisher field (2026-12-30)
+
+- Run `52808735011` executed 2,390 tests and found one remaining compatibility assertion failure. Canonical `_merge_candidates()` correctly removed the conflicted publisher value but represented it as an empty string; the legacy adapter's contract expected the field to be absent.
+- Commit `081b4f1a3d0a6f683b89f168c2fb23e46e4ee32d` removes empty `publisher` fields from merged compatibility records. It does not choose either conflicting publisher; the multi-value `publishers` field remains available for provenance.
+- Follow-up validation is pending. No pass is claimed for this latest reconciliation refactor yet.
+- Current branch HEAD at this update: 063e9489a74d27b80816426acb7dbbcd7b6512eb.
