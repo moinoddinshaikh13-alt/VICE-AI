@@ -600,7 +600,9 @@ def resolve_application(query, inventory, *, aliases=None, min_score=0.84, ambig
             min_score=min_score, ambiguity_margin=ambiguity_margin,
         )
 
-    from vice.app_catalog import resolve_application as resolve_canonical
+    from vice.app_catalog import (
+        BUILTIN_ALIASES, resolve_application as resolve_canonical,
+    )
 
     user_aliases = get_application_aliases() if aliases is None else aliases
     if not isinstance(user_aliases, Mapping):
@@ -620,8 +622,17 @@ def resolve_application(query, inventory, *, aliases=None, min_score=0.84, ambig
         existing = item.get("aliases", ())
         if isinstance(existing, str):
             existing = (existing,)
+        canonical_name = normalize_application_query(item.get("name"))
+        builtins = ()
+        for label, values in BUILTIN_ALIASES.items():
+            if normalize_application_query(label) == canonical_name:
+                builtins = tuple(values)
+                break
+        legacy_builtins = DEFAULT_APPLICATION_ALIASES.get(canonical_name, ())
         item["aliases"] = list(dict.fromkeys(
             [str(value) for value in existing if str(value).strip()]
+            + [str(value) for value in builtins if str(value).strip()]
+            + [str(value) for value in legacy_builtins if str(value).strip()]
             + [str(value) for value in saved if str(value).strip()]
         ))
         canonical_records.append(item)
