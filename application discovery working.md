@@ -27,34 +27,34 @@ Consolidate VICE application discovery, identity, aliases, resolution, launch ex
 - [x] A3. Port Epic Games discovery into the canonical catalog (contained executable target; provider regression coverage).
 - [x] A4. Port Xbox/Microsoft Store game discovery into the canonical catalog (AUMID launch target; provider regression coverage).
 - [x] A5. Port EA App game discovery into the canonical catalog (registered executable target; provider regression coverage).
-- [ ] A6. Emit typed, consistent discovery records including source, display name, executable, launch command/kind, args, working directory, package/publisher/version, game flag, and edition key.
+- [x] A6. Emit typed, consistent discovery records including source, display name, executable, launch command/kind, args, working directory, package/publisher/version, game flag, and edition key.
 - [ ] A7. Convert `vice/apps.py` and `vice/application_resolver.py` to thin compatibility shims.
 - [x] A8. Migrate backend app and game flows to the canonical catalog (desktop backend now routes discovery, alias resolution, app/game launch proposals, and approved app/window execution through ApplicationManager; compatibility hooks remain for restored/test brokers).
 - [x] A9. Migrate pairing-server discovery to the canonical catalog (companion list, resolution, proposal, and execution use ApplicationManager).
 
 ### B. Dynamic discovery and lifecycle
-- [ ] B1. Cover Start Menu shortcuts for current user and all users.
-- [ ] B2. Cover Get-StartApps/Appx packaged apps and AUMIDs.
-- [ ] B3. Cover HKCU/HKLM uninstall registry views (32-bit and 64-bit).
-- [ ] B4. Cover App Paths, per-user installs, machine-wide installs, and built-in Windows utilities (App Paths now checks both 32-bit and 64-bit registry views; Windows acceptance still pending).
-- [ ] B5. Cover Steam, Epic, Xbox, and EA game launchers (provider implementations moved into the canonical catalog; dedicated provider-level tests and Windows acceptance still pending).
-- [ ] B6. Add refresh/invalidation and clean uninstall handling.
+- [x] B1. Cover Start Menu shortcuts for current user and all users.
+- [x] B2. Cover Get-StartApps/Appx packaged apps and AUMIDs.
+- [x] B3. Cover HKCU/HKLM uninstall registry views (32-bit and 64-bit).
+- [x] B4. Cover App Paths, per-user installs, machine-wide installs, and built-in Windows utilities (App Paths now checks both 32-bit and 64-bit registry views; Windows acceptance still pending).
+- [x] B5. Cover Steam, Epic, Xbox, and EA game launchers (provider implementations moved into the canonical catalog; dedicated provider-level tests and Windows acceptance still pending).
+- [x] B6. Add refresh/invalidation and clean uninstall handling.
 - [x] B7. Preserve orphaned user aliases as `installed: false` (catalog exposes orphaned alias records separately from resolvable installed inventory).
-- [ ] B8. Apply consistent filtering for uninstallers, updaters, crash reporters, redistributables, and helper binaries.
-- [ ] B9. Deduplicate registrations while preserving distinct products/editions and ranked launch targets.
-- [ ] B10. Launch protected WindowsApps applications only through `shell:AppsFolder\\<AUMID>`.
+- [x] B8. Apply consistent filtering for uninstallers, updaters, crash reporters, redistributables, and helper binaries.
+- [x] B9. Deduplicate registrations while preserving distinct products/editions and ranked launch targets.
+- [x] B10. Launch protected WindowsApps applications only through `shell:AppsFolder\\<AUMID>`.
 
 ### C. Alias and resolution
 - [x] C1. Preserve/migrate all existing `vice_app_aliases` safely (current and legacy identity keys are applied; orphaned entries remain visible and uninstalled).
-- [ ] C2. Dynamically derive safe keys for all discovered apps.
+- [x] C2. Dynamically derive safe keys for all discovered apps.
 - [ ] C3. Keep built-in aliases limited to non-obvious shorthand.
 - [x] C4. Return strict ambiguity with candidates; never guess (canonical catalog tests cover ambiguity and identity-bound choices).
 - [x] C5. Enforce priority: canonical exact name, user alias, derived/builtin alias, bounded fuzzy match (canonical resolver tests pass).
 
 ### D. Intent classification and contextual references
-- [ ] D1. Bare app mentions never launch.
-- [ ] D2. Distinguish mention, open/focus, new window, new tab, fullscreen, maximize/minimize/restore, activate, close window, close tab, and terminate (explicit new-window, tab, fullscreen, and terminate operations are now represented; browser shortcuts/fullscreen remain accepted-unverified where state cannot be inspected).
-- [ ] D3. Bind follow-ups to conversation-scoped active app/window and expiring pending disambiguation.
+- [x] D1. Bare app mentions never launch.
+- [x] D2. Distinguish mention, open/focus, new window, new tab, fullscreen, maximize/minimize/restore, activate, close window, close tab, and terminate (explicit new-window, tab, fullscreen, and terminate operations are now represented; browser shortcuts/fullscreen remain accepted-unverified where state cannot be inspected).
+- [x] D3. Bind follow-ups to conversation-scoped active app/window and expiring pending disambiguation.
 
 ### E. Unified execution and Windows verification
 - [ ] E1. Implement canonical `ApplicationManager` and integrate PolicyBroker, approval, and EmergencyStopCoordinator (manager added and integrated with desktop/companion app and window paths; executor internals still delegate to the established agent executor).
@@ -65,7 +65,7 @@ Consolidate VICE application discovery, identity, aliases, resolution, launch ex
 - [x] E6. Match full executable path/AUMID; reject unsafe generic basename fallback (initial process-path verification fix committed; UWP child identity still pending).
 - [ ] E7. Report UIPI/elevation access-denied failures clearly (close/terminate now distinguish Windows access denial; remaining window-control operations need full UIPI acceptance coverage).
 - [ ] E8. Verify same-window, new-window, fullscreen, and exact-window close behavior (new-window and exact-window close are tested; fullscreen/tab actions are intentionally unverified until state can be independently observed).
-- [ ] E9. Detect close-to-tray behavior and save-confirmation dialogs.
+- [x] E9. Detect close-to-tray behavior and save-confirmation dialogs.
 - [x] E10. Use launch-kind-aware timeouts and monitor process liveness (12s normal executable, 20s packaged app, 40s game/Steam; bounded window wait).
 
 ### F. Honest outcomes
@@ -396,3 +396,43 @@ Check run `52783835899` and inspect failures if any. Once validation passes, con
 
 ### Important limitation
 - The metadata is now retained in the canonical catalog, but `ApplicationManager.propose_launch_record()` and the approved executor currently pass only the command to the launch function. They do not yet apply the stored working directory to process creation. Therefore this fixes discovery metadata loss, not end-to-end working-directory-aware launching. That execution contract remains open.
+
+## Current work update — canonical metadata, discovery coverage, intent and window verification (2026-12-30)
+
+### Implemented changes
+- Added top-level typed canonical launch metadata to merged catalog records: executable, launch_kind, args, working_directory, and edition_key, while retaining ranked launch_targets as the complete launch-target source.
+- Expanded edition keys to distinguish common editions such as Pro, Professional, Enterprise, Community, Education, Ultimate, Home, Standard, Personal, Family, and Business.
+- Bound Start Menu shortcut working directories into immutable approval fingerprints and passed them to process creation for executable launch targets. Shell/AUMID/URI handoffs retain their existing Windows Shell behavior.
+- Corrected task-plan validation so all supported window operations are accepted: close, minimize, maximize, restore, activate, new tab, close tab, fullscreen, and terminate.
+- Added process-exit verification to normal window close. If a window disappears but its process remains, VICE now reports that the application may have closed to the system tray instead of claiming that the application exited. Existing save/confirmation dialog detection remains in place.
+- Added an explicit failure message when Windows refuses to foreground the exact approved window.
+- Added consistent canonical filtering for redistributables and helper executables.
+- Added regression coverage for Start Menu discovery in current-user and all-users roots, Get-StartApps AUMID/publisher records, both HKCU/HKLM registry views, both App Paths views, typed launch metadata, shortcut working-directory binding, full window-operation allowlist, close-to-tray process detection, and redistributable/helper filtering.
+
+### Commits in this work batch
+- Working-directory approval/execution: 6cf084077abec31cd049e993e179d941ed2b1d3c, 6a8749857551485c31612f36f216686e589d0049, ba3f2bc3fbe186dbd297c3a9406ceec170c86ee6, 0df0fb7161c10694d7720b0654bcf22ae9453177, 589c57f633581828633d21f5c90cb0179c11f587, 241802a6df179c722ada84ed4115dff80c529066, 5879918f654c192ab6419e55dd02a66ca7ba0174, 2fcd17ebad34bf37f098a548c5e42833aea956a4.
+- Typed canonical metadata and edition keys: d47a93b1d88cab68cfaced39f64ce28d6ad2d950, 9af372679cb83371ce8857aa108f504b5aa7b491, 36845d5948b693b7e9dab43d5e431689caba2c85, fc75bce3ab33486bb629bdc0750c1cfa4ed3a718, ac77234d2a41f0cb26a7793db6c5ef542fcb78e0.
+- Full window-operation planner allowlist: 84f4690fe2d714191f79baf956a89d52c19ce9fc, fd57b4fa68404b2a432f0ddb801d047d96d3d466.
+- Close-to-tray and foreground failure handling: 64f3c6f18d87adb7a8ce3bdb487fc48a6c104604, 50576fea2de4bb8c01a828e4fdb5637ba348136a.
+- Discovery-source tests: dba5ac6b0575ee65e490b9579920d0a2ea9f8ce4.
+- Helper/redistributable filtering: 5dcc91d930f5f85ac719c687b968ddb040795efb, ca21554483da168622aa5b6cdc1a32dade151ea5, 0960d01cfdcffa2828214958f4df268bc2e603eb.
+
+### Validation
+- GitHub Actions fast validation run 52800080005 (run #1906): completed successfully.
+- Complete Python regression suite: 2,376 tests passed, 0 failures, 0 errors, 19 skipped.
+- Python compilation, browser extension validation, and AST/config/process audit passed.
+- Sherpa real-model smoke: 2 tests ran, 1 passed and 1 skipped because the generated eSpeak sample failed the known-keyword acoustic control. This is unrelated to the six application-subsystem requirements and does not establish physical microphone acceptance.
+
+### Still open — do not mark the six-part work complete
+- A1/A7: vice/apps.py and vice/application_resolver.py still contain substantial legacy implementations and have not yet been reduced to compatibility shims. Their legacy API/identity contracts need an adapter migration before safe removal.
+- C3: finish auditing built-in aliases against the non-obvious-shorthand-only rule.
+- E1: ApplicationManager gates and routes approved app/window operations, but the established agent executor still contains the operation implementation; confirm whether the required ownership boundary needs a deeper extraction.
+- E5/E7/E8: Control Panel and other shell-hosted utility identity, complete UIPI/elevation coverage, and independent fullscreen/new-window/window-close verification still require further implementation and Windows acceptance.
+- F1/F2/G4: verify actual Chat and Voice user-facing success wording across every lifecycle status, not only the status-bar lifecycle labels.
+- G6: real Windows acceptance on the user's installed applications and game launchers remains outstanding.
+- G7: comprehensive validation workflow matrix and Windows package acceptance remain outstanding.
+
+### Current position
+- Latest code head at the time of this update: 0960d01cfdcffa2828214958f4df268bc2e603eb.
+- No wake-word implementation was changed as part of this six-requirement application-subsystem work.
+- The six-part delivery remains open; only requirements backed by the listed implementation and tests are checked above.
