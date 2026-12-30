@@ -67,6 +67,27 @@ def verify_process_launch(process, wait_seconds=0.8):
         return None
 
 
+def launch_verification_timeout(proposal) -> float:
+    """Choose a bounded window-detection timeout from the approved launch identity."""
+    parameters = tuple(getattr(proposal, "parameters", ()) or ())
+    identity = str(getattr(proposal, "identity", "") or "")
+    launch_kind = identity.rsplit("|", 1)[-1].casefold()
+    first = str(parameters[0]).casefold() if parameters else ""
+    second = str(parameters[1]).casefold() if len(parameters) > 1 else ""
+    if launch_kind.startswith("game_") or first.startswith("steam://rungameid/"):
+        return 40.0
+    if launch_kind == "aumid" or (
+        ntpath.basename(first) in {"explorer.exe", "explorer"}
+        and second.startswith("shell:appsfolder\\")
+    ):
+        return 20.0
+    if launch_kind == "shortcut" or first.endswith(".lnk"):
+        return 15.0
+    if launch_kind == "shell_folder" or ntpath.basename(first) in {"explorer.exe", "explorer"}:
+        return 12.0
+    return 12.0
+
+
 class ApplicationManager:
     """Own canonical app/game lookup and approved app/window operation routing."""
 
@@ -118,6 +139,22 @@ class ApplicationManager:
             return None
         targets = application.get("launch_targets") or ()
         launch_kind = str(targets[0].get("kind") or "") if targets and isinstance(targets[0], dict) else ""
+        if not launch_kind:
+            first = command[0].casefold()
+            second = command[1].casefold() if len(command) > 1 else ""
+            if first.startswith("steam://rungameid/"):
+                launch_kind = "steam_uri"
+            elif ntpath.basename(first) in {"explorer.exe", "explorer"} and second.startswith("shell:appsfolder\\"):
+                launch_kind = "aumid"
+            elif first.endswith(".lnk"):
+                launch_kind = "shortcut"
+            elif ntpath.basename(first) in {"explorer.exe", "explorer"}:
+                launch_kind = "shell_folder"
+            else:
+                launch_kind = "executable"
+        is_game = bool(application.get("is_game")) or str(application.get("category") or "").casefold() == "installed game"
+        if is_game:
+            launch_kind = "game_" + launch_kind
         return self.policy.propose_open(
             str(application.get("name") or query or "Application").strip(),
             command,
