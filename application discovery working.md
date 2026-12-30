@@ -529,3 +529,10 @@ Current branch HEAD at this update: d18cfcbe6c6702ec68144e3d0f205895d855fcdd.
 ### Validation
 - GitHub Actions run `52807610126` is queued for commit `2d0bef36f710edf779100276873722737f7ee614`. No result is claimed yet.
 - Next step: inspect the full suite, including the three previously failing tests, then continue the remaining incomplete checklist requirements.
+## Latest correction — canonical selection IDs and transposition tolerance (2026-12-30)
+
+- `ea05888139a734f7443f2aba8d3c094412e6263f` — corrected candidate metadata-conflict matching to use the legacy scanner's exact launch identity rather than the UI merge identity. This prevents conflicting publisher/version fields from being reattached to a different record.
+- `a63992304ab708576ca39790edf1ef0863762845` — adjusted the canonical alias typo threshold to accept bounded single-character transpositions when the resulting target is unique.
+- The 2,390-test run for commit `c260ff0bd393b523ce0fd6fac2fb8e0f07d97f01` exposed one stale source-contract assertion expecting the removed legacy `application_identity_token()` call. The implementation now correctly uses the canonical catalog ID. Commit `d2f8d17fffe665e4912e4e79dfd0fef33ba57fe0` updates that test to enforce canonical IDs and no resolver import.
+- Validation for `d2f8d17fffe665e4912e4e79dfd0fef33ba57fe0` has not completed yet. The previous 2,390-test run had one failure, 0 errors and 19 skipped; it was superseded before a successful full run could be claimed.
+- Current branch HEAD at this update: d2f8d17fffe665e4912e4e79dfd0fef33ba57fe0.
