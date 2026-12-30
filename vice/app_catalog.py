@@ -34,14 +34,15 @@ _SAFE_LABEL = re.compile(r"^[^\x00-\x1f\x7f]{1,120}$")
 _SAFE_AUMID = re.compile(r"^[A-Za-z0-9._!+-]{3,260}$")
 _BAD_LABEL = re.compile(
     r"\b(?:uninstall(?:er)?|unins\d*|setup|installer|repair|update(?:r)?|"
-    r"maintenance|readme|documentation|release notes|crash reporter)\b", re.I
+    r"maintenance|readme|documentation|release notes|crash reporter|redistributable|runtime installer|webview2 runtime)\b", re.I
 )
 _BAD_EXE = re.compile(
     r"^(?:cmd|powershell|pwsh|wscript|cscript|mshta|rundll32|regsvr32|"
     r"msiexec|installutil|reg|schtasks|taskkill|sc|net|net1|certutil|"
     r"bitsadmin|unins\d*|uninstall(?:er)?|setup|installer|repair|.*updater|"
     r"maintenance(?:tool)?|crashpad_handler|crashreporter|werfault|wermgr|"
-    r"winget|windowspackagemanagerserver)\.exe$", re.I
+    r"winget|windowspackagemanagerserver|steamwebhelper|msedgewebview2|webviewhost|squirrel|"
+    r"vc_redist.*|vcredist.*|vc_runtime.*|.*helper.*)\.exe$", re.I
 )
 
 # Aliases are authored against canonical display names, not discovered metadata.
