@@ -487,3 +487,31 @@ Latest branch HEAD for this update: 9b2e7136fd10e7dec039480645047c9ae9ab34af.
 ### Validation
 - Follow-up GitHub Actions run `52805807905` is pending/in progress at the time of this entry. No passing result is claimed yet.
 - Next step: inspect the complete suite result; fix any further regressions before proceeding with the remaining checklist items.
+## Canonical migration follow-up — reconciliation, launch identity and aliases (2026-12-30)
+
+### Changes since the previous log entry
+- Routed the legacy discovery adapter through canonical catalog records while retaining the public compatibility surface and preserving metadata-conflict handling. Legacy command-only `cmd`/`command` records are normalized into launch targets before canonical reconciliation, so compatibility callers and injected scanner records are not silently dropped.
+- Reconciliation identity now includes exact executable arguments and shortcut target arguments, and can derive packaged AUMID identity from `explorer.exe shell:AppsFolder\\<AUMID>` commands. Distinct profiles/arguments and distinct packaged apps remain separate; duplicate registrations of the same launch identity can merge.
+- Tightened the built-in alias inventory to useful shorthand rather than generic expansions, self aliases, or redundant display-name variants. Retained required shorthand such as `valo`, `calc`, `cmd`, `vscode`, `word`, `excel`, `ppt`, `taskmgr`, and the tested Microsoft Store `store` alias.
+
+### Commits
+- `af69d2b7f4697f29016c41e70620da92d7d61397` — route legacy discovery APIs through canonical catalog.
+- `bca221798ee2ce24cd175328adf17672b415c82c` — enforce canonical discovery behind legacy apps API.
+- `83bcfeda285f572c44054c8d32ac5095142f4ce2`, `47f5a0268c0f82d7d28b06bc1db63273059acb3b`, `791e23a011ff8e4471d773f570bacc60cc8daa6c`, `0f2e8f0eb436898558e5da59df10d5a6524dda28` — preserve AUMID identity, metadata conflicts, and canonical discovery test isolation.
+- `f81325c8bf8adb7afa1ec1800ddd11d40a702d03`, `721bc22279fa375bd956e69e0eea65b8cea6b56e`, `435d67cec482d460525ce05282481720a928ca07`, `97ddcbfaa6407f58f73e64ab869e5680e2ebdb10`, `193b8a9ee45a6bda364352552807f93a5cf281e7`, `3d4aa279a90cf41ce5ec3b3e6d5f7128eb413a4b`, `d18cfcbe6c6702ec68144e3d0f205895d855fcdd` — preserve command-only records, exact argument/AUMID identity, and compatibility regression coverage.
+- `3cb6030a12b1c19d34f8e8d0a36fe45c07db4ad0`, `28e95d393f8f9d88a241539102156d106f0206f0` — narrow built-in aliases and add shorthand-only policy tests.
+
+### Regression and validation status
+- The first canonical-only search validation run `52804992827` failed with 8 tests because the legacy command-only record adapter was not normalized into canonical launch targets. This was traced and corrected; tests were added for command-only records, distinct executable arguments, duplicate executable aliases, and packaged AUMID commands.
+- GitHub Actions run `52806760796` for the current test batch was queued at the time of this entry. The corrected full suite has not yet reported a completed result; no pass is claimed.
+- A Sherpa smoke-only job from an earlier superseded run was still running; it does not validate the current Python changes.
+
+### Requirements status
+- A1/A7 remain open: the normal discovery path is canonical-first, but `vice/apps.py` and `vice/application_resolver.py` still expose substantial compatibility code and have not both been reduced to thin, tested shims.
+- C3 implementation is narrowed and has regression coverage; keep it pending until the full suite passes and the alias audit is reviewed against all preserved user aliases.
+- E1 remains partial because the app manager still delegates the concrete open/window executor implementation to `vice.agent`.
+- E7 remains partial: close and terminate paths have explicit access-denied handling, while complete elevation/UIPI behavior across all window operations and Windows acceptance are not proven.
+- F1/G4 remain partial: canonical lifecycle states and shared Chat/Voice status application exist, but a complete seven-status end-to-end response matrix remains outstanding.
+- G6/G7 remain open: actual Windows installed-app/game acceptance and the comprehensive package/CI matrix cannot be established by the current Linux-hosted test suite.
+
+Current branch HEAD at this update: d18cfcbe6c6702ec68144e3d0f205895d855fcdd.
