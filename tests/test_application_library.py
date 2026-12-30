@@ -495,5 +495,23 @@ class ApplicationLibraryTests(unittest.TestCase):
                     ["Example App"],
                 )
 
+
+    def test_launcher_search_prefers_canonical_reserved_alias_resolution(self):
+        entries = merge_application_entries([
+            {"id": "Control Panel", "name": "Control Panel", "cmd": ["control.exe"]},
+            {"id": "NVIDIA Control Panel", "name": "NVIDIA Control Panel", "cmd": ["nvcplui.exe"]},
+            {"id": "XAMPP Control Panel", "name": "XAMPP Control Panel", "cmd": ["xampp-control.exe"]},
+        ])
+        results = filter_application_entries(entries, "control panel")
+        self.assertEqual([item["name"] for item in results], ["Control Panel"])
+
+    def test_launcher_search_preserves_legacy_fuzzy_fallback_when_catalog_has_no_match(self):
+        entries = merge_application_entries([
+            {"id": "Paint", "name": "Paint", "cmd": ["mspaint.exe"]},
+            {"id": "Notepad", "name": "Notepad", "cmd": ["notepad.exe"]},
+        ])
+        results = filter_application_entries(entries, "PAI")
+        self.assertEqual([item["name"] for item in results], ["Paint"])
+
 if __name__ == "__main__":
     unittest.main()
