@@ -1118,7 +1118,7 @@ class WindowsActionBroker:
                 )
             consumed = self._policy.approve(proposal.action_id, proposal.fingerprint)
             cancel_token = self._execution_token(consumed)
-            execution = self._active_app_manager().execute_approved(consumed, cancel_token) if self._active_app_manager() is not None else execute_approved(consumed, cancel_event=cancel_token)
+            execution = self._active_app_manager().execute_approved(consumed, cancel_token) if self._active_app_manager() is not None and getattr(consumed, "operation", "") in {"open_application", "window_action"} else execute_approved(consumed, cancel_event=cancel_token)
             if not isinstance(execution, ActionExecutionResult):
                 return False, build_action_failure(
                     "verification_failed",
@@ -3297,7 +3297,7 @@ class WindowsActionBroker:
             proposal = self._app_manager.propose_launch_record(game, str(game.get("name", "Game"))) if self._active_app_manager() is not None else self._policy.propose_open(str(game.get("name", "Game")), command)
             consumed = self._policy.approve(proposal.action_id, proposal.fingerprint)
             cancel_token = self._execution_token(consumed)
-            execution = self._app_manager.execute_approved(consumed, cancel_token) if self._active_app_manager() is not None else execute_approved(consumed, cancel_event=cancel_token)
+            execution = self._active_app_manager().execute_approved(consumed, cancel_token) if self._active_app_manager() is not None and getattr(consumed, "operation", "") in {"open_application", "window_action"} else execute_approved(consumed, cancel_event=cancel_token)
             if not isinstance(execution, ActionExecutionResult):
                 return False, build_action_failure(
                     "verification_failed",
