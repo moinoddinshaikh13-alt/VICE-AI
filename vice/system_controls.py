@@ -698,6 +698,8 @@ def window_action(
             expected_app_user_model_id=expected_app_user_model_id,
         )
 
+    if action in {"new_tab", "close_tab", "fullscreen", "terminate"}:
+        raise RuntimeError("This operation requires the verified native Windows window/process adapter.")
     # Keep the adapter for non-Windows development and existing test doubles.
     try:
         import pygetwindow
