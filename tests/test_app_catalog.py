@@ -22,8 +22,8 @@ class CanonicalIdentityTests(unittest.TestCase):
 
     def test_legacy_cmd_only_records_are_retained_by_canonical_reconciliation(self):
         records = catalog._merge_candidates([
-            {"name": "Vendor A App", "cmd": [r"C:\\VendorA\\App.exe"], "source": "legacy"},
-            {"name": "Vendor B App", "cmd": [r"C:\\VendorB\\App.exe"], "source": "legacy"},
+            {"name": "Vendor A App", "cmd": [r"C:\VendorA\App.exe"], "source": "legacy"},
+            {"name": "Vendor B App", "cmd": [r"C:\VendorB\App.exe"], "source": "legacy"},
         ])
         self.assertEqual(len(records), 2)
         self.assertEqual(
@@ -34,39 +34,38 @@ class CanonicalIdentityTests(unittest.TestCase):
 
     def test_legacy_duplicate_cmd_only_records_merge_by_executable_identity(self):
         records = catalog._merge_candidates([
-            {"name": "Google Chrome", "cmd": [r"C:\\Apps\\Chrome\\chrome.exe"]},
-            {"name": "Chrome", "cmd": [r"c:\\apps\\chrome\\chrome.exe"]},
+            {"name": "Google Chrome", "cmd": [r"C:\Apps\Chrome\chrome.exe"]},
+            {"name": "Chrome", "cmd": [r"c:\apps\chrome\chrome.exe"]},
         ])
         self.assertEqual(len(records), 1)
         self.assertIn("Chrome", records[0]["aliases"])
 
-
     def test_legacy_aumid_shell_command_preserves_packaged_identity(self):
         records = catalog._merge_candidates([
-            {"name": "Shared App", "cmd": ["explorer.exe", r"shell:AppsFolder\\VendorA.App!App"]},
-            {"name": "Shared App", "cmd": ["explorer.exe", r"shell:AppsFolder\\VendorB.App!App"]},
+            {"name": "Shared App", "cmd": ["explorer.exe", r"shell:AppsFolder\VendorA.App!App"]},
+            {"name": "Shared App", "cmd": ["explorer.exe", r"shell:AppsFolder\VendorB.App!App"]},
         ])
         self.assertEqual(len(records), 2)
         self.assertEqual(len({item["id"] for item in records}), 2)
         self.assertEqual(
             {tuple(item["cmd"]) for item in records},
             {
-                ("explorer.exe", r"shell:AppsFolder\\VendorA.App!App"),
-                ("explorer.exe", r"shell:AppsFolder\\VendorB.App!App"),
+                ("explorer.exe", r"shell:AppsFolder\VendorA.App!App"),
+                ("explorer.exe", r"shell:AppsFolder\VendorB.App!App"),
             },
         )
 
     def test_legacy_executable_arguments_remain_part_of_launch_identity(self):
         records = catalog._merge_candidates([
-            {"name": "Browser Default", "cmd": [r"C:\\Apps\\browser.exe", "--profile-directory=Default"]},
-            {"name": "Browser Work", "cmd": [r"C:\\Apps\\browser.exe", "--profile-directory=Work"]},
+            {"name": "Browser Default", "cmd": [r"C:\Apps\browser.exe", "--profile-directory=Default"]},
+            {"name": "Browser Work", "cmd": [r"C:\Apps\browser.exe", "--profile-directory=Work"]},
         ])
         self.assertEqual(len(records), 2)
         self.assertEqual(
             {tuple(item["cmd"]) for item in records},
             {
-                (r"C:\\Apps\\browser.exe", "--profile-directory=Default"),
-                (r"C:\\Apps\\browser.exe", "--profile-directory=Work"),
+                (r"C:\Apps\browser.exe", "--profile-directory=Default"),
+                (r"C:\Apps\browser.exe", "--profile-directory=Work"),
             },
         )
 
