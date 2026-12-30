@@ -30,7 +30,7 @@ from .policy import PolicyBroker
 
 
 
-def launch_application(command):
+def launch_application(command, working_directory=None):
     """Launch one approved canonical target without shell-string interpretation."""
     if not command:
         raise ValueError("Empty launch command.")
@@ -50,7 +50,8 @@ def launch_application(command):
             # is not a new Explorer process that can be independently verified.
             os.startfile(values[1] if len(values) > 1 else values[0])
             return None
-    return subprocess.Popen(values, shell=False)
+    cwd = str(working_directory or "").strip() or None
+    return subprocess.Popen(values, shell=False, cwd=cwd)
 
 
 def verify_process_launch(process, wait_seconds=0.8):
@@ -244,6 +245,13 @@ class ApplicationManager:
             application_id=str(application.get("id") or ""),
             launch_kind=launch_kind,
             launch_mode=launch_mode,
+            working_directory=(
+                str(targets[0].get("working_directory") or "").strip()
+                if targets and isinstance(targets[0], dict)
+                and list(targets[0].get("cmd") or ()) == command
+                and launch_kind in {"executable", "game_executable"}
+                else ""
+            ),
         )
 
     def propose_window_action(self, action: str, query: str, window_identity=None):
