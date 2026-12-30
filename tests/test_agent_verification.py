@@ -224,7 +224,7 @@ class ApplicationLaunchPostconditionTests(unittest.TestCase):
             result = execute_approved(proposal)
         self.assertTrue(result.verified)
         wait_window.assert_called_once_with(
-            set(), "WhatsApp", timeout_seconds=6.0,
+            set(), "WhatsApp", timeout_seconds=20.0,
             executable_path=None, process_id=None,
             application_user_model_id="5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App",
         )
@@ -244,7 +244,7 @@ class ApplicationLaunchPostconditionTests(unittest.TestCase):
         self.assertEqual(result.status, "completed_verified")
         self.assertTrue(result.verified)
         wait_window.assert_called_once_with(
-            before, "Notepad", timeout_seconds=6.0,
+            before, "Notepad", timeout_seconds=12.0,
             executable_path="C:\\Apps\\Example.exe", process_id=None,
         )
         log_event.assert_called_once_with("launch-test", "executed", result)
@@ -425,7 +425,7 @@ class ApprovedDesktopInputOutcomeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory, patch(
             "vice.system_controls.snapshot_visible_windows", return_value=set()
         ), patch("vice.agent.launch_application", return_value=None), patch(
-            "vice.apps.verify_explorer_folder_open", return_value=True
+            "vice.agent.verify_explorer_folder_open", return_value=True
         ) as verify, patch("vice.database.log_event") as log_event:
             proposal = ActionProposal(
                 action_id="explorer-folder",
@@ -436,7 +436,7 @@ class ApprovedDesktopInputOutcomeTests(unittest.TestCase):
                 expires_at=0,
             )
             result = execute_approved(proposal)
-        verify.assert_called_once_with(directory, timeout_seconds=6.0)
+        verify.assert_called_once_with(directory, timeout_seconds=12.0)
         self.assertEqual(result.status, ActionExecutionResult.COMPLETED_VERIFIED)
         self.assertIn("File Explorer opened and verified", result)
         log_event.assert_called_once_with("explorer-folder", "executed", result)
@@ -445,7 +445,7 @@ class ApprovedDesktopInputOutcomeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory, patch(
             "vice.system_controls.snapshot_visible_windows", return_value=set()
         ), patch("vice.agent.launch_application", return_value=None), patch(
-            "vice.apps.verify_explorer_folder_open", return_value=False
+            "vice.agent.verify_explorer_folder_open", return_value=False
         ), patch("vice.database.log_event") as log_event:
             proposal = ActionProposal(
                 action_id="explorer-folder-unverified",
