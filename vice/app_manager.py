@@ -209,7 +209,7 @@ class ApplicationManager:
         application = resolution.application
         return resolution, self.propose_launch_record(application, query)
 
-    def propose_launch_record(self, application: dict, query: str = "", *, command_override=None):
+    def propose_launch_record(self, application: dict, query: str = "", *, command_override=None, launch_mode="default"):
         """Create an approval proposal from one already-resolved catalog record."""
         if not isinstance(application, dict):
             raise ValueError("A resolved application record is required.")
@@ -243,6 +243,7 @@ class ApplicationManager:
             command,
             application_id=str(application.get("id") or ""),
             launch_kind=launch_kind,
+            launch_mode=launch_mode,
         )
 
     def propose_window_action(self, action: str, query: str, window_identity=None):
