@@ -574,6 +574,26 @@ class CanonicalIdentityTests(unittest.TestCase):
         self.assertEqual(by_name["Minecraft"]["launch_targets"][0]["kind"], "aumid")
         self.assertTrue(all(record["is_game"] for record in records))
 
+
+    def test_merged_record_exposes_consistent_typed_launch_metadata(self):
+        record = catalog._merge_candidates([{
+            "name": "Example Editor Pro",
+            "publisher": "Example Inc.",
+            "source": "start_menu",
+            "launch_targets": [{
+                "cmd": [r"C:\\Apps\\Editor\\editor.exe", "--safe-mode"],
+                "kind": "executable",
+                "priority": 1,
+                "working_directory": r"C:\\Apps\\Editor",
+            }],
+        }])[0]
+        self.assertEqual(record["executable"], r"C:\\Apps\\Editor\\editor.exe")
+        self.assertEqual(record["launch_kind"], "executable")
+        self.assertEqual(record["args"], ["--safe-mode"])
+        self.assertEqual(record["working_directory"], r"C:\\Apps\\Editor")
+        self.assertEqual(record["edition_key"], "pro")
+        self.assertEqual(record["cmd"], [record["executable"], *record["args"]])
+
     def test_known_aliases_are_preloaded_for_windows_apps(self):
         rows = [{
             "name": "Microsoft Store",
