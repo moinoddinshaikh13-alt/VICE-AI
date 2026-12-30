@@ -748,6 +748,45 @@ def _variant_key(name: object) -> str:
     return next((token for token in reversed(tokens) if token in _APP_VARIANT_SUFFIXES), "stable")
 
 
+def _candidate_launch_targets(candidate: dict) -> list[dict]:
+    """Return normalized launch targets for canonical and legacy inventory records."""
+    raw = candidate.get("launch_targets")
+    if isinstance(raw, (list, tuple)):
+        targets = []
+        for target in raw:
+            if not isinstance(target, dict):
+                continue
+            command = target.get("cmd")
+            if isinstance(command, (list, tuple)) and command:
+                targets.append(dict(target, cmd=[str(value) for value in command]))
+        if targets:
+            return targets
+    command = candidate.get("cmd", candidate.get("command"))
+    if isinstance(command, str):
+        parts = [command.strip()] if command.strip() else []
+    elif isinstance(command, (list, tuple)):
+        parts = [str(value).strip() for value in command if str(value).strip()]
+    else:
+        parts = []
+    if not parts:
+        return []
+    first = parts[0].casefold()
+    if first.startswith(("shell:", "ms-settings:", "ms-windows-store:")):
+        kind = "shell" if first.startswith("shell:") else "uri"
+    elif first in {"explorer.exe", "explorer"} and len(parts) > 1 and parts[1].casefold().startswith("shell:appsfolder\\"):
+        kind = "aumid"
+    elif "://" in first:
+        kind = "uri"
+    else:
+        kind = "executable"
+    return [{
+        "cmd": parts,
+        "kind": kind,
+        "priority": 50,
+        "working_directory": str(candidate.get("working_directory") or "").strip()[:500],
+    }]
+
+
 def _candidate_keys(candidate: dict) -> set[str]:
     keys = set()
     aumid = _safe_aumid(candidate.get("aumid") or candidate.get("package_id"))
@@ -757,7 +796,7 @@ def _candidate_keys(candidate: dict) -> set[str]:
     name = normalize_name(candidate.get("name"))
     if name and publisher:
         keys.add("name-publisher:" + name + "|" + publisher)
-    for target in candidate.get("launch_targets", ()):
+    for target in _candidate_launch_targets(candidate):
         command = target.get("cmd") if isinstance(target, dict) else None
         if not isinstance(command, (list, tuple)) or not command:
             continue
@@ -889,7 +928,7 @@ def _merge_candidates(candidates: list[dict]) -> list[dict]:
                 versions.append(str(candidate["version"]).strip())
             if candidate.get("shortcut_path"):
                 shortcut_paths.append(str(candidate["shortcut_path"]))
-            for target in candidate.get("launch_targets", ()):
+            for target in _candidate_launch_targets(candidate):
                 if not isinstance(target, dict):
                     continue
                 command = target.get("cmd")
