@@ -26,10 +26,11 @@ class ActionProposal:
     generation: int = 0
     identity: str = ""
     launch_mode: str = "default"
+    working_directory: str = ""
 
-def _fingerprint(operation, target, parameters, identity="", launch_mode="default"):
+def _fingerprint(operation, target, parameters, identity="", launch_mode="default", working_directory=""):
     canonical = json.dumps(
-        {"operation": operation, "target": target, "parameters": list(parameters), "identity": str(identity or ""), "launch_mode": str(launch_mode or "default")},
+        {"operation": operation, "target": target, "parameters": list(parameters), "identity": str(identity or ""), "launch_mode": str(launch_mode or "default"), "working_directory": str(working_directory or "")},
         sort_keys=True, separators=(",", ":")
     ).encode("utf-8")
     return sha256(canonical).hexdigest()
@@ -76,7 +77,7 @@ class PolicyBroker:
                 self._pending.pop(action_id, None)
                 database.log_event(action_id, "expired", proposal.target)
 
-    def _create(self, operation, target, parameters, *, identity="", launch_mode="default"):
+    def _create(self, operation, target, parameters, *, identity="", launch_mode="default", working_directory=""):
         snapshot = self.coordinator.snapshot()
         self.coordinator.require_running(snapshot)
         now = monotonic()
@@ -85,18 +86,19 @@ class PolicyBroker:
         proposal = ActionProposal(
             action_id=str(uuid4()), operation=operation, target=str(target),
             parameters=params,
-            fingerprint=_fingerprint(operation, str(target), params, identity, launch_mode),
+            fingerprint=_fingerprint(operation, str(target), params, identity, launch_mode, working_directory),
             expires_at=now + self.approval_ttl_seconds,
             generation=snapshot.generation,
             identity=str(identity or ""),
             launch_mode=str(launch_mode or "default"),
+            working_directory=str(working_directory or "").strip(),
         )
         self.coordinator.require_running(snapshot)
         self._pending[proposal.action_id] = proposal
         database.log_event(proposal.action_id, "proposed", f"{operation}: {target}")
         return proposal
 
-    def propose_open(self, app_name, app_command, *, application_id="", launch_kind="", launch_mode="default"):
+    def propose_open(self, app_name, app_command, *, application_id="", launch_kind="", launch_mode="default", working_directory=""):
         if not app_name.strip() or not app_command:
             raise ValueError("Application name and launch command are required.")
         mode = str(launch_mode or "default").strip().casefold()
@@ -104,7 +106,7 @@ class PolicyBroker:
             raise ValueError("Unsupported application launch mode.")
         command = [str(x) for x in app_command]
         identity = "|".join((str(application_id or "").strip(), str(launch_kind or "").strip()))
-        return self._create("open_application", app_name.strip(), command, identity=identity, launch_mode=mode)
+        return self._create("open_application", app_name.strip(), command, identity=identity, launch_mode=mode, working_directory=working_directory)
 
     def propose_wireless_action(self, operation, target, parameters=()):
         """Create a bounded proposal after rechecking the current Windows inventory."""
@@ -657,7 +659,7 @@ class PolicyBroker:
         if expected_fingerprint != proposal.fingerprint:
             database.log_event(action_id, "tampered", proposal.target)
             raise PermissionError("Action details changed. Approval was invalidated.")
-        if _fingerprint(proposal.operation, proposal.target, proposal.parameters, proposal.identity, proposal.launch_mode) != proposal.fingerprint:
+        if _fingerprint(proposal.operation, proposal.target, proposal.parameters, proposal.identity, proposal.launch_mode, proposal.working_directory) != proposal.fingerprint:
             database.log_event(action_id, "tampered", proposal.target)
             raise PermissionError("Action integrity check failed.")
         database.log_event(action_id, "approved", f"{proposal.operation}: {proposal.target}")
