@@ -521,6 +521,29 @@ class CanonicalIdentityTests(unittest.TestCase):
         self.assertEqual(result.status, "matched")
         self.assertEqual(result.application["name"], "Calculator")
 
+    def test_game_discovery_providers_are_included_in_canonical_catalog(self):
+        from unittest.mock import patch
+        with patch("vice.app_catalog.sys.platform", "win32"), \\
+             patch("vice.app_catalog._discover_steam_apps", return_value={
+                 "Steam Example": ["steam://rungameid/12345"],
+             }), \\
+             patch("vice.app_catalog._discover_ea_games", return_value={}), \\
+             patch("vice.app_catalog._discover_epic_games", return_value={}), \\
+             patch("vice.app_catalog._discover_xbox_games", return_value={}), \\
+             patch("vice.app_catalog._package_metadata", return_value={}), \\
+             patch("vice.app_catalog._discover_start_apps", return_value=[]), \\
+             patch("vice.app_catalog._resolve_shortcuts", return_value=[]), \\
+             patch("vice.app_catalog._discover_registry_apps", return_value=[]), \\
+             patch("vice.app_catalog._discover_app_paths", return_value=[]), \\
+             patch("vice.app_catalog._discover_system_apps", return_value=[]), \\
+             patch("vice.app_catalog._file_metadata", return_value={}):
+            records = catalog.discover_applications(refresh=True)
+        game = next(item for item in records if item["name"] == "Steam Example")
+        self.assertTrue(game["is_game"])
+        self.assertEqual(game["category"], "Installed game")
+        self.assertEqual(game["cmd"], ["steam://rungameid/12345"])
+        self.assertEqual(game["launch_targets"][0]["kind"], "steam_uri")
+
     def test_known_aliases_are_preloaded_for_windows_apps(self):
         rows = [{
             "name": "Microsoft Store",
