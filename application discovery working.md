@@ -676,3 +676,15 @@ Current branch HEAD at this update: 7249a5a51b670db810cb972bf7a9ccab1c1811a9.
 ### Stop point and next step
 - Stop point: fast validation passed; Chat/Voice seven-status handler test committed.
 - Next: validate commit `cc43d212724526e5dc278d29147d25918909abc2`, fix any regression, then cover worker-failure delivery and the remaining G2/E7/A7/G3 gaps. Do not mark the project complete based on this checkpoint.
+
+
+## Continued completion work — worker-failure lifecycle status coverage (2026-12-31)
+
+- New test commit: `096d1466169d2cfb56de06142a2bae4625865a38`.
+- Added `test_worker_failure_handler_preserves_lifecycle_status_for_chat_and_voice` to `tests/test_phase4_outcome_integration.py`.
+- It calls the real `_handle_request_worker_failure` method for both Chat and Voice surfaces and all seven lifecycle statuses, asserting that the shared status message is delivered and the correct surface error callback is reached.
+- Reason: Chat/Voice normal completion was covered by the prior commit, but worker-failure callbacks are a separate route and could regress independently.
+- Validation for this test commit is pending. The preceding fast validation run `52819577068` passed both jobs, but predates the Chat/Voice completion and worker-failure test commits.
+- G4 remains open until the new tests pass and the outcome behavior is reviewed for stale generations and cancellation.
+- Stop point: direct status mapping, normal Chat/Voice completion delivery, and worker-failure Chat/Voice delivery now have focused regression tests committed.
+- Next: validate the new test commit, then continue reviewing action executor cancellation gates, window-control permission/error coverage, and the remaining resolver compatibility surface.
