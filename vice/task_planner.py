@@ -294,6 +294,14 @@ def _explicit_app_target(request: str, *, normalized=False) -> str | None:
     return target
 
 
+def application_launch_mode(request: str) -> str:
+    """Return an explicit app launch mode; default behavior never duplicates a window."""
+    text = str(request or "").casefold()
+    if re.search(r"\\b(?:new|another|separate)\\s+(?:application\\s+)?window\\b", text):
+        return "new_window"
+    return "default"
+
+
 def is_simple_app_launch_request(request: str) -> bool:
     """Whether request has the exact, single-app launch form."""
     return _explicit_app_target(request) is not None
