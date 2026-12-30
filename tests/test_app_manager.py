@@ -63,6 +63,7 @@ class ApplicationManagerTests(unittest.TestCase):
         record = {
             "id": "shortcut-app",
             "name": "Shortcut App",
+            "cmd": [r"C:\\Program Files\\Shortcut App\\app.exe"],
             "launch_targets": [{
                 "cmd": [r"C:\\Program Files\\Shortcut App\\app.exe"],
                 "kind": "executable",
