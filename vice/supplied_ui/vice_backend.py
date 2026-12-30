@@ -17,7 +17,6 @@ from typing import Any
 from vice.config import load_config, save_config_updates
 from vice import database
 from vice.ai import OllamaClient
-from vice.apps import discover_installed_games, get_application_metadata, get_discovered_game_names
 from vice.app_catalog import (
     add_application_alias as add_catalog_alias,
     discover_applications as discover_canonical_apps,
@@ -1042,9 +1041,8 @@ class WindowsActionBroker:
         # Keep the public compatibility hook injectable for tests and legacy UI
         # adapters; its implementation is itself routed to the canonical catalog.
         records = discover_application_records(refresh=bool(refresh))
-        game_names = set() if self._active_app_manager() is not None else get_discovered_game_names()
         for record in records:
-            is_game = bool(record.get("is_game")) or str(record.get("name") or "").casefold() in game_names
+            is_game = bool(record.get("is_game"))
             record["is_game"] = is_game
             record["category"] = "Installed game" if is_game else "Installed application"
         return records
@@ -3227,16 +3225,13 @@ class WindowsActionBroker:
     def discover_games(self):
         """Return installed games from the canonical catalog plus saved custom entries."""
         saved = load_config().get("vice_ui_games", []) or []
-        if self._active_app_manager() is None:
-            try:
-                discovered = discover_installed_games()
-            except Exception:
-                discovered = {}
-            return merge_game_entries(saved, discovered)
+        # The canonical catalogue is the only installed-game discovery source.
+        # Do not fall back to vice.apps' legacy Steam/EA/Epic/Xbox scanners: that
+        # produced a second inventory with different identities and stale aliases.
         discovered = {}
         try:
-            for record in self.discover_apps():
-                if record.get("is_game") and record.get("cmd"):
+            for record in discover_canonical_apps():
+                if isinstance(record, dict) and record.get("is_game") and record.get("cmd"):
                     discovered[str(record.get("name") or "")] = list(record["cmd"])
         except Exception:
             discovered = {}
