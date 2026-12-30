@@ -6,6 +6,12 @@ approved side effects through VICE's established executor and cancellation token
 """
 from __future__ import annotations
 
+import ntpath
+import os
+import re
+import subprocess
+import sys
+import time
 from typing import Iterable
 
 from .app_catalog import (
@@ -17,6 +23,48 @@ from .app_catalog import (
     resolve_application_identity,
 )
 from .policy import PolicyBroker
+
+
+
+def launch_application(command):
+    """Launch one approved canonical target without shell-string interpretation."""
+    if not command:
+        raise ValueError("Empty launch command.")
+    values = [str(value) for value in command]
+    if sys.platform == "win32":
+        first = values[0].casefold()
+        if len(values) == 1 and (
+            first.endswith(".lnk")
+            or first.startswith("ms-settings:")
+            or first.startswith("shell:")
+            or re.fullmatch(r"steam://rungameid/\\d+", first)
+        ):
+            os.startfile(values[0])
+            return None
+        if ntpath.basename(first) in {"explorer.exe", "explorer"}:
+            # Explorer reuses its existing process; the ShellExecute handoff
+            # is not a new Explorer process that can be independently verified.
+            os.startfile(values[1] if len(values) > 1 else values[0])
+            return None
+    return subprocess.Popen(values, shell=False)
+
+
+def verify_process_launch(process, wait_seconds=0.8):
+    """Return True only when a spawned process survives the startup window."""
+    if process is None:
+        return None
+    try:
+        timeout = max(0.0, float(wait_seconds))
+        deadline = time.monotonic() + timeout
+        while True:
+            if process.poll() is not None:
+                return False
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return True
+            time.sleep(min(0.05, remaining))
+    except Exception:
+        return None
 
 
 class ApplicationManager:
