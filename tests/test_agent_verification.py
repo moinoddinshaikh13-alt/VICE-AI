@@ -59,7 +59,8 @@ class ApprovedFileOperationVerificationTests(unittest.TestCase):
             patch("vice.database.log_event"),
         ):
             result = execute_approved(proposal)
-        self.assertTrue(result.verified)
+        self.assertFalse(result.verified)
+        self.assertEqual(result.outcome_status, ActionOutcomeStatus.ACCEPTED_UNVERIFIED)
         launch.assert_called_once_with(
             [r"C:\\Program Files\\Shortcut App\\app.exe"],
             working_directory=r"C:\\Users\\Test\\Shortcut App",
