@@ -106,6 +106,23 @@ class SystemControlCommandParsingTests(unittest.TestCase):
             expected_process_path=r"C:\\Windows\\System32\\notepad.exe",
         ))
 
+    def test_launch_window_rejects_same_executable_name_from_different_directory(self):
+        from vice.system_controls import _application_executable_match
+        self.assertFalse(_application_executable_match(
+            {"pid": 200, "process_name": "editor.exe",
+             "process_path": r"C:\\Untrusted\\editor.exe"},
+            executable_path=r"C:\\Program Files\\Vendor\\editor.exe",
+        ))
+
+    def test_process_id_does_not_override_mismatched_executable_path(self):
+        from vice.system_controls import _application_executable_match
+        self.assertFalse(_application_executable_match(
+            {"pid": 200, "process_name": "editor.exe",
+             "process_path": r"C:\\Untrusted\\editor.exe"},
+            executable_path=r"C:\\Program Files\\Vendor\\editor.exe",
+            process_id=200,
+        ))
+
     def test_approved_window_identity_rejects_missing_expected_package_identity(self):
         from vice.system_controls import _matches_approved_window_identity
         live = {"pid": 100, "title": "WhatsApp",
