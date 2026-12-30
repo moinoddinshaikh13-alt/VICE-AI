@@ -762,7 +762,13 @@ def _merge_candidates(candidates: list[dict]) -> list[dict]:
             if key.startswith("name-publisher:"):
                 name_publisher_products.setdefault(key, set()).add(product)
     conflicting_name_publisher_keys = {
-        key for key, products in name_publisher_products.items() if len(products) > 1
+        key
+        for key, products in name_publisher_products.items()
+        if len(products) > 1
+        and not any(
+            key.startswith("name-publisher:" + canonical + "|")
+            for canonical in BUILTIN_ALIASES
+        )
     }
     for index, candidate in enumerate(candidates):
         for key in _candidate_keys(candidate):
