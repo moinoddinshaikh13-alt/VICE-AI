@@ -767,3 +767,16 @@ Current branch HEAD at this update: 7249a5a51b670db810cb972bf7a9ccab1c1811a9.
 - Pending: validate this test; add native Windows UIPI/access-denied coverage; continue legacy resolver compatibility migration; rerun final cross-platform/package matrix; physical Windows acceptance on the target PC.
 - Stop point: test commit `ee7a04b7e587e3dc44299139c5d5d62e243c067b`.
 - Next: inspect the CI run, fix any failure, then implement the native `PostMessageW` access-denied test and continue the remaining open requirements.
+
+
+## Continued completion — native Win32 close permission boundary (2026-12-31)
+
+- Test commit: `597f6dfa19537e47587b73ed5a845fb91592f690`.
+- Added `NativeWindowPermissionBoundaryTests.test_close_surfaces_win32_access_denied_without_bypassing_uipi` to `tests/test_system_controls.py`.
+- The test drives the real `_native_window_action("close", ...)` implementation with a controlled Win32 API double: exact approved HWND/PID/path identity matches, `PostMessageW` refuses the close, and `GetLastError` returns ERROR_ACCESS_DENIED (5). It asserts that VICE raises the explicit integrity-boundary `PermissionError` and does not attempt a forceful bypass.
+- Reason: existing tests checked generic close behavior but did not exercise the native UIPI denial branch. This covers a concrete Windows permission boundary while keeping the test runnable in cross-platform CI.
+- Validation: pending CI for this commit. The previous fast-validation run for the real agent launch-gate test was superseded by this new push before its final result was collected; its outcome must be inspected before marking either new test validated.
+- Completed: added direct test coverage for both the real agent side-effect gate and the native close access-denied branch.
+- Pending: verify current CI; extend access-denied/elevation coverage to activation and process termination where justified; finish the legacy resolver compatibility migration; run final full matrix; physical Windows acceptance remains pending.
+- Stop point: native permission-boundary test commit `597f6dfa19537e47587b73ed5a845fb91592f690`.
+- Next: inspect CI for the latest commit and correct any failures, then continue the resolver compatibility contract audit and remaining Windows control paths.
