@@ -566,3 +566,12 @@ Latest branch HEAD at this update: 38bf22c529796eac2be71dd11d88eab5963b6443.
 - Commit `081b4f1a3d0a6f683b89f168c2fb23e46e4ee32d` removes empty `publisher` fields from merged compatibility records. It does not choose either conflicting publisher; the multi-value `publishers` field remains available for provenance.
 - Follow-up validation is pending. No pass is claimed for this latest reconciliation refactor yet.
 - Current branch HEAD at this update: 063e9489a74d27b80816426acb7dbbcd7b6512eb.
+## Validation result — canonical compatibility reconciliation (2026-12-30)
+
+- GitHub Actions run `52809189037` completed successfully for commit `063e9489a74d27b80816426acb7dbbcd7b6512eb` (which includes the compatibility-adapter publisher-field correction `081b4f1a3d0a6f683b89f168c2fb23e46e4ee32d`).
+- Fast Python safety/action contracts: **2,390 tests passed, 0 failures, 0 errors, 19 skipped**.
+- Python compilation, browser extension validation and AST/config/process audit passed.
+- Sherpa real-model smoke job passed. Its upstream English model/stream test passed; the synthetic eSpeak `Hey VICE` acoustic test remained skipped because it did not pass the model's known-keyword control. No microphone acceptance is claimed.
+- This validates the canonical `_merge_candidates()` compatibility reconciliation, exact launch-argument/AUMID identity, metadata conflict handling, and the current alias/typo changes.
+
+Latest branch HEAD at this update: 29a2c4f6f9f42b1664e284e3c28d6a042e528217.
