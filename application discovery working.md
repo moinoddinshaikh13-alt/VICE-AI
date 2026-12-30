@@ -53,18 +53,18 @@ Consolidate VICE application discovery, identity, aliases, resolution, launch ex
 
 ### D. Intent classification and contextual references
 - [ ] D1. Bare app mentions never launch.
-- [ ] D2. Distinguish mention, open/focus, new window, new tab, fullscreen, maximize/minimize/restore, activate, close window, close tab, and terminate.
+- [ ] D2. Distinguish mention, open/focus, new window, new tab, fullscreen, maximize/minimize/restore, activate, close window, close tab, and terminate (explicit new-window, tab, fullscreen, and terminate operations are now represented; browser shortcuts/fullscreen remain accepted-unverified where state cannot be inspected).
 - [ ] D3. Bind follow-ups to conversation-scoped active app/window and expiring pending disambiguation.
 
 ### E. Unified execution and Windows verification
 - [ ] E1. Implement canonical `ApplicationManager` and integrate PolicyBroker, approval, and EmergencyStopCoordinator (manager added and integrated with desktop/companion app and window paths; executor internals still delegate to the established agent executor).
-- [ ] E2. Bind immutable approved proposals to exact operation, app ID, launch target, window mode, expected HWND/PID, and cancellation generation (app ID, launch kind, exact command, window identity, and generation are fingerprint-bound; window mode remains pending).
+- [x] E2. Bind immutable approved proposals to exact operation, app ID, launch target, window mode, expected HWND/PID, and cancellation generation (proposal fingerprint includes app identity, launch kind, exact command, launch mode, window identity parameters, and cancellation generation).
 - [x] E3. Reject stale/cancelled proposals before side effects (manager checks cancellation generation before delegation; regression coverage passes).
 - [x] E4. Resolve UWP child CoreWindow PID/AUMID correctly (child HWND process identity selection added, with deterministic unit coverage).
 - [ ] E5. Correctly identify Control Panel and shell-hosted utilities.
 - [x] E6. Match full executable path/AUMID; reject unsafe generic basename fallback (initial process-path verification fix committed; UWP child identity still pending).
-- [ ] E7. Report UIPI/elevation access-denied failures clearly.
-- [ ] E8. Verify same-window, new-window, fullscreen, and exact-window close behavior.
+- [ ] E7. Report UIPI/elevation access-denied failures clearly (close/terminate now distinguish Windows access denial; remaining window-control operations need full UIPI acceptance coverage).
+- [ ] E8. Verify same-window, new-window, fullscreen, and exact-window close behavior (new-window and exact-window close are tested; fullscreen/tab actions are intentionally unverified until state can be independently observed).
 - [ ] E9. Detect close-to-tray behavior and save-confirmation dialogs.
 - [x] E10. Use launch-kind-aware timeouts and monitor process liveness (12s normal executable, 20s packaged app, 40s game/Steam; bounded window wait).
 
@@ -79,7 +79,7 @@ Consolidate VICE application discovery, identity, aliases, resolution, launch ex
 - [ ] G4. Chat and Voice wording tests for all seven statuses.
 - [x] G5. Full test suite with exact pass/fail/skip counts (GitHub Actions run `52773999978`: 2,349 passed, 0 failures, 0 errors, 19 skipped).
 - [ ] G6. Real Windows acceptance on installed apps and game launchers.
-- [ ] G7. Confirm no regressions to security, Gaming Mode, browser automation, or existing passing suites (the 2,349-test Python suite passed; Windows physical acceptance and broader packaging/CI matrix still pending).
+- [ ] G7. Confirm no regressions to security, Gaming Mode, browser automation, or existing passing suites (2,361-test Python suite passed; Windows physical acceptance and broader packaging/CI matrix still pending).
 
 ## Initial repository audit (2026-12-30)
 
@@ -109,10 +109,18 @@ Consolidate VICE application discovery, identity, aliases, resolution, launch ex
 - [x] Identified the repository and inspected the `vice-reset` branch.
 - [x] Completed initial cross-module structural audit.
 - [x] Initial implementation slice started: strict executable-path verification and regression tests.
-- [x] GitHub Actions validation completed: 2,356 tests passed, 0 failures, 0 errors, 19 skipped; compile, browser extension validation, AST audit, and Sherpa real-model smoke all passed.
+- [x] GitHub Actions validation completed: 2,361 tests passed, 0 failures, 0 errors, 19 skipped; compile, browser extension validation, AST audit, and Sherpa real-model smoke all passed.
 - [ ] No requirements marked complete beyond audit setup.
 
 ## Commit log
+
+### Explicit launch modes and window/process operations
+- Latest code commit: `35dcf71cb7f5273676518e5b0c8c740313b8ef21`.
+- Changes: explicit `new_window` launch mode is included in approval fingerprints and bypasses existing-window reuse; added distinct `new_tab`, `close_tab`, `fullscreen`, and `terminate` window actions. Browser shortcuts require a verified browser executable and exact foreground HWND; tab/fullscreen results remain `ACCEPTED_UNVERIFIED` unless VICE can independently observe the postcondition. Process termination requires the approved PID and matching executable path/AUMID; normal close remains a separate WM_CLOSE operation. Added explicit Windows access-denied messaging and planner/policy allowlists.
+- Validation run: GitHub Actions `52779429152`.
+- Results: 2,361 tests passed, 0 failures, 0 errors, 19 skipped; Sherpa acoustic smoke also passed.
+- Remaining: physically validate the Windows-only shortcuts and termination path, complete full UIPI/elevation coverage, and propagate all seven outcome states through Chat/Voice.
+
 
 ### ApplicationManager execution ownership, alias lifecycle, and seven-state outcomes
 - Latest code commit in this batch: `c10a6622333960864015a78d32483af41c34b3df` (preceding work is recorded in the branch's Git history).
