@@ -352,7 +352,7 @@ def wait_for_new_application_window(
         token for token in re.findall(r"[a-z0-9]+", str(app_name or "").casefold())
         if len(token) >= 3 and token not in {"the", "app", "application"}
     }
-    deadline = time.monotonic() + max(0.0, min(float(timeout_seconds), 10.0))
+    deadline = time.monotonic() + max(0.0, min(float(timeout_seconds), 60.0))
     while True:
         try:
             current = list_visible_windows()
