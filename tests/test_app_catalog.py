@@ -546,6 +546,32 @@ class CanonicalIdentityTests(unittest.TestCase):
         self.assertEqual(game["cmd"], ["steam://rungameid/12345"])
         self.assertEqual(game["launch_targets"][0]["kind"], "steam_uri")
 
+    def test_all_supported_game_launchers_emit_typed_canonical_records(self):
+        from unittest.mock import patch
+        with (
+            patch("vice.app_catalog.sys.platform", "win32"),
+            patch("vice.app_catalog._discover_steam_apps", return_value={
+                "EA Sports FC 26": ["steam://rungameid/12345"],
+            }),
+            patch("vice.app_catalog._discover_ea_games", return_value={
+                "It Takes Two": [r"C:\\Games\\ItTakesTwo.exe"],
+            }),
+            patch("vice.app_catalog._discover_epic_games", return_value={
+                "Rocket League": [r"D:\\Epic\\RocketLeague.exe"],
+            }),
+            patch("vice.app_catalog._discover_xbox_games", return_value={
+                "Minecraft": ["explorer.exe", r"shell:AppsFolder\\Microsoft.MinecraftUWP_8wekyb3d8bbwe!App"],
+            }),
+            patch("vice.app_catalog._valid_executable", side_effect=lambda value: str(value)),
+        ):
+            records = catalog._discover_game_candidates()
+        by_name = {record["name"]: record for record in records}
+        self.assertEqual(by_name["EA Sports FC 26"]["launch_targets"][0]["kind"], "steam_uri")
+        self.assertEqual(by_name["It Takes Two"]["launch_targets"][0]["kind"], "executable")
+        self.assertEqual(by_name["Rocket League"]["launch_targets"][0]["kind"], "executable")
+        self.assertEqual(by_name["Minecraft"]["launch_targets"][0]["kind"], "aumid")
+        self.assertTrue(all(record["is_game"] for record in records))
+
     def test_known_aliases_are_preloaded_for_windows_apps(self):
         rows = [{
             "name": "Microsoft Store",
