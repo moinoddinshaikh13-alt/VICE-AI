@@ -611,6 +611,25 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
         result = NaturalLanguageTaskPlanner(FakeClient(payload)).interpret("close Untitled - Notepad")
         self.assertEqual(result.steps[0].destination, "close")
 
+
+    def test_planner_accepts_all_supported_window_actions(self):
+        for action in ("close", "minimize", "maximize", "restore", "activate", "new_tab", "close_tab", "fullscreen", "terminate"):
+            payload = {
+                "kind": "plan",
+                "steps": [{
+                    "operation": "window_action",
+                    "target": "Example App — Project",
+                    "destination": action,
+                    "reason": "",
+                }],
+                "explanation": f"Perform {action} on the exact visible window.",
+            }
+            with self.subTest(action=action):
+                result = NaturalLanguageTaskPlanner(FakeClient(payload)).interpret(
+                    f"please {action.replace('_', ' ')} Example App — Project"
+                )
+                self.assertEqual(result.steps[0].destination, action)
+
     def test_planner_rejects_out_of_range_system_control_percentages_and_invalid_window_action(self):
         for operation, target, destination in (
             ("system_volume", "101", ""),
