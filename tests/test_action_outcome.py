@@ -5,11 +5,34 @@ from vice.action_outcome import ActionOutcome, ActionOutcomeStatus
 
 
 class CanonicalActionOutcomeTests(unittest.TestCase):
-    def test_all_five_contract_states_are_distinct_and_stable(self):
+    def test_all_seven_contract_states_are_distinct_and_stable(self):
         self.assertEqual(
             {item.value for item in ActionOutcomeStatus},
-            {"VERIFIED_SUCCESS", "PENDING_APPROVAL", "FAILED", "NOT_SUPPORTED", "UNVERIFIED"},
+            {
+                "COMPLETED_VERIFIED", "ACCEPTED_UNVERIFIED", "FAILED",
+                "CANCELLED", "PENDING_APPROVAL", "AMBIGUOUS", "UNSUPPORTED",
+            },
         )
+
+    def test_legacy_status_names_remain_compatible_aliases(self):
+        self.assertIs(ActionOutcomeStatus.VERIFIED_SUCCESS, ActionOutcomeStatus.COMPLETED_VERIFIED)
+        self.assertIs(ActionOutcomeStatus.UNVERIFIED, ActionOutcomeStatus.ACCEPTED_UNVERIFIED)
+        self.assertIs(ActionOutcomeStatus.NOT_SUPPORTED, ActionOutcomeStatus.UNSUPPORTED)
+
+    def test_execution_result_maps_all_seven_lifecycle_statuses(self):
+        cases = [
+            ("completed_verified", ActionOutcomeStatus.COMPLETED_VERIFIED),
+            ("accepted_unverified", ActionOutcomeStatus.ACCEPTED_UNVERIFIED),
+            ("failed", ActionOutcomeStatus.FAILED),
+            ("cancelled", ActionOutcomeStatus.CANCELLED),
+            ("pending_approval", ActionOutcomeStatus.PENDING_APPROVAL),
+            ("ambiguous", ActionOutcomeStatus.AMBIGUOUS),
+            ("unsupported", ActionOutcomeStatus.UNSUPPORTED),
+        ]
+        for raw, expected in cases:
+            with self.subTest(raw=raw):
+                result = type("Result", (), {"status": raw, "verified": False})()
+                self.assertIs(ActionOutcome.from_execution_result(result).status, expected)
 
     def test_verified_and_unverified_execution_results_are_never_conflated(self):
         class Result:
