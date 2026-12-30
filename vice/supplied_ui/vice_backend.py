@@ -17,6 +17,7 @@ from typing import Any
 from vice.config import load_config, save_config_updates
 from vice import database
 from vice.ai import OllamaClient
+from vice.apps import discover_installed_games, get_application_metadata, get_discovered_game_names
 from vice.app_catalog import (
     add_application_alias as add_catalog_alias,
     discover_applications as discover_canonical_apps,
@@ -1041,8 +1042,19 @@ class WindowsActionBroker:
         # Keep the public compatibility hook injectable for tests and legacy UI
         # adapters; its implementation is itself routed to the canonical catalog.
         records = discover_application_records(refresh=bool(refresh))
+        # Canonical records always carry is_game. Preserve the legacy
+        # metadata hook only for injected/third-party compatibility records
+        # that predate that field; never override an explicit canonical False.
+        legacy_game_names = set()
+        if any(isinstance(record, dict) and "is_game" not in record for record in records):
+            try:
+                legacy_game_names = get_discovered_game_names()
+            except Exception:
+                legacy_game_names = set()
         for record in records:
-            is_game = bool(record.get("is_game"))
+            is_game = bool(record.get("is_game")) if "is_game" in record else (
+                str(record.get("name") or "").casefold() in legacy_game_names
+            )
             record["is_game"] = is_game
             record["category"] = "Installed game" if is_game else "Installed application"
         return records
