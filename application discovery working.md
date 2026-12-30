@@ -780,3 +780,25 @@ Current branch HEAD at this update: 7249a5a51b670db810cb972bf7a9ccab1c1811a9.
 - Pending: verify current CI; extend access-denied/elevation coverage to activation and process termination where justified; finish the legacy resolver compatibility migration; run final full matrix; physical Windows acceptance remains pending.
 - Stop point: native permission-boundary test commit `597f6dfa19537e47587b73ed5a845fb91592f690`.
 - Next: inspect CI for the latest commit and correct any failures, then continue the resolver compatibility contract audit and remaining Windows control paths.
+
+
+## Continued completion — permission-boundary coverage and resolver migration (2026-12-31)
+
+- Validation run #1977 (commit `597f6dfa`) completed successfully:
+  - Fast Python safety/action-contract job: **2,397 tests passed, 19 skipped, 0 failures**.
+  - Confirmed in the run log that `test_emergency_stop_winning_before_launch_blocks_real_side_effect` passed.
+  - Confirmed in the run log that `test_close_surfaces_win32_access_denied_without_bypassing_uipi` passed.
+  - Sherpa real-model job passed; its synthetic `Hey VICE` acoustic test was skipped because eSpeak did not pass the model's known-keyword control, while the upstream English-sample/model-stream test passed.
+- Added activation and process-termination permission tests in commit `5fc422e5ec18c922df2da1ddfeb1e40cf8263c34`:
+  - Activation verifies that a failed `SetForegroundWindow` with a different foreground HWND becomes an explicit `PermissionError`.
+  - Process termination verifies that `psutil.AccessDenied` is surfaced and no forceful fallback is attempted.
+  - Follow-up test-double correction in commit `f0d6f26eabac4c1a8593c72e4381cf5224f37c73` supplies the `ShowWindow` call used before activation is attempted.
+- Began the legacy resolver compatibility migration:
+  - Commit `7d9fed040862627b58925744f15a7cd6b0c9e76d` routes the default legacy `resolve_application` API through `vice.app_catalog.resolve_application`, preserving the old `ApplicationResolution`/`ApplicationCandidate` result contract.
+  - Non-default `min_score` or `ambiguity_margin` calls retain the historical resolver implementation for API compatibility.
+  - Commit `0522e85aa74ca819c2b87fe10f0fb6e14a9888ed` merges canonical built-in aliases, legacy built-in aliases, inventory aliases and saved aliases before delegation.
+- Validation: run #1977 validates the Emergency Stop launch-gate and native close-denial tests only. Runs #1978 and #1979 were cancelled by subsequent pushes; the activation/termination tests and resolver migration are awaiting the latest CI run #1980.
+- Completed: real launch-side-effect gate test; native close UIPI-denial test; activation and process-denial tests authored; canonical resolver adapter authored.
+- Pending: validate the latest tests and resolver contract; correct any regressions; complete remaining compatibility tests if needed; run the final comprehensive CI matrix.
+- Stop point: latest source commit `f0d6f26eabac4c1a8593c72e4381cf5224f37c73`; latest CI queued for `0522e85aa74ca819c2b87fe10f0fb6e14a9888ed`.
+- Next: wait for the current workflow to finish, inspect exact failure details, fix any issues, and only then launch final comprehensive validation.
