@@ -1162,6 +1162,25 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
             ("open Notepad", True),
         )
 
+
+    def test_action_reference_uses_verified_last_app_for_tab_fullscreen_and_terminate_followups(self):
+        from vice.task_planner import resolve_action_reference
+        state = {
+            "last_app": {
+                "name": "Google Chrome", "title": "Project — Google Chrome",
+                "pid": 123, "hwnd": 456, "verified": True,
+            }
+        }
+        cases = {
+            "open a new tab in it": "new tab in Project — Google Chrome",
+            "close the current tab in it": "close tab in Project — Google Chrome",
+            "put it in fullscreen": "fullscreen Project — Google Chrome",
+            "terminate it": "terminate Project — Google Chrome",
+        }
+        for request, expected in cases.items():
+            with self.subTest(request=request):
+                self.assertEqual(resolve_action_reference(request, [], action_state=state), (expected, True))
+
     def test_action_reference_uses_verified_last_file_for_file_followups(self):
         from vice.task_planner import resolve_action_reference
         state = {
