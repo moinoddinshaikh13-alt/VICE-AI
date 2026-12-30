@@ -126,59 +126,28 @@ def _record_application_candidate(name, command, **metadata):
 
 
 def discover_application_records(refresh=False, progress_callback=None):
-    """Return installed app candidates without collapsing distinct same-name launch targets."""
-    inventory = discover_applications(refresh=refresh, progress_callback=progress_callback)
+    """Compatibility adapter over the canonical application catalogue."""
+    from vice.app_catalog import (
+        discover_applications as discover_canonical,
+        _inventory_records,
+        _merge_candidates,
+    )
+    discovered = discover_canonical(refresh=refresh, progress_callback=progress_callback)
+    canonical_records = _inventory_records(discovered)
     with _APP_CACHE_LOCK:
         candidates = [dict(item) for item in _APP_CANDIDATE_RECORDS]
         metadata = {key: dict(value) for key, value in _APP_METADATA_CACHE.items()}
+        metadata_conflicts = set(_APP_METADATA_CONFLICTS)
         game_names = set(_APP_DISCOVERED_GAME_NAMES)
-    from vice.application_resolver import build_application_records, _stable_identity
-    primary = build_application_records(candidates, metadata={}, game_names=game_names)
-    legacy = build_application_records(inventory, metadata=metadata, game_names=game_names)
-    merged = []
-    by_identity = {}
-    metadata_conflicts = {}
-    structural_fields = {
-        "id", "candidate_id", "name", "cmd", "command", "aliases",
-        "installed", "is_game", "category",
-    }
-    for record in primary + legacy:
-        identity = _stable_identity(record)
-        existing = by_identity.get(identity)
-        if existing is not None:
-            aliases = list(existing.get("aliases") or ())
-            known_aliases = {str(value).casefold() for value in aliases}
-            for label in [record.get("name"), *(record.get("aliases") or ())]:
-                alias = str(label or "").strip()
-                if alias and alias.casefold() != str(existing.get("name") or "").casefold() and alias.casefold() not in known_aliases:
-                    aliases.append(alias)
-                    known_aliases.add(alias.casefold())
-            if aliases:
-                existing["aliases"] = aliases
-
-            # Reconcile duplicate source records conservatively. A disagreement
-            # removes the field for this launch identity; later sources cannot
-            # silently repopulate it with another product's metadata.
-            conflicted = metadata_conflicts.setdefault(identity, set())
-            for field, value in record.items():
-                if field in structural_fields or value in (None, "") or field in conflicted:
-                    continue
-                current = existing.get(field)
-                if current in (None, ""):
-                    existing[field] = value
-                elif current != value:
-                    existing.pop(field, None)
-                    conflicted.add(field)
-            continue
-
-        item = dict(record)
-        item["aliases"] = list(dict.fromkeys(
-            str(value).strip() for value in item.get("aliases", ())
-            if str(value).strip()
-        ))
-        by_identity[identity] = item
-        merged.append(item)
-
+    for record in canonical_records:
+        key = str(record.get("name") or "").casefold()
+        if key in game_names:
+            record["is_game"] = True
+        if key not in metadata_conflicts:
+            for field, value in metadata.get(key, {}).items():
+                if record.get(field) in (None, "") and value not in (None, ""):
+                    record[field] = value
+    merged = _merge_candidates(canonical_records + candidates)
     for record in merged:
         record["installed"] = True
         is_game = bool(record.get("is_game") or str(record.get("name") or "").casefold() in game_names)
@@ -191,17 +160,34 @@ def discover_application_records(refresh=False, progress_callback=None):
             str(item.get("publisher") or "").casefold(),
             str(item.get("version") or "").casefold(),
             str(item.get("source") or "").casefold(),
-            str(item.get("candidate_id") or ""),
+            str(item.get("id") or ""),
         ),
     )
 
 
 def get_application_metadata(name=None):
-    """Return a defensive copy of metadata collected during the latest inventory scan."""
+    """Return compatibility metadata, preferring the canonical installed inventory."""
     with _APP_CACHE_LOCK:
-        if name is not None:
-            return dict(_APP_METADATA_CACHE.get(str(name).casefold(), {}))
-        return {key: dict(value) for key, value in _APP_METADATA_CACHE.items()}
+        cached = (
+            dict(_APP_METADATA_CACHE.get(str(name).casefold(), {}))
+            if name is not None else
+            {key: dict(value) for key, value in _APP_METADATA_CACHE.items()}
+        )
+    if cached:
+        return cached
+    records = discover_application_records()
+    derived = {}
+    for record in records:
+        label = str(record.get("name") or "").strip()
+        if not label:
+            continue
+        derived[label.casefold()] = {
+            key: record[key] for key in ("publisher", "version", "source", "executable", "package_id", "aumid")
+            if record.get(key) not in (None, "")
+        }
+    if name is not None:
+        return dict(derived.get(str(name).casefold(), {}))
+    return derived
 
 _APP_CACHE_SECONDS = 30.0
 
@@ -972,17 +958,12 @@ def _discover_xbox_games():
 
 
 def discover_installed_games():
-    """Return games discovered from supported launchers without scanning arbitrary disks."""
-    if sys.platform != "win32":
-        return {}
-    found = {}
-    for scanner in (_discover_steam_apps, _discover_ea_games, _discover_epic_games, _discover_xbox_games):
-        try:
-            for name, command in scanner().items():
-                found.setdefault(name.casefold(), list(command))
-        except Exception:
-            continue
-    return found
+    """Compatibility mapping backed exclusively by canonical game records."""
+    return {
+        str(record.get("name") or "").casefold(): list(record.get("cmd") or ())
+        for record in discover_application_records()
+        if isinstance(record, dict) and record.get("is_game") and record.get("cmd")
+    }
 
 def _discover_ea_games():
     """Discover explicitly supported EA games from EA's registered Install Dir."""
@@ -1245,27 +1226,23 @@ def _discover_applications_uncached(progress_callback=None):
 
 
 def get_discovered_game_names():
-    """Return game names captured by the most recent shared app inventory scan."""
-    with _APP_CACHE_LOCK:
-        return set(_APP_DISCOVERED_GAME_NAMES)
+    """Return installed game names from the canonical inventory."""
+    return {
+        str(record.get("name") or "").casefold()
+        for record in discover_application_records()
+        if isinstance(record, dict) and record.get("is_game")
+    }
 
 
 def discover_applications(refresh=False, progress_callback=None):
-    """Return a cached local launch inventory; refresh explicitly from the Apps view."""
-    global _APP_CACHE, _APP_CACHE_AT
-    now = time.monotonic()
-    with _APP_CACHE_LOCK:
-        if (not refresh and _APP_CACHE is not None
-                and now - _APP_CACHE_AT < _APP_CACHE_SECONDS):
-            return {name: list(command) for name, command in _APP_CACHE.items()}
-        found = (
-            _discover_applications_uncached(progress_callback)
-            if progress_callback is not None
-            else _discover_applications_uncached()
-        )
-        _APP_CACHE = {name: list(command) for name, command in found.items()}
-        _APP_CACHE_AT = time.monotonic()
-        return {name: list(command) for name, command in _APP_CACHE.items()}
+    """Legacy name-to-command mapping backed by the canonical application catalogue."""
+    result = {}
+    for record in discover_application_records(refresh=refresh, progress_callback=progress_callback):
+        command = record.get("cmd") if isinstance(record, dict) else None
+        name = str(record.get("name") or "").strip() if isinstance(record, dict) else ""
+        if name and command and name not in result:
+            result[name] = list(command)
+    return result
 
 
 def launch_application(command):
