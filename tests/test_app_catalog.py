@@ -560,7 +560,7 @@ class CanonicalIdentityTests(unittest.TestCase):
                 "Rocket League": [r"D:\\Epic\\RocketLeague.exe"],
             }),
             patch("vice.app_catalog._discover_xbox_games", return_value={
-                "Minecraft": ["explorer.exe", r"shell:AppsFolder\\Microsoft.MinecraftUWP_8wekyb3d8bbwe!App"],
+                "Minecraft": ["explorer.exe", r"shell:AppsFolder\Microsoft.MinecraftUWP_8wekyb3d8bbwe!App"],
             }),
             patch("vice.app_catalog._valid_executable", side_effect=lambda value: str(value)),
         ):
