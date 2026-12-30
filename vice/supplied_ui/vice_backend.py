@@ -2928,6 +2928,26 @@ class WindowsActionBroker:
                     f"Opening {app_name}.",
                     f"APP_LAUNCH:{identity}:{app_name}",
                 )
+            # A bare application name is a mention, not an instruction to
+            # launch it. Do not let the language model reinterpret "notepad"
+            # as an implicit open command.
+            if app_resolution is None and request.strip():
+                bare_resolution = resolve_catalog_application(request.strip(), app_records)
+                action_verb = re.match(
+                    r"^(?:please\\s+)?(?:open|launch|start|run|close|quit|focus|activate|show|hide|"
+                    r"minimi[sz]e|maximi[sz]e|restore|switch\\s+to|bring\\s+up)\\b",
+                    request.strip(), re.I,
+                )
+                if bare_resolution.status == "matched" and bare_resolution.application and not action_verb:
+                    mentioned_name = str(
+                        bare_resolution.application.get("name")
+                        or bare_resolution.application.get("id")
+                        or request.strip()
+                    )
+                    return (
+                        f"You mentioned {mentioned_name}. Would you like me to open it, or did you mean something else?",
+                        "APPLICATION_MENTION_CLARIFICATION",
+                    )
             if app_resolution is not None and app_resolution.status == "ambiguous":
                 candidates = [
                     {
