@@ -248,3 +248,30 @@ Check run `52783835899` and inspect failures if any. Once validation passes, con
 - [ ] Audit all remaining `vice.apps` discovery callers and remove only paths proven redundant.
 - [ ] Continue seven-state outcome propagation audit through backend, chat and voice response paths.
 - [ ] Complete Windows physical acceptance for launch, alias, window, cancellation, and wake-word behavior.
+
+
+## Current work update — launcher search aligned with canonical resolution (2026-12-30)
+
+### Changes
+1. `vice/supplied_ui/application_library.py`
+   - Launcher search now asks the canonical catalogue resolver first, matching the same target selection rules used by approved launch requests.
+   - If the canonical resolver reports ambiguity, the launcher returns the full ambiguous candidate set rather than choosing one.
+   - If the canonical resolver has no match, the existing legacy fuzzy ranker remains as a compatibility fallback for UI-only search behavior.
+
+2. `tests/test_application_library.py`
+   - Added a regression test proving the reserved `control panel` alias selects the canonical Windows Control Panel rather than similarly named NVIDIA/XAMPP entries.
+   - Added a regression test proving the legacy fuzzy fallback still handles a short UI query (`PAI`).
+
+### Commits
+- `1ca6f7d01545e35bce5cb1edaf2153a413166005` — canonical-first launcher search.
+- `267c677f3d683160cfaadb2fd5429149f126701c` — launcher search regression coverage.
+
+### Validation
+- Canonical game discovery validation run #1882 was in progress when this entry was written; it is superseded by the newer launcher-search commits and must be revalidated on the latest branch head.
+- No pass is claimed for the two changes above until the corresponding latest fast CI run completes.
+
+### Remaining
+- [ ] Validate canonical game discovery and launcher search together.
+- [ ] Continue auditing legacy resolver and discovery call sites.
+- [ ] Complete the outcome propagation audit for chat and voice response paths.
+- [ ] Complete Windows physical acceptance.
