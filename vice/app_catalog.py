@@ -1451,6 +1451,14 @@ def _discover_game_candidates() -> list[dict]:
             })
     return candidates
 
+def invalidate_discovery_cache() -> None:
+    """Invalidate the installed-app snapshot after install/uninstall or source changes."""
+    global _CACHE, _CACHE_AT
+    with _CACHE_LOCK:
+        _CACHE = None
+        _CACHE_AT = 0.0
+
+
 def discover_applications(refresh: bool = False, progress_callback=None) -> list[dict]:
     global _CACHE, _CACHE_AT
     with _CACHE_LOCK:
