@@ -17,9 +17,6 @@ from typing import Any
 from vice.config import load_config, save_config_updates
 from vice import database
 from vice.ai import OllamaClient
-from vice.apps import discover_installed_games, get_discovered_game_names, get_application_metadata
-from vice.application_resolver import resolve_application as resolve_game_application
-resolve_application = resolve_game_application
 from vice.app_catalog import (
     add_application_alias as add_catalog_alias,
     discover_applications as discover_canonical_apps,
@@ -1023,42 +1020,23 @@ class WindowsActionBroker:
         return bool(self._save_action_state(conversation_id, updates))
 
     def discover_apps(self, refresh=False):
-        """Return the independent canonical app catalogue with legacy game labels retained."""
+        """Return the single canonical application and installed-game catalogue."""
         records = discover_application_records(refresh=bool(refresh))
-        game_names = get_discovered_game_names()
         for record in records:
-            is_game = bool(
-                record.get("is_game")
-                or str(record.get("name") or "").casefold() in game_names
-            )
-            record["is_game"] = is_game
-            record["category"] = "Installed game" if is_game else "Installed application"
+            record["is_game"] = bool(record.get("is_game"))
+            record["category"] = "Installed game" if record["is_game"] else "Installed application"
         return records
 
     def add_application_alias(self, name_or_id, alias, *, game=False, candidate_identity=""):
-        if game:
-            records = self.discover_games()
-            resolution = resolve_game_application(name_or_id, records)
-            if resolution.status != "matched" or not resolution.application:
-                return False, "I couldn't find one unique installed game for that alias."
-            target = resolution.application
-            collision = resolve_game_application(alias, records)
-            if collision.status == "ambiguous":
-                return False, "That alias already matches multiple installed games."
-            if collision.status == "matched" and collision.application and game_launch_identity(collision.application) != game_launch_identity(target):
-                return False, "That alias already identifies a different installed game."
-            from vice.application_resolver import add_application_alias as save_game_alias
-            try:
-                save_game_alias(target, alias)
-            except (ValueError, OSError) as exc:
-                return False, str(exc)
-            return True, f"Saved '{str(alias).strip()}' as another name for {target.get('name') or target.get('id')}."
-        records = self.discover_apps()
-        resolution = resolve_catalog_identity(candidate_identity, records) if candidate_identity else resolve_catalog_application(name_or_id, records)
+        records = self.discover_games() if game else self.discover_apps()
+        resolution = (
+            resolve_catalog_identity(candidate_identity, records)
+            if candidate_identity else resolve_catalog_application(name_or_id, records)
+        )
         if resolution.status != "matched" or not resolution.application:
             if resolution.status == "ambiguous":
-                return False, "That name matches multiple applications: " + ", ".join(resolution.candidate_labels)
-            return False, "I couldn't find one unique installed application for that alias."
+                return False, "That name matches multiple installed targets: " + ", ".join(resolution.candidate_labels)
+            return False, "I couldn't find one unique installed application or game for that alias."
         try:
             add_catalog_alias(resolution.application, alias, records)
         except (ValueError, OSError) as exc:
@@ -1066,40 +1044,28 @@ class WindowsActionBroker:
         return True, f"Saved '{str(alias).strip()}' as another name for {resolution.application.get('name')}."
 
     def get_application_aliases(self, name_or_id, *, game=False, candidate_identity=""):
-        if game:
-            records = self.discover_games()
-            resolution = resolve_game_application(name_or_id, records)
-            if resolution.status != "matched" or not resolution.application:
-                return ()
-            from vice.application_resolver import get_application_aliases as get_game_aliases, _stable_identity
-            return tuple(get_game_aliases().get(_stable_identity(resolution.application), ()))
-        records = self.discover_apps()
-        resolution = resolve_catalog_identity(candidate_identity, records) if candidate_identity else resolve_catalog_application(name_or_id, records)
+        records = self.discover_games() if game else self.discover_apps()
+        resolution = (
+            resolve_catalog_identity(candidate_identity, records)
+            if candidate_identity else resolve_catalog_application(name_or_id, records)
+        )
         return get_catalog_aliases(resolution.application) if resolution.status == "matched" and resolution.application else ()
 
     def remove_application_alias(self, name_or_id, alias, *, game=False, candidate_identity=""):
-        if game:
-            records = self.discover_games()
-            resolution = resolve_game_application(name_or_id, records)
-            if resolution.status != "matched" or not resolution.application:
-                return False, "I couldn't find one unique installed game for that alias."
-            from vice.application_resolver import remove_application_alias as remove_game_alias
-            try:
-                removed = remove_game_alias(resolution.application, alias)
-            except (ValueError, OSError) as exc:
-                return False, str(exc)
-            return (True, "Removed the saved game alias.") if removed else (False, "That alias was not saved for this game.")
-        records = self.discover_apps()
-        resolution = resolve_catalog_identity(candidate_identity, records) if candidate_identity else resolve_catalog_application(name_or_id, records)
+        records = self.discover_games() if game else self.discover_apps()
+        resolution = (
+            resolve_catalog_identity(candidate_identity, records)
+            if candidate_identity else resolve_catalog_application(name_or_id, records)
+        )
         if resolution.status != "matched" or not resolution.application:
-            return False, "I couldn't find one unique installed application for that alias."
+            return False, "I couldn't find one unique installed application or game for that alias."
         try:
             removed = remove_catalog_alias(resolution.application, alias)
         except (ValueError, OSError) as exc:
             return False, str(exc)
         if removed:
             return True, f"Removed '{str(alias).strip()}' from {resolution.application.get('name')}."
-        return False, "That spoken alias was not saved for this application."
+        return False, "That spoken alias was not saved for this application or game."
 
     def launch_app(
         self, name_or_id: str, *, approved: bool = False, conversation_id=None,
@@ -3212,13 +3178,15 @@ class WindowsActionBroker:
         return False, "Window tiling is not currently exposed by VICE's approved action broker."
 
     def discover_games(self):
+        """Return installed games from the canonical catalog plus saved custom entries."""
         saved = load_config().get("vice_ui_games", []) or []
+        discovered = {}
         try:
-            from vice.apps import discover_installed_games
-            discovered = discover_installed_games()
+            for record in self.discover_apps():
+                if record.get("is_game") and record.get("cmd"):
+                    discovered[str(record.get("name") or "")] = list(record["cmd"])
         except Exception:
-            # Discovery is optional; retain the user's saved library if a
-            # launcher registry or manifest is temporarily unavailable.
+            # Keep saved custom entries visible if a launcher scan is unavailable.
             discovered = {}
         return merge_game_entries(saved, discovered)
 
@@ -3270,7 +3238,7 @@ class WindowsActionBroker:
             return False, build_action_failure("emergency_stop")
         try:
             games = self.discover_games()
-            resolution = resolve_application(game_id, games)
+            resolution = resolve_catalog_application(game_id, games)
             if resolution.status == "ambiguous":
                 return False, build_action_failure(
                     "target_not_found",
@@ -3289,7 +3257,7 @@ class WindowsActionBroker:
                     detail=f"Selected game: {game.get('name') or game.get('id')}.",
                     suggestion="Review the selected game and confirm its launch; nothing was launched.",
                 )
-            raw_command = game.get("command", "")
+            raw_command = game.get("cmd", game.get("command", ""))
             command = (
                 [str(part).strip() for part in raw_command if str(part).strip()]
                 if isinstance(raw_command, (list, tuple))
