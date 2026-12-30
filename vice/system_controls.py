@@ -254,28 +254,33 @@ def _window_matches_query(item, query):
 def _application_executable_match(
     item, executable_path=None, process_id=None, application_user_model_id=None
 ):
-    if process_id is not None:
-        try:
-            if int(item.get("pid", -1)) == int(process_id):
-                return True
-        except (TypeError, ValueError):
-            pass
     expected_aumid = str(application_user_model_id or "").strip()
     actual_aumid = str(item.get("app_user_model_id") or "").strip()
-    if expected_aumid and actual_aumid:
-        return expected_aumid.casefold() == actual_aumid.casefold()
+    if expected_aumid:
+        # A packaged-app identity is stronger than the generic host process
+        # (often ApplicationFrameHost.exe or explorer.exe).
+        return bool(actual_aumid and expected_aumid.casefold() == actual_aumid.casefold())
     expected_path = str(executable_path or "").strip()
-    if not expected_path or ntpath.splitext(expected_path)[1].casefold() != ".exe":
-        return False
-    expected_name = ntpath.basename(expected_path).casefold()
-    # Explorer is a generic shell host; it cannot identify which packaged app was opened.
-    if expected_name == "explorer.exe":
-        return False
-    actual_path = str(item.get("process_path") or "").strip()
-    if actual_path and ntpath.normcase(ntpath.normpath(actual_path)) == ntpath.normcase(ntpath.normpath(expected_path)):
-        return True
-    actual_name = str(item.get("process_name") or ntpath.basename(actual_path)).casefold()
-    return bool(actual_name and actual_name == expected_name)
+    if expected_path:
+        if ntpath.splitext(expected_path)[1].casefold() != ".exe":
+            return False
+        expected_name = ntpath.basename(expected_path).casefold()
+        # Explorer is a generic shell host; it cannot identify which packaged app was opened.
+        if expected_name == "explorer.exe":
+            return False
+        actual_path = str(item.get("process_path") or "").strip()
+        if not actual_path:
+            return False
+        return (
+            ntpath.normcase(ntpath.normpath(actual_path))
+            == ntpath.normcase(ntpath.normpath(expected_path))
+        )
+    if process_id is not None:
+        try:
+            return int(item.get("pid", -1)) == int(process_id)
+        except (TypeError, ValueError):
+            return False
+    return False
 
 
 def wait_for_new_application_window(
