@@ -140,6 +140,9 @@ class PhaseFourOutcomeIntegrationTests(unittest.TestCase):
             status_bar = Mock()
             return SimpleNamespace(
                 statusBar=lambda: status_bar,
+                _apply_request_outcome_status=lambda value: ViceMainWindow._apply_request_outcome_status(
+                    SimpleNamespace(statusBar=lambda: status_bar), value
+                ),
                 _set_generation_controls=Mock(),
                 _on_chat_reply=Mock(),
                 _on_voice_done=Mock(),
