@@ -504,6 +504,28 @@ def _is_close_confirmation_window(item):
     ))
 
 
+def _process_exit_state(pid):
+    """Return True when a process exited, False when it remains, or None if unknown."""
+    try:
+        import psutil
+        process = psutil.Process(int(pid))
+        if not process.is_running():
+            return True
+        return process.status() == psutil.STATUS_ZOMBIE
+    except (ValueError, TypeError):
+        return None
+    except Exception as exc:
+        try:
+            import psutil
+            if isinstance(exc, psutil.NoSuchProcess):
+                return True
+            if isinstance(exc, psutil.AccessDenied):
+                return None
+        except Exception:
+            pass
+        return None
+
+
 def _native_window_action(
     action, title, verification_timeout=2.0, expected_hwnd=None, expected_pid=None,
     expected_process_path=None, expected_app_user_model_id=None,
@@ -618,8 +640,14 @@ def _native_window_action(
         commands = {"minimize": 6, "maximize": 3, "restore": 1, "activate": 9}
         user32.ShowWindow(hwnd, commands[action])
         if action == "activate":
-            user32.SetForegroundWindow(hwnd)
+            foregrounded = bool(user32.SetForegroundWindow(hwnd))
+            if not foregrounded and user32.GetForegroundWindow() != hwnd:
+                raise PermissionError(
+                    "Windows refused to foreground the exact approved window. "
+                    "It may be elevated or subject to foreground restrictions; VICE did not bypass them."
+                )
 
+    close_process_state = None
     deadline = time.monotonic() + max(0.0, min(float(verification_timeout), 5.0))
     while True:
         if action == "close":
@@ -643,6 +671,11 @@ def _native_window_action(
                         f"'{title}' is waiting for {prompt}. VICE did not force-close the application; "
                         "resolve the prompt and ask again."
                     )
+                if not remaining:
+                    close_process_state = _process_exit_state(
+                        expected_pid if expected_pid is not None else live_identity.get("pid")
+                    )
+                    verified = close_process_state is True
         elif action == "minimize":
             verified = bool(user32.IsIconic(hwnd))
         elif action == "maximize":
@@ -656,6 +689,16 @@ def _native_window_action(
                 return f"Window close verified for: {title}"
             return f"Window action '{action}' verified for: {title}"
         if time.monotonic() >= deadline:
+            if action == "close" and close_process_state is False:
+                raise RuntimeError(
+                    f"The window '{title}' disappeared, but its process is still running. "
+                    "It may have closed to the system tray; VICE cannot confirm that the application exited."
+                )
+            if action == "close" and close_process_state is None:
+                raise PermissionError(
+                    f"The window '{title}' disappeared, but Windows did not allow VICE to verify process exit. "
+                    "The application may still be running in the background or system tray."
+                )
             raise RuntimeError(
                 f"Windows accepted the '{action}' request for '{title}', "
                 "but VICE could not verify the resulting window state."
