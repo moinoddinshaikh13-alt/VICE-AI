@@ -46,7 +46,7 @@ _ACTION_LEAD = re.compile(
     r"i want you to|i need you to|help me)\s+)*"
     r"(?:(?:open|launch|start|close|quit|find|search for|locate|read|summari[sz]e|"
     r"copy|move|rename|create|make|recycle|type|press|click|select|toggle|fill|visit|go to|capture|take|ocr|use\s+(?:visual\s+)?ocr|use\s+visual\s+automation|visually\s+click|"
-    r"minimize|maximize|restore|focus|activate|switch\s+to)\b|set\s+(?:system\s+)?(?:volume|brightness)\b)",
+    r"minimize|maximize|restore|focus|activate|switch\s+to|terminate|fullscreen|new\s+tab|close\s+tab)\b|set\s+(?:system\s+)?(?:volume|brightness)\b)",
     re.I,
 )
 
@@ -641,6 +641,28 @@ def resolve_action_reference(request, context=None, action_state=None):
                 completed_app_targets.append(target)
             if completed_app_targets:
                 return " and ".join(f"open {target}" for target in completed_app_targets), True
+
+    window_followups = (
+        (r"(?:please\s+)?open\s+(?:a\s+)?new\s+tab\s+in\s+(?:it|that|this|the\s+current\s+app|the\s+current\s+window)[.!? ]*", "new_tab"),
+        (r"(?:please\s+)?close\s+(?:the\s+)?(?:current\s+)?tab\s+in\s+(?:it|that|this|the\s+current\s+app|the\s+current\s+window)[.!? ]*", "close_tab"),
+        (r"(?:please\s+)?(?:put|make)\s+(?:it|that|this)\s+(?:into\s+)?full\s*screen[.!? ]*", "fullscreen"),
+        (r"(?:please\s+)?fullscreen\s+(?:it|that|this)[.!? ]*", "fullscreen"),
+        (r"(?:please\s+)?terminate\s+(?:it|that|this)[.!? ]*", "terminate"),
+    )
+    for pattern, window_action in window_followups:
+        if re.fullmatch(pattern, text, re.I):
+            last_app = state.get("last_app")
+            if isinstance(last_app, dict) and last_app.get("verified") is True:
+                target = str(last_app.get("title") or last_app.get("name") or "").strip()
+                if target and len(target) <= 180 and not any(ord(char) < 32 for char in target):
+                    phrase = {
+                        "new_tab": f"new tab in {target}",
+                        "close_tab": f"close tab in {target}",
+                        "fullscreen": f"fullscreen {target}",
+                        "terminate": f"terminate {target}",
+                    }[window_action]
+                    return phrase, True
+            return text, False
 
     action_match = re.fullmatch(
         r"(?:please\s+)?(open|launch|start|close|quit|minimize|minimise|maximize|maximise|restore|focus|activate|show|hide|switch\s+to|bring\s+up|rename|copy|move|read|summarize|summarise|recycle)"
