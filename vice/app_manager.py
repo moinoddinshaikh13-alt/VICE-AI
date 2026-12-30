@@ -86,7 +86,7 @@ class ApplicationManager:
         from .system_controls import resolve_visible_window
         return resolve_visible_window(query, preferred_identity=preferred_identity)
 
-    def execute_approved(self, proposal, cancel_token=None):
+    def execute_approved(self, proposal, cancel_token=None, *, executor=None):
         """Execute only a proposal from this manager's policy generation."""
         if proposal is None:
             raise ValueError("An approved application proposal is required.")
@@ -99,5 +99,6 @@ class ApplicationManager:
             raise InterruptedError("The approved application action was cancelled.")
         # Import lazily to avoid coupling the application catalog to the broad
         # action executor during module initialization.
-        from .agent import execute_approved
-        return execute_approved(proposal, cancel_event=token)
+        if executor is None:
+            from .agent import execute_approved as executor
+        return executor(proposal, cancel_event=token)
