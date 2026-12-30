@@ -42,6 +42,79 @@ class NativeWindowPermissionBoundaryTests(unittest.TestCase):
 
         user32.PostMessageW.assert_called_once_with(123, 0x0010, 0, 0)
 
+    def _native_window_fakes(self, **user32_overrides):
+        import ctypes
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+
+        defaults = {
+            "EnumWindows": Mock(side_effect=lambda callback, _lparam: callback(123, 0)),
+            "IsWindowVisible": Mock(return_value=True),
+            "GetWindowTextLengthW": Mock(return_value=6),
+            "GetWindowTextW": Mock(side_effect=lambda _hwnd, buffer, _size: setattr(buffer, "value", "Editor")),
+        }
+        defaults.update(user32_overrides)
+        user32 = SimpleNamespace(**defaults)
+        fake_ctypes = SimpleNamespace(
+            WINFUNCTYPE=lambda *_args: (lambda callback: callback),
+            create_unicode_buffer=ctypes.create_unicode_buffer,
+            get_last_error=lambda: 5,
+        )
+        fake_wintypes = SimpleNamespace(BOOL=object, HWND=object, LPARAM=object)
+        return fake_ctypes, fake_wintypes, user32
+
+    def test_activate_surfaces_windows_foreground_permission_denial(self):
+        from unittest.mock import Mock, patch
+        from vice.system_controls import _native_window_action
+
+        fake_ctypes, fake_wintypes, user32 = self._native_window_fakes(
+            SetForegroundWindow=Mock(return_value=False),
+            GetForegroundWindow=Mock(return_value=999),
+        )
+        with patch("vice.system_controls.sys.platform", "win32"), patch(
+            "vice.system_controls._native_window_api",
+            return_value=(fake_ctypes, fake_wintypes, user32),
+        ), patch(
+            "vice.system_controls._native_window_identity",
+            return_value={"pid": 456, "process_path": r"C:\\Apps\\editor.exe", "app_user_model_id": ""},
+        ), patch("vice.system_controls._matches_approved_window_identity", return_value=True):
+            with self.assertRaisesRegex(PermissionError, "foreground"):
+                _native_window_action(
+                    "activate", "Editor", verification_timeout=0,
+                    expected_hwnd=123, expected_pid=456,
+                    expected_process_path=r"C:\\Apps\\editor.exe",
+                )
+
+        user32.SetForegroundWindow.assert_called_once_with(123)
+
+    def test_terminate_surfaces_psutil_access_denied_without_forceful_fallback(self):
+        import psutil
+        from unittest.mock import Mock, patch
+        from vice.system_controls import _native_window_action
+
+        fake_ctypes, fake_wintypes, user32 = self._native_window_fakes()
+        process = Mock()
+        process.exe.return_value = r"C:\\Apps\\editor.exe"
+        process.terminate.side_effect = psutil.AccessDenied(pid=456)
+
+        with patch("vice.system_controls.sys.platform", "win32"), patch(
+            "vice.system_controls._native_window_api",
+            return_value=(fake_ctypes, fake_wintypes, user32),
+        ), patch(
+            "vice.system_controls._native_window_identity",
+            return_value={"pid": 456, "process_path": r"C:\\Apps\\editor.exe", "app_user_model_id": ""},
+        ), patch("vice.system_controls._matches_approved_window_identity", return_value=True), patch(
+            "psutil.Process", return_value=process
+        ):
+            with self.assertRaisesRegex(PermissionError, "did not bypass Windows permissions"):
+                _native_window_action(
+                    "terminate", "Editor", verification_timeout=0,
+                    expected_hwnd=123, expected_pid=456,
+                    expected_process_path=r"C:\\Apps\\editor.exe",
+                )
+
+        process.terminate.assert_called_once_with()
+
 class SystemControlCommandParsingTests(unittest.TestCase):
     def test_visible_window_resolution_rejects_ambiguous_titles(self):
         from unittest.mock import patch
