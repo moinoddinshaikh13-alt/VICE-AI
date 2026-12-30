@@ -901,10 +901,17 @@ class WindowsActionBroker:
                 if proposal_key is None:
                     return False
                 try:
-                    return (
-                        int(reference.get("hwnd", -1)) == proposal_key[0]
-                        and int(reference.get("pid", -1)) == proposal_key[1]
-                    )
+                    same_pid = int(reference.get("pid", -1)) == proposal_key[1]
+                    if action == "terminate":
+                        expected_path = str(parameters[4] or "") if len(parameters) > 4 else ""
+                        reference_path = str(reference.get("process_path") or "")
+                        return same_pid and (
+                            not expected_path
+                            or bool(reference_path)
+                            and ntpath.normcase(ntpath.normpath(reference_path))
+                            == ntpath.normcase(ntpath.normpath(expected_path))
+                        )
+                    return int(reference.get("hwnd", -1)) == proposal_key[0] and same_pid
                 except (TypeError, ValueError):
                     return False
 
@@ -961,7 +968,7 @@ class WindowsActionBroker:
                 recent = [item for item in recent if not _same_proposal_window(item)]
                 recent.append(activated)
                 updates["recent_windows"] = recent[-20:]
-            elif action == "close":
+            elif action in {"close", "terminate"}:
                 current_matches = _same_proposal_window(current_app)
                 previous_matches = _same_proposal_window(previous_app)
                 if current_matches:
