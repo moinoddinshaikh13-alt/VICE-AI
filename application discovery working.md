@@ -374,3 +374,25 @@ Check run `52783835899` and inspect failures if any. Once validation passes, con
 ### Remaining
 - The cache invalidation hook is available, but no install/uninstall workflow currently calls it; callers that mutate installed-app state must invoke it or request `refresh=True`.
 - The larger open requirements in sections A–G remain open unless explicitly checked above. In particular, legacy compatibility modules are not yet thin shims, Windows-only behavior and physical acceptance remain unverified, and the full Phase 6 acceptance gate is not met.
+
+
+## Current work update — preserve Start Menu shortcut working-directory metadata (2026-12-30)
+
+### Finding
+- The canonical shortcut discovery PowerShell query already retrieved each shortcut's `WorkingDirectory`, but `_resolve_shortcuts()` discarded it while constructing the launch target.
+- This was a concrete discovery-record metadata loss and left the canonical shortcut target less complete than the old shortcut inspection path.
+
+### Changes
+- `vice/app_catalog.py`: preserve the shortcut working directory on the canonical launch-target record, bounded to 500 characters.
+- `tests/test_app_catalog.py`: extended the packaged Start Menu shortcut regression fixture and asserted that the working-directory metadata survives discovery.
+
+### Commits
+- `03fead32154c0f02c09921e0b671f2995531429a` — preserve shortcut working-directory metadata.
+- `48d66eb72b4b50622340b402717c86ba4318e956` — regression test for the preserved metadata.
+
+### Validation
+- GitHub Actions run #1892 (`52791836983`) was queued for the source + regression test commit when this entry was written.
+- No passing result is claimed until that run completes.
+
+### Important limitation
+- The metadata is now retained in the canonical catalog, but `ApplicationManager.propose_launch_record()` and the approved executor currently pass only the command to the launch function. They do not yet apply the stored working directory to process creation. Therefore this fixes discovery metadata loss, not end-to-end working-directory-aware launching. That execution contract remains open.
