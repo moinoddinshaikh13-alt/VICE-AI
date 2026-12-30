@@ -297,7 +297,7 @@ def _explicit_app_target(request: str, *, normalized=False) -> str | None:
 def application_launch_mode(request: str) -> str:
     """Return an explicit app launch mode; default behavior never duplicates a window."""
     text = str(request or "").casefold()
-    if re.search(r"\\b(?:new|another|separate)\\s+(?:application\\s+)?window\\b", text):
+    if re.search(r"\b(?:new|another|separate)\s+(?:application\s+)?window\b", text):
         return "new_window"
     return "default"
 
