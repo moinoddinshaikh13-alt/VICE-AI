@@ -431,32 +431,40 @@ def _discover_app_paths() -> list[dict]:
     except ImportError:
         return []
     rows = []
-    root_path = r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths"
+    root_path = r"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths"
+    views = (
+        getattr(winreg, "KEY_WOW64_64KEY", 0),
+        getattr(winreg, "KEY_WOW64_32KEY", 0),
+    )
+    seen = set()
     for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
-        try:
-            root = winreg.OpenKey(hive, root_path, 0, winreg.KEY_READ)
-        except OSError:
-            continue
-        try:
-            count = min(winreg.QueryInfoKey(root)[0], 2000)
-            for index in range(count):
-                try:
-                    subkey = winreg.EnumKey(root, index)
-                    if not subkey.casefold().endswith(".exe"):
+        for view in views:
+            try:
+                root = winreg.OpenKey(hive, root_path, 0, winreg.KEY_READ | view)
+            except OSError:
+                continue
+            try:
+                count = min(winreg.QueryInfoKey(root)[0], 2000)
+                for index in range(count):
+                    try:
+                        subkey = winreg.EnumKey(root, index)
+                        if not subkey.casefold().endswith(".exe"):
+                            continue
+                        with winreg.OpenKey(root, subkey) as key:
+                            raw, _ = winreg.QueryValueEx(key, "")
+                        executable = _valid_executable(raw)
+                        identity = _path_key(executable)
+                        if executable and identity and identity not in seen:
+                            seen.add(identity)
+                            rows.append({
+                                "name": Path(subkey).stem, "publisher": "",
+                                "source": "app_paths",
+                                "launch_targets": [{"cmd": [executable], "kind": "executable", "priority": 8}],
+                            })
+                    except (OSError, ValueError, TypeError):
                         continue
-                    with winreg.OpenKey(root, subkey) as key:
-                        raw, _ = winreg.QueryValueEx(key, "")
-                    executable = _valid_executable(raw)
-                    if executable:
-                        rows.append({
-                            "name": Path(subkey).stem, "publisher": "",
-                            "source": "app_paths",
-                            "launch_targets": [{"cmd": [executable], "kind": "executable", "priority": 8}],
-                        })
-                except (OSError, ValueError, TypeError):
-                    continue
-        finally:
-            winreg.CloseKey(root)
+            finally:
+                winreg.CloseKey(root)
     return rows
 
 def _discover_system_apps() -> list[dict]:
