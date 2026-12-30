@@ -274,11 +274,14 @@ class InstalledGameDiscoveryTests(unittest.TestCase):
             }))
 
     def test_installed_game_discovery_merges_supported_launchers(self):
-        with patch("vice.apps.sys.platform", "win32"), \
-             patch("vice.apps._discover_steam_apps", return_value={"steam game": ["steam://rungameid/123"]}), \
-             patch("vice.apps._discover_ea_games", return_value={"ea sports fc 26": ["C:/Games/FC26.exe"]}), \
-             patch("vice.apps._discover_epic_games", return_value={"epic game": ["C:/Epic/Game.exe"]}), \
-             patch("vice.apps._discover_xbox_games", return_value={"xbox game": ["C:/XboxGames/Xbox Game/Game.exe"]}):
+        canonical = [
+            {"name": "Steam Game", "cmd": ["steam://rungameid/123"], "is_game": True},
+            {"name": "EA SPORTS FC 26", "cmd": ["C:/Games/FC26.exe"], "is_game": True},
+            {"name": "Epic Game", "cmd": ["C:/Epic/Game.exe"], "is_game": True},
+            {"name": "Xbox Game", "cmd": ["C:/XboxGames/Xbox Game/Game.exe"], "is_game": True},
+            {"name": "Steam", "cmd": ["C:/Steam/Steam.exe"], "is_game": False},
+        ]
+        with patch("vice.app_catalog.discover_applications", return_value=canonical):
             games = apps.discover_installed_games()
         self.assertIn("steam game", games)
         self.assertIn("ea sports fc 26", games)
@@ -411,7 +414,7 @@ class LaunchResultEvidenceTests(unittest.TestCase):
 class ApplicationRecordReconciliationTests(unittest.TestCase):
     def _discover(self, candidate_records, legacy_inventory, metadata=None):
         with (
-            patch("vice.apps.discover_applications", return_value=legacy_inventory),
+            patch("vice.app_catalog.discover_applications", return_value=legacy_inventory),
             patch.object(apps, "_APP_CANDIDATE_RECORDS", candidate_records),
             patch.object(apps, "_APP_METADATA_CACHE", metadata or {}),
             patch.object(apps, "_APP_DISCOVERED_GAME_NAMES", set()),
