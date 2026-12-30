@@ -632,3 +632,15 @@ Current branch HEAD at this update: 7249a5a51b670db810cb972bf7a9ccab1c1811a9.
 ### Stop point and next step
 - Stop point: direct seven-status UI message test committed; its CI result is pending.
 - Next: inspect the new commit's workflow, fix any failure, then continue with G2/G3/G4/E7 and A7 in focused batches. Do not mark the subsystem complete until every software requirement has passing coverage and the separate physical Windows acceptance has been recorded.
+
+
+## Continued completion work — Emergency Stop execution race regression (2026-12-31)
+
+- Latest test commit: `f9b96d9bd4bc608f3e81061e8c99b89ddfeda392`.
+- Added `test_emergency_stop_racing_after_manager_check_cancels_executor_before_side_effect` to `tests/test_app_manager.py`.
+- The test models Emergency Stop arriving after ApplicationManager's initial generation check but before the injected executor performs the OS side effect. It asserts the cancellation token is set, execution raises cancellation, and no side effect is recorded.
+- Reason: G2 explicitly requires race coverage, not only a test where the manager sees a stale generation before it calls the executor.
+- Validation for this commit is pending; do not mark G2 complete from the test's existence alone.
+- Previous source/test commit `a9163eb550a110919174e29637d2ca329a6c8dec` added direct runtime assertions for the seven lifecycle UI messages. Its fast-validation workflow is being monitored separately.
+- Current stop point: two focused regression tests have been committed, covering the actual seven-state message mapping and an Emergency Stop race at the manager/executor boundary.
+- Next: inspect both CI results, fix any failures, then continue the remaining implementation and test gaps. A7, E7, G2, G3, G4, G6 and G7 must not be declared complete prematurely.
