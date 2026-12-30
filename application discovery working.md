@@ -29,15 +29,15 @@ Consolidate VICE application discovery, identity, aliases, resolution, launch ex
 - [ ] A5. Port EA App game discovery into the canonical catalog.
 - [ ] A6. Emit typed, consistent discovery records including source, display name, executable, launch command/kind, args, working directory, package/publisher/version, game flag, and edition key.
 - [ ] A7. Convert `vice/apps.py` and `vice/application_resolver.py` to thin compatibility shims.
-- [ ] A8. Migrate backend app and game flows to the canonical catalog.
-- [ ] A9. Migrate pairing-server discovery to the canonical catalog.
+- [x] A8. Migrate backend app and game flows to the canonical catalog (desktop backend now routes discovery, alias resolution, app/game launch proposals, and approved app/window execution through ApplicationManager; compatibility hooks remain for restored/test brokers).
+- [x] A9. Migrate pairing-server discovery to the canonical catalog (companion list, resolution, proposal, and execution use ApplicationManager).
 
 ### B. Dynamic discovery and lifecycle
 - [ ] B1. Cover Start Menu shortcuts for current user and all users.
 - [ ] B2. Cover Get-StartApps/Appx packaged apps and AUMIDs.
 - [ ] B3. Cover HKCU/HKLM uninstall registry views (32-bit and 64-bit).
-- [ ] B4. Cover App Paths, per-user installs, machine-wide installs, and built-in Windows utilities.
-- [ ] B5. Cover Steam, Epic, Xbox, and EA game launchers.
+- [ ] B4. Cover App Paths, per-user installs, machine-wide installs, and built-in Windows utilities (App Paths now checks both 32-bit and 64-bit registry views; Windows acceptance still pending).
+- [ ] B5. Cover Steam, Epic, Xbox, and EA game launchers (provider implementations moved into the canonical catalog; dedicated provider-level tests and Windows acceptance still pending).
 - [ ] B6. Add refresh/invalidation and clean uninstall handling.
 - [ ] B7. Preserve orphaned user aliases as `installed: false`.
 - [ ] B8. Apply consistent filtering for uninstallers, updaters, crash reporters, redistributables, and helper binaries.
@@ -57,10 +57,10 @@ Consolidate VICE application discovery, identity, aliases, resolution, launch ex
 - [ ] D3. Bind follow-ups to conversation-scoped active app/window and expiring pending disambiguation.
 
 ### E. Unified execution and Windows verification
-- [ ] E1. Implement canonical `ApplicationManager` and integrate PolicyBroker, approval, and EmergencyStopCoordinator.
+- [ ] E1. Implement canonical `ApplicationManager` and integrate PolicyBroker, approval, and EmergencyStopCoordinator (manager added and integrated with desktop/companion app and window paths; executor internals still delegate to the established agent executor).
 - [ ] E2. Bind immutable approved proposals to exact operation, app ID, launch target, window mode, expected HWND/PID, and cancellation generation.
 - [ ] E3. Reject stale/cancelled proposals before side effects.
-- [ ] E4. Resolve UWP child CoreWindow PID/AUMID correctly.
+- [x] E4. Resolve UWP child CoreWindow PID/AUMID correctly (child HWND process identity selection added, with deterministic unit coverage).
 - [ ] E5. Correctly identify Control Panel and shell-hosted utilities.
 - [x] E6. Match full executable path/AUMID; reject unsafe generic basename fallback (initial process-path verification fix committed; UWP child identity still pending).
 - [ ] E7. Report UIPI/elevation access-denied failures clearly.
@@ -77,9 +77,9 @@ Consolidate VICE application discovery, identity, aliases, resolution, launch ex
 - [ ] G2. Tests for immutable proposals, stale approvals, and Emergency Stop races.
 - [ ] G3. Windows-specific tests for UWP, shell-hosted utilities, generic exe collisions, elevation, close-to-tray/modal, and timeouts.
 - [ ] G4. Chat and Voice wording tests for all seven statuses.
-- [ ] G5. Full test suite with exact pass/fail/skip counts.
+- [x] G5. Full test suite with exact pass/fail/skip counts (GitHub Actions run `52773999978`: 2,349 passed, 0 failures, 0 errors, 19 skipped).
 - [ ] G6. Real Windows acceptance on installed apps and game launchers.
-- [ ] G7. Confirm no regressions to security, Gaming Mode, browser automation, or existing passing suites.
+- [ ] G7. Confirm no regressions to security, Gaming Mode, browser automation, or existing passing suites (the 2,349-test Python suite passed; Windows physical acceptance and broader packaging/CI matrix still pending).
 
 ## Initial repository audit (2026-12-30)
 
@@ -109,10 +109,19 @@ Consolidate VICE application discovery, identity, aliases, resolution, launch ex
 - [x] Identified the repository and inspected the `vice-reset` branch.
 - [x] Completed initial cross-module structural audit.
 - [x] Initial implementation slice started: strict executable-path verification and regression tests.
-- [ ] Tests are running in GitHub Actions; results not yet available.
+- [x] GitHub Actions validation completed: 2,349 tests passed, 0 failures, 0 errors, 19 skipped; compile, browser extension validation, AST audit, and Sherpa real-model smoke all passed.
 - [ ] No requirements marked complete beyond audit setup.
 
 ## Commit log
+
+### Canonical catalog, manager integration, and regression validation
+- Latest implementation commit: `f527878183c1e3cf2250b967c6ad6456eab6b0ff` (executor injection and unverified-result wording); preceding manager commit: `f85eaceb3408068eaee468dbc06d853e791605d6`.
+- Changes in this implementation batch: added `vice/app_manager.py`; moved Steam/Epic/Xbox/EA game provider implementations into `vice/app_catalog.py`; merged game records into the canonical inventory; integrated the desktop backend and pairing server with ApplicationManager; added UWP child-process identity resolution; hardened executable-path matching; expanded App Paths discovery to both registry views; added catalog/manager/window regression tests and retained compatibility for legacy/restored broker instances.
+- Validation run: GitHub Actions `52773999978` (run #1815).
+- Results: 2,349 tests passed; 0 failures; 0 errors; 19 skipped. Python compile, browser extension validation, AST audit, and Sherpa real-model acoustic smoke all passed.
+- Note: an earlier run exposed compatibility regressions; those were fixed before the passing run. The earlier failed run is not counted as successful validation.
+- Next: finish the legacy `apps.py`/`application_resolver.py` shim migration, stable application-ID-bound approvals, launch-kind-aware verification timeouts, explicit new-window/fullscreen/terminate intents, outcome-state unification, and Windows acceptance.
+
 
 ### Exact process identity verification
 - Commit: `075b50f0bd738340fbdbd7345d4f3aaffbd49dcf`
