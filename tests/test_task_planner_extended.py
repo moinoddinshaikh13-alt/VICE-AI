@@ -1180,6 +1180,8 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
         for request, expected in cases.items():
             with self.subTest(request=request):
                 self.assertEqual(resolve_action_reference(request, [], action_state=state), (expected, True))
+                from vice.task_planner import normalize_action_verb
+                self.assertEqual(normalize_action_verb(expected), expected)
 
     def test_action_reference_uses_verified_last_file_for_file_followups(self):
         from vice.task_planner import resolve_action_reference
