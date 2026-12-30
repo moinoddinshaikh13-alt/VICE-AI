@@ -754,3 +754,16 @@ Current branch HEAD at this update: 7249a5a51b670db810cb972bf7a9ccab1c1811a9.
 - Pending: CI validation; actual executor side-effect race; native window-control UIPI failure coverage; compatibility-shim migration; final CI matrix; physical Windows acceptance.
 - Stop point: test commit `e8e6a930f8d03d3998e41b088ab590bffe6f7bf4`.
 - Next: validate this commit, then continue with the real `vice.agent.execute_approved` cancellation gate test.
+
+
+## Continued completion — real agent Emergency Stop side-effect gate (2026-12-31)
+
+- Test commit: `ee7a04b7e587e3dc44299139c5d5d62e243c067b`.
+- Added `test_emergency_stop_winning_before_launch_blocks_real_side_effect` to `tests/test_agent_verification.py`.
+- The test calls the real `vice.agent.execute_approved` open-application path with a real `EmergencyStopCoordinator` token. It injects Stop after the visible-window snapshot but before the executor's side-effect gate, then asserts `InterruptedError`, that `launch_application` was never called, and that no execution event was logged.
+- Reason: the previous G2 race test covered ApplicationManager's executor boundary, but did not prove that the actual approved agent executor blocks the OS launch at its atomic side-effect authorization gate.
+- Validation: pending the workflow triggered by this commit. No pass is claimed yet.
+- Completed: added direct regression coverage for the actual agent launch side-effect boundary.
+- Pending: validate this test; add native Windows UIPI/access-denied coverage; continue legacy resolver compatibility migration; rerun final cross-platform/package matrix; physical Windows acceptance on the target PC.
+- Stop point: test commit `ee7a04b7e587e3dc44299139c5d5d62e243c067b`.
+- Next: inspect the CI run, fix any failure, then implement the native `PostMessageW` access-denied test and continue the remaining open requirements.
