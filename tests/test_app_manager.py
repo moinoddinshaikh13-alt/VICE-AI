@@ -26,7 +26,7 @@ class ApplicationManagerTests(unittest.TestCase):
         self.assertEqual(proposal.operation, "open_application")
         self.assertEqual(proposal.target, "Example Editor")
         self.assertEqual(proposal.parameters, (r"C:\\Program Files\\Example\\editor.exe",))
-        self.assertEqual(proposal.identity, "stable-app-id|")
+        self.assertEqual(proposal.identity, f"{resolution.application['id']}|executable")
 
 
     def test_application_identity_changes_the_approval_fingerprint(self):
