@@ -594,11 +594,22 @@ def _native_window_action(
             return f"Process termination verified for '{title}' (PID {expected_pid})."
         except psutil.TimeoutExpired as exc:
             raise RuntimeError("The approved process did not exit before the verification deadline.") from exc
+        except psutil.AccessDenied as exc:
+            raise PermissionError(
+                "Windows denied access to the approved process. It may be running elevated; "
+                "VICE did not bypass Windows permissions or terminate it."
+            ) from exc
 
     if action == "close":
         # WM_CLOSE asks the target application to close normally. It allows
         # unsaved-document prompts and never terminates the owning process.
         if not user32.PostMessageW(hwnd, 0x0010, 0, 0):
+            error = ctypes.get_last_error()
+            if error == 5:
+                raise PermissionError(
+                    "Windows denied the close request, possibly because the application is elevated. "
+                    "VICE did not bypass the Windows integrity boundary."
+                )
             raise RuntimeError("Windows refused the normal close request.")
     else:
         commands = {"minimize": 6, "maximize": 3, "restore": 1, "activate": 9}
