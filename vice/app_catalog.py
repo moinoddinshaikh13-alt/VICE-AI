@@ -697,6 +697,36 @@ def remove_application_alias(record: dict, alias: str) -> bool:
         save_config_updates({"vice_app_aliases": updated})
     return changed
 
+def get_orphaned_application_aliases(records=None, saved=None) -> list[dict]:
+    """Expose aliases whose canonical application is no longer installed."""
+    aliases = saved if isinstance(saved, dict) else _config_aliases()
+    inventory = list(records) if isinstance(records, (list, tuple)) else discover_applications()
+    known = set()
+    for record in inventory:
+        if not isinstance(record, dict):
+            continue
+        known.add(str(record.get("id") or ""))
+        known.update(_legacy_alias_keys(record))
+    orphaned = []
+    for key, raw in aliases.items():
+        identity = str(key or "").strip()
+        if not identity or identity in known:
+            continue
+        values = (raw,) if isinstance(raw, str) else raw
+        if not isinstance(values, (list, tuple, set)):
+            continue
+        safe = _safe_record_aliases({"id": identity, "name": ""}, values)
+        if safe:
+            orphaned.append({
+                "id": identity,
+                "name": "",
+                "aliases": sorted(safe, key=str.casefold),
+                "installed": False,
+                "source": "saved_alias",
+            })
+    return orphaned
+
+
 def get_application_aliases(record: dict) -> tuple[str, ...]:
     fresh = apply_saved_aliases([dict(record)])[0]
     return tuple(fresh.get("aliases", ()))
