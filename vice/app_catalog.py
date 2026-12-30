@@ -636,7 +636,10 @@ def _safe_record_aliases(record: dict, values) -> list[str]:
         label = _safe_label(value)
         if not label:
             continue
-        owner = owners.get(normalize_name(label))
+        normalized_alias = normalize_name(label)
+        if normalized_alias == canonical_name:
+            continue
+        owner = owners.get(normalized_alias)
         if owner and canonical_name != owner:
             continue
         if label.casefold() not in {item.casefold() for item in safe}:
