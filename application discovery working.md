@@ -333,3 +333,23 @@ Check run `52783835899` and inspect failures if any. Once validation passes, con
 - Sherpa real-model keyword/acoustic smoke: passed.
 - This validates legacy ambiguous-target classification and the preceding canonical discovery/launcher compatibility work on the tested commit.
 - The tracking update itself is documentation-only. No claim is made that resolver consolidation or physical Windows acceptance is complete.
+
+
+## Follow-up audit — resolver and Chat/Voice lifecycle paths (2026-12-30)
+
+### Resolver call-path findings
+- `vice/supplied_ui/vice_backend.py` uses `vice.app_catalog` for application and game resolution, identity revalidation, pending application-choice resolution, and alias CRUD. Launch requests and task-plan app steps re-resolve canonical identities against the current discovered inventory before preparing execution.
+- `vice/supplied_ui/application_library.py` calls the canonical catalogue resolver first. It returns canonical matches or the complete ambiguous set; the legacy `rank_application_entries` path is used only when the canonical resolver returns `not_found`, preserving UI-only fuzzy-search compatibility.
+- The legacy `vice/application_resolver.py` remains a compatibility API with independently tested behaviors: stable legacy identity tokens, saved-alias round trips, exact-name/default-alias priority, bounded fuzzy matching, duplicate display-name differentiation, and pending-choice validation. Replacing it with a thin canonical wrapper would change these public contracts and is not safe without a separate compatibility adapter.
+- Current backend imports from `vice.apps` are retained compatibility hooks. The desktop installed-game list itself is sourced from canonical discovery; legacy game-name metadata is consulted only for injected records that omit the canonical `is_game` field. Explicit canonical values are not overridden.
+- Rechecked current `vice/pairing_server.py` and `vice/agent.py`: neither contains a direct legacy application-discovery/resolver call in the current `vice-reset` revision. Older audit notes claiming those imports apply to this branch are stale.
+
+### Chat/Voice outcome path findings
+- Chat and voice inference workers both set `preserve_request_outcome=True`; the worker retains typed `RequestOutcome` instances and converts exceptions through `RequestOutcome.from_exception`.
+- Both chat and voice completion handlers call the shared `_apply_request_outcome_status` before rendering/speaking the reply. Both failure handlers route through `_handle_request_worker_failure`, which applies the same typed outcome status.
+- The seven lifecycle status labels are mapped in the shared UI status handler. The ambiguity classifier is exercised by the passing full regression run #1888.
+
+### Validation and limits
+- Run #1888: 2,366 tests passed, 0 failures, 0 errors, 19 skipped; Sherpa real-model smoke passed.
+- No additional production change was made during this audit. The canonical resolver remains authoritative for execution; the legacy resolver is deliberately retained as a tested compatibility fallback, not claimed as deleted.
+- Physical Windows acceptance is still outstanding. CI does not validate actual installed-app inventory, launch behavior, foreground-window identity, headset removal/recovery, or wake-word latency on the user's machine.
