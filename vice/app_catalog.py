@@ -763,14 +763,24 @@ def _merge_candidates(candidates: list[dict]) -> list[dict]:
         for key in _candidate_keys(candidate):
             if key.startswith("name-publisher:"):
                 name_publisher_products.setdefault(key, set()).add(product)
-    conflicting_name_publisher_keys = {
-        key
-        for key, products in name_publisher_products.items()
-        if len(products) > 1
-        and not any(
-            key.startswith("name-publisher:" + canonical + "|")
-            for canonical in BUILTIN_ALIASES
+    # Preserve distinct products that happen to share a display name and
+    # publisher (for example Photos and OneDrive-branded utilities). Only
+    # relax the conflict when the records are the same known built-in app
+    # and every product label is itself that app name or a known alias.
+    builtin_identity_keys = {
+        "name-publisher:" + normalize_name(name) + "|" + _publisher_key(publisher)
+        for name, publishers in (
+            ("Notepad", ("Microsoft Corporation",)),
+            ("Calculator", ("Microsoft Corporation",)),
+            ("File Explorer", ("Microsoft Corporation",)),
+            ("Control Panel", ("Microsoft Corporation",)),
+            ("Paint", ("Microsoft Corporation",)),
         )
+        for publisher in publishers
+    }
+    conflicting_name_publisher_keys = {
+        key for key, products in name_publisher_products.items()
+        if len(products) > 1 and key not in builtin_identity_keys
     }
     for index, candidate in enumerate(candidates):
         for key in _candidate_keys(candidate):
@@ -1113,6 +1123,19 @@ def resolve_application(query: str, records: list[dict] | None = None) -> Catalo
         if len(unique_canonical) > 1:
             return CatalogResolution("ambiguous", matches=tuple(unique_canonical.values()))
         return CatalogResolution("not_found")
+
+    # "FC" is a family shorthand, not a unique product identity. If more
+    # than one EA SPORTS FC edition is installed, ask which edition.
+    if needle == "fc":
+        fc_family = [
+            item for item in inventory
+            if normalize_name(item.get("name")).startswith("ea sports fc ")
+        ]
+        fc_unique = {str(item.get("id")): item for item in fc_family}
+        if len(fc_unique) > 1:
+            return CatalogResolution("ambiguous", matches=tuple(fc_unique.values()))
+        if len(fc_unique) == 1:
+            return CatalogResolution("matched", next(iter(fc_unique.values())))
 
     exact_aliases = [
         item for item in inventory
