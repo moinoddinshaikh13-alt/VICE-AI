@@ -14,7 +14,7 @@ class SuppliedGamingModeTests(unittest.TestCase):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         config = {"vice_ui_games": []}
         with patch("vice.supplied_ui.vice_backend.load_config", side_effect=lambda: config), patch(
-            "vice.apps.discover_installed_games",
+            "vice.supplied_ui.vice_backend.discover_installed_games",
             return_value={"installed game": ["C:/Games/Installed.exe"]},
         ), patch("vice.supplied_ui.vice_backend.save_config_updates") as save:
             self.assertTrue(broker.add_custom_game("My Game", "C:/Games/MyGame.exe"))
@@ -29,7 +29,7 @@ class SuppliedGamingModeTests(unittest.TestCase):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         config = {"vice_ui_games": []}
         with patch("vice.supplied_ui.vice_backend.load_config", side_effect=lambda: config), patch(
-            "vice.apps.discover_installed_games",
+            "vice.supplied_ui.vice_backend.discover_installed_games",
             return_value={"Installed Game": ["C:/Games/Game.exe"]},
         ), patch("vice.supplied_ui.vice_backend.save_config_updates") as save:
             self.assertFalse(broker.add_custom_game("Alias Name", "c:/games/game.exe"))
