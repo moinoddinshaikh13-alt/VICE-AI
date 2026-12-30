@@ -536,3 +536,19 @@ Current branch HEAD at this update: d18cfcbe6c6702ec68144e3d0f205895d855fcdd.
 - The 2,390-test run for commit `c260ff0bd393b523ce0fd6fac2fb8e0f07d97f01` exposed one stale source-contract assertion expecting the removed legacy `application_identity_token()` call. The implementation now correctly uses the canonical catalog ID. Commit `d2f8d17fffe665e4912e4e79dfd0fef33ba57fe0` updates that test to enforce canonical IDs and no resolver import.
 - Validation for `d2f8d17fffe665e4912e4e79dfd0fef33ba57fe0` has not completed yet. The previous 2,390-test run had one failure, 0 errors and 19 skipped; it was superseded before a successful full run could be claimed.
 - Current branch HEAD at this update: d2f8d17fffe665e4912e4e79dfd0fef33ba57fe0.
+## Validation result — canonical UI identity and metadata conflict correction (2026-12-30)
+
+- GitHub Actions run `52808069777` for code/test commit `d2f8d17fffe665e4912e4e79dfd0fef33ba57fe0` completed successfully.
+- Fast Python safety/action-contract job: **2,390 tests passed, 0 failures, 0 errors, 19 skipped**. Python compilation, browser extension validation, and AST/config/process audit passed.
+- Sherpa real-model smoke job passed. Upstream English samples validated the real model and stream API. The generated eSpeak `Hey VICE` acoustic test was skipped because it did not pass the model's known-keyword control; this is not microphone acceptance.
+- The three failures from run `52807153016` were addressed. The remaining single failure in that run was a stale test expecting the legacy `application_identity_token()` call; the test now checks canonical catalog IDs. The current complete suite passed.
+- The successful run validates the canonical UI filter migration, metadata conflict correction, Recycle Bin natural-language alias restoration, canonical launcher identity contract, and current reconciliation/alias changes.
+
+### Still not complete
+- A1/A7: the runtime path is canonical and the legacy resolver has no runtime imports, but legacy compatibility modules still contain substantial code; thin-shim consolidation is not complete.
+- E1: `ApplicationManager` still delegates concrete execution to the established agent executor.
+- E7: complete UIPI/elevation behavior across every window operation still needs Windows acceptance.
+- F1/G4: lifecycle mapping exists, but full seven-state end-to-end Chat/Voice outcome coverage remains incomplete.
+- G6/G7: real installed-app/game testing on the user's Windows machine and the full Windows packaging/matrix acceptance remain outstanding.
+
+Latest branch HEAD at this update: 38bf22c529796eac2be71dd11d88eab5963b6443.
