@@ -460,6 +460,11 @@ def _discover_system_apps() -> list[dict]:
     rows = []
     for name, aliases, publisher in _SYSTEM_APPS:
         path = shutil.which(aliases[0])
+        if not path and sys.platform == "win32":
+            system_root = os.environ.get("SystemRoot") or os.environ.get("WINDIR") or r"C:\\Windows"
+            fallback = Path(system_root) / "System32" / aliases[0]
+            if fallback.is_file():
+                path = str(fallback)
         if path:
             executable = _valid_executable(path)
             if executable:
@@ -601,6 +606,30 @@ def _validated_alias(value: object) -> str:
         raise ValueError("Use a short application alias containing letters, numbers, spaces or . + ' ( ) & -.")
     return alias
 
+def _reserved_alias_owners() -> dict[str, str]:
+    owners = {}
+    for canonical_name, aliases in BUILTIN_ALIASES.items():
+        for alias in aliases:
+            owners[normalize_name(alias)] = canonical_name
+    return owners
+
+
+def _safe_record_aliases(record: dict, values) -> list[str]:
+    owners = _reserved_alias_owners()
+    canonical_name = normalize_name(record.get("name"))
+    safe = []
+    for value in values:
+        label = _safe_label(value)
+        if not label:
+            continue
+        owner = owners.get(normalize_name(label))
+        if owner and canonical_name != owner:
+            continue
+        if label.casefold() not in {item.casefold() for item in safe}:
+            safe.append(label)
+    return safe
+
+
 def apply_saved_aliases(records: list[dict], saved: dict | None = None) -> list[dict]:
     aliases = saved if isinstance(saved, dict) else _config_aliases()
     for record in records:
@@ -612,7 +641,7 @@ def apply_saved_aliases(records: list[dict], saved: dict | None = None) -> list[
                 raw = (raw,)
             if isinstance(raw, (list, tuple, set)):
                 values.extend(str(item).strip() for item in raw if str(item).strip())
-        record["aliases"] = sorted(set(values), key=str.casefold)
+        record["aliases"] = sorted(_safe_record_aliases(record, values), key=str.casefold)
     return records
 
 def add_application_alias(record: dict, alias: str, records: list[dict]) -> bool:
@@ -934,6 +963,7 @@ def _record_with_identity(record: dict) -> dict:
         publisher = _publisher_key(item.get("publisher"))
         seed = ("name-publisher:" + name + "|" + publisher) if publisher else ("name:" + raw_name)
     item["id"] = hashlib.sha256(seed.encode("utf-8")).hexdigest()
+    item["aliases"] = _safe_record_aliases(item, item.get("aliases") or ())
     return item
 
 def _inventory_records(records=None) -> list[dict]:
