@@ -638,6 +638,29 @@ def resolve_application(query, inventory, *, aliases=None, min_score=0.84, ambig
         canonical_records.append(item)
 
     result = resolve_canonical(query, canonical_records)
+    if result.status == "not_found":
+        # Preserve bounded legacy ASR token-joining and secondary-label alias
+        # behavior where the canonical catalog intentionally uses stricter
+        # direct token matching.
+        compatible = _resolve_application_legacy(
+            query, records, aliases=user_aliases,
+        )
+        if compatible.status != "not_found":
+            return compatible
+        return ApplicationResolution("not_found")
+
+    if result.status == "matched" and result.application:
+        probe_identity, probe_texts = _record_texts(result.application, user_aliases)
+        if not any(
+            normalize_application_query(value) == normalize_application_query(query)
+            for value, _source in probe_texts
+        ):
+            compatible = _resolve_application_legacy(
+                query, records, aliases=user_aliases,
+            )
+            if compatible.status == "ambiguous":
+                return compatible
+
     if result.status not in {"matched", "ambiguous"}:
         return ApplicationResolution(result.status)
 
@@ -653,9 +676,17 @@ def resolve_application(query, inventory, *, aliases=None, min_score=0.84, ambig
         matched_on = "fuzzy"
         score = 0.90
         for value, source in texts:
-            if normalize_application_query(value) == target:
-                matched_on = source
-                score = 1.0
+            if normalize_application_query(value) != target:
+                continue
+            matched_on = source
+            score = 1.0
+            break
+        labels = [record.get("name"), *(record.get("aliases") or ())]
+        for label in labels:
+            canonical_label = normalize_application_query(label)
+            default_aliases = DEFAULT_APPLICATION_ALIASES.get(canonical_label, ())
+            if any(normalize_application_query(value) == target for value in default_aliases):
+                matched_on = "default_alias"
                 break
         candidates.append(ApplicationCandidate(record, score, matched_on))
     return ApplicationResolution(
