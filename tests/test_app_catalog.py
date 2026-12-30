@@ -584,5 +584,13 @@ class CanonicalIdentityTests(unittest.TestCase):
         self.assertEqual(catalog.resolve_application("store", [record]).application["name"], "Microsoft Store")
 
 
+    def test_discovery_cache_can_be_explicitly_invalidated(self):
+        catalog._CACHE = [{"name": "stale snapshot"}]
+        catalog._CACHE_AT = 123.0
+        catalog.invalidate_discovery_cache()
+        self.assertIsNone(catalog._CACHE)
+        self.assertEqual(catalog._CACHE_AT, 0.0)
+
+
 if __name__ == "__main__":
     unittest.main()
