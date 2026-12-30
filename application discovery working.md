@@ -802,3 +802,26 @@ Current branch HEAD at this update: 7249a5a51b670db810cb972bf7a9ccab1c1811a9.
 - Pending: validate the latest tests and resolver contract; correct any regressions; complete remaining compatibility tests if needed; run the final comprehensive CI matrix.
 - Stop point: latest source commit `f0d6f26eabac4c1a8593c72e4381cf5224f37c73`; latest CI queued for `0522e85aa74ca819c2b87fe10f0fb6e14a9888ed`.
 - Next: wait for the current workflow to finish, inspect exact failure details, fix any issues, and only then launch final comprehensive validation.
+
+
+## Resolver adapter correction after first integrated regression run (2026-12-31)
+
+- Run #1981 on source commit `f0d6f26e`:
+  - Activation permission test: passed.
+  - Process-termination access-denied test: passed.
+  - Emergency Stop launch-gate and close/UIPI tests remained present in the suite.
+  - Full suite: 2,399 tests, 19 skipped; **6 failures**, all resolver compatibility regressions.
+- Failure analysis:
+  - Canonical matching was stricter than the legacy resolver for the ASR phrase `oh men hub`.
+  - Secondary display-label aliases such as Calculator → `calc` were not being expanded in the compatibility adapter.
+  - Canonical fuzzy resolution selected one WhatsApp lookalike where the legacy contract requires ambiguity.
+  - Alias-source reporting labelled legacy default aliases as inventory aliases.
+- Corrective commit: `418d3dcf79ea8765dbfd9e041928cd3f155e7233`.
+  - If canonical resolution returns not-found, the adapter now uses the historical resolver as a compatibility fallback for its established ASR/secondary-label cases.
+  - If canonical fuzzy resolution returns a single candidate, the legacy resolver is consulted for a stricter ambiguity result.
+  - Default-alias provenance is preserved in the public `matched_on` field.
+- Validation: the correction is pending CI. No resolver migration pass is claimed yet.
+- Completed: activation and process access-denied tests passed in run #1981; resolver failure modes were identified and corrected in source.
+- Pending: validate resolver correction, inspect all test results, then trigger the comprehensive milestone workflow.
+- Stop point: resolver correction commit `418d3dcf79ea8765dbfd9e041928cd3f155e7233`.
+- Next: validate the full suite; correct any remaining compatibility issue before comprehensive cross-platform/package validation.
