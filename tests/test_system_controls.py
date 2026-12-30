@@ -396,5 +396,27 @@ class SystemControlCommandParsingTests(unittest.TestCase):
         self.assertTrue(_window_rect_matches_monitor(fullscreen, monitor))
         self.assertFalse(_window_rect_matches_monitor(maximized, monitor))
 
+
+    def test_control_panel_shell_host_matches_only_exact_control_panel_window(self):
+        from vice.system_controls import _application_executable_match
+        expected = r"C:\\Windows\\System32\\control.exe"
+        shell_window = {
+            "title": "Control Panel",
+            "pid": 456,
+            "process_path": r"C:\\Windows\\explorer.exe",
+            "app_user_model_id": "",
+        }
+        self.assertTrue(_application_executable_match(
+            shell_window, executable_path=expected, expected_application_name="Control Panel"
+        ))
+        wrong_title = dict(shell_window, title="Control Panel Help")
+        self.assertFalse(_application_executable_match(
+            wrong_title, executable_path=expected, expected_application_name="Control Panel"
+        ))
+        wrong_host = dict(shell_window, process_path=r"C:\\Other\\explorer.exe")
+        self.assertFalse(_application_executable_match(
+            wrong_host, executable_path=expected, expected_application_name="Control Panel"
+        ))
+
 if __name__ == "__main__":
     unittest.main()
