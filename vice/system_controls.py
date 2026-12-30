@@ -552,6 +552,49 @@ def _native_window_action(
             raise PermissionError(
                 "The approved window identity changed or became stale. No window action was sent."
             )
+    if action in {"new_tab", "close_tab", "fullscreen"}:
+        process_name = ntpath.basename(str(live_identity.get("process_path") or "")).casefold()
+        browsers = {"chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe", "vivaldi.exe"}
+        if action in {"new_tab", "close_tab"} and process_name not in browsers:
+            raise PermissionError("Tab actions are supported only for a verified browser window.")
+        if not hasattr(user32, "keybd_event"):
+            raise RuntimeError("Windows keyboard input is unavailable for this window action.")
+        user32.SetForegroundWindow(hwnd)
+        time.sleep(0.1)
+        if action == "fullscreen":
+            user32.keybd_event(0x7A, 0, 0, 0)
+            user32.keybd_event(0x7A, 0, 0x0002, 0)
+            return (False, f"Fullscreen shortcut was sent to '{title}', but VICE cannot independently verify fullscreen state.")
+        shortcut = (0x11, 0x54 if action == "new_tab" else 0x57)
+        for key in shortcut:
+            user32.keybd_event(key, 0, 0, 0)
+        for key in reversed(shortcut):
+            user32.keybd_event(key, 0, 0x0002, 0)
+        return (False, f"Browser {action.replace('_', ' ')} shortcut was sent to '{title}', but VICE cannot independently verify the tab count.")
+
+    if action == "terminate":
+        if not expected_pid:
+            raise PermissionError("Process termination requires an approved exact PID.")
+        try:
+            import psutil
+            process = psutil.Process(int(expected_pid))
+            live_path = str(process.exe() or "")
+            if expected_process_path:
+                if not live_path or ntpath.normcase(ntpath.normpath(live_path)) != ntpath.normcase(ntpath.normpath(str(expected_process_path))):
+                    raise PermissionError("The approved process path no longer matches. No process was terminated.")
+            elif expected_app_user_model_id:
+                if _process_application_user_model_id(int(expected_pid)).casefold() != str(expected_app_user_model_id).casefold():
+                    raise PermissionError("The approved packaged-app identity no longer matches.")
+            else:
+                raise PermissionError("Process termination requires a verified executable path or AUMID.")
+            process.terminate()
+            process.wait(timeout=max(0.5, min(float(verification_timeout), 10.0)))
+            if process.is_running():
+                raise RuntimeError("Windows accepted termination, but the approved process is still running.")
+            return f"Process termination verified for '{title}' (PID {expected_pid})."
+        except psutil.TimeoutExpired as exc:
+            raise RuntimeError("The approved process did not exit before the verification deadline.") from exc
+
     if action == "close":
         # WM_CLOSE asks the target application to close normally. It allows
         # unsaved-document prompts and never terminates the owning process.
@@ -640,9 +683,9 @@ def window_action(
     action, title, verification_timeout=2.0, expected_hwnd=None, expected_pid=None,
     expected_process_path=None, expected_app_user_model_id=None,
 ):
-    allowed = {"minimize", "maximize", "restore", "activate", "close"}
+    allowed = {"minimize", "maximize", "restore", "activate", "close", "new_tab", "close_tab", "fullscreen", "terminate"}
     if action not in allowed:
-        raise ValueError("Only close, minimize, maximize, restore and activate are supported.")
+        raise ValueError("Unsupported application/window action.")
     if not isinstance(title, str) or not title.strip():
         raise ValueError("An exact non-empty window title is required.")
     if sys.platform == "win32":
