@@ -139,6 +139,46 @@ class ApplicationLaunchPostconditionTests(unittest.TestCase):
             expires_at=0,
         )
 
+    def test_existing_matching_application_window_is_activated_without_duplicate_launch(self):
+        proposal = self.proposal("Google Chrome")
+        existing = {
+            "title": "Google Chrome", "pid": 1234, "hwnd": 5678,
+            "process_path": r"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+            "app_user_model_id": "",
+        }
+        with patch("vice.system_controls.list_visible_windows", return_value=[existing]), patch(
+            "vice.system_controls._application_executable_match", return_value=True
+        ), patch("vice.system_controls.window_action", return_value="Window action 'activate' verified") as activate, patch(
+            "vice.agent.launch_application"
+        ) as launch, patch("vice.database.log_event") as log_event:
+            result = execute_approved(proposal)
+        self.assertTrue(result.verified)
+        self.assertIn("already open", str(result).lower())
+        self.assertIn("activated", str(result).lower())
+        launch.assert_not_called()
+        activate.assert_called_once_with(
+            "activate", "Google Chrome", expected_hwnd=5678, expected_pid=1234,
+            expected_process_path=existing["process_path"], expected_app_user_model_id=None,
+        )
+        log_event.assert_called_once_with("launch-test", "executed", result)
+
+    def test_multiple_existing_windows_are_not_followed_by_another_launch(self):
+        proposal = self.proposal("Google Chrome")
+        windows = [
+            {"title": "Chrome - Profile 1", "pid": 1234, "hwnd": 5678},
+            {"title": "Chrome - Profile 2", "pid": 1235, "hwnd": 5679},
+        ]
+        with patch("vice.system_controls.list_visible_windows", return_value=windows), patch(
+            "vice.system_controls._application_executable_match", return_value=True
+        ), patch("vice.agent.launch_application") as launch, patch(
+            "vice.database.log_event"
+        ) as log_event:
+            result = execute_approved(proposal)
+        self.assertFalse(result.verified)
+        self.assertIn("more than one existing window", str(result).lower())
+        launch.assert_not_called()
+        log_event.assert_called_once_with("launch-test", "unverified", result)
+
     def test_new_matching_window_is_stronger_than_launcher_process_status(self):
         proposal = self.proposal("Notepad")
         window = {"title": "Untitled - Notepad", "pid": 1234, "hwnd": 5678}
