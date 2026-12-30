@@ -26,6 +26,20 @@ class ApplicationManagerTests(unittest.TestCase):
         self.assertEqual(proposal.operation, "open_application")
         self.assertEqual(proposal.target, "Example Editor")
         self.assertEqual(proposal.parameters, (r"C:\\Program Files\\Example\\editor.exe",))
+        self.assertEqual(proposal.identity, "stable-app-id|")
+
+
+    def test_application_identity_changes_the_approval_fingerprint(self):
+        with patch("vice.database.log_event"):
+            first = self.policy.propose_open(
+                "Example Editor", ["editor.exe"], application_id="app-one", launch_kind="executable"
+            )
+            second = self.policy.propose_open(
+                "Example Editor", ["editor.exe"], application_id="app-two", launch_kind="executable"
+            )
+        self.assertNotEqual(first.fingerprint, second.fingerprint)
+        self.assertEqual(first.identity, "app-one|executable")
+        self.assertEqual(second.identity, "app-two|executable")
 
     def test_ambiguous_launch_does_not_create_proposal(self):
         records = [
