@@ -204,3 +204,13 @@ We are at the audit/baseline stage. Do not begin broad rewrites until the comple
 
 ### Next exact step
 Check run `52783835899` and inspect failures if any. Once validation passes, continue auditing status propagation through the backend and voice response paths, then proceed to the next highest-priority incomplete application-discovery requirement. Physical Windows acceptance remains required and cannot be replaced by CI.
+
+
+### Validation correction — legacy lifecycle assertions
+- Follow-up commit: `db8c607b61d7ed9e60512a75bd1a5aadeb73b1fc`.
+- First full validation of the lifecycle batch: run `52783835899` (#1879) — **failed** with 3 failures, 2,363 tests run, 19 skipped. Compile, browser-extension validation, AST audit, and Sherpa acoustic smoke passed.
+- Failure analysis: the three failures were stale assertions in `test_ui_surfaces_canonical_lifecycle_states` expecting legacy alias strings `NOT_SUPPORTED`, `UNVERIFIED`, and `VERIFIED_SUCCESS`. The production UI had correctly switched to canonical enum values; the older test still asserted the old labels.
+- Change: updated that test to assert the seven canonical status values. No production code was changed in this correction.
+- Reason: tests must verify the enum's real serialized values, not compatibility alias names.
+- Validation after correction: new run triggered by commit `db8c607b61d7ed9e60512a75bd1a5aadeb73b1fc`; result pending. Do not mark F1 complete until this run passes.
+- Next step: inspect the follow-up run, fix any remaining failures, then continue the remaining resolver/catalog migration.
