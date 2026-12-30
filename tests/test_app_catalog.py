@@ -148,6 +148,64 @@ class CanonicalIdentityTests(unittest.TestCase):
         self.assertEqual(catalog.resolve_application("Microsoft Corporation", records).status, "not_found")
         self.assertEqual(catalog.resolve_application("Google LLC", records).status, "not_found")
 
+    def test_reserved_control_panel_alias_cannot_leak_to_other_apps(self):
+        records = [
+            {
+                "id": "a" * 64,
+                "name": "Windows PowerShell ISE 5.1 (x86)",
+                "aliases": ["control panel"],
+                "cmd": ["powershell_ise.exe"],
+            },
+            {
+                "id": "b" * 64,
+                "name": "NVIDIA Control Panel",
+                "aliases": ["control panel"],
+                "cmd": ["nvcplui.exe"],
+            },
+            {
+                "id": "c" * 64,
+                "name": "XAMPP Control Panel",
+                "aliases": ["control panel"],
+                "cmd": ["xampp-control.exe"],
+            },
+            {
+                "id": "d" * 64,
+                "name": "Control Panel",
+                "aliases": ["windows control panel"],
+                "cmd": ["control.exe"],
+            },
+        ]
+        inventory = catalog._inventory_records(records)
+        result = catalog.resolve_application("open control panel", inventory)
+        self.assertEqual(result.status, "matched")
+        self.assertEqual(result.application["name"], "Control Panel")
+        for item in inventory:
+            if item["name"] != "Control Panel":
+                self.assertNotIn("control panel", [catalog.normalize_name(x) for x in item["aliases"]])
+
+    def test_saved_reserved_alias_is_not_migrated_to_wrong_application(self):
+        record = {
+            "id": "a" * 64,
+            "name": "Windows PowerShell ISE 5.1 (x86)",
+            "aliases": [],
+            "cmd": ["powershell_ise.exe"],
+        }
+        migrated = catalog.apply_saved_aliases([record], saved={"a" * 64: ["control panel"]})
+        self.assertNotIn("control panel", [catalog.normalize_name(x) for x in migrated[0]["aliases"]])
+
+    def test_windows_system_control_panel_uses_system32_fallback(self):
+        with patch("vice.app_catalog.sys.platform", "win32"), \
+             patch("vice.app_catalog.shutil.which", return_value=None), \
+             patch("vice.app_catalog.Path.is_file", return_value=True), \
+             patch("vice.app_catalog._valid_executable", side_effect=lambda value: str(value)), \
+             patch.dict("os.environ", {"SystemRoot": r"C:\Windows"}):
+            records = catalog._discover_system_apps()
+        control_panel = next(item for item in records if item["name"] == "Control Panel")
+        self.assertEqual(
+            control_panel["launch_targets"][0]["cmd"],
+            [r"C:\Windows\System32\control.exe"],
+        )
+
     def test_legacy_voice_aliases_and_fuzzy_names_are_supported(self):
         records = [
             "Visual Studio Code", "Command Prompt", "WhatsApp",
