@@ -663,7 +663,7 @@ class VicePairingServer:
                 app_name = payload.get("app")
                 if operation != "open_app" or not isinstance(app_name, str) or not app_name.strip():
                     raise ValueError("Only allowlisted app launch proposals are supported.")
-                apps = discover_applications()
+                apps = owner.app_manager.discover()
                 resolution = owner.app_manager.resolve(app_name, apps)
                 if resolution.status != "matched" or not resolution.application:
                     if resolution.status == "ambiguous":
