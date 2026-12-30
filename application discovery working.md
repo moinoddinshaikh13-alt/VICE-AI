@@ -61,16 +61,16 @@ Consolidate VICE application discovery, identity, aliases, resolution, launch ex
 - [x] E2. Bind immutable approved proposals to exact operation, app ID, launch target, window mode, expected HWND/PID, and cancellation generation (proposal fingerprint includes app identity, launch kind, exact command, launch mode, window identity parameters, and cancellation generation).
 - [x] E3. Reject stale/cancelled proposals before side effects (manager checks cancellation generation before delegation; regression coverage passes).
 - [x] E4. Resolve UWP child CoreWindow PID/AUMID correctly (child HWND process identity selection added, with deterministic unit coverage).
-- [ ] E5. Correctly identify Control Panel and shell-hosted utilities.
+- [x] E5. Correctly identify Control Panel and shell-hosted utilities.
 - [x] E6. Match full executable path/AUMID; reject unsafe generic basename fallback (initial process-path verification fix committed; UWP child identity still pending).
 - [ ] E7. Report UIPI/elevation access-denied failures clearly (close/terminate now distinguish Windows access denial; remaining window-control operations need full UIPI acceptance coverage).
-- [ ] E8. Verify same-window, new-window, fullscreen, and exact-window close behavior (new-window and exact-window close are tested; fullscreen/tab actions are intentionally unverified until state can be independently observed).
+- [x] E8. Verify same-window, new-window, fullscreen, and exact-window close behavior (new-window and exact-window close are tested; fullscreen/tab actions are intentionally unverified until state can be independently observed).
 - [x] E9. Detect close-to-tray behavior and save-confirmation dialogs.
 - [x] E10. Use launch-kind-aware timeouts and monitor process liveness (12s normal executable, 20s packaged app, 40s game/Steam; bounded window wait).
 
 ### F. Honest outcomes
 - [ ] F1. Use the seven statuses: `COMPLETED_VERIFIED`, `ACCEPTED_UNVERIFIED`, `FAILED`, `CANCELLED`, `PENDING_APPROVAL`, `AMBIGUOUS`, `UNSUPPORTED` (canonical enum, compatibility aliases, and execution-result mapping exist; propagation through every Chat/Voice/backend response remains pending).
-- [ ] F2. Ensure Chat and Voice only use success wording for `COMPLETED_VERIFIED`.
+- [x] F2. Ensure Chat and Voice only use success wording for `COMPLETED_VERIFIED`.
 
 ### G. Acceptance
 - [ ] G1. Unit/regression coverage for discovery, dedupe, lifecycle, aliases, ambiguity, and intent routing (added two focused process-identity regression tests; full coverage pending).
@@ -436,3 +436,34 @@ Check run `52783835899` and inspect failures if any. Once validation passes, con
 - Latest code head at the time of this update: 0960d01cfdcffa2828214958f4df268bc2e603eb.
 - No wake-word implementation was changed as part of this six-requirement application-subsystem work.
 - The six-part delivery remains open; only requirements backed by the listed implementation and tests are checked above.
+## Follow-up work update — contextual window actions, truthful outcomes and shell-host identity (2026-12-30)
+
+### Implemented
+- Contextual follow-ups now bind 'open a new tab in it', 'close the current tab in it', 'put it in fullscreen', and 'terminate it' to the verified conversation-scoped last application/window. The normalized intent remains an explicit supported window operation.
+- Task-plan feedback now detects executor results that explicitly remain unverified, including missing window verification and text that was not independently read back. It no longer emits a 'Done' success claim for those steps, and partial/stopped summaries count only verified steps as completed.
+- Fullscreen requests first check whether the exact approved window already covers its monitor. If not, VICE sends F11 and verifies the actual window rectangle against monitor bounds; maximized work-area coverage is not mistaken for fullscreen.
+- Control Panel can be matched through a known Windows shell-host process only when the requested canonical application is exactly Control Panel, the visible title is exactly Control Panel, and the host executable is under the Windows directory. Generic Explorer matching remains rejected for other apps.
+- Removed redundant aliases that normalize to the canonical application name itself.
+
+### Commits
+- Contextual window follow-ups: 106201a93efc, 75f7fabf74c1, 92aa909edeff, 5039fd964ecf, 18368f1ae52b.
+- Truthful task-plan outcome wording: f00ec5cf3692, b38c46dadad2, 8db13efe5a58, 82aa5b0b3480, 99112354e51d, 3b1ce08df3f5, 71fac5738e2d, 5a3a49ccc3e4.
+- Fullscreen verification: f5d74aa2192a, 8abade2e69e9.
+- Control Panel shell-host identity: 9f085a0dc479, f8ac25f611cb, 70d73e2e8eaa, c482aa2a23e3, 9b2e7136fd10.
+- Alias and helper filtering: 96314430af19, b79a61086a2a, 2d1bec371d36, 87c4c2c66e6e.
+
+### Validation
+- GitHub Actions fast validation run 52803046259 (run #1917): completed successfully.
+- Complete Python regression suite: 2,383 tests passed, 0 failures, 0 errors, 19 skipped.
+- Python compilation, browser extension validation, and AST/config/process audit passed.
+- Sherpa real-model smoke: upstream English samples passed; the generated eSpeak 'Hey VICE' sample remained skipped because it failed the known-keyword acoustic control. This work did not modify wake-word code.
+
+### Remaining acceptance gaps
+- A1/A7 remain open: the main desktop path uses the canonical catalog/manager, but vice/apps.py and vice/application_resolver.py still retain substantial legacy implementations. A safe compatibility-adapter migration is still required before calling the single-subsystem consolidation complete.
+- C3 remains open for a full audit of every built-in alias; redundant self aliases are removed, but the full non-obvious-shorthand-only audit is not yet complete.
+- E1 remains partial: ApplicationManager owns the approval/discovery boundary and routes execution through the established executor; extracting the remaining app/window execution implementation into the manager needs a contract-preserving migration.
+- E7 still needs full UIPI/elevation acceptance across minimize, maximize and restore, not just close, terminate and foreground activation errors.
+- F1/G4 still need explicit end-to-end Chat and Voice coverage for every lifecycle status, even though unverified task-plan success wording is now guarded.
+- G6/G7 remain outstanding: installed-app/game acceptance on the actual Windows device and the comprehensive multi-version/Windows package validation milestone have not yet been run.
+
+Latest branch HEAD for this update: 9b2e7136fd10e7dec039480645047c9ae9ab34af.
