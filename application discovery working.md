@@ -825,3 +825,21 @@ Current branch HEAD at this update: 7249a5a51b670db810cb972bf7a9ccab1c1811a9.
 - Pending: validate resolver correction, inspect all test results, then trigger the comprehensive milestone workflow.
 - Stop point: resolver correction commit `418d3dcf79ea8765dbfd9e041928cd3f155e7233`.
 - Next: validate the full suite; correct any remaining compatibility issue before comprehensive cross-platform/package validation.
+
+
+## Focused resolver and permission validation passed; comprehensive matrix started (2026-12-31)
+
+- Focused workflow run #1982 on source commit `418d3dcf79ea8765dbfd9e041928cd3f155e7233`: **success**.
+- Full Python regression suite: **2,399 tests, 19 skipped, 0 failures**.
+- Confirmed in the job log:
+  - Real agent Emergency Stop launch-side-effect gate: passed.
+  - Native Win32 close/UIPI denial: passed.
+  - Native Win32 activation/foreground denial: passed.
+  - Process termination access-denied/no-forceful-fallback: passed.
+  - Resolver tests for Google Chrome default alias, OMEN ASR spacing/token order and existing application-discovery Calculator alias behavior: passed.
+- Sherpa real-model acoustic smoke: passed. The synthetic eSpeak Hey VICE test is skipped when its known-keyword control does not validate synthetic audio; upstream English-sample/model-stream validation passed.
+- Comprehensive validation milestone commit: `60dd6ed69d920b79ae91cfc25246875e3e9fb8db`, adding `validation-milestones/2026-12-31-application-control-resolver-final-validation.md`. This triggered the full `VICE validation` matrix.
+- Completed: focused test suite and all newly added tests passed; canonical resolver adapter compatibility regressions corrected and revalidated.
+- Pending: comprehensive Linux/Windows Python matrix, Windows security acceptance, dependency audits/SBOM, Android companion build, Windows clean-install/package smoke; physical target-PC acceptance.
+- Stop point: milestone commit `60dd6ed69d920b79ae91cfc25246875e3e9fb8db`.
+- Next: monitor every comprehensive workflow job, fix any failure, and update this log with the final verified matrix results.
