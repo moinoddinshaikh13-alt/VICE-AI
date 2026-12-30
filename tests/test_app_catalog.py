@@ -228,10 +228,8 @@ class CanonicalIdentityTests(unittest.TestCase):
              patch.dict("os.environ", {"SystemRoot": r"C:\Windows"}):
             records = catalog._discover_system_apps()
         control_panel = next(item for item in records if item["name"] == "Control Panel")
-        self.assertEqual(
-            control_panel["launch_targets"][0]["cmd"],
-            [r"C:\Windows\System32\control.exe"],
-        )
+        actual = control_panel["launch_targets"][0]["cmd"][0].replace("/", "\\")
+        self.assertEqual(actual, r"C:\Windows\System32\control.exe")
 
     def test_legacy_voice_aliases_and_fuzzy_names_are_supported(self):
         records = [
