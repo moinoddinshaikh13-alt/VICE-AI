@@ -8501,7 +8501,6 @@ class ViceMainWindow(QMainWindow):
             self._show_task_plan_approvals(str(action_note).split(":", 1)[1], chat_obj, "chat")
 
     def _handle_request_worker_failure(self, chat_obj: Dict, surface: str, generation: int, error: str, *, outcome=None):
-        self._apply_request_outcome_status(outcome)
         if generation == self._request_generation:
             self._set_generation_controls(False)
             self._active_generation_cancel = None
@@ -8512,6 +8511,7 @@ class ViceMainWindow(QMainWindow):
                 chat_obj, surface, "This request was cancelled by Emergency Stop. No action was taken."
             )
             return
+        self._apply_request_outcome_status(outcome)
         from vice.action_feedback import safe_user_error
         user_error = safe_user_error(error)
         if surface == "voice":
