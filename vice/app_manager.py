@@ -116,8 +116,13 @@ class ApplicationManager:
         )
         if not command or not command[0]:
             return None
+        targets = application.get("launch_targets") or ()
+        launch_kind = str(targets[0].get("kind") or "") if targets and isinstance(targets[0], dict) else ""
         return self.policy.propose_open(
-            str(application.get("name") or query or "Application").strip(), command
+            str(application.get("name") or query or "Application").strip(),
+            command,
+            application_id=str(application.get("id") or ""),
+            launch_kind=launch_kind,
         )
 
     def propose_window_action(self, action: str, query: str, window_identity=None):
