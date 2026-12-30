@@ -60,6 +60,7 @@ class ApplicationManagerTests(unittest.TestCase):
     def test_manager_rejects_non_application_operations(self):
         class Proposal:
             operation = "copy_file"
+            generation = 0
         with self.assertRaisesRegex(PermissionError, "only executes"):
             self.manager.execute_approved(Proposal())
 
