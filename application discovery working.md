@@ -214,3 +214,37 @@ Check run `52783835899` and inspect failures if any. Once validation passes, con
 - Reason: tests must verify the enum's real serialized values, not compatibility alias names.
 - Validation after correction: new run triggered by commit `db8c607b61d7ed9e60512a75bd1a5aadeb73b1fc`; result pending. Do not mark F1 complete until this run passes.
 - Next step: inspect the follow-up run, fix any remaining failures, then continue the remaining resolver/catalog migration.
+
+
+## Current work update — canonical game-discovery consolidation (2026-12-30)
+
+### Validation of previous batch
+- Follow-up lifecycle run `52784207999` (#1880), commit `db8c607b61d7ed9e60512a75bd1a5aadeb73b1fc`: **passed**. The seven-state status test now checks canonical enum values. (Fast Python safety/action contracts and Sherpa real-model smoke both completed successfully.)
+
+### Changes in this batch
+1. `vice/supplied_ui/vice_backend.py`
+   - Removed the legacy `vice.apps` installed-game discovery fallback from the desktop backend.
+   - Installed games now come from `discover_canonical_apps()`, filtered by the canonical `is_game` flag and passed into the existing saved/custom game merge.
+   - Removed the extra `get_discovered_game_names()` fallback from application categorization; the canonical catalogue's `is_game` field is authoritative.
+   - Removed unused imports of the legacy app/game discovery functions.
+   - This avoids two independent installed-game inventories disagreeing about identities, aliases, launch targets, and duplicate entries.
+
+2. `tests/test_supplied_ui_game_library.py`
+   - Updated packaged-game and saved-game merge tests to supply canonical catalogue records.
+   - Existing multi-argument packaged launch targets and saved custom game behavior remain covered.
+
+### Commits
+- `b01ad2a945fb50fa68105b03c117ecdf4531b819` — canonical game discovery in backend.
+- `9676bc413eaaf7b6e1fcada59fdbf1418e15dcfa` — canonical discovery regression fixtures.
+
+### Validation
+- Run #1880 passed on the lifecycle batch before this change.
+- Validation for the canonical game-discovery batch is pending; the push for `9676bc413eaaf7b6e1fcada59fdbf1418e15dcfa` triggers the next fast CI run.
+- Do not mark application discovery consolidation complete until that run passes.
+
+### Remaining
+- [ ] Validate this canonical game-discovery change.
+- [ ] Migrate the remaining legacy application resolver call paths without dropping compatibility behavior (scores, matched-on metadata, stable identity tokens, and pending choice semantics).
+- [ ] Audit all remaining `vice.apps` discovery callers and remove only paths proven redundant.
+- [ ] Continue seven-state outcome propagation audit through backend, chat and voice response paths.
+- [ ] Complete Windows physical acceptance for launch, alias, window, cancellation, and wake-word behavior.
