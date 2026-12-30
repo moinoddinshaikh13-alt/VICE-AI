@@ -18,8 +18,6 @@ from vice.config import load_config, save_config_updates
 from vice import database
 from vice.ai import OllamaClient
 from vice.apps import discover_installed_games, get_application_metadata, get_discovered_game_names
-resolve_game_application = resolve_catalog_application
-resolve_application = resolve_catalog_application
 from vice.app_catalog import (
     add_application_alias as add_catalog_alias,
     discover_applications as discover_canonical_apps,
@@ -30,6 +28,10 @@ from vice.app_catalog import (
     resolve_application_choice as resolve_catalog_choice,
     resolve_application_identity as resolve_catalog_identity,
 )
+
+resolve_game_application = resolve_catalog_application
+resolve_application = resolve_catalog_application
+
 
 def discover_application_records(refresh=False):
     """Compatibility name routed to the independent canonical catalogue."""
