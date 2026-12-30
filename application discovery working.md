@@ -275,3 +275,18 @@ Check run `52783835899` and inspect failures if any. Once validation passes, con
 - [ ] Continue auditing legacy resolver and discovery call sites.
 - [ ] Complete the outcome propagation audit for chat and voice response paths.
 - [ ] Complete Windows physical acceptance.
+
+
+### Compatibility correction after run #1884
+- Run #1884 on the earlier search batch failed: 2,365 tests ran, 9 errors, 19 skipped. All nine errors were test/integration patch targets missing after removing legacy discovery imports; no assertion failures were reported.
+- Root cause: removing old import names from `vice_backend` broke integrations that patch those public adapter symbols, and the game classification compatibility test expected the legacy metadata hook for records without an `is_game` field.
+- Corrective changes:
+  - Restored the legacy import symbols as compatibility hooks.
+  - Kept canonical records authoritative: explicit `is_game` values are never overridden.
+  - Consulted the old game-name metadata only for injected/third-party records that entirely lack the `is_game` field.
+  - Updated gaming-mode tests to patch canonical game records instead of the removed scanner behavior.
+- Commits:
+  - `f3bc2f374c31b076573622a737367acce3c6ab37` — restore adapter compatibility and preserve canonical authority.
+  - `681029ce36c0a13b3a7a9ec6961c74cc2ec7f07f` — update gaming-mode fixtures.
+  - `23a2dbeb03108c13732c3152450256dc502e8b08` — retain the existing legacy metadata test hook.
+- Validation: pending on the newest branch head. Run #1884's failure is not considered resolved until the next full regression suite passes.
