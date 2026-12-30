@@ -1123,7 +1123,11 @@ class WindowsActionBroker:
             proposal = (
                 self._active_app_manager().propose_launch_record(application, matched_name, launch_mode=launch_mode)
                 if self._active_app_manager() is not None
-                else self._policy.propose_open(matched_name, command, launch_mode=launch_mode)
+                else (
+                    self._policy.propose_open(matched_name, command, launch_mode=launch_mode)
+                    if launch_mode != "default"
+                    else self._policy.propose_open(matched_name, command)
+                )
             )
             if not approved:
                 self._policy.reject(proposal.action_id)
