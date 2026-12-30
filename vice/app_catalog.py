@@ -46,6 +46,8 @@ _BAD_EXE = re.compile(
 # Aliases are authored against canonical display names, not discovered metadata.
 BUILTIN_ALIASES = {
     "visual studio code": ("vs code", "vscode", "code", "this code", "code editor"),
+    "ea sports fc 26": ("fc", "fc26", "fc 26", "ea fc", "ea fc 26", "ea sports fc", "ea sports fc26"),
+    "valorant": ("valo", "valorant game"),
     "google chrome": ("chrome", "google browser", "chrome browser"),
     "calculator": ("calc", "windows calculator"),
     "command prompt": ("cmd", "terminal command prompt"),
@@ -846,6 +848,17 @@ def _merge_candidates(candidates: list[dict]) -> list[dict]:
         primary = sorted(names, key=lambda value: (-len(value), value.casefold()))[0]
         aliases = set(source_aliases)
         aliases.update(BUILTIN_ALIASES.get(normalize_name(primary), ()))
+        # Add a conservative executable-stem alias for every discovered app.
+        # This extends alias coverage to the user's full installed inventory
+        # without maintaining a hand-written list of every vendor application.
+        for target in targets.values():
+            command = target.get("cmd")
+            if not isinstance(command, (list, tuple)) or not command:
+                continue
+            executable = ntpath.basename(str(command[0]))
+            stem = ntpath.splitext(executable)[0]
+            if stem and normalize_name(stem) != normalize_name(primary):
+                aliases.add(stem)
         for label in names:
             if label.casefold() != primary.casefold():
                 aliases.add(label)
