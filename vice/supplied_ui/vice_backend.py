@@ -19,6 +19,7 @@ from vice import database
 from vice.ai import OllamaClient
 from vice.apps import discover_installed_games, get_application_metadata, get_discovered_game_names
 from vice.application_resolver import resolve_application as resolve_game_application
+resolve_application = resolve_game_application
 from vice.app_catalog import (
     add_application_alias as add_catalog_alias,
     discover_applications as discover_canonical_apps,
@@ -684,6 +685,11 @@ class WindowsActionBroker:
         self._task_step_destinations = {}
         self._cancel_event = self._coordinator.snapshot().event
 
+    def _active_app_manager(self):
+        """Return the manager only when it shares this broker's current policy instance."""
+        manager = getattr(self, "_app_manager", None)
+        return manager if manager is not None and manager.policy is getattr(self, "_policy", None) else None
+
     def _ensure_task_step_state(self):
         """Lazily initialize per-instance plan metadata for restored/test brokers."""
         for name in ("_task_step_kinds", "_task_step_actions", "_task_step_destinations"):
@@ -833,7 +839,7 @@ class WindowsActionBroker:
                 # Capture the live process/package identity for future window
                 # actions. HWND/PID/title alone can be recycled by Windows.
                 try:
-                    live_windows = self._app_manager.visible_windows() if getattr(self, "_app_manager", None) is not None else __import__("vice.system_controls", fromlist=["list_visible_windows"]).list_visible_windows()
+                    live_windows = self._active_app_manager().visible_windows() if self._active_app_manager() is not None else __import__("vice.system_controls", fromlist=["list_visible_windows"]).list_visible_windows()
                     live = next((
                         item for item in live_windows
                         if int(item.get("hwnd", -1)) == new_app["hwnd"]
@@ -1024,11 +1030,9 @@ class WindowsActionBroker:
 
     def discover_apps(self, refresh=False):
         """Return canonical application records, with legacy game labels retained."""
-        manager = getattr(self, "_app_manager", None)
-        records = (
-            manager.discover(refresh=bool(refresh))
-            if manager is not None else discover_application_records(refresh=bool(refresh))
-        )
+        # Keep the public compatibility hook injectable for tests and legacy UI
+        # adapters; its implementation is itself routed to the canonical catalog.
+        records = discover_application_records(refresh=bool(refresh))
         game_names = get_discovered_game_names()
         for record in records:
             is_game = bool(record.get("is_game")) or str(record.get("name") or "").casefold() in game_names
@@ -1047,7 +1051,7 @@ class WindowsActionBroker:
                 return False, "That name matches multiple installed targets: " + ", ".join(resolution.candidate_labels)
             return False, "I couldn't find one unique installed application or game for that alias."
         try:
-            (self._app_manager.add_alias(resolution.application, alias, records) if getattr(self, "_app_manager", None) is not None else add_catalog_alias(resolution.application, alias, records))
+            (self._active_app_manager().add_alias(resolution.application, alias, records) if getattr(self, "_app_manager", None) is not None else add_catalog_alias(resolution.application, alias, records))
         except (ValueError, OSError) as exc:
             return False, str(exc)
         return True, f"Saved '{str(alias).strip()}' as another name for {resolution.application.get('name')}."
@@ -1058,7 +1062,7 @@ class WindowsActionBroker:
             resolve_catalog_identity(candidate_identity, records)
             if candidate_identity else resolve_catalog_application(name_or_id, records)
         )
-        return (self._app_manager.get_aliases(resolution.application) if getattr(self, "_app_manager", None) is not None else get_catalog_aliases(resolution.application)) if resolution.status == "matched" and resolution.application else ()
+        return (self._active_app_manager().get_aliases(resolution.application) if getattr(self, "_app_manager", None) is not None else get_catalog_aliases(resolution.application)) if resolution.status == "matched" and resolution.application else ()
 
     def remove_application_alias(self, name_or_id, alias, *, game=False, candidate_identity=""):
         records = [item for item in self.discover_apps() if item.get("is_game")] if game else self.discover_apps()
@@ -1069,7 +1073,7 @@ class WindowsActionBroker:
         if resolution.status != "matched" or not resolution.application:
             return False, "I couldn't find one unique installed application or game for that alias."
         try:
-            removed = self._app_manager.remove_alias(resolution.application, alias) if getattr(self, "_app_manager", None) is not None else remove_catalog_alias(resolution.application, alias)
+            removed = self._active_app_manager().remove_alias(resolution.application, alias) if getattr(self, "_app_manager", None) is not None else remove_catalog_alias(resolution.application, alias)
         except (ValueError, OSError) as exc:
             return False, str(exc)
         if removed:
@@ -1084,7 +1088,7 @@ class WindowsActionBroker:
             return False, build_action_failure("emergency_stop")
         try:
             records = self.discover_apps(refresh=False)
-            resolution = (self._app_manager.resolve_identity(candidate_identity, records) if candidate_identity else self._app_manager.resolve(name_or_id, records)) if getattr(self, "_app_manager", None) is not None else (resolve_catalog_identity(candidate_identity, records) if candidate_identity else resolve_catalog_application(name_or_id, records))
+            resolution = (self._active_app_manager().resolve_identity(candidate_identity, records) if candidate_identity else self._active_app_manager().resolve(name_or_id, records)) if getattr(self, "_app_manager", None) is not None else (resolve_catalog_identity(candidate_identity, records) if candidate_identity else resolve_catalog_application(name_or_id, records))
             if candidate_identity and resolution.status == "matched" and resolution.application:
                 if normalize_catalog_name(resolution.application.get("name")) != normalize_catalog_name(name_or_id):
                     return False, build_action_failure(
@@ -1105,7 +1109,7 @@ class WindowsActionBroker:
             command = list(application.get("cmd") or ())
             if not command:
                 return False, build_action_failure("target_not_found", detail="The canonical application has no verified launch target.")
-            proposal = self._app_manager.propose_launch_record(application, matched_name) if getattr(self, "_app_manager", None) is not None else self._policy.propose_open(matched_name, command)
+            proposal = self._active_app_manager().propose_launch_record(application, matched_name) if getattr(self, "_app_manager", None) is not None else self._policy.propose_open(matched_name, command)
             if not approved:
                 self._policy.reject(proposal.action_id)
                 return False, build_action_failure(
@@ -1114,7 +1118,7 @@ class WindowsActionBroker:
                 )
             consumed = self._policy.approve(proposal.action_id, proposal.fingerprint)
             cancel_token = self._execution_token(consumed)
-            execution = self._app_manager.execute_approved(consumed, cancel_token) if getattr(self, "_app_manager", None) is not None else execute_approved(consumed, cancel_event=cancel_token)
+            execution = self._active_app_manager().execute_approved(consumed, cancel_token) if getattr(self, "_app_manager", None) is not None else execute_approved(consumed, cancel_event=cancel_token)
             if not isinstance(execution, ActionExecutionResult):
                 return False, build_action_failure(
                     "verification_failed",
@@ -1329,7 +1333,7 @@ class WindowsActionBroker:
                                 break
                     try:
                         proposal = (
-                            self._app_manager.propose_window_action(
+                            self._active_app_manager().propose_window_action(
                                 destination, target, window_identity=recent_identity,
                             ) if getattr(self, "_app_manager", None) is not None
                             else self._policy.propose_window_action(
@@ -1451,7 +1455,7 @@ class WindowsActionBroker:
 
             combined_cancel = _CombinedCancelEvent()
             try:
-                if approved.operation in {"open_application", "window_action"} and getattr(self, "_app_manager", None) is not None:
+                if getattr(approved, "operation", "") in {"open_application", "window_action"} and getattr(self, "_app_manager", None) is not None:
                     result = self._app_manager.execute_approved(approved, combined_cancel)
                 else:
                     result = execute_approved(approved, cancel_event=combined_cancel)
@@ -3197,7 +3201,7 @@ class WindowsActionBroker:
     def discover_games(self):
         """Return installed games from the canonical catalog plus saved custom entries."""
         saved = load_config().get("vice_ui_games", []) or []
-        if getattr(self, "_app_manager", None) is None:
+        if self._active_app_manager() is None:
             try:
                 discovered = discover_installed_games()
             except Exception:
