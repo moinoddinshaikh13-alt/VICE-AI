@@ -140,12 +140,18 @@ def discover_application_records(refresh=False, progress_callback=None):
         metadata = {key: dict(value) for key, value in _APP_METADATA_CACHE.items()}
         metadata_conflicts = set(_APP_METADATA_CONFLICTS)
         game_names = set(_APP_DISCOVERED_GAME_NAMES)
-    if candidates:
-        from vice.application_resolver import build_application_records, merge_application_records
-        legacy_records = build_application_records(discovered, metadata, game_names)
-        records = merge_application_records(candidates, legacy_records)
-    else:
-        records = [dict(item) for item in discovered if isinstance(item, dict)]
+    from vice.app_catalog import _inventory_records
+    from vice.supplied_ui.application_library import merge_application_entries
+    legacy_records = _inventory_records(discovered)
+    for record in legacy_records:
+        key = str(record.get("name") or "").casefold()
+        if key not in metadata_conflicts:
+            for field, value in metadata.get(key, {}).items():
+                if record.get(field) in (None, "") and value not in (None, ""):
+                    record[field] = value
+        if key in game_names:
+            record["is_game"] = True
+    records = merge_application_entries(legacy_records + candidates)
     for record in records:
         key = str(record.get("name") or "").casefold()
         if key not in metadata_conflicts:
