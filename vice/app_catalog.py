@@ -431,7 +431,7 @@ def _discover_app_paths() -> list[dict]:
     except ImportError:
         return []
     rows = []
-    root_path = r"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths"
+    root_path = r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths"
     views = (
         getattr(winreg, "KEY_WOW64_64KEY", 0),
         getattr(winreg, "KEY_WOW64_32KEY", 0),
