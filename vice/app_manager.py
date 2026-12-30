@@ -37,7 +37,7 @@ def launch_application(command):
             first.endswith(".lnk")
             or first.startswith("ms-settings:")
             or first.startswith("shell:")
-            or re.fullmatch(r"steam://rungameid/\\d+", first)
+            or re.fullmatch(r"steam://rungameid/\d+", first)
         ):
             os.startfile(values[0])
             return None
