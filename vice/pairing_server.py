@@ -19,7 +19,7 @@ from . import database
 from .pairing import PairingManager, new_device_credentials, token_hash, verify_signature
 from .policy import PolicyBroker
 from .tls import ensure_certificate, rotate_certificate
-from .apps import discover_applications
+from .app_catalog import discover_applications, resolve_application
 from .agent import execute_approved
 from .system_intelligence import system_report, storage_report
 from .step_up_auth import normalize_step_up_public_key, step_up_message, verify_step_up_signature
@@ -359,7 +359,9 @@ class VicePairingServer:
                     if not device:
                         return
                     apps = discover_applications()
-                    self._send(200, {"apps":sorted(apps.keys())})
+                    self._send(200, {"apps":sorted(
+                        str(item.get("name")) for item in apps if item.get("name")
+                    )})
                     return
                 if self.path in {"/v1/system", "/v1/storage"}:
                     device = self._authenticate()
@@ -661,16 +663,26 @@ class VicePairingServer:
                 if operation != "open_app" or not isinstance(app_name, str) or not app_name.strip():
                     raise ValueError("Only allowlisted app launch proposals are supported.")
                 apps = discover_applications()
-                key = app_name.strip().lower()
-                if key not in apps:
+                resolution = resolve_application(app_name, apps)
+                if resolution.status != "matched" or not resolution.application:
+                    if resolution.status == "ambiguous":
+                        raise ValueError(
+                            "App name matches multiple installed applications: "
+                            + ", ".join(resolution.candidate_labels)
+                        )
                     raise ValueError("App is not in the current Windows allowlist. Refresh the app list.")
+                application = resolution.application
+                key = str(application.get("name") or app_name).strip()
+                command = list(application.get("cmd") or ())
+                if not command:
+                    raise ValueError("The selected app has no verified launch target.")
                 with owner._device_action_lock(device["device_id"]):
                     current_device = database.get_paired_device(device["device_id"])
                     if not current_device or current_device["revoked_at"]:
                         raise PermissionError("This paired phone has been revoked.")
                     if not current_device.get("step_up_public_key"):
                         raise PermissionError("Re-pair this phone with biometric step-up authentication enabled.")
-                    proposal = owner.broker.propose_open(key, apps[key])
+                    proposal = owner.broker.propose_open(key, command)
                     challenge = secrets.token_urlsafe(32)
                     with owner.action_lock:
                         now = time.monotonic()
