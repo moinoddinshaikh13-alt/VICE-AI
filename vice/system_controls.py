@@ -177,6 +177,25 @@ def _process_application_user_model_id(process_id):
         return None
 
 
+def _choose_child_process_identity(parent_pid, parent_path, parent_aumid, child_identities):
+    """Prefer one unique packaged child process while preserving the top-level HWND."""
+    unique = {}
+    for item in child_identities or ():
+        try:
+            pid = int(item[0])
+        except (TypeError, ValueError, IndexError):
+            continue
+        if pid and pid != int(parent_pid):
+            unique[pid] = (pid, item[1], item[2])
+    children = list(unique.values())
+    packaged = [item for item in children if item[2]]
+    if len(packaged) == 1:
+        return packaged[0]
+    if not parent_aumid and len(children) == 1:
+        return children[0]
+    return int(parent_pid), parent_path, parent_aumid
+
+
 def _native_window_identity(hwnd, user32):
     """Return live title, HWND/PID and best-effort executable identity for a top-level window."""
     import ctypes
@@ -227,11 +246,9 @@ def _native_window_identity(hwnd, user32):
         user32.EnumChildWindows(hwnd, collect_child, 0)
     except Exception:
         pass
-    packaged_children = [item for item in child_identities if item[2]]
-    if len(packaged_children) == 1:
-        parent_pid, image_path, app_user_model_id = packaged_children[0]
-    elif not app_user_model_id and len(child_identities) == 1:
-        parent_pid, image_path, app_user_model_id = child_identities[0]
+    parent_pid, image_path, app_user_model_id = _choose_child_process_identity(
+        parent_pid, image_path, app_user_model_id, child_identities,
+    )
 
     return {
         "title": str(buffer.value), "hwnd": int(hwnd), "pid": int(parent_pid),
