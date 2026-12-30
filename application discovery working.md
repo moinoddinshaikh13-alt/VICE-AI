@@ -115,7 +115,7 @@ Consolidate VICE application discovery, identity, aliases, resolution, launch ex
 ## Commit log
 
 ### ApplicationManager execution ownership, alias lifecycle, and seven-state outcomes
-- Commits in this batch include `e848cf71`, `5487d1f0`, `ac175f56`, `85f6e37b`, `225cc772`, `c150bbe5`, `ba0ace60`, `c1362da3`, `83c15c7a`, `a3052d23`, and `c10a6622`.
+- Latest code commit in this batch: `c10a6622333960864015a78d32483af41c34b3df` (preceding work is recorded in the branch's Git history).
 - Changes: moved process launch, process verification, and Explorer-folder postcondition checks into ApplicationManager; `apps.py` retains compatibility wrappers; agent and desktop/companion execution now route through the manager. App approvals now fingerprint canonical app ID, launch kind, exact command, and cancellation generation. Added bounded launch-kind-specific verification timeouts. Added orphaned alias inventory with `installed: false`. Task-plan launches now bind the validated search URL into the approved command and canonical identity. Replaced the five-state outcome enum with the seven required lifecycle states while retaining legacy aliases. Added Steam/EA/Epic/Xbox provider and alias lifecycle regression tests.
 - Validation run: GitHub Actions `52776549152` (run #1846).
 - Results: 2,356 tests passed, 0 failures, 0 errors, 19 skipped. Compile, browser extension validation, AST audit, and Sherpa real-model smoke passed.
