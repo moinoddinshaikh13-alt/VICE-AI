@@ -52,6 +52,7 @@ class NativeWindowPermissionBoundaryTests(unittest.TestCase):
             "IsWindowVisible": Mock(return_value=True),
             "GetWindowTextLengthW": Mock(return_value=6),
             "GetWindowTextW": Mock(side_effect=lambda _hwnd, buffer, _size: setattr(buffer, "value", "Editor")),
+            "ShowWindow": Mock(return_value=True),
         }
         defaults.update(user32_overrides)
         user32 = SimpleNamespace(**defaults)
