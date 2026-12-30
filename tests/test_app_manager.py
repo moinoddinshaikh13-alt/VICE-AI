@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from vice.app_manager import ApplicationManager
+from vice.app_manager import ApplicationManager, launch_verification_timeout
 from vice.cancellation import EmergencyStopCoordinator
 from vice.policy import PolicyBroker
 
@@ -60,6 +60,18 @@ class ApplicationManagerTests(unittest.TestCase):
                 "command": ["steam://rungameid/12345"],
             })
         self.assertEqual(proposal.parameters, ("steam://rungameid/12345",))
+
+    def test_launch_verification_timeout_is_kind_aware_and_bounded(self):
+        self.assertEqual(launch_verification_timeout(type("P", (), {
+            "parameters": ("steam://rungameid/12345",), "identity": "game-id|game_steam_uri",
+        })()), 40.0)
+        self.assertEqual(launch_verification_timeout(type("P", (), {
+            "parameters": ("explorer.exe", r"shell:AppsFolder\\Vendor.App!App"),
+            "identity": "app-id|aumid",
+        })()), 20.0)
+        self.assertEqual(launch_verification_timeout(type("P", (), {
+            "parameters": ("editor.exe",), "identity": "app-id|executable",
+        })()), 12.0)
 
     def test_stale_generation_is_rejected_before_executor(self):
         with patch("vice.database.log_event"):
