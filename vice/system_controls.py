@@ -559,8 +559,11 @@ def _native_window_action(
             raise PermissionError("Tab actions are supported only for a verified browser window.")
         if not hasattr(user32, "keybd_event"):
             raise RuntimeError("Windows keyboard input is unavailable for this window action.")
-        user32.SetForegroundWindow(hwnd)
+        if not user32.SetForegroundWindow(hwnd) and user32.GetForegroundWindow() != hwnd:
+            raise PermissionError("Windows would not foreground the exact approved browser/window; no shortcut was sent.")
         time.sleep(0.1)
+        if user32.GetForegroundWindow() != hwnd:
+            raise PermissionError("The foreground window changed before the approved shortcut; no keystrokes were sent.")
         if action == "fullscreen":
             user32.keybd_event(0x7A, 0, 0, 0)
             user32.keybd_event(0x7A, 0, 0x0002, 0)
