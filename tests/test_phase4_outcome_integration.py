@@ -207,5 +207,33 @@ class PhaseFourOutcomeIntegrationTests(unittest.TestCase):
                         window._add_bubble.assert_called_once()
 
 
+    def test_stale_worker_failure_does_not_overwrite_current_request_status(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from vice.supplied_ui.main_window import ViceMainWindow
+
+        apply_status = Mock()
+        record_result = Mock()
+        window = SimpleNamespace(
+            _request_generation=8,
+            _apply_request_outcome_status=apply_status,
+            _record_request_action_result=record_result,
+        )
+        stale_outcome = SimpleNamespace(
+            kind="error", action_status=ActionOutcomeStatus.FAILED
+        )
+
+        ViceMainWindow._handle_request_worker_failure(
+            window, {"id": "chat-1"}, "chat", 7,
+            "late worker failure", outcome=stale_outcome,
+        )
+
+        apply_status.assert_not_called()
+        record_result.assert_called_once_with(
+            {"id": "chat-1"}, "chat",
+            "This request was cancelled by Emergency Stop. No action was taken.",
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
