@@ -1039,6 +1039,21 @@ def resolve_application(query: str, records: list[dict] | None = None) -> Catalo
     if not needle:
         return CatalogResolution("not_found")
     inventory = _inventory_records(records)
+    # Exclude explicitly obsolete/maintenance variants unless the user names
+    # that qualifier. Apply this before exact-alias matching as well as fuzzy
+    # matching; otherwise a built-in alias can bypass the later fuzzy guard.
+    unsafe_qualifiers = {
+        "old", "legacy", "backup", "uninstall", "uninstaller",
+        "repair", "setup", "installer", "portable",
+    }
+    query_tokens_for_variant = set(needle.split())
+    inventory = [
+        item for item in inventory
+        if not (
+            (set(normalize_name(item.get("name")).split()) - query_tokens_for_variant)
+            & unsafe_qualifiers
+        )
+    ]
     exact_names = [
         item for item in inventory
         if normalize_name(item.get("name")) == needle
