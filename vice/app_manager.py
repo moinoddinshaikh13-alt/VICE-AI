@@ -129,10 +129,10 @@ def verify_explorer_folder_open(folder_path, timeout_seconds=5.0):
         return False
     return None
 
-def execute_window_action(window, action):
+def execute_window_action(*args, **kwargs):
     """Execute one approved, identity-bound native window operation."""
     from .system_controls import window_action
-    return window_action(window, action)
+    return window_action(*args, **kwargs)
 
 
 def launch_verification_timeout(proposal) -> float:
@@ -259,8 +259,8 @@ class ApplicationManager:
         from .system_controls import resolve_visible_window
         return resolve_visible_window(query, preferred_identity=preferred_identity)
 
-    def execute_window_action(self, window, action):
-        return execute_window_action(window, action)
+    def execute_window_action(self, *args, **kwargs):
+        return execute_window_action(*args, **kwargs)
 
     def execute_approved(self, proposal, cancel_token=None, *, executor=None):
         """Execute only a proposal from this manager's policy generation."""
