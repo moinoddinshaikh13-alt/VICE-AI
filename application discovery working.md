@@ -157,3 +157,50 @@ Consolidate VICE application discovery, identity, aliases, resolution, launch ex
 
 ## Current position
 We are at the audit/baseline stage. Do not begin broad rewrites until the complete relevant files and their call paths have been inspected. The first implementation slice should consolidate typed discovery records and game providers into the canonical catalog while preserving compatibility and adding regression tests.
+
+
+## Current work update — seven-state lifecycle propagation (2026-12-30)
+
+### Current repository position
+- Branch: `vice-reset`
+- Code baseline before this batch: `3a5b17d4b174c4afbe74ac63bb5bb6d5a0b05126`
+- Current code head after this batch: `bc587e454573714474ae54c97853237c0cde6c8e`
+- Workstream: F1/F2 — canonical action outcome mapping and Chat/Voice UI status presentation.
+
+### Changes made
+1. `vice/request_outcome.py`
+   - Map cancelled request outcomes to `CANCELLED` instead of incorrectly reporting `FAILED`.
+   - Map unsupported capabilities to the canonical `UNSUPPORTED` enum value.
+   - Map action-verification errors to `ACCEPTED_UNVERIFIED`.
+   - Expose `AMBIGUOUS` when a clarification outcome carries the explicit `ambiguous_target` reason code.
+   - Reason: the previous mapping conflated cancellation with failure and used compatibility enum names whose values did not match the actual canonical statuses.
+
+2. `vice/supplied_ui/main_window.py`
+   - Replaced legacy alias keys (`VERIFIED_SUCCESS`, `UNVERIFIED`, `NOT_SUPPORTED`) with the actual canonical enum values.
+   - Added visible status messages for all seven lifecycle states: `COMPLETED_VERIFIED`, `ACCEPTED_UNVERIFIED`, `FAILED`, `CANCELLED`, `PENDING_APPROVAL`, `AMBIGUOUS`, and `UNSUPPORTED`.
+   - Reason: the old keys could never match the enum's canonical `.value`, so several lifecycle statuses silently fell back to generic request messages.
+
+3. `tests/test_phase4_outcome_integration.py`
+   - Added regression coverage for all seven canonical lifecycle values and UI status-map entries.
+
+### Commits
+- `b3c89256d5c22667fb4dcf4a3ac75baedbb9862d` — fix cancellation and ambiguity outcome mapping.
+- `6a294f9f6a998c32675ea19e2dc8aeee75e1e41b` — display all seven canonical lifecycle states.
+- `bc587e454573714474ae54c97853237c0cde6c8e` — add seven-state lifecycle regression tests.
+
+### Validation
+- GitHub Actions fast validation run: `52783835899` (run #1879), triggered for `bc587e454573714474ae54c97853237c0cde6c8e`; status was **queued** at the time of this update.
+- The earlier run `52783828882` (run #1878) was **cancelled** when the subsequent commit superseded it.
+- No test pass is claimed until run #1879 completes.
+
+### Requirement status
+- [x] Correct cancellation mapping to `CANCELLED`.
+- [x] Use canonical `UNSUPPORTED` and `ACCEPTED_UNVERIFIED` enum values.
+- [x] Surface explicit ambiguity as `AMBIGUOUS` when the reason code is present.
+- [x] Add regression tests for all seven statuses and UI labels.
+- [ ] Verify the new tests and full fast-validation workflow pass.
+- [ ] Audit every Chat/Voice/backend response path for remaining status propagation gaps.
+- [ ] Complete the remaining application-discovery, resolver-shim, Windows behavior, and physical acceptance requirements listed above.
+
+### Next exact step
+Check run `52783835899` and inspect failures if any. Once validation passes, continue auditing status propagation through the backend and voice response paths, then proceed to the next highest-priority incomplete application-discovery requirement. Physical Windows acceptance remains required and cannot be replaced by CI.
