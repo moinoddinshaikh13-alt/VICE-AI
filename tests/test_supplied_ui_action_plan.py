@@ -439,7 +439,9 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
             ActionExecutionResult.ACCEPTED_UNVERIFIED,
             "Windows accepted the launch request for Notepad, but no matching window was detected.",
         )
-        with patch("vice.supplied_ui.vice_backend.execute_approved", return_value=execution):
+        with patch.object(self.broker, "_active_app_manager", return_value=None), patch(
+            "vice.supplied_ui.vice_backend.execute_approved", return_value=execution
+        ):
             result = self.broker.execute_task_plan(
                 [item["action_id"] for item in prepared], conversation_id="test-chat"
             )
