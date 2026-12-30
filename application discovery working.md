@@ -69,7 +69,7 @@ Consolidate VICE application discovery, identity, aliases, resolution, launch ex
 - [x] E10. Use launch-kind-aware timeouts and monitor process liveness (12s normal executable, 20s packaged app, 40s game/Steam; bounded window wait).
 
 ### F. Honest outcomes
-- [x] F1. Use the seven statuses: `COMPLETED_VERIFIED`, `ACCEPTED_UNVERIFIED`, `FAILED`, `CANCELLED`, `PENDING_APPROVAL`, `AMBIGUOUS`, `UNSUPPORTED` (legacy status names remain aliases).
+- [ ] F1. Use the seven statuses: `COMPLETED_VERIFIED`, `ACCEPTED_UNVERIFIED`, `FAILED`, `CANCELLED`, `PENDING_APPROVAL`, `AMBIGUOUS`, `UNSUPPORTED` (canonical enum, compatibility aliases, and execution-result mapping exist; propagation through every Chat/Voice/backend response remains pending).
 - [ ] F2. Ensure Chat and Voice only use success wording for `COMPLETED_VERIFIED`.
 
 ### G. Acceptance
@@ -77,7 +77,7 @@ Consolidate VICE application discovery, identity, aliases, resolution, launch ex
 - [ ] G2. Tests for immutable proposals, stale approvals, and Emergency Stop races.
 - [ ] G3. Windows-specific tests for UWP, shell-hosted utilities, generic exe collisions, elevation, close-to-tray/modal, and timeouts.
 - [ ] G4. Chat and Voice wording tests for all seven statuses.
-- [x] G5. Full test suite with exact pass/fail/skip counts (GitHub Actions run `52773999978`: 2,349 passed, 0 failures, 0 errors, 19 skipped).
+- [x] G5. Full test suite with exact pass/fail/skip counts (GitHub Actions run `52779429152`: 2,361 passed, 0 failures, 0 errors, 19 skipped).
 - [ ] G6. Real Windows acceptance on installed apps and game launchers.
 - [ ] G7. Confirm no regressions to security, Gaming Mode, browser automation, or existing passing suites (2,361-test Python suite passed; Windows physical acceptance and broader packaging/CI matrix still pending).
 
