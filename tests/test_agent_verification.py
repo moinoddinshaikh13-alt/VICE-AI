@@ -196,6 +196,31 @@ class ApplicationLaunchPostconditionTests(unittest.TestCase):
             expires_at=0,
         )
 
+    def test_emergency_stop_winning_before_launch_blocks_real_side_effect(self):
+        from vice.cancellation import EmergencyStopCoordinator
+
+        coordinator = EmergencyStopCoordinator()
+        token = coordinator.execution_token(generation=0)
+        proposal = self.proposal("Notepad")
+
+        def stop_after_window_inventory():
+            # Model Stop arriving after the executor's preflight inventory but
+            # before it crosses the atomic side-effect authorization gate.
+            coordinator.stop()
+            return set()
+
+        with patch("vice.system_controls.list_visible_windows", return_value=[]), patch(
+            "vice.system_controls.snapshot_visible_windows",
+            side_effect=stop_after_window_inventory,
+        ), patch("vice.agent.launch_application") as launch, patch(
+            "vice.database.log_event"
+        ) as log_event:
+            with self.assertRaisesRegex(InterruptedError, "Emergency Stop"):
+                execute_approved(proposal, cancel_event=token)
+
+        launch.assert_not_called()
+        log_event.assert_not_called()
+
     def test_existing_matching_application_window_is_activated_without_duplicate_launch(self):
         proposal = self.proposal("Google Chrome")
         existing = {
