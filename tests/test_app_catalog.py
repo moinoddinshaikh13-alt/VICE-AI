@@ -183,6 +183,13 @@ class CanonicalIdentityTests(unittest.TestCase):
             if item["name"] != "Control Panel":
                 self.assertNotIn("control panel", [catalog.normalize_name(x) for x in item["aliases"]])
 
+    def test_unqualified_request_never_selects_obsolete_app_variant(self):
+        records = [
+            {"id": "a" * 64, "name": "Notepad (old)", "cmd": ["old-notepad.exe"]},
+            {"id": "b" * 64, "name": "Calculator", "cmd": ["calc.exe"]},
+        ]
+        self.assertEqual(catalog.resolve_application("notepad", records).status, "not_found")
+
     def test_control_panel_alias_beats_apps_containing_control_panel_in_their_names(self):
         records = [
             {"id": "a" * 64, "name": "NVIDIA Control Panel", "cmd": ["nvcplui.exe"]},
