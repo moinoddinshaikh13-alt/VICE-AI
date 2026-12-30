@@ -32,7 +32,7 @@ _ACTION_VERBS = (
     "open", "launch", "start", "close", "quit", "find", "search", "locate",
     "read", "summarize", "summarise", "copy", "move", "rename", "create",
     "make", "recycle", "type", "press", "click", "select", "toggle", "fill", "visit", "go", "set",
-    "capture", "take", "ocr",
+    "capture", "take", "ocr", "new", "fullscreen", "terminate",
     "close", "minimize", "maximize", "restore", "focus", "activate",
 )
 _ACTION_PREFIX = re.compile(
