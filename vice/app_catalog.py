@@ -371,6 +371,7 @@ def _resolve_shortcuts(paths: list[str]) -> list[dict]:
                 "cmd": [target, *([args] if args else [])],
                 "kind": "aumid" if aumid else "executable",
                 "priority": 1 if aumid else 10,
+                "working_directory": str(row.get("working_directory") or "").strip()[:500],
             }],
         })
     return found
