@@ -1028,7 +1028,7 @@ class WindowsActionBroker:
         return records
 
     def add_application_alias(self, name_or_id, alias, *, game=False, candidate_identity=""):
-        records = self.discover_games() if game else self.discover_apps()
+        records = [item for item in self.discover_apps() if item.get("is_game")] if game else self.discover_apps()
         resolution = (
             resolve_catalog_identity(candidate_identity, records)
             if candidate_identity else resolve_catalog_application(name_or_id, records)
@@ -1044,7 +1044,7 @@ class WindowsActionBroker:
         return True, f"Saved '{str(alias).strip()}' as another name for {resolution.application.get('name')}."
 
     def get_application_aliases(self, name_or_id, *, game=False, candidate_identity=""):
-        records = self.discover_games() if game else self.discover_apps()
+        records = [item for item in self.discover_apps() if item.get("is_game")] if game else self.discover_apps()
         resolution = (
             resolve_catalog_identity(candidate_identity, records)
             if candidate_identity else resolve_catalog_application(name_or_id, records)
@@ -1052,7 +1052,7 @@ class WindowsActionBroker:
         return get_catalog_aliases(resolution.application) if resolution.status == "matched" and resolution.application else ()
 
     def remove_application_alias(self, name_or_id, alias, *, game=False, candidate_identity=""):
-        records = self.discover_games() if game else self.discover_apps()
+        records = [item for item in self.discover_apps() if item.get("is_game")] if game else self.discover_apps()
         resolution = (
             resolve_catalog_identity(candidate_identity, records)
             if candidate_identity else resolve_catalog_application(name_or_id, records)
