@@ -732,7 +732,11 @@ def get_application_aliases(record: dict) -> tuple[str, ...]:
     fresh = apply_saved_aliases([dict(record)])[0]
     return tuple(fresh.get("aliases", ()))
 
-_APP_VARIANT_SUFFIXES = {"beta", "canary", "dev", "nightly", "preview", "insider", "legacy", "old"}
+_APP_VARIANT_SUFFIXES = {
+    "beta", "canary", "dev", "nightly", "preview", "insider", "legacy", "old",
+    "pro", "professional", "enterprise", "community", "education", "ultimate",
+    "home", "standard", "personal", "family", "business",
+}
 
 
 def _variant_key(name: object) -> str:
