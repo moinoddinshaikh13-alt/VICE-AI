@@ -8,7 +8,34 @@ from vice.agent import ActionExecutionResult, execute_approved
 from vice.policy import ActionProposal
 
 
-class ApprovedFileOperationVerificationTests(unittest.TestCase):
+class     def test_new_window_mode_does_not_reuse_an_existing_window_as_success(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from vice.agent import execute_approved, ActionExecutionResult
+        proposal = SimpleNamespace(
+            action_id="new-window-test",
+            operation="open_application",
+            target="Example Editor",
+            parameters=("editor.exe",),
+            launch_mode="new_window",
+            identity="app-id|executable",
+            generation=0,
+        )
+        process = SimpleNamespace(pid=1234)
+        with (
+            patch("vice.system_controls.snapshot_visible_windows", return_value=[]),
+            patch("vice.agent.launch_application", return_value=process) as launch,
+            patch("vice.system_controls.wait_for_new_application_window", return_value={
+                "already_open": True, "title": "Example Editor", "pid": 100, "hwnd": 200,
+            }) as wait,
+            patch("vice.database.log_event"),
+        ):
+            result = execute_approved(proposal)
+        self.assertEqual(str(result), ActionExecutionResult.ACCEPTED_UNVERIFIED)
+        launch.assert_called_once_with(["editor.exe"])
+        wait.assert_called_once()
+
+ApprovedFileOperationVerificationTests(unittest.TestCase):
     def proposal(self, operation, target, *parameters):
         return ActionProposal(
             action_id="test-action",
