@@ -427,7 +427,7 @@ class PairingServerIntegrationTests(unittest.TestCase):
                 "POST", "/v1/unpair", unpair_body, unpair_headers
             )
 
-        with patch("vice.pairing_server.execute_approved", side_effect=slow_execute):
+        with patch("vice.agent.execute_approved", side_effect=slow_execute):
             approve_thread = threading.Thread(target=approve)
             approve_thread.start()
             self.assertTrue(entered.wait(3), "approval did not reach the executor")
@@ -555,7 +555,7 @@ class PairingServerIntegrationTests(unittest.TestCase):
         headers = self.auth_headers("POST", "/v1/action/propose", body, device_id, token,
                                     {"Content-Type":"application/json"})
         with patch("vice.app_manager.discover_applications", return_value=[{"id":"notepad-test","name":"Notepad","cmd":["notepad.exe"]}]), \
-             patch("vice.pairing_server.execute_approved", return_value="Launch verified") as execute:
+             patch("vice.agent.execute_approved", return_value="Launch verified") as execute:
             status, proposal = self.request("POST", "/v1/action/propose", body, headers)
             self.assertEqual(status, 200)
             execute.assert_not_called()
@@ -580,7 +580,7 @@ class PairingServerIntegrationTests(unittest.TestCase):
         headers = self.auth_headers("POST", "/v1/action/propose", body, device_id, token,
                                     {"Content-Type":"application/json"})
         with patch("vice.app_manager.discover_applications", return_value=[{"id":"notepad-test","name":"Notepad","cmd":["notepad.exe"]}]), \
-             patch("vice.pairing_server.execute_approved", return_value="Launch verified") as execute:
+             patch("vice.agent.execute_approved", return_value="Launch verified") as execute:
             status, proposal = self.request("POST", "/v1/action/propose", body, headers)
             self.assertEqual(status, 200)
             invalid = {
@@ -657,7 +657,7 @@ class PairingServerIntegrationTests(unittest.TestCase):
         approve_headers = self.auth_headers("POST", "/v1/action/approve", approve_body, device_id, token,
                                             {"Content-Type":"application/json"})
         with patch("vice.pairing_server.time.monotonic", return_value=161.0), \
-             patch("vice.pairing_server.execute_approved") as execute:
+             patch("vice.agent.execute_approved") as execute:
             status, result = self.request("POST", "/v1/action/approve", approve_body, approve_headers)
         self.assertEqual(status, 409)
         self.assertIn("expired", result["detail"].lower())
@@ -675,7 +675,7 @@ class PairingServerIntegrationTests(unittest.TestCase):
         reject_body = json.dumps({"action_id": proposal["action_id"]}).encode()
         reject_headers = self.auth_headers("POST", "/v1/action/reject", reject_body, device_id, token,
                                            {"Content-Type":"application/json"})
-        with patch("vice.pairing_server.execute_approved") as execute:
+        with patch("vice.agent.execute_approved") as execute:
             status, result = self.request("POST", "/v1/action/reject", reject_body, reject_headers)
         self.assertEqual(status, 200)
         self.assertIn("rejected", result["message"].lower())
@@ -827,7 +827,7 @@ class PairingServerIntegrationTests(unittest.TestCase):
         approve_body = json.dumps(self.approval_payload(device_id, proposal)).encode()
         approve_headers = self.auth_headers("POST", "/v1/action/approve", approve_body, device_id, token,
                                             {"Content-Type":"application/json"})
-        with patch("vice.pairing_server.execute_approved", side_effect=OSError("C:/Users/private/secret-folder")):
+        with patch("vice.agent.execute_approved", side_effect=OSError("C:/Users/private/secret-folder")):
             status, result = self.request("POST", "/v1/action/approve", approve_body, approve_headers)
         self.assertEqual(status, 409)
         self.assertNotIn("C:/Users/private", result["detail"])
