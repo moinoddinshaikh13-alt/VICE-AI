@@ -21,6 +21,7 @@ import sys
 import threading
 import time
 import unicodedata
+import xml.etree.ElementTree as ET
 
 _CACHE_SECONDS = 30.0
 _CACHE_LOCK = threading.RLock()
@@ -892,12 +893,525 @@ def _merge_candidates(candidates: list[dict]) -> list[dict]:
             "cmd": list(selected["cmd"]),
             "source": ",".join(sorted(sources)),
             "installed": True,
-            "is_game": False,
-            "category": "Installed application",
+            "is_game": any(bool(item.get("is_game")) for item in group),
+            "category": "Installed game" if any(bool(item.get("is_game")) for item in group) else "Installed application",
         }
         result.append(record)
     result.sort(key=lambda item: (normalize_name(item["name"]), item["id"]))
     return result
+
+def _steam_install_roots():
+    """Find the current-user Steam install root without scanning arbitrary disks."""
+    roots = []
+    if sys.platform != "win32":
+        return roots
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam") as key:
+            roots.append(winreg.QueryValueEx(key, "SteamPath")[0])
+    except (ImportError, OSError):
+        pass
+    for env_name in ("PROGRAMFILES(X86)", "PROGRAMFILES", "LOCALAPPDATA"):
+        base = os.environ.get(env_name)
+        if base:
+            candidate = Path(base) / ("Steam" if env_name != "LOCALAPPDATA" else "Programs/Steam")
+            roots.append(str(candidate))
+    unique = []
+    seen = set()
+    for value in roots:
+        candidate = str(value or "").strip()
+        key = ntpath.normcase(ntpath.normpath(candidate))
+        if candidate and key not in seen:
+            seen.add(key)
+            unique.append(candidate)
+    return unique
+
+
+def _parse_steam_library_paths(vdf_text):
+    """Parse bounded library path entries from Steam's libraryfolders.vdf."""
+    text = str(vdf_text or "")[:1024 * 1024]
+    values = re.findall(r'"path"\s*"([^"]{1,500})"', text, re.I)
+    if not values:
+        values = re.findall(r'"(\d+)"\s*"([^"]{1,500})"', text)
+        values = [value for _, value in values]
+    paths = []
+    seen = set()
+    for value in values:
+        candidate = value.replace("\\\\", "\\").strip()
+        key = ntpath.normcase(ntpath.normpath(candidate))
+        if candidate and key not in seen:
+            seen.add(key)
+            paths.append(candidate)
+    return paths
+
+
+def _parse_steam_app_manifest(manifest_name, manifest_text):
+    """Return a validated numeric Steam app ID, display name and install directory."""
+    filename = ntpath.basename(str(manifest_name or ""))
+    app_match = re.fullmatch(r"appmanifest_(\d+)\.acf", filename, re.I)
+    if not app_match:
+        return None
+    text = str(manifest_text or "")[:65536]
+    name_match = re.search(r'"name"\s*"([^"\r\n]{1,100})"', text, re.I)
+    directory_match = re.search(r'"installdir"\s*"([^"\r\n]{1,260})"', text, re.I)
+    if not name_match or not directory_match:
+        return None
+    name = name_match.group(1).strip()
+    install_dir = directory_match.group(1).strip()
+    if not name or not install_dir or install_dir in {".", ".."}:
+        return None
+    if any(part in install_dir for part in ("/", "\\")) or install_dir in {".", ".."}:
+        return None
+    return app_match.group(1), name, install_dir
+
+
+def _discover_steam_apps():
+    """Discover installed Steam games and use only the numeric Steam launch protocol."""
+    if sys.platform != "win32":
+        return {}
+    found = {}
+    for root_text in _steam_install_roots():
+        root_value = str(root_text or "").strip()
+        if root_value.startswith(("\\\\", "//")):
+            continue
+        root = Path(root_value).expanduser()
+        try:
+            if root.is_symlink() or not root.is_dir() or not (root / "steam.exe").is_file():
+                continue
+        except OSError:
+            continue
+        libraries = [root]
+        library_file = root / "steamapps" / "libraryfolders.vdf"
+        try:
+            if library_file.is_file() and library_file.stat().st_size <= 1024 * 1024:
+                libraries.extend(
+                    Path(value).expanduser()
+                    for value in _parse_steam_library_paths(
+                        library_file.read_text(encoding="utf-8", errors="replace")
+                    )[:16]
+                    if not str(value).startswith(("\\\\", "//"))
+                )
+        except (OSError, UnicodeError):
+            pass
+        for library in libraries:
+            steamapps = library / "steamapps"
+            common = steamapps / "common"
+            try:
+                if steamapps.is_symlink() or not common.is_dir() or common.is_symlink():
+                    continue
+                from itertools import islice
+                manifests = list(islice(steamapps.glob("appmanifest_*.acf"), 1000))
+            except OSError:
+                continue
+            for manifest in manifests:
+                try:
+                    if manifest.is_symlink() or manifest.stat().st_size > 65536:
+                        continue
+                    parsed = _parse_steam_app_manifest(
+                        manifest.name, manifest.read_text(encoding="utf-8", errors="replace")
+                    )
+                    if not parsed:
+                        continue
+                    app_id, name, install_dir = parsed
+                    install_path = common / install_dir
+                    resolved_common = common.resolve(strict=True)
+                    resolved_install = install_path.resolve(strict=True)
+                    if (
+                        not resolved_install.is_dir()
+                        or install_path.is_symlink()
+                        or resolved_common not in resolved_install.parents
+                    ):
+                        continue
+                    if bool(_safe_label(name)):
+                        found.setdefault(name.casefold(), [f"steam://rungameid/{app_id}"])
+                except (OSError, RuntimeError, ValueError):
+                    continue
+    return found
+
+
+_EA_GAME_EXECUTABLES = {
+    # EA's FC 26 entitlement metadata identifies FC26.exe as the main process.
+    # Keep this allowlist explicit; never guess an executable from a game folder.
+    "ea sports fc 26": ("FC26.exe",),
+}
+
+
+def _resolve_ea_game_executable(display_name, install_dir):
+    """Resolve a known EA game only from its registered install directory."""
+    key = re.sub(r"\s+", " ", str(display_name or "").casefold()).strip()
+    expected = _EA_GAME_EXECUTABLES.get(key)
+    raw = str(install_dir or "").strip()
+    if not expected or not raw or len(raw) > 1024:
+        return None
+    if raw.startswith(("\\\\", "//")):
+        return None
+    root = Path(os.path.expandvars(raw)).expanduser()
+    try:
+        if root.is_symlink() or not root.is_dir():
+            return None
+        resolved_root = root.resolve(strict=True)
+    except (OSError, RuntimeError):
+        return None
+    for executable_name in expected:
+        candidate = root / executable_name
+        try:
+            if candidate.is_symlink() or not candidate.is_file():
+                continue
+            resolved = candidate.resolve(strict=True)
+            if resolved_root not in resolved.parents:
+                continue
+            if resolved.name.casefold() != executable_name.casefold():
+                continue
+            return str(resolved)
+        except (OSError, RuntimeError):
+            continue
+    return None
+
+
+
+
+def _parse_epic_manifest(manifest_path, payload):
+    """Resolve an Epic game only from a bounded, registered manifest and contained executable."""
+    if not isinstance(payload, dict):
+        return None
+    name = str(payload.get("DisplayName") or "").strip()
+    install_text = str(payload.get("InstallLocation") or "").strip()
+    executable_text = str(payload.get("LaunchExecutable") or "").strip()
+    if not bool(_safe_label(name)) or not install_text or not executable_text:
+        return None
+    if len(install_text) > 1024 or len(executable_text) > 500:
+        return None
+    if install_text.startswith(("\\\\", "//")):
+        return None
+    relative = Path(executable_text.replace("\\", "/"))
+    if relative.is_absolute() or any(part in {"..", ""} for part in relative.parts):
+        return None
+    if relative.suffix.casefold() != ".exe":
+        return None
+    root = Path(os.path.expandvars(install_text)).expanduser()
+    try:
+        if root.is_symlink() or not root.is_dir():
+            return None
+        resolved_root = root.resolve(strict=True)
+        candidate = root / relative
+        if candidate.is_symlink() or not candidate.is_file():
+            return None
+        resolved_executable = candidate.resolve(strict=True)
+        if resolved_root not in resolved_executable.parents:
+            return None
+    except (OSError, RuntimeError):
+        return None
+    return name, [str(resolved_executable)]
+
+
+def _discover_epic_games():
+    """Discover Epic games from their installed .item manifests; never guess executables."""
+    if sys.platform != "win32":
+        return {}
+    roots = []
+    for base in (os.environ.get("PROGRAMDATA"), os.environ.get("LOCALAPPDATA")):
+        if not base:
+            continue
+        roots.append(
+            Path(base) / (
+                "Epic/EpicGamesLauncher/Data/Manifests"
+                if "PROGRAMDATA" in base.upper()
+                else "EpicGamesLauncher/Saved/Manifests"
+            )
+        )
+    found = {}
+    visited = 0
+    for root in roots:
+        try:
+            if root.is_symlink() or not root.is_dir():
+                continue
+            for manifest in root.glob("*.item"):
+                visited += 1
+                if visited > 1000:
+                    return found
+                try:
+                    if manifest.is_symlink() or manifest.stat().st_size > 256 * 1024:
+                        continue
+                    payload = json.loads(manifest.read_text(encoding="utf-8", errors="replace"))
+                    parsed = _parse_epic_manifest(manifest, payload)
+                    if parsed:
+                        name, command = parsed
+                        found.setdefault(name.casefold(), command)
+                except (OSError, ValueError, TypeError, RuntimeError):
+                    continue
+        except OSError:
+            continue
+    return found
+
+
+def _parse_microsoft_game_config(payload):
+    """Read a GDK title name and executable names from a bounded MicrosoftGame.config."""
+    text = str(payload or "")
+    if not text or len(text) > 256 * 1024:
+        return None
+    try:
+        root = ET.fromstring(text)
+    except (ET.ParseError, TypeError, ValueError):
+        return None
+    if root.tag.rsplit("}", 1)[-1].casefold() != "game":
+        return None
+
+    identity = next(
+        (element for element in root.iter() if element.tag.rsplit("}", 1)[-1].casefold() == "identity"),
+        None,
+    )
+    if identity is None or not identity.attrib.get("Name") or not identity.attrib.get("Publisher"):
+        return None
+
+    display_name = ""
+    executable_names = []
+    for element in root.iter():
+        tag = element.tag.rsplit("}", 1)[-1].casefold()
+        if tag == "shellvisuals":
+            display_name = (
+                element.attrib.get("DefaultDisplayName")
+                or element.attrib.get("OverrideDisplayName")
+                or display_name
+            )
+        elif tag == "executable":
+            override = element.attrib.get("OverrideDisplayName")
+            if not display_name and override:
+                display_name = override
+            raw_name = str(element.attrib.get("Name") or "").strip()
+            if (
+                raw_name
+                and len(raw_name) <= 260
+                and ntpath.basename(raw_name) == raw_name
+                and "/" not in raw_name
+                and chr(92) not in raw_name
+                and raw_name.casefold().endswith(".exe")
+                and not any(ord(char) < 32 for char in raw_name)
+            ):
+                executable_names.append(raw_name)
+
+    display_name = str(display_name or "").strip()
+    if not bool(_safe_label(display_name)) or not executable_names:
+        return None
+    return display_name, tuple(dict.fromkeys(executable_names))
+
+
+def _xbox_game_roots():
+    """Find only standard XboxGames folders on fixed/removable Windows drives."""
+    if sys.platform != "win32":
+        return []
+    try:
+        import ctypes
+
+        kernel32 = ctypes.windll.kernel32
+        drive_mask = int(kernel32.GetLogicalDrives())
+        roots = []
+        for index in range(26):
+            if not drive_mask & (1 << index):
+                continue
+            drive = f"{chr(65 + index)}:" + chr(92)
+            drive_type = int(kernel32.GetDriveTypeW(drive))
+            if drive_type not in {2, 3}:  # removable or fixed; never scan network drives
+                continue
+            candidate = Path(drive) / "XboxGames"
+            if candidate.is_dir() and not candidate.is_symlink():
+                roots.append(candidate)
+        return roots
+    except Exception:
+        return []
+
+
+def _discover_xbox_games_from_roots(roots, start_apps=None):
+    """Discover GDK/Xbox titles only when a manifest and safe launch target agree."""
+    from itertools import islice
+
+    start_apps = start_apps if isinstance(start_apps, dict) else {}
+    found = {}
+    try:
+        root_values = list(roots or [])[:26]
+    except TypeError:
+        return found
+
+    for root_value in root_values:
+        root = Path(root_value)
+        try:
+            if root.is_symlink() or not root.is_dir():
+                continue
+            resolved_root = root.resolve(strict=True)
+            game_directories = list(islice(root.iterdir(), 250))
+        except (OSError, RuntimeError, TypeError, ValueError):
+            continue
+
+        for game_dir in game_directories:
+            try:
+                if game_dir.is_symlink() or not game_dir.is_dir():
+                    continue
+                resolved_game = game_dir.resolve(strict=True)
+                if resolved_root not in resolved_game.parents:
+                    continue
+            except (OSError, RuntimeError, ValueError):
+                continue
+
+            for config_path in (
+                game_dir / "MicrosoftGame.config",
+                game_dir / "Content" / "MicrosoftGame.config",
+            ):
+                try:
+                    if config_path.is_symlink() or not config_path.is_file():
+                        continue
+                    if config_path.stat().st_size > 256 * 1024:
+                        continue
+                    resolved_config = config_path.resolve(strict=True)
+                    if resolved_game not in resolved_config.parents:
+                        continue
+                    parsed = _parse_microsoft_game_config(
+                        config_path.read_text(encoding="utf-8-sig")
+                    )
+                except (OSError, RuntimeError, UnicodeError, ValueError):
+                    continue
+                if not parsed:
+                    continue
+
+                display_name, executable_names = parsed
+                launch_command = None
+                for executable_name in executable_names:
+                    for base in (game_dir, game_dir / "Content"):
+                        candidate = base / executable_name
+                        try:
+                            if candidate.is_symlink() or not candidate.is_file():
+                                continue
+                            resolved_executable = candidate.resolve(strict=True)
+                            if resolved_game not in resolved_executable.parents:
+                                continue
+                            launch_command = [str(resolved_executable)]
+                            break
+                        except (OSError, RuntimeError, ValueError):
+                            continue
+                    if launch_command:
+                        break
+
+                if launch_command is None:
+                    registered = start_apps.get(display_name.casefold())
+                    if (
+                        isinstance(registered, (list, tuple))
+                        and len(registered) == 2
+                        and str(registered[0]).casefold() == "explorer.exe"
+                    ):
+                        target = str(registered[1])
+                        prefix = "shell:AppsFolder" + chr(92)
+                        app_id = target[len(prefix):] if target.casefold().startswith(prefix.casefold()) else ""
+                        if app_id and "!" in app_id and re.fullmatch(r"[A-Za-z0-9_.!+-]{1,256}", app_id):
+                            launch_command = [str(registered[0]), target]
+
+                if launch_command:
+                    found.setdefault(display_name.casefold(), launch_command)
+                    break
+
+    return found
+
+
+def _discover_xbox_games():
+    if sys.platform != "win32":
+        return {}
+    roots = _xbox_game_roots()
+    if not roots:
+        return {}
+    # Start Apps supplies a registered AUMID when the installed GDK executable is protected.
+    return _discover_xbox_games_from_roots(roots, _discover_catalog_packaged_apps())
+
+
+def _discover_ea_games():
+    """Discover explicitly supported EA games from EA's registered Install Dir."""
+    if sys.platform != "win32":
+        return {}
+    try:
+        import winreg
+    except ImportError:
+        return {}
+    found = {}
+    registry_paths = (
+        r"SOFTWARE\EA Sports",
+        r"SOFTWARE\WOW6432Node\EA Sports",
+    )
+    views = (
+        getattr(winreg, "KEY_WOW64_64KEY", 0),
+        getattr(winreg, "KEY_WOW64_32KEY", 0),
+    )
+    for hive in (winreg.HKEY_LOCAL_MACHINE,):
+        for registry_path in registry_paths:
+            for view in views:
+                try:
+                    root = winreg.OpenKey(hive, registry_path, 0, winreg.KEY_READ | view)
+                except OSError:
+                    continue
+                try:
+                    count = winreg.QueryInfoKey(root)[0]
+                    for index in range(count):
+                        try:
+                            sub_name = winreg.EnumKey(root, index)
+                            with winreg.OpenKey(root, sub_name) as game_key:
+                                install_dir = winreg.QueryValueEx(game_key, "Install Dir")[0]
+                            executable = _resolve_ea_game_executable(sub_name, install_dir)
+                            if executable:
+                                found.setdefault(sub_name.casefold(), [executable])
+                        except (OSError, ValueError, TypeError):
+                            continue
+                finally:
+                    winreg.CloseKey(root)
+    return found
+
+
+
+def _discover_catalog_packaged_apps():
+    """Return Start Apps registrations in the legacy launch-command shape."""
+    rows = _discover_start_apps(_package_metadata())
+    found = {}
+    for row in rows:
+        command = row.get("launch_targets", [{}])[0].get("cmd", [])
+        if row.get("name") and command:
+            found[str(row["name"]).casefold()] = list(command)
+    return found
+
+
+def _discover_game_candidates() -> list[dict]:
+    """Collect supported launcher games as canonical catalog candidates."""
+    if sys.platform != "win32":
+        return []
+    candidates = []
+    providers = (
+        (_discover_steam_apps, "steam_manifest", "Valve"),
+        (_discover_ea_games, "ea_game_registration", "Electronic Arts"),
+        (_discover_epic_games, "epic_manifest", "Epic Games"),
+        (_discover_xbox_games, "xbox_gdk_manifest", "Microsoft Xbox"),
+    )
+    for scanner, source, publisher in providers:
+        try:
+            games = scanner()
+        except Exception:
+            continue
+        if not isinstance(games, dict):
+            continue
+        for name, command in games.items():
+            label = _safe_label(name)
+            parts = [str(value).strip() for value in command] if isinstance(command, (list, tuple)) else []
+            if not label or not parts or not parts[0]:
+                continue
+            first = parts[0].casefold()
+            if re.fullmatch(r"steam://rungameid/\\d+", first):
+                kind, priority = "steam_uri", 2
+            elif len(parts) >= 2 and ntpath.basename(first) in {"explorer.exe", "explorer"} and parts[1].casefold().startswith("shell:appsfolder\\\\"):
+                kind, priority = "aumid", 1
+            else:
+                executable = _valid_executable(parts[0])
+                if not executable:
+                    continue
+                parts[0] = executable
+                kind, priority = "executable", 5
+            candidates.append({
+                "name": label, "publisher": publisher, "source": source,
+                "is_game": True,
+                "launch_targets": [{"cmd": parts, "kind": kind, "priority": priority}],
+            })
+    return candidates
 
 def discover_applications(refresh: bool = False, progress_callback=None) -> list[dict]:
     global _CACHE, _CACHE_AT
@@ -922,6 +1436,7 @@ def discover_applications(refresh: bool = False, progress_callback=None) -> list
             candidates.extend(_discover_registry_apps())
             candidates.extend(_discover_app_paths())
         candidates.extend(_discover_system_apps())
+        candidates.extend(_discover_game_candidates())
         if len(candidates) > _MAX_CANDIDATES:
             candidates = candidates[:_MAX_CANDIDATES]
         executable_paths = []
