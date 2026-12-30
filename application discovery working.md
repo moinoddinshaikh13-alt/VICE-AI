@@ -552,3 +552,11 @@ Current branch HEAD at this update: d18cfcbe6c6702ec68144e3d0f205895d855fcdd.
 - G6/G7: real installed-app/game testing on the user's Windows machine and the full Windows packaging/matrix acceptance remain outstanding.
 
 Latest branch HEAD at this update: 38bf22c529796eac2be71dd11d88eab5963b6443.
+## Compatibility adapter reconciliation moved back into the canonical catalog (2026-12-30)
+
+- Commit `b9847b3b2c8d3adea07870447c91edf6297ccc4e` updates `vice/apps.py` and `tests/test_apps_extended.py`.
+- When legacy/injected records exist, the compatibility adapter now normalizes them with `app_catalog._inventory_records()` and reconciles them with `app_catalog._merge_candidates()` instead of calling the separate `application_library.merge_application_entries()` identity merger.
+- Metadata-conflict flags are applied before canonical merge; post-merge metadata is not reattached. Canonical catalog IDs are now the asserted identity for duplicate same-name records.
+- This reduces the remaining duplicate identity logic in the runtime compatibility path. The old resolver module remains an external compatibility API, but no runtime modules import it.
+- GitHub Actions run `52808735011` for commit `b9847b3b2c8d3adea07870447c91edf6297ccc4e` is pending. No test result is claimed yet.
+- Current branch HEAD at this update: b9847b3b2c8d3adea07870447c91edf6297ccc4e.
