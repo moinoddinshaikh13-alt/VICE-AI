@@ -1396,9 +1396,9 @@ def _discover_game_candidates() -> list[dict]:
             if not label or not parts or not parts[0]:
                 continue
             first = parts[0].casefold()
-            if re.fullmatch(r"steam://rungameid/\\d+", first):
+            if re.fullmatch(r"steam://rungameid/\d+", first):
                 kind, priority = "steam_uri", 2
-            elif len(parts) >= 2 and ntpath.basename(first) in {"explorer.exe", "explorer"} and parts[1].casefold().startswith("shell:appsfolder\\\\"):
+            elif len(parts) >= 2 and ntpath.basename(first) in {"explorer.exe", "explorer"} and parts[1].casefold().startswith("shell:appsfolder\\"):
                 kind, priority = "aumid", 1
             else:
                 executable = _valid_executable(parts[0])
