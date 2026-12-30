@@ -526,7 +526,7 @@ class PolicyBroker:
         return self._create("system_brightness", f"Primary display brightness {value}%", [str(value)])
 
     def propose_window_action(self, action, title, window_identity=None):
-        if action not in {"close", "minimize", "maximize", "restore", "activate"}:
+        if action not in {"close", "minimize", "maximize", "restore", "activate", "new_tab", "close_tab", "fullscreen", "terminate"}:
             raise ValueError("Unsupported window action.")
         query = str(title).strip()
         if not query or len(query) > 180:
