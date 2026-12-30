@@ -748,6 +748,8 @@ def validate_task_plan_constraints(request, steps, application_inventory=()):
         "minimize": "minimize", "minimise": "minimize",
         "maximize": "maximize", "maximise": "maximize",
         "restore": "restore", "activate": "activate",
+        "terminate": "terminate", "fullscreen": "fullscreen",
+        "new tab": "new_tab", "close tab": "close_tab",
     }
     for match in _NEGATED_OPERATION.finditer(text):
         action = operation_map.get(match.group("verb").casefold())
@@ -860,8 +862,10 @@ class NaturalLanguageTaskPlanner:
             "reason may contain a distinct expected visible-text postcondition explicitly named by the user; it is verified only if absent before and uniquely present after the click. "
             "Never generate coordinates. It requires explicit approval; without a grounded postcondition it remains unverified. "
             + "window_action target is the exact currently visible window title and destination is one of "
-            "close, minimize, maximize, restore, activate. Never guess a window title. "
-            "close sends a normal close request and may leave a save-confirmation dialog open; never force-kill. "
+            "close, minimize, maximize, restore, activate, new_tab, close_tab, fullscreen, terminate. "
+            "Never guess a window title. close sends a normal close request and may leave a save-confirmation dialog open; never force-kill. "
+            "new_tab and close_tab are allowed only for a verified browser process. fullscreen sends F11 and remains unverified if fullscreen state cannot be independently confirmed. "
+            "terminate is a separate explicit process-termination request, requires the exact approved PID and executable path/AUMID, and must never be inferred from close. "
             "open_app target must be a short installed application display name "
             "(for example Google Chrome, Zoom, Notepad or Calculator), never a path or executable command. "
             "VICE resolves it against its locally discovered application inventory and never executes "
