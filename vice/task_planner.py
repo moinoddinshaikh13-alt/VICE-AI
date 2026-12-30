@@ -645,7 +645,7 @@ def resolve_action_reference(request, context=None, action_state=None):
     window_followups = (
         (r"(?:please\s+)?open\s+(?:a\s+)?new\s+tab\s+in\s+(?:it|that|this|the\s+current\s+app|the\s+current\s+window)[.!? ]*", "new_tab"),
         (r"(?:please\s+)?close\s+(?:the\s+)?(?:current\s+)?tab\s+in\s+(?:it|that|this|the\s+current\s+app|the\s+current\s+window)[.!? ]*", "close_tab"),
-        (r"(?:please\s+)?(?:put|make)\s+(?:it|that|this)\s+(?:into\s+)?full\s*screen[.!? ]*", "fullscreen"),
+        (r"(?:please\s+)?(?:put|make)\s+(?:it|that|this)\s+(?:in(?:to)?\s+)?full\s*screen[.!? ]*", "fullscreen"),
         (r"(?:please\s+)?fullscreen\s+(?:it|that|this)[.!? ]*", "fullscreen"),
         (r"(?:please\s+)?terminate\s+(?:it|that|this)[.!? ]*", "terminate"),
     )
