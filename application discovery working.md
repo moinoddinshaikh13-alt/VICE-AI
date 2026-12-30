@@ -23,10 +23,10 @@ Consolidate VICE application discovery, identity, aliases, resolution, launch ex
 
 ### A. Canonical catalog and migration
 - [ ] A1. Make `vice/app_catalog.py` the sole discovery/identity/alias/resolution/launch-target source.
-- [ ] A2. Port Steam discovery into the canonical catalog.
-- [ ] A3. Port Epic Games discovery into the canonical catalog.
-- [ ] A4. Port Xbox/Microsoft Store game discovery into the canonical catalog.
-- [ ] A5. Port EA App game discovery into the canonical catalog.
+- [x] A2. Port Steam discovery into the canonical catalog (typed Steam URI launch target; provider regression coverage).
+- [x] A3. Port Epic Games discovery into the canonical catalog (contained executable target; provider regression coverage).
+- [x] A4. Port Xbox/Microsoft Store game discovery into the canonical catalog (AUMID launch target; provider regression coverage).
+- [x] A5. Port EA App game discovery into the canonical catalog (registered executable target; provider regression coverage).
 - [ ] A6. Emit typed, consistent discovery records including source, display name, executable, launch command/kind, args, working directory, package/publisher/version, game flag, and edition key.
 - [ ] A7. Convert `vice/apps.py` and `vice/application_resolver.py` to thin compatibility shims.
 - [x] A8. Migrate backend app and game flows to the canonical catalog (desktop backend now routes discovery, alias resolution, app/game launch proposals, and approved app/window execution through ApplicationManager; compatibility hooks remain for restored/test brokers).
@@ -39,17 +39,17 @@ Consolidate VICE application discovery, identity, aliases, resolution, launch ex
 - [ ] B4. Cover App Paths, per-user installs, machine-wide installs, and built-in Windows utilities (App Paths now checks both 32-bit and 64-bit registry views; Windows acceptance still pending).
 - [ ] B5. Cover Steam, Epic, Xbox, and EA game launchers (provider implementations moved into the canonical catalog; dedicated provider-level tests and Windows acceptance still pending).
 - [ ] B6. Add refresh/invalidation and clean uninstall handling.
-- [ ] B7. Preserve orphaned user aliases as `installed: false`.
+- [x] B7. Preserve orphaned user aliases as `installed: false` (catalog exposes orphaned alias records separately from resolvable installed inventory).
 - [ ] B8. Apply consistent filtering for uninstallers, updaters, crash reporters, redistributables, and helper binaries.
 - [ ] B9. Deduplicate registrations while preserving distinct products/editions and ranked launch targets.
 - [ ] B10. Launch protected WindowsApps applications only through `shell:AppsFolder\\<AUMID>`.
 
 ### C. Alias and resolution
-- [ ] C1. Preserve/migrate all existing `vice_app_aliases` safely.
+- [x] C1. Preserve/migrate all existing `vice_app_aliases` safely (current and legacy identity keys are applied; orphaned entries remain visible and uninstalled).
 - [ ] C2. Dynamically derive safe keys for all discovered apps.
 - [ ] C3. Keep built-in aliases limited to non-obvious shorthand.
-- [ ] C4. Return strict ambiguity with candidates; never guess.
-- [ ] C5. Enforce priority: canonical exact name, user alias, derived/builtin alias, bounded fuzzy match.
+- [x] C4. Return strict ambiguity with candidates; never guess (canonical catalog tests cover ambiguity and identity-bound choices).
+- [x] C5. Enforce priority: canonical exact name, user alias, derived/builtin alias, bounded fuzzy match (canonical resolver tests pass).
 
 ### D. Intent classification and contextual references
 - [ ] D1. Bare app mentions never launch.
@@ -58,18 +58,18 @@ Consolidate VICE application discovery, identity, aliases, resolution, launch ex
 
 ### E. Unified execution and Windows verification
 - [ ] E1. Implement canonical `ApplicationManager` and integrate PolicyBroker, approval, and EmergencyStopCoordinator (manager added and integrated with desktop/companion app and window paths; executor internals still delegate to the established agent executor).
-- [ ] E2. Bind immutable approved proposals to exact operation, app ID, launch target, window mode, expected HWND/PID, and cancellation generation.
-- [ ] E3. Reject stale/cancelled proposals before side effects.
+- [ ] E2. Bind immutable approved proposals to exact operation, app ID, launch target, window mode, expected HWND/PID, and cancellation generation (app ID, launch kind, exact command, window identity, and generation are fingerprint-bound; window mode remains pending).
+- [x] E3. Reject stale/cancelled proposals before side effects (manager checks cancellation generation before delegation; regression coverage passes).
 - [x] E4. Resolve UWP child CoreWindow PID/AUMID correctly (child HWND process identity selection added, with deterministic unit coverage).
 - [ ] E5. Correctly identify Control Panel and shell-hosted utilities.
 - [x] E6. Match full executable path/AUMID; reject unsafe generic basename fallback (initial process-path verification fix committed; UWP child identity still pending).
 - [ ] E7. Report UIPI/elevation access-denied failures clearly.
 - [ ] E8. Verify same-window, new-window, fullscreen, and exact-window close behavior.
 - [ ] E9. Detect close-to-tray behavior and save-confirmation dialogs.
-- [ ] E10. Use launch-kind-aware timeouts and monitor process liveness.
+- [x] E10. Use launch-kind-aware timeouts and monitor process liveness (12s normal executable, 20s packaged app, 40s game/Steam; bounded window wait).
 
 ### F. Honest outcomes
-- [ ] F1. Use the seven statuses: `COMPLETED_VERIFIED`, `ACCEPTED_UNVERIFIED`, `FAILED`, `CANCELLED`, `PENDING_APPROVAL`, `AMBIGUOUS`, `UNSUPPORTED`.
+- [x] F1. Use the seven statuses: `COMPLETED_VERIFIED`, `ACCEPTED_UNVERIFIED`, `FAILED`, `CANCELLED`, `PENDING_APPROVAL`, `AMBIGUOUS`, `UNSUPPORTED` (legacy status names remain aliases).
 - [ ] F2. Ensure Chat and Voice only use success wording for `COMPLETED_VERIFIED`.
 
 ### G. Acceptance
@@ -109,10 +109,18 @@ Consolidate VICE application discovery, identity, aliases, resolution, launch ex
 - [x] Identified the repository and inspected the `vice-reset` branch.
 - [x] Completed initial cross-module structural audit.
 - [x] Initial implementation slice started: strict executable-path verification and regression tests.
-- [x] GitHub Actions validation completed: 2,349 tests passed, 0 failures, 0 errors, 19 skipped; compile, browser extension validation, AST audit, and Sherpa real-model smoke all passed.
+- [x] GitHub Actions validation completed: 2,356 tests passed, 0 failures, 0 errors, 19 skipped; compile, browser extension validation, AST audit, and Sherpa real-model smoke all passed.
 - [ ] No requirements marked complete beyond audit setup.
 
 ## Commit log
+
+### ApplicationManager execution ownership, alias lifecycle, and seven-state outcomes
+- Commits in this batch include `e848cf71`, `5487d1f0`, `ac175f56`, `85f6e37b`, `225cc772`, `c150bbe5`, `ba0ace60`, `c1362da3`, `83c15c7a`, `a3052d23`, and `c10a6622`.
+- Changes: moved process launch, process verification, and Explorer-folder postcondition checks into ApplicationManager; `apps.py` retains compatibility wrappers; agent and desktop/companion execution now route through the manager. App approvals now fingerprint canonical app ID, launch kind, exact command, and cancellation generation. Added bounded launch-kind-specific verification timeouts. Added orphaned alias inventory with `installed: false`. Task-plan launches now bind the validated search URL into the approved command and canonical identity. Replaced the five-state outcome enum with the seven required lifecycle states while retaining legacy aliases. Added Steam/EA/Epic/Xbox provider and alias lifecycle regression tests.
+- Validation run: GitHub Actions `52776549152` (run #1846).
+- Results: 2,356 tests passed, 0 failures, 0 errors, 19 skipped. Compile, browser extension validation, AST audit, and Sherpa real-model smoke passed.
+- Follow-up: the legacy resolver module remains as a compatibility surface for older tests/restored brokers; runtime backend now routes game resolution through the canonical catalog. Full shim cleanup and Windows acceptance remain open.
+
 
 ### Canonical catalog, manager integration, and regression validation
 - Latest implementation commit: `f527878183c1e3cf2250b967c6ad6456eab6b0ff` (executor injection and unverified-result wording); preceding manager commit: `f85eaceb3408068eaee468dbc06d853e791605d6`.
