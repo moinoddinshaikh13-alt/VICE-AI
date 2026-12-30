@@ -505,12 +505,13 @@ class ApplicationLibraryTests(unittest.TestCase):
         results = filter_application_entries(entries, "control panel")
         self.assertEqual([item["name"] for item in results], ["Control Panel"])
 
-    def test_launcher_search_preserves_legacy_fuzzy_fallback_when_catalog_has_no_match(self):
+    def test_launcher_search_uses_canonical_prefix_fuzzy_match_without_legacy_fallback(self):
         entries = merge_application_entries([
             {"id": "Paint", "name": "Paint", "cmd": ["mspaint.exe"]},
             {"id": "Notepad", "name": "Notepad", "cmd": ["notepad.exe"]},
         ])
-        results = filter_application_entries(entries, "PAI")
+        with patch("vice.application_resolver.rank_application_entries", side_effect=AssertionError("legacy resolver must not run")):
+            results = filter_application_entries(entries, "PAI")
         self.assertEqual([item["name"] for item in results], ["Paint"])
 
 if __name__ == "__main__":
