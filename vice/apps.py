@@ -1287,62 +1287,9 @@ def launch_result_is_shell_handoff(result):
 
 
 def verify_explorer_folder_open(folder_path, timeout_seconds=5.0):
-    """Verify that a Windows Explorer Shell window is showing this exact folder."""
-    if sys.platform != "win32":
-        return None
-    try:
-        target = Path(folder_path).resolve(strict=True)
-        if not target.is_dir():
-            return False
-    except (OSError, RuntimeError, TypeError, ValueError):
-        return False
-    powershell = shutil.which("powershell.exe") or shutil.which("pwsh.exe")
-    if not powershell:
-        return None
-    try:
-        seconds = max(0.5, min(float(timeout_seconds), 30.0))
-    except (TypeError, ValueError):
-        seconds = 5.0
-    target_b64 = base64.b64encode(str(target).encode("utf-8")).decode("ascii")
-    script = (
-        "$target = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('" + target_b64 + "'))\n"
-        "$target = [IO.Path]::GetFullPath($target).TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)\n"
-        f"$deadline = [DateTime]::UtcNow.AddSeconds({seconds:.1f})\n"
-        "do {\n"
-        "  try {\n"
-        "    $shell = New-Object -ComObject Shell.Application\n"
-        "    foreach ($window in @($shell.Windows())) {\n"
-        "      try {\n"
-        "        if ([IO.Path]::GetFileName([string]$window.FullName) -ine 'explorer.exe') { continue }\n"
-        "        $candidate = [string]$window.Document.Folder.Self.Path\n"
-        "        if (-not [string]::IsNullOrWhiteSpace($candidate)) {\n"
-        "          $candidate = [IO.Path]::GetFullPath($candidate).TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)\n"
-        "          if ([string]::Equals($candidate, $target, [StringComparison]::OrdinalIgnoreCase)) {\n"
-        "            Write-Output 'VICE_FOLDER_VERIFIED'\n"
-        "            exit 0\n"
-        "          }\n"
-        "        }\n"
-        "      } catch {}\n"
-        "    }\n"
-        "  } catch {}\n"
-        "  Start-Sleep -Milliseconds 200\n"
-        "} while ([DateTime]::UtcNow -lt $deadline)\n"
-        "exit 1\n"
-    )
-    encoded = base64.b64encode(script.encode("utf-16le")).decode("ascii")
-    try:
-        completed = subprocess.run(
-            [powershell, "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
-            capture_output=True, text=True, timeout=seconds + 3.0, check=False,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    if completed.returncode == 0 and "VICE_FOLDER_VERIFIED" in (completed.stdout or ""):
-        return True
-    if completed.returncode == 1:
-        return False
-    return None
+    """Compatibility shim; exact Explorer folder verification is owned by ApplicationManager."""
+    from .app_manager import verify_explorer_folder_open as manager_verify
+    return manager_verify(folder_path, timeout_seconds=timeout_seconds)
 
 
 def verify_process_launch(process, wait_seconds=0.8):
