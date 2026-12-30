@@ -129,6 +129,12 @@ def verify_explorer_folder_open(folder_path, timeout_seconds=5.0):
         return False
     return None
 
+def execute_window_action(window, action):
+    """Execute one approved, identity-bound native window operation."""
+    from .system_controls import window_action
+    return window_action(window, action)
+
+
 def launch_verification_timeout(proposal) -> float:
     """Choose a bounded window-detection timeout from the approved launch identity."""
     parameters = tuple(getattr(proposal, "parameters", ()) or ())
@@ -252,6 +258,9 @@ class ApplicationManager:
     def resolve_window(self, query: str, preferred_identity=None):
         from .system_controls import resolve_visible_window
         return resolve_visible_window(query, preferred_identity=preferred_identity)
+
+    def execute_window_action(self, window, action):
+        return execute_window_action(window, action)
 
     def execute_approved(self, proposal, cancel_token=None, *, executor=None):
         """Execute only a proposal from this manager's policy generation."""
