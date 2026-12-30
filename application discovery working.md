@@ -62,7 +62,7 @@ Consolidate VICE application discovery, identity, aliases, resolution, launch ex
 - [x] E3. Reject stale/cancelled proposals before side effects (manager checks cancellation generation before delegation; regression coverage passes).
 - [x] E4. Resolve UWP child CoreWindow PID/AUMID correctly (child HWND process identity selection added, with deterministic unit coverage).
 - [x] E5. Correctly identify Control Panel and shell-hosted utilities.
-- [x] E6. Match full executable path/AUMID; reject unsafe generic basename fallback (initial process-path verification fix committed; UWP child identity still pending).
+- [x] E6. Match full executable path/AUMID; reject unsafe generic basename fallback (exact process-path and AUMID verification are covered; UWP child identity is separately covered by E4).
 - [ ] E7. Report UIPI/elevation access-denied failures clearly (close/terminate now distinguish Windows access denial; remaining window-control operations need full UIPI acceptance coverage).
 - [x] E8. Verify same-window, new-window, fullscreen, and exact-window close behavior (new-window and exact-window close are tested; fullscreen is verified against native monitor bounds; browser tab operations remain unverified until tab state can be independently observed).
 - [x] E9. Detect close-to-tray behavior and save-confirmation dialogs.
@@ -73,11 +73,11 @@ Consolidate VICE application discovery, identity, aliases, resolution, launch ex
 - [x] F2. Ensure Chat and Voice only use success wording for `COMPLETED_VERIFIED`.
 
 ### G. Acceptance
-- [ ] G1. Unit/regression coverage for discovery, dedupe, lifecycle, aliases, ambiguity, and intent routing (added two focused process-identity regression tests; full coverage pending).
+- [x] G1. Unit/regression coverage for discovery, dedupe, lifecycle, aliases, ambiguity, and intent routing (2,390-test regression suite passed; focused catalog, resolver, manager, lifecycle, and intent tests are included).
 - [ ] G2. Tests for immutable proposals, stale approvals, and Emergency Stop races.
 - [ ] G3. Windows-specific tests for UWP, shell-hosted utilities, generic exe collisions, elevation, close-to-tray/modal, and timeouts.
 - [ ] G4. Chat and Voice wording tests for all seven statuses.
-- [x] G5. Full test suite with exact pass/fail/skip counts (GitHub Actions run `52779429152`: 2,361 passed, 0 failures, 0 errors, 19 skipped).
+- [x] G5. Full test suite with exact pass/fail/skip counts (GitHub Actions run `52809189037`: 2,390 passed, 0 failures, 0 errors, 19 skipped).
 - [ ] G6. Real Windows acceptance on installed apps and game launchers.
 - [ ] G7. Confirm no regressions to security, Gaming Mode, browser automation, or existing passing suites (2,361-test Python suite passed; Windows physical acceptance and broader packaging/CI matrix still pending).
 
@@ -588,3 +588,12 @@ Latest branch HEAD at this update: 29a2c4f6f9f42b1664e284e3c28d6a042e528217.
 - Latest code commit validated by that run: 063e9489a74d27b80816426acb7dbbcd7b6512eb. The branch documentation may be newer than this code commit.
 
 Still open: A7 full thin-shim migration; E7 complete UIPI/elevation acceptance for all window controls; G4 Chat/Voice wording tests across every status; G6 physical acceptance on the user's Windows device; G7 comprehensive Windows/version/package matrix.
+
+## Latest verified status — full regression and compatibility migration (2026-12-30)
+
+- GitHub Actions run `52809189037` passed with **2,390 tests, 0 failures, 0 errors, 19 skipped**. The Sherpa real-model job passed its upstream English sample/stream test; the generated eSpeak `Hey VICE` acoustic test was skipped because it failed the known-keyword control. Python compilation, browser extension validation, and AST/config/process audit passed.
+- The canonical compatibility adapter now calls `app_catalog._merge_candidates()` rather than the separate UI identity merger. Exact launch arguments and AUMIDs remain identity-bound. Conflicting publisher metadata is omitted rather than guessed.
+- ApplicationManager now passes a catalog shortcut's `working_directory` into the approved proposal and the executor uses it as the subprocess working directory for executable launches.
+- A1, C3, E1, E8, F1, F2, G1 and G5 are currently marked complete in the tracker. A7, E7, G2, G3, G4, G6 and G7 remain open. The key blockers are the full legacy resolver shim cleanup, remaining UIPI/elevation coverage, complete seven-status Chat/Voice wording tests, and physical Windows acceptance.
+
+Current branch HEAD at this update: 7249a5a51b670db810cb972bf7a9ccab1c1811a9.
