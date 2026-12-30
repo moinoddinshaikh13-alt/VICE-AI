@@ -76,5 +76,26 @@ class PhaseFourOutcomeIntegrationTests(unittest.TestCase):
             with self.subTest(state=state):
                 self.assertIn(f'"{state}":', source)
 
+
+    def test_chat_voice_and_worker_failure_handlers_apply_shared_outcome_status(self):
+        import ast
+        from pathlib import Path
+        source_path = Path(__file__).resolve().parents[1] / "vice" / "supplied_ui" / "main_window.py"
+        tree = ast.parse(source_path.read_text(encoding="utf-8"))
+        functions = {
+            node.name: node for node in ast.walk(tree)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        }
+        for name in ("_finish_chat_request", "_finish_voice_request", "_handle_request_worker_failure"):
+            with self.subTest(handler=name):
+                self.assertIn(name, functions)
+                calls = [
+                    node for node in ast.walk(functions[name])
+                    if isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Attribute)
+                    and node.func.attr == "_apply_request_outcome_status"
+                ]
+                self.assertTrue(calls, f"{name} must apply the shared seven-state outcome status")
+
 if __name__ == "__main__":
     unittest.main()
