@@ -337,6 +337,8 @@ def build_action_outcome(operation, target, *, success, verified=False, user_req
         safe_reason = safe_user_error(reason, fallback="")
         if safe_reason:
             return f"I couldn't {infinitive}. {safe_reason}"
+        if str(operation or "").casefold() == "open_app" and not verified:
+            return f"I couldn't verify that {str(target or 'the application')} actually opened. The launch wasn't confirmed."
         return f"I couldn't {infinitive}. The action wasn't confirmed."
     return f"I attempted to {infinitive}, but I couldn't verify that it completed."
 
