@@ -71,7 +71,11 @@ class ActionOutcome:
     @classmethod
     def from_execution_result(cls, result, *, action_id="", operation=""):
         raw_status = getattr(result, "outcome_status", None) or getattr(result, "status", None)
-        normalized = str(raw_status or "").strip().casefold()
+        if isinstance(raw_status, ActionOutcomeStatus):
+            status = raw_status
+        else:
+            status = None
+        normalized = str(getattr(raw_status, "value", raw_status) or "").strip().casefold()
         mapping = {
             "completed_verified": ActionOutcomeStatus.COMPLETED_VERIFIED,
             "verified_success": ActionOutcomeStatus.COMPLETED_VERIFIED,
@@ -85,7 +89,7 @@ class ActionOutcome:
             "unsupported": ActionOutcomeStatus.UNSUPPORTED,
             "not_supported": ActionOutcomeStatus.UNSUPPORTED,
         }
-        status = mapping.get(normalized)
+        status = status or mapping.get(normalized)
         if status is None:
             verified = bool(getattr(result, "verified", False))
             status = ActionOutcomeStatus.COMPLETED_VERIFIED if verified else ActionOutcomeStatus.ACCEPTED_UNVERIFIED
