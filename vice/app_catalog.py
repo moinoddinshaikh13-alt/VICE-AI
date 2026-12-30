@@ -918,9 +918,21 @@ def _merge_candidates(candidates: list[dict]) -> list[dict]:
             key=lambda item: (int(item.get("priority", 50)), tuple(item.get("cmd") or ())),
         )
         selected = launch_targets[0]
+        selected_command = list(selected.get("cmd") or ())
+        selected_kind = str(selected.get("kind") or "executable")
+        executable = (
+            str(selected_command[0])
+            if selected_command and selected_kind in {"executable", "game_executable"}
+            else ""
+        )
         record = {
             "id": _canonical_id(set().union(*(_candidate_keys(x) for x in group)), group[0]),
             "name": primary,
+            "edition_key": _variant_key(primary),
+            "executable": executable,
+            "launch_kind": selected_kind,
+            "args": selected_command[1:],
+            "working_directory": str(selected.get("working_directory") or "").strip()[:500],
             "aliases": sorted(aliases, key=str.casefold),
             "publisher": publishers[0] if len(publishers) == 1 else "",
             "publishers": sorted(publishers, key=str.casefold),
