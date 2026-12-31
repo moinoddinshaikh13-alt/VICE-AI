@@ -888,12 +888,6 @@ def _candidate_keys(candidate: dict) -> set[str]:
     name = normalize_name(candidate.get("name"))
     if name and publisher:
         keys.add("name-publisher:" + name + "|" + publisher)
-    # Product metadata is a stronger cross-path identity than the display
-    # label. Use it for desktop records, but never collapse two distinct
-    # packaged AUMIDs merely because their product labels match.
-    product = normalize_name(candidate.get("product_name"))
-    if product and publisher and not _safe_aumid(candidate.get("aumid") or candidate.get("package_id")):
-        keys.add("product-publisher:" + product + "|" + publisher)
     shortcut_target = str(candidate.get("shortcut_target") or "").strip()
     if shortcut_target:
         shortcut_path = _path_key(shortcut_target)
