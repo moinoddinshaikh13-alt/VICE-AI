@@ -16,10 +16,11 @@ class ActionExecutionResult(str):
 
     COMPLETED_VERIFIED = "completed_verified"
     ACCEPTED_UNVERIFIED = "accepted_unverified"
+    AMBIGUOUS = "ambiguous"
 
     def __new__(cls, status, message):
         normalized = str(status or "").strip().casefold()
-        if normalized not in {cls.COMPLETED_VERIFIED, cls.ACCEPTED_UNVERIFIED}:
+        if normalized not in {cls.COMPLETED_VERIFIED, cls.ACCEPTED_UNVERIFIED, cls.AMBIGUOUS}:
             raise ValueError("Unsupported action execution status.")
         instance = super().__new__(cls, str(message or ""))
         instance.status = normalized
@@ -33,6 +34,8 @@ class ActionExecutionResult(str):
     def outcome_status(self):
         """Canonical Phase 4 status; execution acceptance is not proof of success."""
         from vice.action_outcome import ActionOutcomeStatus
+        if self.status == self.AMBIGUOUS:
+            return ActionOutcomeStatus.AMBIGUOUS
         return (
             ActionOutcomeStatus.VERIFIED_SUCCESS
             if self.verified else ActionOutcomeStatus.UNVERIFIED
