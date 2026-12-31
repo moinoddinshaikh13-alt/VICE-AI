@@ -435,6 +435,13 @@ def wait_for_new_application_window(
                 and expected.issubset(title_tokens)
                 and not aumid_conflict
             )
+            if shell_host_title_match and title_match and not unresolved_shortcut:
+                # Packaged apps launched through Explorer may expose neither
+                # their AUMID nor a distinct process path. A full app-title
+                # match is therefore the available identity even when the
+                # caller's pre-launch snapshot is empty or unavailable.
+                existing_matches.append(item)
+                continue
             if identity in before:
                 # Reusing an already-running app is common for packaged apps
                 # and shell handoffs. For unresolved .lnk shortcuts, only match
