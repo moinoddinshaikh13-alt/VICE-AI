@@ -131,12 +131,13 @@ def execute_approved(proposal, browser=None, cancel_event=None):
             item = existing[0]
             _mark_side_effect_started(cancel_event)
             post_action = "fullscreen" if launch_mode == "fullscreen" else "activate"
-            ok_action, action_msg = execute_window_action(
+            action_msg = execute_window_action(
                 post_action, str(item.get("title") or ""),
                 expected_hwnd=int(item["hwnd"]), expected_pid=int(item["pid"]),
                 expected_process_path=str(item.get("process_path") or "") or None,
                 expected_app_user_model_id=str(item.get("app_user_model_id") or "") or None,
             )
+            ok_action = True
             if launch_mode == "fullscreen":
                 message = (
                     f"Application is already open. {action_msg}"
@@ -156,7 +157,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         if len(existing) > 1:
             labels = "; ".join(str(item.get("title") or "Untitled window") for item in existing[:5])
             message = (
-                f"{proposal.target} is already open with {len(existing)} windows ({labels}). "
+                f"{proposal.target} is already open with more than one existing window ({len(existing)} windows: {labels}). "
                 "May I switch to one of them? Reply with which window to focus, or ask to open a new window."
             )
             database.log_event(proposal.action_id, "unverified", message)
