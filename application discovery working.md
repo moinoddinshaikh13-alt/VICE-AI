@@ -825,3 +825,19 @@ Current branch HEAD at this update: 7249a5a51b670db810cb972bf7a9ccab1c1811a9.
 - Pending: validate resolver correction, inspect all test results, then trigger the comprehensive milestone workflow.
 - Stop point: resolver correction commit `418d3dcf79ea8765dbfd9e041928cd3f155e7233`.
 - Next: validate the full suite; correct any remaining compatibility issue before comprehensive cross-platform/package validation.
+
+
+## Verified regression repair — canonical application identity (2027-01-01)
+
+- Commit: `3c9a65dae225d4d1465d9e419da4d9c63ad9dcf2`.
+- Changed: `vice/app_catalog.py`.
+- Fixes:
+  - Shared built-in aliases now retain their first canonical owner, preventing the Visual Studio Code aliases `vscode` and `code` from being redirected to the alternate Microsoft VS Code label.
+  - Desktop records with the same normalized product and publisher now share a product identity across different installation paths.
+  - The same-name reconciliation pass no longer merges records with conflicting known publishers or distinct packaged AUMIDs.
+- Reason: the failed regression run showed incorrect cross-publisher/AUMID merges, failure to combine same-product installations, and broken VS Code alias resolution.
+- Validation: code change committed; focused and full CI validation are pending. No test pass is claimed.
+- Completed: first targeted catalogue repair.
+- Pending: validate catalogue changes; repair action ambiguity status, VICE settings workspace routing, pending-clarification handling, and the sidebar contract test without removing the Applications destination.
+- Stop point: branch `fix/verified-regression-095deb5`, commit `3c9a65dae225d4d1465d9e419da4d9c63ad9dcf2`.
+- Next: apply the remaining narrowly scoped fixes and run fast validation.
