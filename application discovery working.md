@@ -854,3 +854,16 @@ Current branch HEAD at this update: 7249a5a51b670db810cb972bf7a9ccab1c1811a9.
 - Pending: validate this fix and repair settings routing, clarification supersession, and the Applications sidebar test contract.
 - Stop point: branch `fix/verified-regression-095deb5`, commit `069027640cb009e2f8a9670afcb96258dca88281`.
 - Next: add the missing VICE Settings workspace alias.
+
+
+## Verified regression repair — VICE Settings routing (2027-01-01)
+
+- Commit: `5128212a8195ccce57225ebcb12bd106a38a5424`.
+- Changed: `vice/self_interface.py`.
+- Fix: added the missing `settings` workspace alias to the existing self-interface parser. This restores `open your settings` and explicit VICE Settings navigation while leaving generic `open settings` outside this VICE-workspace parser.
+- Reason: the parser already strips the word `your` before resolving workspace aliases, but the canonical `settings` target was absent from its alias map.
+- Validation: pending focused and full CI.
+- Completed: VICE Settings workspace alias restored.
+- Pending: validate routing; make `open settings` supersede stale clarification without routing it to VICE Settings; correct the Applications sidebar contract test.
+- Stop point: branch `fix/verified-regression-095deb5`, commit `5128212a8195ccce57225ebcb12bd106a38a5424`.
+- Next: repair pending-clarification supersession for Windows Settings.
