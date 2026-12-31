@@ -56,7 +56,7 @@ _WORKSPACE_ALIASES = {
     "home": "voice", "home screen": "voice", "main screen": "voice",
     "voice": "voice", "voice workspace": "voice",
     "voice settings": "personalization", "personalization": "personalization",
-    "personalisation": "personalization", "vice settings": "settings",
+    "personalisation": "personalization", "settings": "settings", "vice settings": "settings",
     "app settings": "settings", "settings page": "settings",
     "recent chats": "chats", "chat history": "chats", "chats": "chats", "conversations": "chats",
     "applications": "applications", "application page": "applications", "apps page": "applications",
