@@ -918,3 +918,14 @@ Current branch HEAD at this update: 7249a5a51b670db810cb972bf7a9ccab1c1811a9.
 - Pending: verify all catalogue and window/action regression tests in CI; complete final checks; physical Windows acceptance remains pending.
 - Stop point: branch `fix/verified-regression-095deb5`, commit `a8936132e4ff0a86a54544b2e40afc7c08ad3164`.
 - Next: inspect the newest CI run and fix any remaining exact failures.
+
+
+### Packaged existing-window classification correction
+- Commit: `08aebd4035554df64244d11c0ecf2e0244b79d1e`.
+- Change: an Explorer-hosted packaged-app window with an exact app-title match is now classified as an existing-window handoff even when the pre-launch snapshot is empty or unavailable.
+- Reason: the packaged-app regression fixture (and the corresponding shell-handoff case) has no usable AUMID/process identity in the window record. Requiring the HWND to appear in the pre-launch snapshot incorrectly classified the already-running app as a newly launched window.
+- Validation: pending the next uninterrupted fast-validation run. Earlier runs #1986 and #1989 were cancelled by subsequent branch updates and are not evidence of a pass.
+- Completed: exact-title shell-host fallback now produces the intended existing-window result.
+- Pending: verify all previously failing tests and full suite; complete final checks; physical Windows acceptance remains pending.
+- Stop point: branch `fix/verified-regression-095deb5`, latest source commit `08aebd4035554df64244d11c0ecf2e0244b79d1e`.
+- Next: allow the latest PR workflow to complete, inspect every job and test result, and make no further changes unless the run identifies a concrete failure.
