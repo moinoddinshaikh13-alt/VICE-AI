@@ -941,3 +941,18 @@ Current branch HEAD at this update: 7249a5a51b670db810cb972bf7a9ccab1c1811a9.
 - Pending: full fast Python suite and Sherpa job; final CI checks; physical Windows acceptance remains pending.
 - Stop point: branch `fix/verified-regression-095deb5`, source commit `01657e6686097916968fa7609ecf71a3b5e041d9`.
 - Next: inspect the fresh workflow and continue only if a concrete test fails.
+
+
+## Comprehensive validation trigger enabled (2027-01-01)
+
+- Commit: `1e2553b5ac98a086073f7d77c87baca83551aeaa`.
+- Changed: `.github/workflows/validation.yml` only.
+- Change: enabled the comprehensive validation workflow on `fix/verified-regression-095deb5` when the workflow definition itself changes, while preserving the existing milestone-path trigger on the established branches.
+- Concurrency: push runs are keyed by commit SHA, so the mandatory follow-up work-log commit will not cancel this comprehensive run. Pull-request runs retain their existing supersession behavior; manual runs remain isolated by run ID.
+- Reason: the GitHub integration available here does not expose the workflow-dispatch POST action. This narrowly scoped trigger change starts the same comprehensive workflow through a normal branch push without modifying application source or requiring a user-side action.
+- Validation scope: Linux Python 3.11–3.14 regression/compile/browser checks; Windows Python 3.11–3.14 regression and security acceptance; Windows Python 3.14 desktop compatibility; Linux and Windows dependency audit/SBOM; Android companion build/unit tests; and Windows clean-install/package smoke.
+- Result: workflow trigger commit created. The comprehensive run is expected to start from this push; its result must be checked before claiming comprehensive CI passed.
+- Completed: automated comprehensive validation has been triggered through the workflow's push event.
+- Pending: inspect the run and every job, repair only confirmed failures, and complete physical Windows acceptance on the target PC. This CI cannot replace testing on the user's actual Windows installation.
+- Stop point: `1e2553b5ac98a086073f7d77c87baca83551aeaa`.
+- Next: confirm the comprehensive `push` run for this commit, then inspect all jobs and artifacts.
