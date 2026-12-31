@@ -82,14 +82,12 @@ def _native_window_api():
     from ctypes import wintypes
 
     user32 = ctypes.WinDLL("user32", use_last_error=True)
-    user32.EnumWindows.argtypes = [ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM), wintypes.LPARAM]
+    enum_proc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    user32.EnumWindows.argtypes = [enum_proc, wintypes.LPARAM]
     user32.EnumWindows.restype = wintypes.BOOL
-    user32.EnumChildWindows.argtypes = [
-        wintypes.HWND,
-        ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM),
-        wintypes.LPARAM,
-    ]
+    user32.EnumChildWindows.argtypes = [wintypes.HWND, enum_proc, wintypes.LPARAM]
     user32.EnumChildWindows.restype = wintypes.BOOL
+    user32._vice_enum_proc = enum_proc
     user32.IsWindowVisible.argtypes = [wintypes.HWND]
     user32.IsWindowVisible.restype = wintypes.BOOL
     user32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
@@ -128,6 +126,8 @@ def _process_image_path(process_id):
         kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
         kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
         kernel32.OpenProcess.restype = wintypes.HANDLE
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel32.CloseHandle.restype = wintypes.BOOL
         kernel32.QueryFullProcessImageNameW.argtypes = [
             wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)
         ]
@@ -229,7 +229,10 @@ def _native_window_identity(hwnd, user32):
     # Enumerate child HWNDs and prefer the actual packaged app process/AUMID;
     # keep the top-level HWND for later window actions.
     child_identities = []
-    callback_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    callback_type = getattr(
+        user32, "_vice_enum_proc",
+        ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM),
+    )
 
     @callback_type
     def collect_child(child_hwnd, _):
@@ -271,7 +274,12 @@ def list_visible_windows():
     ctypes, wintypes, user32 = _native_window_api()
     windows = []
 
-    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    callback_type = getattr(
+        user32, "_vice_enum_proc",
+        ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM),
+    )
+
+    @callback_type
     def collect(hwnd, _):
         item = _native_window_identity(hwnd, user32)
         if item and len(windows) < 500:
@@ -322,9 +330,20 @@ def _application_executable_match(
     if expected_aumid:
         # A packaged-app identity is stronger than the generic host process
         # (often ApplicationFrameHost.exe or explorer.exe).
-        return bool(actual_aumid and expected_aumid.casefold() == actual_aumid.casefold())
+        if actual_aumid and expected_aumid.casefold() == actual_aumid.casefold():
+            return True
+        # Windows Settings (windows.immersivecontrolpanel / ms-settings:) runs
+        # inside SystemSettings.exe, which does not always expose a matching AUMID.
+        if "immersivecontrolpanel" in expected_aumid.casefold():
+            actual_path = str(item.get("process_path") or "").strip()
+            if actual_path and ntpath.basename(actual_path).casefold() == "systemsettings.exe":
+                return True
+        return False
     expected_path = str(executable_path or "").strip()
     if expected_path:
+        if expected_path.casefold().startswith("ms-settings:"):
+            actual_path = str(item.get("process_path") or "").strip()
+            return bool(actual_path and ntpath.basename(actual_path).casefold() == "systemsettings.exe")
         if ntpath.splitext(expected_path)[1].casefold() != ".exe":
             return False
         expected_name = ntpath.basename(expected_path).casefold()
@@ -393,14 +412,28 @@ def wait_for_new_application_window(
                 expected_aumid and actual_aumid
                 and expected_aumid.casefold() != actual_aumid.casefold()
             )
+            unresolved_shortcut = bool(
+                executable_path
+                and ntpath.splitext(str(executable_path))[1].casefold() == ".lnk"
+                and not expected_aumid
+                and process_id is None
+            )
+            has_strong_identity = bool(
+                (expected_aumid or executable_path or process_id is not None)
+                and not unresolved_shortcut
+            )
             title_match = bool(
-                expected and expected.issubset(title_tokens) and not aumid_conflict
+                not has_strong_identity
+                and expected
+                and expected.issubset(title_tokens)
+                and not aumid_conflict
             )
             if identity in before:
                 # Reusing an already-running app is common for packaged apps
-                # and shell handoffs. A complete app-name token match is
-                # acceptable evidence; a partial shared word is not.
-                if executable_match or title_match:
+                # and shell handoffs. For unresolved .lnk shortcuts, only match
+                # a BRAND-NEW window appearing after launch (never pre-existing
+                # title matches) to avoid false positives.
+                if executable_match or (title_match and not unresolved_shortcut):
                     existing_matches.append(item)
                 continue
             if executable_match or title_match:
@@ -593,7 +626,12 @@ def _native_window_action(
     ctypes, wintypes, user32 = _native_window_api()
     matches = []
 
-    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    callback_type = getattr(
+        user32, "_vice_enum_proc",
+        ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM),
+    )
+
+    @callback_type
     def collect(hwnd, _):
         if not user32.IsWindowVisible(hwnd):
             return True

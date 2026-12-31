@@ -34,20 +34,28 @@ _SAFE_LABEL = re.compile(r"^[^\x00-\x1f\x7f]{1,120}$")
 _SAFE_AUMID = re.compile(r"^[A-Za-z0-9._!+-]{3,260}$")
 _BAD_LABEL = re.compile(
     r"\b(?:uninstall(?:er)?|unins\d*|setup|installer|repair|update(?:r)?|"
-    r"maintenance|readme|documentation|release notes|crash reporter|redistributable|runtime installer|webview2 runtime)\b", re.I
+    r"maintenance|readme|documentation|release notes|crash reporter|redistributable|"
+    r"runtime installer|webview2 runtime|reset preferences|cache files|htdocs folder|skinned)\b", re.I
 )
 _BAD_EXE = re.compile(
     r"^(?:cmd|powershell|pwsh|wscript|cscript|mshta|rundll32|regsvr32|"
     r"msiexec|installutil|reg|schtasks|taskkill|sc|net|net1|certutil|"
-    r"bitsadmin|unins\d*|uninstall(?:er)?|setup|installer|repair|.*updater|.*update|"
+    r"bitsadmin|unins\d*|uninstall(?:er)?|setup|.*setup|installer|repair|.*updater|.*update|"
     r"maintenance(?:tool)?|crashpad_handler|crashreporter|werfault|wermgr|"
     r"winget|windowspackagemanagerserver|steamwebhelper|msedgewebview2|webviewhost|squirrel|"
-    r"vc_redist.*|vcredist.*|vc_runtime.*|.*helper.*)\.exe$", re.I
+    r"vc_redist.*|vcredist.*|vc_runtime.*|.*helper.*|.*askpass.*|.*ssh-proxy.*|.*-ssh-.*|.*clicktorun.*|"
+    r".*shellext.*|.*make-data-folder.*|iediagcmd|skypeserver|msoadfsb|msoasb|msoxmled)\.exe$", re.I
 )
+_GENERIC_EXE_STEMS = frozenset({
+    "app", "application", "main", "launcher", "run", "start", "client",
+    "explorer", "program", "binary", "game", "win", "setup", "install",
+    "update", "updater", "helper", "server", "service",
+})
 
 # Aliases are authored against canonical display names, not discovered metadata.
 BUILTIN_ALIASES = {
     "visual studio code": ("vs code", "vscode", "code"),
+    "microsoft vs code": ("vs code", "vscode", "code", "visual studio code"),
     "ea sports fc 26": ("fc", "fc26", "fc 26", "ea fc"),
     "valorant": ("valo",),
     "google chrome": ("chrome",),
@@ -101,8 +109,27 @@ _SPOKEN_UNITS = {
     "six": 6, "seven": 7, "eight": 8, "nine": 9,
 }
 
+def _clean_publisher(value: object) -> str:
+    raw = str(value or "").strip()
+    if not raw:
+        return ""
+    if ("CN=" in raw or "O=" in raw) and ("OID." in raw or "SERIALNUMBER=" in raw or ", C=" in raw):
+        match = re.search(r'(?:^|,\s*)(?:CN|O)="?([^",]+)"?', raw)
+        if match:
+            return match.group(1).strip()[:120]
+    return raw[:120]
+
+
+def _strip_noise_suffixes(text: str) -> str:
+    value = str(text or "")
+    value = re.sub(r"[™®©]", "", value)
+    value = re.sub(r"\s*\((?:64-bit|32-bit|x64|x86|amd64|arm64)(?:\s+x(?:64|86))?\)\s*$", "", value, flags=re.I)
+    value = re.sub(r"\s*-\s*[a-z]{2}-[a-z]{2}\s*$", "", value, flags=re.I)
+    return value
+
+
 def normalize_name(value: object) -> str:
-    text = unicodedata.normalize("NFKC", str(value or "")).casefold()
+    text = unicodedata.normalize("NFKC", _strip_noise_suffixes(str(value or ""))).casefold()
     text = text.replace("+", " plus ")
     text = re.sub(r"(?<=[a-z])(?=\d)|(?<=\d)(?=[a-z])", " ", text)
     raw_tokens = re.findall(r"[^\W_]+", text, flags=re.UNICODE)
@@ -208,9 +235,10 @@ def _run_powershell(script: str, *, timeout: int = 12, input_text: str | None = 
         options["input"] = input_text
     if hasattr(subprocess, "CREATE_NO_WINDOW"):
         options["creationflags"] = subprocess.CREATE_NO_WINDOW
+    full_script = "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; " + script
     try:
         result = subprocess.run(
-            [executable, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script],
+            [executable, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", full_script],
             **options,
         )
         if result.returncode != 0:
@@ -247,6 +275,7 @@ def _file_metadata(paths: list[str]) -> dict[str, dict]:
             continue
         result[key] = {
             "product_name": str(row.get("product") or row.get("description") or "").strip(),
+            "file_description": str(row.get("description") or "").strip(),
             "publisher": str(row.get("company") or "").strip(),
             "version": str(row.get("version") or "").strip(),
         }
@@ -265,17 +294,55 @@ def _package_metadata():
         family = str(row.get("PackageFamilyName") or "").casefold()
         name = str(row.get("Name") or "").casefold()
         if family or name:
+            install_loc = str(row.get("InstallLocation") or "").strip()
             data = {
                 "publisher": str(row.get("Publisher") or ""),
                 "version": str(row.get("Version") or ""),
                 "package_name": str(row.get("Name") or ""),
                 "package_family": str(row.get("PackageFamilyName") or ""),
+                "install_location": install_loc,
             }
             if family:
                 result[family] = data
             if name:
                 result[name] = data
     return result
+
+def _appx_icon_path(install_location: str) -> str:
+    """Resolve a packaged Store app's real PNG icon from its AppxManifest.xml."""
+    if not install_location:
+        return ""
+    try:
+        root = Path(install_location)
+        manifest = root / "AppxManifest.xml"
+        if not manifest.is_file():
+            return ""
+        text = manifest.read_text(encoding="utf-8", errors="ignore")
+        for attr in ("Square44x44Logo", "Square150x150Logo", "Logo"):
+            match = re.search(rf'{attr}\s*=\s*"([^"]+)"', text)
+            if not match:
+                continue
+            rel = match.group(1).replace("\\", "/")
+            direct = root / rel
+            if direct.is_file():
+                return str(direct)
+            parent = direct.parent
+            if parent.is_dir():
+                stem = direct.stem
+                suffix = direct.suffix or ".png"
+                matches = sorted(
+                    parent.glob(f"{stem}*{suffix}"),
+                    key=lambda p: (0 if "targetsize-48" in p.name else 1 if "scale-200" in p.name else 2, len(p.name)),
+                )
+                for candidate in matches:
+                    if candidate.is_file() and "unplated" not in candidate.name.casefold():
+                        return str(candidate)
+                if matches and matches[0].is_file():
+                    return str(matches[0])
+    except OSError:
+        return ""
+    return ""
+
 
 def _discover_start_apps(package_data: dict) -> list[dict]:
     rows = _run_powershell(
@@ -295,6 +362,7 @@ def _discover_start_apps(package_data: dict) -> list[dict]:
         found.append({
             "name": name, "publisher": package.get("publisher", ""),
             "package_id": aumid, "aumid": aumid,
+            "icon_path": _appx_icon_path(package.get("install_location", "")),
             "source": "start_apps",
             "launch_targets": [{"cmd": ["explorer.exe", "shell:AppsFolder\\" + aumid], "kind": "aumid", "priority": 1}],
         })
@@ -348,10 +416,34 @@ def _resolve_shortcuts(paths: list[str]) -> list[dict]:
             continue
         shortcut = str(row.get("path") or "")
         name = _safe_label(Path(shortcut).stem)
-        target = _valid_executable(row.get("target"))
-        if not name or not target:
+        if not name:
             continue
+        target = _valid_executable(row.get("target"))
         args = str(row.get("arguments") or "")[:1000]
+        raw_target = str(row.get("target") or "").strip()
+        if not target:
+            # Do not discard valid Start Menu shortcuts just because WScript.Shell
+            # returned an empty/unreadable TargetPath (common for MSI/advertised or
+            # protected shortcuts). Skip only obvious non-app targets.
+            if raw_target and ntpath.splitext(raw_target)[1].casefold() in {".url", ".chm", ".pdf", ".txt", ".html", ".htm", ".doc", ".docx"}:
+                continue
+            if raw_target and _BAD_EXE.fullmatch(ntpath.basename(raw_target)):
+                continue
+            if not shortcut or not Path(shortcut).is_file():
+                continue
+            found.append({
+                "name": name, "publisher": "", "source": "start_menu",
+                "shortcut_path": shortcut,
+                "aumid": "",
+                "package_id": "",
+                "launch_targets": [{
+                    "cmd": [shortcut],
+                    "kind": "shortcut",
+                    "priority": 25,
+                    "working_directory": str(row.get("working_directory") or "").strip()[:500],
+                }],
+            })
+            continue
         aumid_match = re.fullmatch(r"shell:AppsFolder\\([A-Za-z0-9._!+-]{3,260})", args, re.I)
         aumid = _safe_aumid(aumid_match.group(1)) if aumid_match else ""
         found.append({
@@ -404,8 +496,14 @@ def _discover_registry_apps() -> list[dict]:
                         executable = _valid_executable(match.group(1) if match else "")
                         if not executable:
                             continue
+                        uninstall_raw = str(values.get("UninstallString") or "").strip()
+                        uninstall_match = re.match(r'^\s*"?(.+?\.exe)"?', uninstall_raw, re.I)
+                        if uninstall_match:
+                            uninstall_exe = _path_key(uninstall_match.group(1))
+                            if uninstall_exe and uninstall_exe == _path_key(executable):
+                                continue
                         rows.append({
-                            "name": name, "publisher": str(values.get("Publisher") or ""),
+                            "name": name, "publisher": _clean_publisher(values.get("Publisher")),
                             "version": str(values.get("DisplayVersion") or ""),
                             "source": "uninstall_registry",
                             "launch_targets": [{"cmd": [executable], "kind": "executable", "priority": 5}],
@@ -485,7 +583,7 @@ def _discover_system_apps() -> list[dict]:
         {
             "name": "Settings", "publisher": "Microsoft Corporation",
             "source": "windows_shell",
-            "launch_targets": [{"cmd": ["ms-settings:"], "kind": "uri", "priority": 1}],
+            "launch_targets": [{"cmd": ["ms-settings:"], "kind": "uri", "priority": 0}],
         },
         {
             "name": "Recycle Bin", "publisher": "Microsoft Corporation",
@@ -813,18 +911,15 @@ def _candidate_keys(candidate: dict) -> set[str]:
             keys.add("path:" + path + ((" args:" + arguments) if arguments else ""))
         elif "://" in str(command[0]):
             keys.add("uri:" + " ".join(str(value) for value in command).casefold())
-    product = normalize_name(candidate.get("product_name"))
-    if product and publisher:
-        keys.add("product:" + product + "|" + publisher + "|" + _variant_key(candidate.get("name")))
+    # Keep 2-letter/short acronyms out unless >= 3 chars to avoid noisy collisions
+    # like "ms" (Microsoft Store vs MySQL Shell) or "sr" (Sound vs Steps Recorder).
     return keys
 
 def _canonical_id(keys: set[str], candidate: dict) -> str:
     aumids = sorted(key for key in keys if key.startswith("aumid:"))
-    products = sorted(key for key in keys if key.startswith("product:"))
     names = sorted(key for key in keys if key.startswith("name-publisher:"))
     seed = (
         aumids[0] if aumids else
-        products[0] if products else
         names[0] if names else
         sorted(keys)[0] if keys else
         "name:" + normalize_name(candidate.get("name"))
@@ -881,6 +976,87 @@ def _merge_candidates(candidates: list[dict]) -> list[dict]:
                 union(index, previous)
             else:
                 owners[key] = index
+
+    # Second safe reconciliation pass: merge a registration with the exact same
+    # normalized display name when it does NOT have a conflicting concrete .exe
+    # path (e.g., Start Menu .lnk without TargetPath + App Paths exe, or
+    # ms-settings: + windows.immersivecontrolpanel, or EA exe + Steam URI for
+    # the exact same normalized game name after stripping ™/®/©).
+    # Keep distinct 32-bit vs 64-bit tools separate.
+    def _bitness_tag(cand):
+        raw = str(cand.get("name") or "")
+        if re.search(r"\b(?:32-bit|x86)\b", raw, re.I):
+            return "32"
+        if re.search(r"\b(?:64-bit|x64|amd64)\b", raw, re.I):
+            return "64"
+        return ""
+
+    def _concrete_exe_paths(cand):
+        paths = set()
+        for target in _candidate_launch_targets(cand):
+            cmd = target.get("cmd") if isinstance(target, dict) else None
+            if not isinstance(cmd, (list, tuple)) or not cmd:
+                continue
+            first = str(cmd[0])
+            if ntpath.splitext(first)[1].casefold() in {".exe", ".com"}:
+                if ntpath.basename(first).casefold() not in {"explorer.exe", "explorer"}:
+                    pk = _path_key(first)
+                    if pk:
+                        paths.add(pk)
+        return paths
+
+    by_safe_name = {}
+    for index, candidate in enumerate(candidates):
+        norm = normalize_name(candidate.get("name"))
+        if not norm:
+            continue
+        group_key = (norm, _bitness_tag(candidate))
+        by_safe_name.setdefault(group_key, []).append(index)
+
+    for _group_key, indices in by_safe_name.items():
+        if len(indices) < 2:
+            continue
+        # Only reconcile when at least one side has no conflicting concrete exe
+        # path (e.g., shortcut / aumid / uri vs exe), or both share same exe basename.
+        anchor = indices[0]
+        anchor_exes = _concrete_exe_paths(candidates[anchor])
+        for idx in indices[1:]:
+            other_exes = _concrete_exe_paths(candidates[idx])
+            if not anchor_exes or not other_exes:
+                union(anchor, idx)
+                anchor_exes |= other_exes
+            else:
+                anchor_names = {ntpath.basename(p).casefold() for p in anchor_exes}
+                other_names = {ntpath.basename(p).casefold() for p in other_exes}
+                if anchor_names == other_names:
+                    union(anchor, idx)
+                    anchor_exes |= other_exes
+
+    # Third safe reconciliation pass: merge a shortcut-only candidate (no
+    # concrete exe path) into a single unique concrete exe/AUMID entry whose
+    # exe stem or built-in alias matches the shortcut name (e.g. "Chrome.lnk"
+    # + "Google Chrome" chrome.exe -> one canonical "Google Chrome").
+    alias_owners_exe = {}
+    for index, candidate in enumerate(candidates):
+        if not _concrete_exe_paths(candidate) and not _safe_aumid(candidate.get("aumid") or candidate.get("package_id")):
+            continue
+        norm = normalize_name(candidate.get("name"))
+        if norm:
+            alias_owners_exe.setdefault(norm, set()).add(index)
+            for built_alias in BUILTIN_ALIASES.get(norm, ()):
+                alias_owners_exe.setdefault(normalize_name(built_alias), set()).add(index)
+        for pk in _concrete_exe_paths(candidate):
+            stem = normalize_name(ntpath.splitext(ntpath.basename(pk))[0])
+            if stem and stem not in _GENERIC_EXE_STEMS:
+                alias_owners_exe.setdefault(stem, set()).add(index)
+
+    for index, candidate in enumerate(candidates):
+        if candidate.get("source") != "start_menu" or _concrete_exe_paths(candidate):
+            continue
+        norm = normalize_name(candidate.get("name"))
+        owners_set = alias_owners_exe.get(norm, set())
+        if len({find(i) for i in owners_set}) == 1 and owners_set:
+            union(next(iter(owners_set)), index)
     groups = {}
     for index, candidate in enumerate(candidates):
         groups.setdefault(find(index), []).append(candidate)
@@ -895,6 +1071,7 @@ def _merge_candidates(candidates: list[dict]) -> list[dict]:
         product_names = []
         versions = []
         shortcut_paths = []
+        icon_paths = []
         for candidate in group:
             label = _safe_label(candidate.get("name"))
             if label and label.casefold() not in {x.casefold() for x in names}:
@@ -913,7 +1090,7 @@ def _merge_candidates(candidates: list[dict]) -> list[dict]:
                 source_aliases.update(
                     value for value in (_safe_label(item) for item in raw_aliases) if value
                 )
-            publisher = str(candidate.get("publisher") or "").strip()
+            publisher = _clean_publisher(candidate.get("publisher"))
             publisher_key = _publisher_key(publisher)
             if publisher_key == "microsoft":
                 publisher = "Microsoft Corporation"
@@ -931,6 +1108,8 @@ def _merge_candidates(candidates: list[dict]) -> list[dict]:
                 versions.append(str(candidate["version"]).strip())
             if candidate.get("shortcut_path"):
                 shortcut_paths.append(str(candidate["shortcut_path"]))
+            if candidate.get("icon_path"):
+                icon_paths.append(str(candidate["icon_path"]))
             for target in _candidate_launch_targets(candidate):
                 if not isinstance(target, dict):
                     continue
@@ -950,17 +1129,49 @@ def _merge_candidates(candidates: list[dict]) -> list[dict]:
         primary = sorted(names, key=lambda value: (-len(value), value.casefold()))[0]
         aliases = set(source_aliases)
         aliases.update(BUILTIN_ALIASES.get(normalize_name(primary), ()))
-        # Add a conservative executable-stem alias for every discovered app.
-        # This extends alias coverage to the user's full installed inventory
-        # without maintaining a hand-written list of every vendor application.
+        # Add dynamic, generalized aliases for every discovered app (present or
+        # future) without maintaining a hardcoded vendor list:
+        # 1. Executable basename stem (excluding generic stems like app/launcher)
+        # 2. Compact display name without spaces (e.g., "fc 26" -> "fc26")
+        # 3. Multi-word acronym when >= 2 chars (e.g., "Visual Studio Code" -> "vsc")
         for target in targets.values():
             command = target.get("cmd")
             if not isinstance(command, (list, tuple)) or not command:
                 continue
             executable = ntpath.basename(str(command[0]))
             stem = ntpath.splitext(executable)[0]
-            if stem and normalize_name(stem) != normalize_name(primary):
+            stem_norm = normalize_name(stem)
+            if (
+                stem
+                and stem_norm
+                and stem_norm not in _GENERIC_EXE_STEMS
+                and stem_norm != normalize_name(primary)
+                and not _BAD_EXE.fullmatch(executable)
+            ):
                 aliases.add(stem)
+        norm_primary = normalize_name(primary)
+        primary_tokens = norm_primary.split()
+        if len(primary_tokens) >= 2:
+            compact_primary = "".join(primary_tokens)
+            if len(compact_primary) >= 3 and compact_primary != norm_primary:
+                aliases.add(compact_primary)
+            if len(primary_tokens) <= 4:
+                acronym = "".join(tok[0] for tok in primary_tokens if tok and tok[0].isalnum())
+                if len(acronym) >= 3:
+                    aliases.add(acronym)
+        # General vendor-prefix alias: if a record is named "<publisher> <app>"
+        # (e.g. "Microsoft VS Code" -> "vs code", "vscode"), also accept the
+        # prefix-stripped short name when it matches a reserved alias owner or
+        # adds a unambiguous compact form.
+        for pub in publishers:
+            pub_norm = normalize_name(pub)
+            if pub_norm and norm_primary.startswith(pub_norm.split()[0] + " "):
+                stripped = norm_primary[len(pub_norm.split()[0]) + 1:].strip()
+                if stripped and len(stripped) >= 3:
+                    aliases.add(stripped)
+                    compact_stripped = "".join(stripped.split())
+                    if len(compact_stripped) >= 3 and compact_stripped != stripped:
+                        aliases.add(compact_stripped)
         for label in names:
             if label.casefold() != primary.casefold():
                 aliases.add(label)
@@ -990,6 +1201,7 @@ def _merge_candidates(candidates: list[dict]) -> list[dict]:
             "package_id": package_ids[0] if len(set(package_ids)) == 1 and package_ids else "",
             "product_name": product_names[0] if len(set(product_names)) == 1 and product_names else "",
             "version": versions[0] if len(set(versions)) == 1 and versions else "",
+            "icon_path": icon_paths[0] if icon_paths else "",
             "shortcut_paths": sorted(set(shortcut_paths), key=str.casefold),
             "launch_targets": launch_targets,
             "cmd": list(selected["cmd"]),
@@ -1525,6 +1737,66 @@ def invalidate_discovery_cache() -> None:
         _CACHE_AT = 0.0
 
 
+def _discover_user_program_apps() -> list[dict]:
+    """Discover per-user desktop apps under %LOCALAPPDATA%\\Programs dynamically."""
+    if sys.platform != "win32":
+        return []
+    local_app_data = os.environ.get("LOCALAPPDATA", "")
+    if not local_app_data:
+        return []
+    programs_root = Path(local_app_data) / "Programs"
+    if not programs_root.is_dir():
+        return []
+    skip_dirs = {"common", "python", "node_modules", "__pycache__"}
+    rows = []
+    try:
+        entries = list(programs_root.iterdir())[:200]
+    except OSError:
+        return []
+    for folder in entries:
+        if not folder.is_dir() or folder.name.casefold() in skip_dirs:
+            continue
+        folder_norm = normalize_name(folder.name)
+        best_exe = None
+        best_score = -1
+        candidates_exe = []
+        try:
+            for item in folder.iterdir():
+                if item.is_file() and item.suffix.casefold() == ".exe":
+                    candidates_exe.append(item)
+                elif item.is_dir() and item.name.casefold() in {"bin", "app"}:
+                    for sub in item.iterdir():
+                        if sub.is_file() and sub.suffix.casefold() == ".exe":
+                            candidates_exe.append(sub)
+        except OSError:
+            continue
+        for exe in candidates_exe:
+            if _BAD_EXE.fullmatch(exe.name):
+                continue
+            valid = _valid_executable(str(exe))
+            if not valid:
+                continue
+            stem_norm = normalize_name(exe.stem)
+            if not stem_norm:
+                continue
+            # Prefer exe whose stem closely matches its install folder name.
+            ratio = SequenceMatcher(None, stem_norm, folder_norm).ratio()
+            score = (2.0 if stem_norm in folder_norm or folder_norm in stem_norm else 0.0) + ratio
+            if score > best_score:
+                best_score = score
+                best_exe = valid
+        if best_exe:
+            label = _safe_label(folder.name)
+            if label:
+                rows.append({
+                    "name": label,
+                    "publisher": "",
+                    "source": "user_programs",
+                    "launch_targets": [{"cmd": [best_exe], "kind": "executable", "priority": 8}],
+                })
+    return rows
+
+
 def discover_applications(refresh: bool = False, progress_callback=None) -> list[dict]:
     global _CACHE, _CACHE_AT
     with _CACHE_LOCK:
@@ -1547,6 +1819,7 @@ def discover_applications(refresh: bool = False, progress_callback=None) -> list
             candidates.extend(_resolve_shortcuts(_start_menu_shortcuts()))
             candidates.extend(_discover_registry_apps())
             candidates.extend(_discover_app_paths())
+            candidates.extend(_discover_user_program_apps())
         candidates.extend(_discover_system_apps())
         candidates.extend(_discover_game_candidates())
         if len(candidates) > _MAX_CANDIDATES:
@@ -1571,6 +1844,22 @@ def discover_applications(refresh: bool = False, progress_callback=None) -> list
                 metadata = file_metadata.get(_path_key(command[0]), {})
                 if metadata.get("product_name") and not candidate.get("product_name"):
                     candidate["product_name"] = metadata["product_name"]
+                if metadata.get("file_description"):
+                    desc = _safe_label(metadata["file_description"])
+                    if desc and normalize_name(desc) not in {
+                        "application", "windows", "program", "launcher",
+                        "microsoft windows operating system",
+                    }:
+                        desc_aliases = list(candidate.get("aliases") or ())
+                        if desc.casefold() not in {str(x).casefold() for x in desc_aliases}:
+                            desc_aliases.append(desc)
+                        candidate["aliases"] = desc_aliases
+                        # Replace raw exe-stem app_paths names (e.g. "Winword", "powerpnt")
+                        # with the real PE FileDescription ("Microsoft Word", etc.).
+                        if candidate.get("source") == "app_paths":
+                            desc_norm = normalize_name(desc)
+                            if desc_norm and desc_norm != normalize_name(candidate.get("name")):
+                                candidate["name"] = desc
                 if metadata.get("publisher") and not candidate.get("publisher"):
                     candidate["publisher"] = metadata["publisher"]
                 if metadata.get("version") and not candidate.get("version"):

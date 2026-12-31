@@ -580,6 +580,16 @@ SIDEBAR_ICON_SVGS = {
       <path d="M16.4 15.2h1.2a3.2 3.2 0 0 0 3.2-3.2v-.4" fill="none" stroke="__PRIMARY__" stroke-width="1.2" opacity=".75" stroke-linecap="round"/>
       <path d="m17.4 17.3 2.4 1.5v-2" fill="__PRIMARY__" opacity=".5"/>
     </svg>""",
+    "applications": """<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+      <rect x="3" y="3" width="7.5" height="7.5" rx="2" fill="__PRIMARY__" opacity=".28"/>
+      <rect x="13.5" y="3" width="7.5" height="7.5" rx="2" fill="__PRIMARY__" opacity=".20"/>
+      <rect x="3" y="13.5" width="7.5" height="7.5" rx="2" fill="__PRIMARY__" opacity=".20"/>
+      <rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2" fill="__PRIMARY__" opacity=".28"/>
+      <rect x="3" y="3" width="7.5" height="7.5" rx="2" fill="none" stroke="__PRIMARY__" stroke-width="1.3"/>
+      <rect x="13.5" y="3" width="7.5" height="7.5" rx="2" fill="none" stroke="__PRIMARY__" stroke-width="1.3"/>
+      <rect x="3" y="13.5" width="7.5" height="7.5" rx="2" fill="none" stroke="__PRIMARY__" stroke-width="1.3"/>
+      <rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2" fill="none" stroke="__PRIMARY__" stroke-width="1.3"/>
+    </svg>""",
     "connectors": """<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
       <path d="m7 7 10 10M17 7 7 17" stroke="__PRIMARY__" stroke-width="3.2" opacity=".22" stroke-linecap="round"/>
       <path d="m7 7 10 10M17 7 7 17" stroke="__PRIMARY__" stroke-width="1.35" stroke-linecap="round"/>
@@ -1165,6 +1175,7 @@ class ViceMainWindow(QMainWindow):
         nav_specs = [
             ("voice", "Voice"),
             ("chats", "Chats"),
+            ("applications", "Applications"),
             ("connectors", "Connectors"),
             ("skills", "Skills"),
             ("reminders", "Reminders"),
@@ -1279,6 +1290,7 @@ class ViceMainWindow(QMainWindow):
         self.stack.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
         self._build_voice_page()
         self._build_chats_page()
+        self._build_applications_page()
         self._build_connectors_page()
         self._build_skills_page()
         self._build_reminders_page()
@@ -5656,6 +5668,8 @@ class ViceMainWindow(QMainWindow):
         self.stack.setCurrentIndex(index)
         if key == "tools":
             self._refresh_tools_data()
+        elif key == "applications" and not self._apps_inventory:
+            self._refresh_apps()
         for k, btn in self.nav_buttons.items():
             if not btn.property("full_label"):
                 btn.setProperty("full_label", btn.text())
@@ -9340,16 +9354,57 @@ class ViceMainWindow(QMainWindow):
     def _filter_apps(self, query=""):
         from .application_library import filter_application_entries
         needle = self.apps_search.text() if query is None else str(query)
-        entries = filter_application_entries(
-            self._apps_inventory,
-            needle,
-            include_support=self.apps_show_support_chk.isChecked(),
+        entries = sorted(
+            filter_application_entries(
+                self._apps_inventory,
+                needle,
+                include_support=self.apps_show_support_chk.isChecked(),
+            ),
+            key=lambda app: str(app.get("name") or app.get("id") or "").casefold(),
         )
+        if not hasattr(self, "_app_icon_cache"):
+            self._app_icon_cache = {}
+        try:
+            from PySide6.QtCore import QFileInfo
+            from PySide6.QtWidgets import QFileIconProvider
+            icon_provider = QFileIconProvider()
+        except Exception:
+            QFileInfo = None
+            icon_provider = None
+        fallback_icon = self._sidebar_icon("applications", False)
         self.apps_list.clear()
         for application in entries:
             name = str(application.get("name") or application.get("id") or "Application")
             category = str(application.get("category") or "Installed application")
-            item = QListWidgetItem(name)
+            cmd = application.get("cmd") or ()
+            manifest_icon = str(application.get("icon_path") or "").strip()
+            icon_path = ""
+            if isinstance(cmd, (list, tuple)) and cmd:
+                first = str(cmd[0]).strip()
+                if first and not first.lower().startswith(("explorer.exe", "shell:", "ms-settings:", "steam://")):
+                    icon_path = first
+            app_icon = fallback_icon
+            if manifest_icon:
+                cached = self._app_icon_cache.get(manifest_icon)
+                if cached is None:
+                    try:
+                        loaded = QIcon(manifest_icon)
+                        cached = loaded if not loaded.isNull() else fallback_icon
+                    except Exception:
+                        cached = fallback_icon
+                    self._app_icon_cache[manifest_icon] = cached
+                app_icon = cached
+            elif icon_path and icon_provider is not None and QFileInfo is not None:
+                cached = self._app_icon_cache.get(icon_path)
+                if cached is None:
+                    try:
+                        loaded = icon_provider.icon(QFileInfo(icon_path))
+                        cached = loaded if not loaded.isNull() else fallback_icon
+                    except Exception:
+                        cached = fallback_icon
+                    self._app_icon_cache[icon_path] = cached
+                app_icon = cached
+            item = QListWidgetItem(app_icon, name)
             item.setData(Qt.ItemDataRole.UserRole, application.get("id"))
             item.setData(Qt.ItemDataRole.UserRole + 1, application.get("cmd"))
             item.setData(Qt.ItemDataRole.UserRole + 2, name)

@@ -97,7 +97,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         )
         command = list(proposal.parameters)
         launch_mode = str(getattr(proposal, "launch_mode", "default") or "default").casefold()
-        if launch_mode not in {"default", "new_window"}:
+        if launch_mode not in {"default", "same_window", "new_window", "fullscreen"}:
             raise PermissionError("The approved application launch mode is unsupported.")
         executable_path = str(command[0]) if command else None
         packaged_app_launch = bool(
@@ -127,12 +127,22 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         if len(existing) == 1:
             item = existing[0]
             _mark_side_effect_started(cancel_event)
-            activated = execute_window_action(
-                "activate", str(item.get("title") or ""),
+            post_action = "fullscreen" if launch_mode == "fullscreen" else "activate"
+            ok_action, action_msg = execute_window_action(
+                post_action, str(item.get("title") or ""),
                 expected_hwnd=int(item["hwnd"]), expected_pid=int(item["pid"]),
                 expected_process_path=str(item.get("process_path") or "") or None,
                 expected_app_user_model_id=str(item.get("app_user_model_id") or "") or None,
             )
+            if launch_mode == "fullscreen":
+                message = (
+                    f"Application is already open. {action_msg}"
+                    if ok_action
+                    else f"Application is already open, but fullscreen could not be verified: {action_msg}"
+                )
+                status = ActionExecutionResult.COMPLETED_VERIFIED if ok_action else ActionExecutionResult.ACCEPTED_UNVERIFIED
+                database.log_event(proposal.action_id, "executed" if ok_action else "unverified", message)
+                return ActionExecutionResult(status, message)
             message = (
                 f"Application is already open and its existing window was activated: "
                 f"{item['title']} (PID {item['pid']}, HWND {item['hwnd']}). "
@@ -143,11 +153,11 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         if len(existing) > 1:
             labels = "; ".join(str(item.get("title") or "Untitled window") for item in existing[:5])
             message = (
-                f"More than one existing window belongs to {proposal.target}: {labels}. "
-                "VICE did not launch another instance or choose a window."
+                f"{proposal.target} is already open with {len(existing)} windows ({labels}). "
+                "May I switch to one of them? Reply with which window to focus, or ask to open a new window."
             )
             database.log_event(proposal.action_id, "unverified", message)
-            return ActionExecutionResult(ActionExecutionResult.ACCEPTED_UNVERIFIED, message)
+            return ActionExecutionResult(ActionExecutionResult.AMBIGUOUS, message)
         before_windows = snapshot_visible_windows()
         _mark_side_effect_started(cancel_event)
         working_directory = str(getattr(proposal, "working_directory", "") or "").strip()
@@ -239,11 +249,26 @@ def execute_approved(proposal, browser=None, cancel_event=None):
             )
             event = "executed"
         elif window:
-            message = (
-                f"Application window detected: {window['title']} "
-                f"(PID {window['pid']}, HWND {window['hwnd']})."
-            )
-            event = "executed"
+            if launch_mode == "fullscreen":
+                fs_ok, fs_msg = execute_window_action(
+                    "fullscreen", str(window.get("title") or ""),
+                    expected_hwnd=int(window["hwnd"]), expected_pid=int(window["pid"]),
+                    expected_process_path=str(window.get("process_path") or "") or None,
+                    expected_app_user_model_id=str(window.get("app_user_model_id") or "") or None,
+                )
+                message = (
+                    f"Application window opened and fullscreen verified: {window['title']} "
+                    f"(PID {window['pid']}, HWND {window['hwnd']})."
+                    if fs_ok else
+                    f"Application window opened ({window['title']}), but fullscreen could not be verified: {fs_msg}"
+                )
+                event = "executed" if fs_ok else "unverified"
+            else:
+                message = (
+                    f"Application window detected: {window['title']} "
+                    f"(PID {window['pid']}, HWND {window['hwnd']})."
+                )
+                event = "executed"
         else:
             verified = verify_process_launch(process)
             if verified is True:

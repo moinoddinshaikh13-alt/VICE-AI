@@ -231,7 +231,7 @@ def _clear_superseded_pending_question(
         return "failed"
     pending = state.get("pending_question") if isinstance(state, dict) else None
     if not isinstance(pending, dict) or pending.get("kind") not in {
-        "task_clarification", "application_selection", "action_reference",
+        "task_clarification", "application_selection", "action_reference", "switch_existing_window",
     }:
         return "none"
     if not _supersedes_pending_clarification(request, is_action_request):
@@ -1130,6 +1130,43 @@ class WindowsActionBroker:
                 return False, build_action_failure("target_not_found", detail="The canonical application has no verified launch target.")
             from vice.task_planner import application_launch_mode
             launch_mode = application_launch_mode(user_request)
+            # Before launching any app in default/same_window mode, check if it is
+            # already open. If so, ask the user before switching instead of
+            # spawning a duplicate or failing verification on single-instance apps.
+            if launch_mode in {"default", "same_window"} and not approved:
+                try:
+                    from vice.system_controls import _application_executable_match, list_visible_windows
+                    first_cmd = str(command[0]) if command else ""
+                    second_cmd = str(command[1]) if len(command) > 1 else ""
+                    is_pkg = (
+                        ntpath.basename(first_cmd).casefold() in {"explorer.exe", "explorer"}
+                        and second_cmd.casefold().startswith("shell:appsfolder\\")
+                    )
+                    exp_aumid = second_cmd.split("\\", 1)[-1].strip() if is_pkg else None
+                    exp_exe = None if is_pkg else first_cmd
+                    existing_wins = [
+                        w for w in list_visible_windows()
+                        if _application_executable_match(
+                            w,
+                            executable_path=exp_exe,
+                            application_user_model_id=exp_aumid,
+                            expected_application_name=matched_name,
+                        )
+                    ]
+                except Exception:
+                    existing_wins = []
+                if existing_wins:
+                    if len(existing_wins) == 1:
+                        w = existing_wins[0]
+                        return False, (
+                            f"{matched_name} is already open ({w.get('title') or matched_name}). "
+                            "May I switch to it? (Say 'switch to it' or 'open in a new window'.)"
+                        )
+                    labels = "; ".join(str(w.get("title") or matched_name) for w in existing_wins[:5])
+                    return False, (
+                        f"{matched_name} is already open with {len(existing_wins)} windows ({labels}). "
+                        "Which window may I switch to? (Or say 'open in a new window'.)"
+                    )
             proposal = (
                 self._active_app_manager().propose_launch_record(application, matched_name, launch_mode=launch_mode)
                 if self._active_app_manager() is not None
@@ -2563,7 +2600,21 @@ class WindowsActionBroker:
             validate_task_plan_constraints,
             last_plan_has_uncertain_outcome,
         )
+        explicit_browser_intent = bool(
+            re.search(r"\b(?:website|web\s+site|site|url|in\s+(?:the\s+)?browser|in\s+chrome|in\s+edge|browser)\b", request, re.I)
+        )
         website_request, website_url = resolve_known_website_request(request)
+        if website_request and not explicit_browser_intent:
+            # Always prefer an installed desktop application over a curated website
+            # fallback unless the user explicitly asked to open it in a browser.
+            try:
+                _app_check = resolve_explicit_app_launch_result(
+                    request, self._app_manager.discover()
+                )
+                if _app_check is not None and _app_check.status in {"matched", "ambiguous"}:
+                    website_request = False
+            except Exception:
+                pass
         if website_request:
             if not website_url:
                 return (
