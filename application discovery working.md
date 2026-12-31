@@ -893,3 +893,17 @@ Current branch HEAD at this update: 7249a5a51b670db810cb972bf7a9ccab1c1811a9.
 - Pending: run fast validation; inspect every remaining failure and repair only confirmed defects; update this log with verified results.
 - Stop point: branch `fix/verified-regression-095deb5`, commit `b51d2cd0f1eaef3efadfd8c9ab10143566afb5c0`.
 - Next: inspect the latest workflow run and its exact test results.
+
+
+## Regression repair follow-up — window and catalogue identity contracts (2027-01-01)
+
+- Commits:
+  - `d9e279e942c87ad3747049a5684c5077808371ed`: removed product-name-only identity keys, which incorrectly collapsed distinct browser channels and other apps sharing PE product metadata.
+  - `cdd1c1099ac1b34c3f5661ab88b9d60d6b85b2a2`: aligned the approved agent executor with the real `execute_window_action` return contract (a verified result string, with failures raised), and made the multiple-window response explicitly describe the ambiguity.
+  - `f75edb1cf218cc55b0cc1e89c25cbc9d3e733870`: allowed exact app-title matching for Explorer-hosted packaged-app shell handoffs when Windows exposes no AUMID on the window.
+- Reason: run #1985 exposed a window-action unpacking error, a packaged-app existing-window detection gap, ambiguous-window response wording mismatch, and catalogue over-merging caused by product metadata.
+- Validation: these source fixes have not yet passed CI. In particular, legacy AUMID command identity and duplicate-name legacy candidate reconciliation remain under review until the new run confirms them.
+- Completed: removed the unsafe product-only merge key; fixed the window-action return handling; made the multiple-window message explicit; restored a bounded Explorer-hosted packaged-window title fallback.
+- Pending: run the full fast validation; correct any remaining exact failures; complete final CI checks. Physical Windows acceptance remains separate and is not claimed.
+- Stop point: branch `fix/verified-regression-095deb5`, latest source commit `f75edb1cf218cc55b0cc1e89c25cbc9d3e733870`.
+- Next: inspect the new PR workflow results and continue until the suite is clean.
