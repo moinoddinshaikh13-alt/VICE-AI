@@ -132,6 +132,11 @@ def _supersedes_pending_clarification(request: str, is_action_request=None) -> b
         return False
     if text.startswith("/"):
         return True
+    # Generic "open settings" targets Windows Settings, not VICE's own
+    # Settings workspace. Still treat it as a new desktop action so it does
+    # not get consumed as an answer to an older clarification.
+    if re.fullmatch(r"\s*(?:please\s+)?(?:open|launch|start)\s+settings\s*[.!?]*\s*", text, re.I):
+        return True
     if re.search(r"\b(?:what|which|why|how|who|where|when|tell me|explain|can|could|does|do|is|are|will|should)\b", text, re.I):
         return True
     # Deterministic fast-path parsers are safe to call here: they classify
