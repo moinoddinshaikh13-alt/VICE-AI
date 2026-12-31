@@ -907,3 +907,14 @@ Current branch HEAD at this update: 7249a5a51b670db810cb972bf7a9ccab1c1811a9.
 - Pending: run the full fast validation; correct any remaining exact failures; complete final CI checks. Physical Windows acceptance remains separate and is not claimed.
 - Stop point: branch `fix/verified-regression-095deb5`, latest source commit `f75edb1cf218cc55b0cc1e89c25cbc9d3e733870`.
 - Next: inspect the new PR workflow results and continue until the suite is clean.
+
+
+### Packaged launch-target identity follow-up
+- Commit: `a8936132e4ff0a86a54544b2e40afc7c08ad3164`.
+- Change: the same-name reconciliation pass now derives AUMID identity from an Explorer `shell:AppsFolder\\...` launch target when a legacy record does not separately populate its `aumid` or `package_id` fields.
+- Reason: legacy records can carry the packaged identity only in the command itself; treating those records as identity-less risks merging different packaged apps that share a display name.
+- Validation: pending the current fast-validation run and the follow-up run triggered by this change.
+- Completed: packaged identity is now considered whether supplied as metadata or embedded in the approved shell command.
+- Pending: verify all catalogue and window/action regression tests in CI; complete final checks; physical Windows acceptance remains pending.
+- Stop point: branch `fix/verified-regression-095deb5`, commit `a8936132e4ff0a86a54544b2e40afc7c08ad3164`.
+- Next: inspect the newest CI run and fix any remaining exact failures.
