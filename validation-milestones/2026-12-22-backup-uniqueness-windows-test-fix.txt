@@ -1,0 +1,19 @@
+VICE RESET — BACKUP UNIQUENESS WINDOWS TEST FIX
+Date: 22 December 2026
+Branch: vice-reset
+
+The encrypted backup collision fix in source commit 8419b589 and deterministic same-timestamp test in 10fafe9 were exercised by comprehensive run #2202.
+- Linux Python 3.11–3.14 passed.
+- Android build/unit tests and Linux dependency lock/audit/SBOM passed.
+- Windows dependency audit was progressing; Windows full regression matrices stopped on one test assertion before the disposable SQLCipher harness.
+- The new deterministic test proved both backup files were created, but compared a resolved Windows path (which canonicalized runneradmin to RUNNER~1) with the unresolved TemporaryDirectory spelling. This was a test-only path-normalization mismatch, not a product failure.
+- Corrected the test to compare the two resolved backup parent paths with each other and assert that the parent directory exists.
+
+Acceptance:
+1. Re-run fast suite and all Windows/Linux Python 3.11–3.14 full matrices.
+2. Confirm the deterministic same-timestamp backup test passes on Windows and Linux.
+3. Confirm real Windows SQLCipher/DPAPI migration, rotation, missing-key recovery and ACL acceptance passes on all four Python versions.
+4. Confirm Linux/Windows dependency audit and SBOM, Android build, Windows clean package/installer smoke pass.
+5. Physical HP Victus and Poco device acceptance remains manual and open.
+
+Do not close P0 security or Phase 1 until this complete matrix passes.

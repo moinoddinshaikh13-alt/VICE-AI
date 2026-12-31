@@ -92,7 +92,7 @@ class BrowserWorkspaceServiceTests(unittest.TestCase):
         self.db_init = patch("vice.supplied_ui.browser_ui_service.database.initialize")
         self.db_log = patch("vice.policy.database.log_event")
         self.browser_factory = patch(
-            "vice.supplied_ui.browser_ui_service.BrowserAutomation", FakeBrowser
+            "vice.supplied_ui.browser_ui_service.BrowserBridgeBrowser", FakeBrowser
         )
         self.url_validator = patch(
             "vice.browser.validate_public_url", side_effect=lambda value: value
@@ -199,6 +199,21 @@ class BrowserWorkspaceServiceTests(unittest.TestCase):
         result = self.service.approve(clear["action_id"], clear["fingerprint"])
         self.assertEqual(result["operation"], "browser_session_clear")
         self.assertTrue(self.service.browser.profile_cleared)
+
+    def test_worker_accepts_every_visible_browser_workspace_operation(self):
+        from vice.supplied_ui.browser_ui_service import BrowserTaskWorker
+        worker = BrowserTaskWorker()
+        operations = (
+            "propose_navigate", "propose_new_tab", "propose_switch_tab",
+            "propose_close_tab", "propose_allow_domain", "propose_click",
+            "propose_type", "propose_sensitive_type", "propose_search",
+            "propose_select", "propose_toggle", "propose_submit",
+            "propose_scroll", "propose_keypress", "propose_wait",
+            "propose_history", "propose_close", "inspect", "run_workflow",
+        )
+        for index, operation in enumerate(operations):
+            with self.subTest(operation=operation):
+                worker.submit(f"browser-ui-{index}", operation)
 
     def test_worker_rejects_operations_outside_the_browser_workspace_allowlist(self):
         from vice.supplied_ui.browser_ui_service import BrowserTaskWorker

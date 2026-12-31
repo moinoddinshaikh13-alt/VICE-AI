@@ -4,12 +4,14 @@ on:
   push:
     branches:
       - feature/vice-complete-refinement
+      - vice-reset
+      - feature/phase2-conversation-quality
     paths-ignore:
       - 'docs/**'
       - '*.md'
       - '**/*.md'
   pull_request:
-    branches: [main, feature/vice-reliability-release-candidate, vice-v1-latest-ui-upload]
+    branches: [main, feature/vice-reliability-release-candidate, vice-v1-latest-ui-upload, vice-reset]
     paths-ignore:
       - 'docs/**'
       - '*.md'
@@ -38,16 +40,33 @@ jobs:
           cache-dependency-path: |
             requirements-core.txt
             requirements-test.txt
+            pdf-requirements.txt
       - name: Install Linux Qt runtime libraries
         run: |
           sudo apt-get update
-          sudo apt-get install --yes libegl1 libgl1
+          sudo apt-get install --yes libegl1 libgl1 fonts-dejavu-core
       - name: Install core and test dependencies
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements-core.txt -r requirements-test.txt
+          python -m pip install --no-deps -r pdf-requirements.txt
       - name: Compile application and test sources
         run: python -m compileall -q main.py launch_vice.py vice tests
+      - name: Validate VICE browser extension scripts and manifest
+        run: |
+          node --check browser-extension/service_worker.js
+          node --check browser-extension/options.js
+          node --test tests/browser_extension_policy.test.cjs tests/browser_extension_options.test.cjs
+          python -c "import json; json.load(open('browser-extension/manifest.json', encoding='utf-8'))"
+      - name: Generate read-only VICE RESET AST/config/process audit
+        run: python scripts/vice_reset_ast_audit.py > vice-reset-ast-audit.json
+      - name: Upload VICE RESET AST audit report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: vice-reset-ast-audit-${{ github.sha }}
+          path: vice-reset-ast-audit.json
+          if-no-files-found: warn
       - name: Run complete Python regression suite with periodic hang diagnostics
         run: >-
           python -c "import faulthandler, sys, unittest;

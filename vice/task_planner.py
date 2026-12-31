@@ -32,7 +32,7 @@ _ACTION_VERBS = (
     "open", "launch", "start", "close", "quit", "find", "search", "locate",
     "read", "summarize", "summarise", "copy", "move", "rename", "create",
     "make", "recycle", "type", "press", "click", "select", "toggle", "fill", "visit", "go", "set",
-    "capture", "take", "ocr",
+    "capture", "take", "ocr", "new", "fullscreen", "terminate",
     "close", "minimize", "maximize", "restore", "focus", "activate",
 )
 _ACTION_PREFIX = re.compile(
@@ -46,7 +46,7 @@ _ACTION_LEAD = re.compile(
     r"i want you to|i need you to|help me)\s+)*"
     r"(?:(?:open|launch|start|close|quit|find|search for|locate|read|summari[sz]e|"
     r"copy|move|rename|create|make|recycle|type|press|click|select|toggle|fill|visit|go to|capture|take|ocr|use\s+(?:visual\s+)?ocr|use\s+visual\s+automation|visually\s+click|"
-    r"minimize|maximize|restore|focus|activate|switch\s+to)\b|set\s+(?:system\s+)?(?:volume|brightness)\b)",
+    r"minimize|maximize|restore|focus|activate|switch\s+to|terminate|fullscreen|new\s+tab|close\s+tab)\b|set\s+(?:system\s+)?(?:volume|brightness)\b)",
     re.I,
 )
 
@@ -177,10 +177,14 @@ _KNOWN_WEBSITE_ALIASES = {
     "google.com": "https://www.google.com/",
     "youtube": "https://www.youtube.com/",
     "youtube.com": "https://www.youtube.com/",
+    "you tube": "https://www.youtube.com/",
+    "yt": "https://www.youtube.com/",
     "gmail": "https://mail.google.com/",
+    "g mail": "https://mail.google.com/",
     "gmail.com": "https://mail.google.com/",
     "github": "https://github.com/",
     "github.com": "https://github.com/",
+    "git hub": "https://github.com/",
     "chatgpt": "https://chatgpt.com/",
     "chatgpt.com": "https://chatgpt.com/",
     "openai": "https://openai.com/",
@@ -209,9 +213,10 @@ _KNOWN_WEBSITE_ALIASES = {
 }
 
 _WEBSITE_REQUEST = re.compile(
-    r"^\s*(?:please\s+)?(?:open|visit|go\s+to)\s+"
+    r"^\s*(?:please\s+)?(?:(?:can|could|would)\s+you\s+(?:please\s+)?)?"
+    r"(?:open|launch|visit|go\s+to|navigate\s+to|take\s+me\s+to)\s+"
     r"(?P<site>[a-z0-9][a-z0-9. -]{0,99}?)"
-    r"(?:\s+(?:website|site|homepage))?[.!?]*\s*$",
+    r"(?:\s+(?:website|site|homepage))?(?:\s+for\s+me)?[.!?]*\s*$",
     re.I,
 )
 
@@ -232,10 +237,17 @@ def resolve_known_website_request(request: str) -> tuple[bool, str | None]:
     known = _KNOWN_WEBSITE_ALIASES.get(site)
     if known:
         return True, known
-    # Do not treat ordinary app names (for example "notepad") as websites.
+    # Accept a syntactically valid public DNS hostname without guessing it.
+    # Reject paths, credentials, ports, IP literals and local-only hostnames.
     explicitly_website = bool(re.search(r"\b(?:website|site|homepage)\s*[.!?]*$", text, re.I))
     if "." not in site and not explicitly_website:
         return False, None
+    if re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+", site):
+        labels = site.split(".")
+        if (len(labels[-1]) >= 2 and len(site) <= 253
+                and not all(label.isdigit() for label in labels)
+                and labels[-1] not in {"local", "localhost", "internal", "test", "invalid"}):
+            return True, "https://" + site + "/"
     return True, None
 
 
@@ -282,6 +294,14 @@ def _explicit_app_target(request: str, *, normalized=False) -> str | None:
     return target
 
 
+def application_launch_mode(request: str) -> str:
+    """Return an explicit app launch mode; default behavior never duplicates a window."""
+    text = str(request or "").casefold()
+    if re.search(r"\b(?:new|another|separate)\s+(?:application\s+)?window\b", text):
+        return "new_window"
+    return "default"
+
+
 def is_simple_app_launch_request(request: str) -> bool:
     """Whether request has the exact, single-app launch form."""
     return _explicit_app_target(request) is not None
@@ -325,6 +345,91 @@ def resolve_compound_app_launch(request: str, available_app_names, *, return_rec
             resolved.append(name)
     return True, tuple(resolved)
 
+def resolve_compound_app_search(request: str, available_applications):
+    """Resolve explicit browser launch plus navigation/search without model-invented URLs.
+
+    Supports both "open Chrome and search for X on YouTube" and
+    "open Chrome, visit YouTube and search for X". The browser is resolved
+    against the current installed inventory and the query is URL-encoded verbatim.
+    """
+    from urllib.parse import quote_plus
+
+    text = str(request or "").strip()
+    match = re.fullmatch(
+        r"\s*(?:please\s+)?(?:(?:can|could|would)\s+you\s+(?:please\s+)?)?(?:open|launch|start)\s+(?P<app>[^,;.!?]+?)"
+        r"\s+and\s+(?:then\s+)?search(?:\s+for)?\s+(?P<query>.+?)"
+        r"[.!?]*\s*",
+        text, re.I,
+    )
+    site = ""
+    if match is None:
+        match = re.fullmatch(
+            r"\s*(?:please\s+)?(?:(?:can|could|would)\s+you\s+(?:please\s+)?)?(?:open|launch|start)\s+(?P<app>[^,;.!?]+?)"
+            r"\s*,?\s*(?:and\s+)?(?:visit|go\s+to|navigate\s+to)\s+"
+            r"(?P<site>[a-z0-9.-]{1,60})\s+and\s+search(?:\s+for)?\s+"
+            r"(?P<query>.+?)[.!?]*\s*",
+            text, re.I,
+        )
+        if match is None:
+            navigation = re.fullmatch(
+                r"\s*(?:please\s+)?(?:(?:can|could|would)\s+you\s+(?:please\s+)?)?"
+                r"(?:open|launch|start)\s+(?P<app>[^,;.!?]+?)\s*,?\s*"
+                r"(?:and\s+)?(?:visit|go\s+to|navigate\s+to)\s+"
+                r"(?P<site>[a-z0-9][a-z0-9. -]{0,99}?)"
+                r"(?:\s+(?:website|site|homepage))?[.!?]*\s*",
+                text, re.I,
+            )
+            if navigation is None:
+                return False, None
+            app = navigation.group("app").strip()
+            website_request, website_url = resolve_known_website_request(
+                "open " + navigation.group("site").strip()
+            )
+            if not website_request or not website_url:
+                return True, None
+            from vice.app_catalog import resolve_application
+            resolution = resolve_application(app, available_applications)
+            if resolution.status != "matched" or not resolution.application:
+                return True, None
+            return True, (dict(resolution.application), website_url)
+        site = match.group("site").casefold()
+    app = match.group("app").strip()
+    query = match.group("query").strip()
+    if not site:
+        provider_suffix = re.fullmatch(
+            r"(?P<query>.+?)\s+(?:on|using|with)\s+(?P<site>[a-z0-9.-]{1,60})",
+            query, re.I,
+        )
+        if provider_suffix:
+            query = provider_suffix.group("query").strip()
+            site = provider_suffix.group("site").casefold()
+    site_aliases = {
+        "google.com": "google", "www.google.com": "google",
+        "youtube.com": "youtube", "www.youtube.com": "youtube",
+        "bing.com": "bing", "www.bing.com": "bing",
+        "duckduckgo.com": "duckduckgo", "www.duckduckgo.com": "duckduckgo",
+    }
+    site = site_aliases.get(site, site)
+    if (not app or len(app) > 100 or not query or len(query) > 300
+            or any(ord(ch) < 32 for ch in app + query)
+            or re.search(r"\b(?:and then|then)\b", app, re.I)):
+        return True, None
+    if site and site not in {"google", "youtube", "bing", "duckduckgo"}:
+        return True, None
+    site = site or "google"
+    from vice.app_catalog import resolve_application
+    resolution = resolve_application(app, available_applications)
+    if resolution.status != "matched" or not resolution.application:
+        return True, None
+    encoded = quote_plus(query, safe="")
+    destinations = {
+        "google": "https://www.google.com/search?q=" + encoded,
+        "youtube": "https://www.youtube.com/results?search_query=" + encoded,
+        "bing": "https://www.bing.com/search?q=" + encoded,
+        "duckduckgo": "https://duckduckgo.com/?q=" + encoded,
+    }
+    return True, (dict(resolution.application), destinations[site])
+
 def resolve_explicit_app_launch_result(request: str, available_applications, *, normalized=False):
     """Resolve an explicit app launch against the shared installed inventory."""
     target = _explicit_app_target(request, normalized=normalized)
@@ -336,7 +441,7 @@ def resolve_explicit_app_launch_result(request: str, available_applications, *, 
         "", target, flags=re.I,
     ).strip()
     target = re.sub(r"\s+for me$", "", target, flags=re.I).strip()
-    from vice.application_resolver import resolve_application
+    from vice.app_catalog import resolve_application
     return resolve_application(target, available_applications)
 
 
@@ -537,6 +642,28 @@ def resolve_action_reference(request, context=None, action_state=None):
             if completed_app_targets:
                 return " and ".join(f"open {target}" for target in completed_app_targets), True
 
+    window_followups = (
+        (r"(?:please\s+)?open\s+(?:a\s+)?new\s+tab\s+in\s+(?:it|that|this|the\s+current\s+app|the\s+current\s+window)[.!? ]*", "new_tab"),
+        (r"(?:please\s+)?close\s+(?:the\s+)?(?:current\s+)?tab\s+in\s+(?:it|that|this|the\s+current\s+app|the\s+current\s+window)[.!? ]*", "close_tab"),
+        (r"(?:please\s+)?(?:put|make)\s+(?:it|that|this)\s+(?:in(?:to)?\s+)?full\s*screen[.!? ]*", "fullscreen"),
+        (r"(?:please\s+)?fullscreen\s+(?:it|that|this)[.!? ]*", "fullscreen"),
+        (r"(?:please\s+)?terminate\s+(?:it|that|this)[.!? ]*", "terminate"),
+    )
+    for pattern, window_action in window_followups:
+        if re.fullmatch(pattern, text, re.I):
+            last_app = state.get("last_app")
+            if isinstance(last_app, dict) and last_app.get("verified") is True:
+                target = str(last_app.get("title") or last_app.get("name") or "").strip()
+                if target and len(target) <= 180 and not any(ord(char) < 32 for char in target):
+                    phrase = {
+                        "new_tab": f"new tab in {target}",
+                        "close_tab": f"close tab in {target}",
+                        "fullscreen": f"fullscreen {target}",
+                        "terminate": f"terminate {target}",
+                    }[window_action]
+                    return phrase, True
+            return text, False
+
     action_match = re.fullmatch(
         r"(?:please\s+)?(open|launch|start|close|quit|minimize|minimise|maximize|maximise|restore|focus|activate|show|hide|switch\s+to|bring\s+up|rename|copy|move|read|summarize|summarise|recycle)"
         r"\s+(it|that|this|wo|ye|isko|usko|that\s+window|this\s+window|the\s+last\s+one|last\s+one|"
@@ -625,6 +752,7 @@ class TaskStep:
     # Set only by VICE after a user selects one of the previously displayed
     # installed-app candidates. The model output schema cannot populate it.
     candidate_identity: str = ""
+    launch_url: str = ""
 
 
 def validate_task_plan_constraints(request, steps, application_inventory=()):
@@ -634,9 +762,7 @@ def validate_task_plan_constraints(request, steps, application_inventory=()):
     if not text or not step_list:
         return True
 
-    from vice.application_resolver import (
-        application_identity_token, normalize_application_query, resolve_application,
-    )
+    from vice.app_catalog import normalize_name as normalize_application_query, resolve_application
     inventory = application_inventory if isinstance(application_inventory, (dict, list, tuple)) else ()
     negated_operations = set()
     operation_map = {
@@ -644,6 +770,8 @@ def validate_task_plan_constraints(request, steps, application_inventory=()):
         "minimize": "minimize", "minimise": "minimize",
         "maximize": "maximize", "maximise": "maximize",
         "restore": "restore", "activate": "activate",
+        "terminate": "terminate", "fullscreen": "fullscreen",
+        "new tab": "new_tab", "close tab": "close_tab",
     }
     for match in _NEGATED_OPERATION.finditer(text):
         action = operation_map.get(match.group("verb").casefold())
@@ -667,9 +795,9 @@ def validate_task_plan_constraints(request, steps, application_inventory=()):
         for item in excluded_targets:
             resolution = resolve_application(item, inventory)
             if resolution.status == "matched" and resolution.application:
-                excluded_identities.add(application_identity_token(resolution.application))
+                excluded_identities.add(str(resolution.application.get('id') or ''))
             elif resolution.status == "ambiguous":
-                excluded_identities.update(application_identity_token(match.application) for match in resolution.matches)
+                excluded_identities.update(str(match.get('id') or '') for match in resolution.matches)
 
     for step in step_list:
         operation = str(getattr(step, "operation", "") or "")
@@ -693,9 +821,9 @@ def validate_task_plan_constraints(request, steps, application_inventory=()):
             resolution = resolve_application(target, inventory)
             proposed_identities = set()
             if resolution.status == "matched" and resolution.application:
-                proposed_identities.add(application_identity_token(resolution.application))
+                proposed_identities.add(str(resolution.application.get('id') or ''))
             elif resolution.status == "ambiguous":
-                proposed_identities.update(application_identity_token(match.application) for match in resolution.matches)
+                proposed_identities.update(str(match.get('id') or '') for match in resolution.matches)
             if proposed_identities.intersection(excluded_identities):
                 raise ValueError(
                     f"The proposed plan includes an explicitly excluded application target '{target}'. "
@@ -756,8 +884,10 @@ class NaturalLanguageTaskPlanner:
             "reason may contain a distinct expected visible-text postcondition explicitly named by the user; it is verified only if absent before and uniquely present after the click. "
             "Never generate coordinates. It requires explicit approval; without a grounded postcondition it remains unverified. "
             + "window_action target is the exact currently visible window title and destination is one of "
-            "close, minimize, maximize, restore, activate. Never guess a window title. "
-            "close sends a normal close request and may leave a save-confirmation dialog open; never force-kill. "
+            "close, minimize, maximize, restore, activate, new_tab, close_tab, fullscreen, terminate. "
+            "Never guess a window title. close sends a normal close request and may leave a save-confirmation dialog open; never force-kill. "
+            "new_tab and close_tab are allowed only for a verified browser process. fullscreen sends F11 and remains unverified if fullscreen state cannot be independently confirmed. "
+            "terminate is a separate explicit process-termination request, requires the exact approved PID and executable path/AUMID, and must never be inferred from close. "
             "open_app target must be a short installed application display name "
             "(for example Google Chrome, Zoom, Notepad or Calculator), never a path or executable command. "
             "VICE resolves it against its locally discovered application inventory and never executes "
@@ -1011,8 +1141,8 @@ class NaturalLanguageTaskPlanner:
                     if expected_text.casefold() == control_name.casefold():
                         raise ValueError("Expected visible text must differ from the invoked control name.")
             if operation == "window_action":
-                if destination not in {"close", "minimize", "maximize", "restore", "activate"}:
-                    raise ValueError("Window action must be close, minimize, maximize, restore or activate.")
+                if destination not in {"close", "minimize", "maximize", "restore", "activate", "new_tab", "close_tab", "fullscreen", "terminate"}:
+                    raise ValueError("Window action must be close, minimize, maximize, restore, activate, new_tab, close_tab, fullscreen or terminate.")
                 if len(target) > 180 or any(ord(char) < 32 for char in target):
                     raise ValueError("Window action requires an exact visible window title.")
             elif operation not in {"copy_file", "move_file", "rename_file", "ui_control_action", "ui_visual_click"} and destination:

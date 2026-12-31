@@ -1,0 +1,45 @@
+VICE RESET — BYOK-02 through BYOK-06 validation milestone
+Date: 2026-12-22
+Branch: vice-reset
+Validated source/test SHA: 5d6d0da2c120aa34765bc80b0cb842f560e77694
+Documentation-only HEAD before this milestone: 7a0db818018b7548e07ae1481f149a755a43f8b3
+
+Scope implemented:
+- BYOK-02: compiled OpenAI provider/model allowlist; DNS resolution rejects any non-global answer; numeric-IP pinning with original-host TLS SNI/certificate verification; direct HTTPS without proxy inheritance; redirects blocked; one POST attempt/no retry; bounded connect/read timeouts; cancellation; 256 KiB request/1 MiB response limits; JSON-only uncompressed success response.
+- BYOK-03: chat composer defaults Local; explicit OpenAI choice; exact current-user-message preview; no prior turns/system prompt/memory/files/images/audio/browser state; per-request checkbox consent; SHA-256 payload/provider/model/output binding; 120-second expiry; single-use receipt.
+- BYOK-04: local VICE DB usage ledger; serialized BEGIN IMMEDIATE reservation; integer micro-USD; configurable per-request/daily/monthly caps; defaults $0.10/$1.00/$5.00; conservative character-based token estimate plus 50% margin; output cap 512; ambiguous outcomes retain full reservation; Data Protection deletion category; backup allowlist updated.
+- BYOK-05: one OpenAI Responses API adapter for gpt-6-luna; store:false; text-only user/assistant messages; no tools; non-text/function/incomplete output rejected; behind default-off config feature flag; no silent fallback/retry; voice/Android/background/other context remains local-only.
+- BYOK-06: internal security review, residual-risk register and red-team tests; no live API key/request used.
+
+Security review:
+- docs/VICE_BYOK_SECURITY_REVIEW.md
+- docs/VICE_BYOK_CREDENTIAL_VAULT_DESIGN.md
+- docs/VICE_RESET_SECURITY_PRIVACY_DATAFLOW_AUDIT.md
+- ADR-017 and ADR-018 in docs/VICE_RESET_DECISION_REGISTER.md
+
+Fast validation:
+- Run #51107564495: PASS on source/test SHA 5d6d0da2c120aa34765bc80b0cb842f560e77694.
+- 2,020 tests passed; 19 expected skips.
+- Sherpa real-model keyword/acoustic smoke passed.
+- URL: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51107564495
+
+Comprehensive validation:
+PASS — Comprehensive Validation run #51108792163, commit 9a249c8cf821f0c83647f646f1cd3509dc21233a, conclusion success, 13/13 jobs. URL: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51108792163
+- Linux Python 3.11, 3.12, 3.13 and 3.14 passed.
+- Windows Python 3.11, 3.12, 3.13 and 3.14 SQLCipher/DPAPI/ACL suites passed; native Credential Manager write/read/delete passed on each version.
+- Windows Python 3.14 core compatibility passed.
+- Android companion assembleDebug passed.
+- Linux and Windows dependency audits/SBOM passed.
+- Windows clean installer, clean config/import, supplied PySide6 workspace import, Sherpa/Pycaw runtime imports and package smoke passed.
+- Packaged-source regression suite: 2,020 passed, 2 expected skips.
+Fast Validation #51108792291 also passed on the same branch head: 2,020 passed, 19 expected skips, Sherpa real-model smoke passed. URL: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/51108792291
+BYOK-06 hosted CI acceptance is complete.
+
+Manual acceptance still required (not a hosted-CI blocker):
+- Installed-app Settings/composer behavior on the user's Windows device.
+- Optional user-initiated real API smoke using the user's own OpenAI key after reviewing provider terms and spend caps.
+- Provider invoice and usage comparison.
+- No actual key or live API request is part of CI.
+
+Budget caveat:
+VICE local preflight budgets are estimates based on reviewed standard rates, not a provider-enforced invoice cap. The provider invoice is authoritative. Pricing expires 2027-03-22; cloud requests fail closed after expiry until the rate table is re-reviewed.

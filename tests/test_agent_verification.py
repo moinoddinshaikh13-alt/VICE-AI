@@ -5,10 +5,67 @@ from pathlib import Path
 from unittest.mock import patch
 
 from vice.agent import ActionExecutionResult, execute_approved
+from vice.action_outcome import ActionOutcomeStatus
 from vice.policy import ActionProposal
 
 
 class ApprovedFileOperationVerificationTests(unittest.TestCase):
+    def test_new_window_mode_does_not_reuse_an_existing_window_as_success(self):
+        from types import SimpleNamespace
+        proposal = SimpleNamespace(
+            action_id="new-window-test",
+            operation="open_application",
+            target="Example Editor",
+            parameters=("editor.exe",),
+            launch_mode="new_window",
+            identity="app-id|executable",
+            generation=0,
+        )
+        process = SimpleNamespace(pid=1234)
+        with (
+            patch("vice.system_controls.snapshot_visible_windows", return_value=[]),
+            patch("vice.agent.launch_application", return_value=process) as launch,
+            patch("vice.system_controls.wait_for_new_application_window", return_value={
+                "already_open": True, "title": "Example Editor", "pid": 100, "hwnd": 200,
+            }) as wait,
+            patch("vice.database.log_event"),
+        ):
+            result = execute_approved(proposal)
+        self.assertEqual(result.outcome_status, ActionOutcomeStatus.ACCEPTED_UNVERIFIED)
+        self.assertFalse(result.verified)
+        launch.assert_called_once_with(["editor.exe"])
+        wait.assert_called_once()
+
+
+
+    def test_approved_launch_passes_bound_working_directory(self):
+        from types import SimpleNamespace
+        proposal = SimpleNamespace(
+            action_id="shortcut-working-directory",
+            operation="open_application",
+            target="Shortcut App",
+            parameters=(r"C:\\Program Files\\Shortcut App\\app.exe",),
+            launch_mode="default",
+            identity="shortcut-app|executable",
+            generation=0,
+            working_directory=r"C:\\Users\\Test\\Shortcut App",
+        )
+        process = SimpleNamespace(pid=1234)
+        with (
+            patch("vice.system_controls.snapshot_visible_windows", return_value=[]),
+            patch("vice.agent.launch_application", return_value=process) as launch,
+            patch("vice.system_controls.wait_for_new_application_window", return_value=None),
+            patch("vice.agent.verify_process_launch", return_value=True),
+            patch("vice.database.log_event"),
+        ):
+            result = execute_approved(proposal)
+        self.assertFalse(result.verified)
+        self.assertEqual(result.outcome_status, ActionOutcomeStatus.ACCEPTED_UNVERIFIED)
+        launch.assert_called_once_with(
+            [r"C:\\Program Files\\Shortcut App\\app.exe"],
+            working_directory=r"C:\\Users\\Test\\Shortcut App",
+        )
+
     def proposal(self, operation, target, *parameters):
         return ActionProposal(
             action_id="test-action",
@@ -139,6 +196,71 @@ class ApplicationLaunchPostconditionTests(unittest.TestCase):
             expires_at=0,
         )
 
+    def test_emergency_stop_winning_before_launch_blocks_real_side_effect(self):
+        from vice.cancellation import EmergencyStopCoordinator
+
+        coordinator = EmergencyStopCoordinator()
+        token = coordinator.execution_token(generation=0)
+        proposal = self.proposal("Notepad")
+
+        def stop_after_window_inventory():
+            # Model Stop arriving after the executor's preflight inventory but
+            # before it crosses the atomic side-effect authorization gate.
+            coordinator.stop()
+            return set()
+
+        with patch("vice.system_controls.list_visible_windows", return_value=[]), patch(
+            "vice.system_controls.snapshot_visible_windows",
+            side_effect=stop_after_window_inventory,
+        ), patch("vice.agent.launch_application") as launch, patch(
+            "vice.database.log_event"
+        ) as log_event:
+            with self.assertRaisesRegex(InterruptedError, "Emergency Stop"):
+                execute_approved(proposal, cancel_event=token)
+
+        launch.assert_not_called()
+        log_event.assert_not_called()
+
+    def test_existing_matching_application_window_is_activated_without_duplicate_launch(self):
+        proposal = self.proposal("Google Chrome")
+        existing = {
+            "title": "Google Chrome", "pid": 1234, "hwnd": 5678,
+            "process_path": r"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+            "app_user_model_id": "",
+        }
+        with patch("vice.system_controls.list_visible_windows", return_value=[existing]), patch(
+            "vice.system_controls._application_executable_match", return_value=True
+        ), patch("vice.system_controls.window_action", return_value="Window action 'activate' verified") as activate, patch(
+            "vice.agent.launch_application"
+        ) as launch, patch("vice.database.log_event") as log_event:
+            result = execute_approved(proposal)
+        self.assertTrue(result.verified)
+        self.assertIn("already open", str(result).lower())
+        self.assertIn("activated", str(result).lower())
+        launch.assert_not_called()
+        activate.assert_called_once_with(
+            "activate", "Google Chrome", expected_hwnd=5678, expected_pid=1234,
+            expected_process_path=existing["process_path"], expected_app_user_model_id=None,
+        )
+        log_event.assert_called_once_with("launch-test", "executed", result)
+
+    def test_multiple_existing_windows_are_not_followed_by_another_launch(self):
+        proposal = self.proposal("Google Chrome")
+        windows = [
+            {"title": "Chrome - Profile 1", "pid": 1234, "hwnd": 5678},
+            {"title": "Chrome - Profile 2", "pid": 1235, "hwnd": 5679},
+        ]
+        with patch("vice.system_controls.list_visible_windows", return_value=windows), patch(
+            "vice.system_controls._application_executable_match", return_value=True
+        ), patch("vice.agent.launch_application") as launch, patch(
+            "vice.database.log_event"
+        ) as log_event:
+            result = execute_approved(proposal)
+        self.assertFalse(result.verified)
+        self.assertIn("more than one existing window", str(result).lower())
+        launch.assert_not_called()
+        log_event.assert_called_once_with("launch-test", "unverified", result)
+
     def test_new_matching_window_is_stronger_than_launcher_process_status(self):
         proposal = self.proposal("Notepad")
         window = {"title": "Untitled - Notepad", "pid": 1234, "hwnd": 5678}
@@ -166,6 +288,29 @@ class ApplicationLaunchPostconditionTests(unittest.TestCase):
         self.assertFalse(result.verified)
         log_event.assert_called_once_with("launch-test", "unverified", result)
 
+    def test_packaged_app_launch_does_not_use_explorer_host_as_app_identity(self):
+        proposal = ActionProposal(
+            action_id="packaged-launch",
+            operation="open_application",
+            target="WhatsApp",
+            parameters=("explorer.exe", r"shell:AppsFolder\5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App"),
+            fingerprint="packaged-launch",
+            expires_at=0,
+        )
+        window = {"title": "WhatsApp", "pid": 900, "hwnd": 901}
+        with patch("vice.system_controls.snapshot_visible_windows", return_value=set()), patch(
+            "vice.system_controls.wait_for_new_application_window", return_value=window
+        ) as wait_window, patch("vice.agent.launch_application", return_value=None), patch(
+            "vice.database.log_event"
+        ):
+            result = execute_approved(proposal)
+        self.assertTrue(result.verified)
+        wait_window.assert_called_once_with(
+            set(), "WhatsApp", timeout_seconds=20.0,
+            executable_path=None, process_id=None,
+            application_user_model_id="5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App",
+        )
+
     def test_existing_window_handoff_is_reported_as_already_open(self):
         proposal = self.proposal("Notepad")
         existing = {"title": "Untitled - Notepad", "pid": 1234, "hwnd": 5678, "already_open": True}
@@ -181,7 +326,7 @@ class ApplicationLaunchPostconditionTests(unittest.TestCase):
         self.assertEqual(result.status, "completed_verified")
         self.assertTrue(result.verified)
         wait_window.assert_called_once_with(
-            before, "Notepad", timeout_seconds=6.0,
+            before, "Notepad", timeout_seconds=12.0,
             executable_path="C:\\Apps\\Example.exe", process_id=None,
         )
         log_event.assert_called_once_with("launch-test", "executed", result)
@@ -212,15 +357,40 @@ class ApplicationLaunchPostconditionTests(unittest.TestCase):
 
 
 class WindowCloseApprovalTests(unittest.TestCase):
+    def test_unverified_browser_tab_action_keeps_accepted_unverified_status(self):
+        proposal = ActionProposal(
+            action_id="window-new-tab",
+            operation="window_action",
+            target="Google Chrome",
+            parameters=("new_tab", "Google Chrome", "123", "456", r"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", ""),
+            fingerprint="test",
+            expires_at=9999999999,
+            generation=0,
+        )
+        with patch("vice.system_controls.window_action", return_value=(
+            False, "Browser new tab shortcut was sent, but the tab count could not be verified."
+        )), patch("vice.database.log_event") as log:
+            result = execute_approved(proposal)
+        self.assertEqual(result.outcome_status, ActionOutcomeStatus.ACCEPTED_UNVERIFIED)
+        self.assertFalse(result.verified)
+        self.assertIn("could not be verified", str(result))
+        log.assert_called_once()
+
     def test_close_window_action_uses_normal_window_adapter_and_logs_result(self):
         proposal = ActionProposal(
             action_id="window-close", operation="window_action",
-            target="Untitled - Notepad", parameters=("close", "Untitled - Notepad", "5678", "1234"),
+            target="Untitled - Notepad", parameters=("close", "Untitled - Notepad", "5678", "1234", r"C:\Apps\notepad.exe", ""),
             fingerprint="window-close-fingerprint", expires_at=0,
         )
         with patch("vice.system_controls.window_action", return_value="Window close verified for: Untitled - Notepad") as close, patch("vice.database.log_event") as log:
             result = execute_approved(proposal)
-        close.assert_called_once_with("close", "Untitled - Notepad", expected_hwnd="5678", expected_pid="1234")
+        close.assert_called_once_with(
+            "close", "Untitled - Notepad", expected_hwnd="5678", expected_pid="1234",
+            expected_process_path=r"C:\Apps\notepad.exe", expected_app_user_model_id="",
+        )
+        self.assertIsInstance(result, ActionExecutionResult)
+        self.assertEqual(result.status, ActionExecutionResult.COMPLETED_VERIFIED)
+        self.assertTrue(result.verified)
         self.assertIn("Window close verified", result)
         log.assert_called_once_with("window-close", "executed", result)
 
@@ -356,7 +526,7 @@ class ApprovedDesktopInputOutcomeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory, patch(
             "vice.system_controls.snapshot_visible_windows", return_value=set()
         ), patch("vice.agent.launch_application", return_value=None), patch(
-            "vice.apps.verify_explorer_folder_open", return_value=True
+            "vice.agent.verify_explorer_folder_open", return_value=True
         ) as verify, patch("vice.database.log_event") as log_event:
             proposal = ActionProposal(
                 action_id="explorer-folder",
@@ -367,7 +537,7 @@ class ApprovedDesktopInputOutcomeTests(unittest.TestCase):
                 expires_at=0,
             )
             result = execute_approved(proposal)
-        verify.assert_called_once_with(directory, timeout_seconds=6.0)
+        verify.assert_called_once_with(directory, timeout_seconds=12.0)
         self.assertEqual(result.status, ActionExecutionResult.COMPLETED_VERIFIED)
         self.assertIn("File Explorer opened and verified", result)
         log_event.assert_called_once_with("explorer-folder", "executed", result)
@@ -376,7 +546,7 @@ class ApprovedDesktopInputOutcomeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory, patch(
             "vice.system_controls.snapshot_visible_windows", return_value=set()
         ), patch("vice.agent.launch_application", return_value=None), patch(
-            "vice.apps.verify_explorer_folder_open", return_value=False
+            "vice.agent.verify_explorer_folder_open", return_value=False
         ), patch("vice.database.log_event") as log_event:
             proposal = ActionProposal(
                 action_id="explorer-folder-unverified",

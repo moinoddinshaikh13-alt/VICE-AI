@@ -59,9 +59,15 @@ def prepare_model(
 
 def main() -> int:
     try:
-        model = validate_model_name(load_config().get("model"))
-        print(f"VICE configured local model: {model}")
-        status = prepare_model(model)
+        config = load_config()
+        model = validate_model_name(config.get("model"))
+        fallback = validate_model_name(config.get("fallback_model"))
+        print(f"VICE default local model: {model}")
+        primary_status = prepare_model(model)
+        print(f"VICE fallback local model: {fallback}")
+        fallback_status = (
+            "already_installed" if fallback == model else prepare_model(fallback)
+        )
     except Exception as exc:
         print(f"Model setup failed: {exc}")
         return 1
@@ -69,11 +75,18 @@ def main() -> int:
     messages = {
         "ollama_not_installed": "Ollama was not found. Install Ollama, then run setup_model.bat.",
         "ollama_unavailable": "Ollama is installed but not responding. Start Ollama, then run setup_model.bat.",
-        "already_installed": "The configured model is already installed.",
-        "download_skipped": "Model download skipped. VICE can start, but local AI replies need this model installed.",
-        "downloaded": "Configured model downloaded successfully.",
+        "already_installed": "Model is already installed.",
+        "download_skipped": "Model download skipped; VICE will use this model only if it is installed later.",
+        "downloaded": "Model downloaded successfully.",
     }
-    print(messages[status])
+    print(f"Default: {messages[primary_status]}")
+    print(f"Fallback: {messages[fallback_status]}")
+    if primary_status in {"ollama_not_installed", "ollama_unavailable"}:
+        return 1
+    if fallback_status in {"ollama_not_installed", "ollama_unavailable"}:
+        return 1
+    if primary_status == "download_skipped" and fallback_status == "download_skipped":
+        print("Neither configured local model is installed; VICE cannot answer until one is installed.")
     return 0
 
 

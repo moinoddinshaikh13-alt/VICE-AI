@@ -1,3 +1,5 @@
+> **Scope notice — VICE RESET:** This is the inherited refinement-branch tracker. Its category status and CI evidence refer to `feature/vice-complete-refinement`, not the isolated `vice-reset` branch. For VICE RESET, the current status authority is [docs/VICE_RESET_TASK_TRACKER.md](docs/VICE_RESET_TASK_TRACKER.md), with decisions in [docs/VICE_RESET_DECISION_REGISTER.md](docs/VICE_RESET_DECISION_REGISTER.md). Preserve this tracker as historical/reference evidence; do not use it to set reset phase status.
+
 > **MANDATORY:** Before any future VICE AI work, read the complete [Master Project, Decisions & Working Continuity Document](docs/refinement/VICE_AI_MASTER_WORKING_DOCUMENT.md). It defines the project scope, non-negotiable requirements, approval boundaries, how change decisions are made, and the session-start/completion checklists. Then read this tracker and the latest relevant audit. Do not begin from chat summaries alone.
 
 # VICE AI — Complete Refinement Tracker
@@ -1922,3 +1924,56 @@ The Windows clean-install job built the Phase 1 package, ran the installer in a 
 **Implementation status:** code integration, regression coverage, package inclusion and CI validation are complete for the supported UIA + OCR-text + existing Win32/browser interaction paths. The feature remains approval-gated and local; uncertain side effects are never automatically replayed.
 
 **Not claimed complete:** physical HP Victus acceptance. The user must still exercise the checklist in docs/refinement/problems/11-desktop-ui-automation.md. Icon-only/custom-canvas controls without accessible metadata or visible text, elevated-app integrity boundaries, and multi-monitor/DPI-specific cases remain explicit limitations. No branch merge was performed; main remained unchanged at ea4f009e4a3f0e968cc13d650d823a320ff8f9d6.
+
+
+## 2026-12-21 — Phase 2 conversation quality baseline harness
+
+Added a non-runtime acceptance harness on `vice-reset`:
+- `scripts/conversation_acceptance.py`
+- `tests/test_conversation_acceptance.py`
+- `docs/VICE_CONVERSATION_EVALUATION_PROTOCOL.md`
+
+The harness evaluates ten fixed multi-turn scenarios across Chat and Voice output-surface policies. It reuses `OllamaManager._system_prompt()`, `conversation_system_prompt()`, `build_fallback_chat_runtime_facts()` and the existing loopback-only `OllamaClient` request settings. It pins one exact already-installed model per run and refuses to pull a missing model. It records model digest, prompt hash, first-token latency, wall latency, prompt/evaluation token counts and throughput, plus a human review rubric.
+
+**No production behavior was changed.** No new runtime dependency, prompt rule, model download, action execution, database write or audio capture was added. The script uses `think: false` and leaves temperature/top-p at the installed model defaults to establish a comparable conversational baseline.
+
+Local mocked validation: syntax compilation passed and 8/8 focused tests passed. This is not yet GitHub CI validation, real Ollama model evaluation, spoken-audio acceptance or full Phase 2 acceptance. Run the documented benchmark on the target Windows PC, inspect the report, then research and change one measured variable at a time.
+
+
+## 2026-12-21 — TTS research and current-path audit
+
+Inspected the active TTS path before choosing another engine:
+- TTSSpeaker in the supplied UI delegates to SpeechController in vice/voice.py.
+- Current Piper output is synthesized as a complete temporary WAV before playback; pyttsx3 is the fallback. This is not streaming audio generation.
+- Existing queue ordering, Stop Speech cancellation/barrier and completion callbacks must remain intact.
+- sounddevice is already part of the optional voice dependencies and may support PCM streaming without adding another playback library, subject to Windows output testing.
+
+Research note added: docs/VICE_TTS_TECHNOLOGY_RESEARCH_2026-12-21.md. The recommended first candidate to evaluate is Kokoro-ONNX 82M (isolated Python 3.12, CPU first, then optional GPU). NVIDIA NVIGI Qwen3-TTS 0.6B Q4_K_M is a second candidate if Kokoro quality is insufficient; it offers Windows PCM callbacks but requires native integration and license/runtime review. The official Qwen3-TTS Python path is not currently a true streaming audio API.
+
+No model download, dependency installation or production TTS code change was performed. Piper remains the fallback. Actual A/B listening, latency/resource measurements and packaged-Windows acceptance remain pending.
+
+
+## Voice-output audit findings — 2026-12-21
+
+These are tracked as evidence-backed findings / hypotheses. No production code has been changed.
+
+| ID | Finding | Evidence | Status |
+|---|---|---|---|
+| VOICE-OUT-01 | Shared punctuation normalization may flatten Piper prosody | SpeechController normalizes text before engine selection; the shared helper replaces ? and ! with periods. The same text is then sent to Piper and Windows TTS, although the code comment cites SAPI behavior. Piper upstream issue #128 treats punctuation as prosody-relevant. | Research hypothesis; compare identical audio samples before changing |
+| VOICE-OUT-02 | Current Piper output is not streaming | Piper synthesizes the complete utterance into a temporary WAV and then plays it with winsound. | Confirmed source behavior; streaming architecture pending |
+| VOICE-OUT-03 | Spoken-text normalization does not shorten long answers | The helper strips/normalizes formatting and punctuation but does not summarize. Long model responses therefore remain long when spoken. | Confirmed source behavior; concise voice surface policy needs model evaluation |
+| VOICE-OUT-04 | LLM and TTS waits are serial | The UI starts TTS after the complete LLM response; Piper then synthesizes the full utterance before playback. | Confirmed source behavior; sentence-boundary LLM-to-TTS bridge pending |
+
+Research and candidate evaluation are documented in `docs/VICE_TTS_TECHNOLOGY_RESEARCH_2026-12-21.md`. Keep Piper and Windows TTS as fallbacks. Evaluate Kokoro-ONNX first and NVIDIA NVIGI Qwen3-TTS second; do not download or integrate either until the local model baseline and target-Windows A/B test are reviewed.
+
+| VOICE-OUT-05 | Current live voice session is half-duplex | Main window stops microphone capture while VICE speaks and returns to listening after TTS completion; the LiveSession state machine transitions through SPEAKING. | Confirmed source behavior; full-duplex barge-in requires a separate AEC/VAD/interruption design |
+
+| VOICE-OUT-06 | One-wake-word Live Conversation is opt-in | Example config sets live_mode_enabled=false; the Voice & Speech toggle must be enabled for follow-up listening after one wake word. | Confirmed default; verify actual user setting before classifying repeated wake prompts as a runtime bug |
+| VOICE-OUT-07 | Auto TTS may fall back to Windows voice | SpeechController uses Piper only when a Piper voice ID is configured and its local model is available; otherwise it uses pyttsx3. | Confirmed source behavior; actual active engine/model on the HP Victus remains unverified |
+
+
+## CI-discovered Qt worker lifetime issue — 2026-12-21
+
+| ID | Finding | Evidence | Status |
+|---|---|---|---|
+| UI-WORKER-01 | System metrics QRunnable can emit after its signal QObject has been deleted during window teardown | Windows clean-install logs from both comprehensive runs #2185 and #2186 show `_SystemMetricsTask.run()` failing at `self.signals.result.emit(...)` with `RuntimeError: Signal source has been deleted`. The isolated dashboard test and the overall jobs still pass. The current closeEvent stops the metrics timer but does not wait for an already-running metrics task; the window uses QThreadPool.globalInstance(). | Pre-existing, non-fatal CI log defect; requires a worker-lifetime/shutdown audit and deterministic regression test before correction |

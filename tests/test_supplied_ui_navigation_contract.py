@@ -4,12 +4,16 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "vice" / "supplied_ui" / "main_window.py"
+MAIN_SOURCE = ROOT / "vice" / "supplied_ui" / "main.py"
+RECOVERY_SOURCE = ROOT / "vice" / "supplied_ui" / "database_recovery.py"
 
 
 class SuppliedUINavigationContractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.source = SOURCE.read_text(encoding="utf-8")
+        cls.main_source = MAIN_SOURCE.read_text(encoding="utf-8")
+        cls.recovery_source = RECOVERY_SOURCE.read_text(encoding="utf-8")
 
     def test_every_workspace_is_registered_under_a_stable_key(self):
         expected = {
@@ -35,6 +39,93 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn('pre_restore_passphrase=passphrase', self.source)
         self.assertIn('self._start_background_job(job_id, callback)', self.source)
         self.assertIn('active_inference or active_background or active_voice_capture or active_browser or active_document', self.source)
+
+    def test_data_protection_exposes_read_only_managed_storage_inventory(self):
+        self.assertIn('from vice.privacy_storage import storage_inventory, delete_storage_category', self.source)
+        self.assertIn('QPushButton("Refresh local storage inventory")', self.source)
+        self.assertIn('self.storage_inventory_refresh_btn.clicked.connect(self._refresh_storage_inventory)', self.source)
+        self.assertIn('def _refresh_storage_inventory(self):', self.source)
+        self.assertIn('self._start_background_job("storage_inventory", storage_inventory)', self.source)
+        self.assertIn('def _render_storage_inventory(self, inventory):', self.source)
+        self.assertIn('elif job_id == "storage_inventory":', self.source)
+        self.assertIn('Read-only inventory — file contents were not opened.', self.source)
+        self.assertIn('Shared Hugging Face/Ollama model caches', self.source)
+        self.assertIn('are never removed by VICE cleanup.', self.source)
+        self.assertIn('if item.get("truncated")', self.source)
+
+    def test_data_protection_exposes_confirmed_cleanup_for_vice_owned_files_only(self):
+        self.assertIn('from vice.privacy_storage import storage_inventory, delete_storage_category', self.source)
+        self.assertIn('QPushButton("Delete selected local files")', self.source)
+        self.assertIn('def _delete_selected_managed_storage(self):', self.source)
+        self.assertIn('delete_storage_category(selected)', self.source)
+        self.assertIn('Your existing browser tabs and sign-in sessions stay in Chrome / Edge', self.source)
+        self.assertNotIn('VICE\'s isolated browser profile', self.source)
+        self.assertIn('elif job_id == "storage_delete":', self.source)
+        self.assertIn('Do not delete them unless you have verified another recovery path.', self.source)
+
+    def test_chat_data_deletion_clears_live_ui_and_summary_cache(self):
+        delete_handler = self.source.split(
+            '    def _delete_selected_privacy_data(self):', 1
+        )[1].split('    def _refresh_privacy_data_inventory(self):', 1)[0]
+        self.assertIn('category == "chat" and self._inference_workers', delete_handler)
+        completion = self.source.split('elif job_id == "privacy_delete":', 1)[1].split('elif job_id == "models":', 1)[0]
+        self.assertIn('cache.clear()', completion)
+        self.assertIn('self.chats = load_chats()', completion)
+        self.assertIn('self._render_recent_chats()', completion)
+        self.assertIn('self._load_active_chat()', completion)
+
+    def test_data_protection_exposes_confirmed_category_scoped_database_deletion(self):
+        self.assertIn('self.privacy_category_combo = QComboBox()', self.source)
+        for category in (
+            '"chat"', '"memories"', '"tasks"', '"reminders"',
+            '"device-history"', '"notifications"', '"audit"',
+        ):
+            with self.subTest(category=category):
+                self.assertIn(category, self.source)
+        self.assertIn('QPushButton("Refresh database inventory")', self.source)
+        self.assertIn('QPushButton("Delete selected data")', self.source)
+        self.assertIn('def _refresh_privacy_data_inventory(self):', self.source)
+        self.assertIn('database.data_inventory', self.source)
+        self.assertIn('def _delete_selected_privacy_data(self):', self.source)
+        self.assertIn('database.delete_data(selected)', self.source)
+        self.assertIn('QMessageBox.StandardButton.Cancel', self.source)
+        self.assertIn('This permanently deletes all VICE database records in:', self.source)
+        self.assertIn('Paired devices must be revoked through the authenticated companion unpair flow', self.source)
+        self.assertNotIn('("Paired devices and replay nonces", "paired-devices")', self.source)
+        self.assertIn('elif job_id == "privacy_delete":', self.source)
+        self.assertIn('elif job_id == "privacy_inventory":', self.source)
+
+    def test_data_protection_exposes_explicit_sqlcipher_migration_and_separate_recovery(self):
+        self.assertIn('QPushButton("Enable SQLCipher encryption")', self.source)
+        self.assertIn('self.database_encryption_btn.clicked.connect(self._enable_database_encryption_from_ui)', self.source)
+        self.assertIn('QFileDialog.getSaveFileName(', self.source)
+        self.assertIn('label="Recovery passphrase"', self.source)
+        self.assertIn('Close every other VICE instance before continuing.', self.source)
+        self.assertIn('lambda: enable_database_encryption(', self.source)
+        self.assertIn('"database_encryption_migration"', self.source)
+        self.assertIn('QPushButton("Rotate encryption key")', self.source)
+        self.assertIn('QPushButton("Recover missing key")', self.source)
+        self.assertIn('self._rotate_database_key_from_ui', self.source)
+        self.assertIn('self._recover_database_key_from_ui', self.source)
+        self.assertIn('"database_key_rotation"', self.source)
+        self.assertIn('"database_key_recovery"', self.source)
+        self.assertIn('def _refresh_database_protection_status(self):', self.source)
+        self.assertIn('Do not delete any generated ', self.source)
+        self.assertIn('backup or recovery file', self.source)
+
+    def test_missing_database_key_is_recovered_before_main_window_database_access(self):
+        self.assertIn("database_protection_status()", self.main_source)
+        self.assertIn('{"key_missing", "key_invalid_or_database_corrupt"}', self.main_source)
+        self.assertIn("DatabaseRecoveryDialog(", self.main_source)
+        self.assertIn("recover_pending_key_rotation", self.main_source)
+        self.assertLess(
+            self.main_source.index("database_protection_status()"),
+            self.main_source.index("window = ViceMainWindow()"),
+        )
+        self.assertIn("recover_database_master_key(", self.recovery_source)
+        self.assertIn("replace_invalid_key=self.replace_invalid_key", self.recovery_source)
+        self.assertIn("FunctionWorker(", self.recovery_source)
+        self.assertIn("if self._worker is not None:", self.recovery_source)
 
     def test_applications_page_declares_its_widget_before_building_layout(self):
         applications = self.source.split(
@@ -321,8 +412,7 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
 
     def test_sidebar_svg_icons_cover_every_navigation_destination_and_collapse_state(self):
         expected = {
-            "voice", "chats", "applications", "connectors",
-            "skills", "reminders", "tools",
+            "voice", "chats", "connectors", "skills", "reminders", "tools",
         }
         block = self.source.split("SIDEBAR_ICON_SVGS = {", 1)[1].split(
             "\n}\n", 1

@@ -38,6 +38,7 @@ class RequestOutcomeTests(unittest.TestCase):
             ("Notification service unavailable.", "Notification status unavailable", "unavailable_service"),
             ("The request was cancelled.", "TASK_CANCELLED", "cancelled"),
             ("The operation failed.", "Reminder not saved", "error"),
+            ("VICE could not find a unique matching target. Multiple installed applications match: Chrome and Chromium. Choose one exact application name; VICE will not guess.", "Action not executed", "clarification"),
         )
         for message, note, expected in cases:
             with self.subTest(note=note, expected=expected):
@@ -48,6 +49,16 @@ class RequestOutcomeTests(unittest.TestCase):
         # is not proof that the product capability itself is unavailable.
         outcome = RequestOutcome.from_legacy("Let me explain what I can do.", "")
         self.assertEqual(outcome.kind, "chat")
+
+
+    def test_legacy_ambiguous_target_maps_to_ambiguous_action_status(self):
+        outcome = RequestOutcome.from_legacy(
+            "VICE could not find a unique matching target. Multiple installed applications match: Chrome and Chromium.",
+            "Action not executed",
+        )
+        self.assertEqual(outcome.kind, "clarification")
+        self.assertEqual(outcome.reason_code, "ambiguous_target")
+        self.assertEqual(outcome.action_status.value, "AMBIGUOUS")
 
     def test_reason_code_is_stable_and_machine_readable(self):
         outcome = RequestOutcome.from_legacy("Which app?", "Application name needs clarification")
@@ -620,7 +631,7 @@ class ClarificationContinuityTests(unittest.TestCase):
         broker.discover_apps = Mock(return_value=[])
         broker.prepare_task_plan = Mock()
         with patch(
-            "vice.application_resolver.resolve_application_choice",
+            "vice.supplied_ui.vice_backend.resolve_catalog_choice",
             return_value=Mock(status="matched", application={"name": "Notepad"}),
         ), patch(
             "vice.application_resolver.application_identity_token",

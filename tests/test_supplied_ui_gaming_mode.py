@@ -14,8 +14,8 @@ class SuppliedGamingModeTests(unittest.TestCase):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         config = {"vice_ui_games": []}
         with patch("vice.supplied_ui.vice_backend.load_config", side_effect=lambda: config), patch(
-            "vice.apps.discover_installed_games",
-            return_value={"installed game": ["C:/Games/Installed.exe"]},
+            "vice.supplied_ui.vice_backend.discover_canonical_apps",
+            return_value=[{"name": "Installed Game", "cmd": ["C:/Games/Installed.exe"], "is_game": True}],
         ), patch("vice.supplied_ui.vice_backend.save_config_updates") as save:
             self.assertTrue(broker.add_custom_game("My Game", "C:/Games/MyGame.exe"))
         save.assert_called_once_with({
@@ -29,8 +29,8 @@ class SuppliedGamingModeTests(unittest.TestCase):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         config = {"vice_ui_games": []}
         with patch("vice.supplied_ui.vice_backend.load_config", side_effect=lambda: config), patch(
-            "vice.apps.discover_installed_games",
-            return_value={"Installed Game": ["C:/Games/Game.exe"]},
+            "vice.supplied_ui.vice_backend.discover_canonical_apps",
+            return_value=[{"name": "Installed Game", "cmd": ["C:/Games/Game.exe"], "is_game": True}],
         ), patch("vice.supplied_ui.vice_backend.save_config_updates") as save:
             self.assertFalse(broker.add_custom_game("Alias Name", "c:/games/game.exe"))
         save.assert_not_called()

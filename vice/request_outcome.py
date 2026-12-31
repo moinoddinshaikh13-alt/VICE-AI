@@ -31,6 +31,24 @@ class RequestOutcome(tuple):
     def action_note(self):
         return self[1]
 
+    @property
+    def action_status(self):
+        """Canonical action lifecycle state, separate from request classification."""
+        from vice.action_outcome import ActionOutcomeStatus
+        mapping = {
+            "action_plan": ActionOutcomeStatus.PENDING_APPROVAL,
+            "unsupported_capability": ActionOutcomeStatus.UNSUPPORTED,
+            "policy_blocked": ActionOutcomeStatus.FAILED,
+            "unavailable_service": ActionOutcomeStatus.FAILED,
+            "cancelled": ActionOutcomeStatus.CANCELLED,
+            "error": ActionOutcomeStatus.FAILED,
+        }
+        if self.kind == "error" and self.reason_code == "action_unverified":
+            return ActionOutcomeStatus.ACCEPTED_UNVERIFIED
+        if self.kind == "clarification" and self.reason_code == "ambiguous_target":
+            return ActionOutcomeStatus.AMBIGUOUS
+        return mapping.get(self.kind)
+
     def as_dict(self):
         return {
             "kind": self.kind,
@@ -47,8 +65,17 @@ class RequestOutcome(tuple):
         lowered_note = note.casefold()
         lowered_text = text.casefold()
 
+        ambiguous_target = any(marker in lowered_text for marker in (
+            "multiple installed applications match",
+            "multiple games match",
+            "multiple possible targets",
+            "ambiguous target",
+            "matches multiple installed",
+        ))
         if note.startswith("SELF_UI:"):
             kind = "self_interface"
+        elif ambiguous_target:
+            kind = "clarification"
         elif note.startswith(("TASK_PLAN:", "APP_LAUNCH:")):
             kind = "action_plan"
         elif note == "TASK_CANCELLED":
@@ -84,7 +111,9 @@ class RequestOutcome(tuple):
         else:
             kind = "answer"
 
-        if note.startswith("SELF_UI:"):
+        if ambiguous_target:
+            reason = "ambiguous_target"
+        elif note.startswith("SELF_UI:"):
             reason = "self_interface"
         elif note.startswith("TASK_PLAN:"):
             reason = "action_plan"
@@ -104,6 +133,8 @@ class RequestOutcome(tuple):
 
         if isinstance(error, InterruptedError):
             return cls("cancelled", safe_user_error(error), "REQUEST_CANCELLED", reason_code="interrupted")
+        if type(error).__name__ == "ActionVerificationError":
+            return cls("error", safe_user_error(error), "REQUEST_UNVERIFIED", reason_code="action_unverified")
         if isinstance(error, PermissionError):
             return cls("policy_blocked", safe_user_error(error), "REQUEST_POLICY_BLOCKED", reason_code="permission_denied")
         raw = str(error or "").casefold()

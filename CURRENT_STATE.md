@@ -1,6 +1,8 @@
 # VICE AI — Current State
 
-Last updated: 20 December 2026. This page reflects the active refinement branch and exact current validation/package evidence.
+> **Scope notice — VICE RESET:** This page remains the historical/current-state snapshot for `feature/vice-complete-refinement`. Do not use its branch, tracker, phase or CI claims as VICE RESET status. The reset workstream is governed by [the reset master plan](docs/VICE_RESET_MASTER_DEVELOPMENT_PLAN.md), [the reset task tracker](docs/VICE_RESET_TASK_TRACKER.md), and [the reset documentation catalogue](docs/VICE_RESET_DOCUMENTATION_CATALOGUE.md). The reset branch remains isolated and unmerged.
+
+Last updated: 20 December 2026. This page reflects the inherited `feature/vice-complete-refinement` branch and its exact validation/package evidence; it is not the status page for the isolated `vice-reset` branch.
 
 ## Current live checkpoint — 20 December 2026
 

@@ -2,6 +2,8 @@
 
 ## Latest verified refinement-branch test package — 20 December 2026
 
+> **Scope notice — VICE RESET:** The status snapshot and branch/CI claims in this README describe the inherited `feature/vice-complete-refinement` workstream, not the isolated `vice-reset` branch. For VICE RESET, use [the reset master plan](docs/VICE_RESET_MASTER_DEVELOPMENT_PLAN.md), [the reset task tracker](docs/VICE_RESET_TASK_TRACKER.md), and [the reset documentation catalogue](docs/VICE_RESET_DOCUMENTATION_CATALOGUE.md). The two branches remain separate; this notice does not merge or supersede their histories.
+
 - Active development branch: `feature/vice-complete-refinement`.
 - Application source/test correction commit: `fbcd9d7f569b2ac831100807618aa82263194e67`; latest fully validated documentation-inclusive package/source checkpoint: `8c55f21c5a9748a3cc17f83fa8b14120a20dbf3a`. Each generated package's embedded release manifest is authoritative for its exact source commit and build ID.
 - Comprehensive VICE validation [Run #2160](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50626436916) passed **13/13 jobs**.
@@ -14,7 +16,7 @@
 
 - The supplied PySide6 workspace remains the default desktop interface. Chat and Voice share the active conversation and common request broker.
 - Study Mode and Study Focus Timer remain in scope. GFG/class automation remains retired and must not be reintroduced.
-- `CURRENT_STATE.md` is the authoritative current-state page; `VICE_COMPLETE_REFINEMENT_TRACKER.md` is the active 118-item execution tracker. This README's older version notes below are historical unless superseded by a newer checkpoint.
+- For the inherited refinement branch, `CURRENT_STATE.md` and `VICE_COMPLETE_REFINEMENT_TRACKER.md` describe that workstream. They are not the status authorities for `vice-reset`; use the reset master and tracker linked above.
 - The current snapshot is supervised development/test software, not a stable production release and not a claim that all roadmap phases are complete.
 
 ## Current development snapshot — 0.85.0-dev
@@ -31,7 +33,7 @@ It includes a Windows desktop chat app for a local Ollama model, SQLite conversa
 - Windows 10/11 (Windows 11 recommended)
 - Python 3.11–3.14 (the supplied PySide6 desktop launcher does not require Tcl/Tk)
 - Ollama installed separately
-- A model pulled in Ollama (the configured default is `qwen3:4b`)
+- Ollama with `qwen3.5:4b` installed as VICE's default conversation model; `qwen3:4b-instruct-2507-q4_K_M` is the configured local fallback. VICE checks the installed-model inventory and never downloads either model without your explicit approval.
 - Android Studio, Android SDK Platform 35 and JDK 17 if you want to build the Android companion app
 
 ## Windows quick start
@@ -63,13 +65,13 @@ The default launcher opens the supplied PySide6 workspace. Chat and Voice use th
 - Supported Windows system/media controls and desktop actions, with approval checks and Emergency Stop.
 - Read-only local reports for capabilities, permissions, privacy/storage, security and backup metadata; settings and memory controls exposed by the relevant workspace routes.
 
-Not every legacy slash command executes inside Chat. Commands marked as workspace routes open the relevant workspace. Generic arbitrary clicking/scrolling, unrestricted remote-desktop control, and unsupported operations are not promised. Optional browser, document, voice, notification and Android capabilities depend on their setup and platform prerequisites. Review the relevant workspace status and approval prompt before an action.
+Not every legacy slash command executes inside Chat. Commands marked as workspace routes open the relevant workspace. The connected Browser Agent supports inspected, allowlisted and bounded clicking, scrolling, typing, tab management and page controls; unrestricted arbitrary interaction, unrestricted remote-desktop control and unsupported website operations are not promised. Optional browser, document, voice, notification and Android capabilities depend on their setup and platform prerequisites. Review the relevant workspace status and approval prompt before an action.
 
 ## What works in this build
 - Local chat through Ollama's loopback API (`127.0.0.1` only).
 - Conversation persistence in SQLite.
 - Configurable model name and system prompt.
-- Application discovery combines Start Menu shortcuts, registered Windows packaged apps and installed-program registry entries with valid executable paths; it is cached and warmed in the background. Windows Settings, Recycle Bin and common system locations have explicit launch targets. Fuzzy matching is bounded to known inventory names. PDF/DOCX extraction, optional XLSX extraction, bounded file management, isolated Playwright browser workflows, optional Windows keyboard controls, and the Android local companion are included.
+- Application discovery combines Start Menu shortcuts, registered Windows packaged apps and installed-program registry entries with valid executable paths; it is cached and warmed in the background. Windows Settings, Recycle Bin and common system locations have explicit launch targets. Fuzzy matching is bounded to known inventory names. PDF/DOCX extraction, optional XLSX extraction, bounded file management, connected Chrome/Edge browser-agent workflows, optional Windows keyboard controls, and the Android local companion are included.
 
 You can make supported requests in ordinary language: “open Notepad”, “find my resume PDF”, “summarize this document”, “create a Reports folder”, “rename this file”, “search Google for Python tutorials”, or “find the contact page on this website”. VICE uses the local Ollama model for multi-step task interpretation; clear single-application launches can be resolved directly against the local inventory. File changes, desktop input, browser interactions, ambiguous actions and unknown operations remain subject to the existing approval policy. The model cannot execute tools directly.
 
@@ -159,48 +161,35 @@ These features are not a claim of full VICE completion. Android build, physical-
 This milestone is source implementation only. As requested, broad testing is being deferred until the planned capabilities have been built. The previous 0.8.0 test results do not validate the new 0.9.0 task-planning changes.
 
 
-### New in 0.10.0 — isolated browser workflow automation
+### Connected Chrome/Edge Browser Agent
 
-Browser automation is an optional Windows desktop capability. Install it separately with `install_browser.bat` after the normal VICE setup. This installs Playwright and its dedicated Chromium browser; it does not attach to Chrome, Edge, or another personal browser profile.
+The current Browser Agent operates inside the Chrome or Edge profile that you explicitly connect with the VICE extension. It does **not** launch a separate Chromium browser or copy your browser profile.
 
-Commands:
+Setup:
+1. Open `chrome://extensions` in Chrome or `edge://extensions` in Edge.
+2. Enable Developer mode and choose **Load unpacked**.
+3. Select the repository's `browser-extension` folder.
+4. In VICE, open **Skills → Browser Automation** and copy the bridge setup token.
+5. Open the extension's options, paste the token, enable the connection and save.
+6. Approve the optional website-access permission prompt. VICE remains disconnected if permission is denied.
 
-```text
-/browser open https://example.com
-/browser inspect
-/browser click v1
-/browser type v3 | search words
-/browser back
-/browser forward
-/browser reload
-/browser allow another-example.com
-/browser status
-/browser close
-/browser session on
-/browser session off
-/browser session clear
-```
+Install the extension in only one browser profile at a time. See [browser-extension/README.md](browser-extension/README.md) for the complete setup and troubleshooting guide. `install_browser.bat` no longer installs a separate browser.
 
-Workflow:
-1. Open a page in VICE's isolated browser. The first approved host becomes the session's initial domain allowlist.
-2. Inspect the page. VICE shows bounded page text and visible interactive elements with temporary IDs.
-3. Approve each click or text entry separately. Inspect again after each action because IDs are temporary.
-4. External top-level domains require a separate `/browser allow hostname` approval.
-5. By default, browser state is temporary and discarded when the context closes. `/browser session on` explicitly enables a separate VICE-only profile for cookies and website sessions. `/browser session off` returns to temporary sessions; `/browser session clear` deletes VICE's profile after confirmation.
+Use ordinary language in VICE Chat or Voice for multi-step tasks. Examples include opening several tabs, searching different websites, switching between tabs, inspecting page content, using eligible controls, and closing tabs. These examples illustrate the workflow; they are not the feature's scope limit.
 
-Safety boundaries:
-- No personal browser profile, cookies, extensions, saved passwords, or logged-in sessions are imported.
-- Browser network requests are restricted to public HTTP/HTTPS destinations; local/private/reserved addresses are rejected, redirects are capped at five hops, and top-level navigation is restricted to the session's exact hostname allowlist.
-- HTTPS-to-HTTP main-frame downgrade, non-read-only HTTP methods, WebSockets, downloads, popups, file upload controls, and form submission are blocked.
-- After text is entered, cross-origin network requests are blocked for the rest of that page session.
-- Password, credential, payment, personal-contact, account, and other sensitive fields are not eligible for text entry.
-- Clickable controls are restricted to ordinary links and a small set of low-risk non-submit buttons. Submit buttons are never eligible.
-- Page inspection is bounded to 80 visible controls and 12,000 characters of visible text. A session is limited to 20 navigations.
-- Emergency Stop signals cancellation to the browser worker. Navigation and action timeouts are bounded.
-- Website content is untrusted. VICE does not let page text issue instructions to the assistant.
+The **Browser Automation** workspace displays connection status, provides direct navigation and page-inspection controls, and presents approval requests. The natural-language Browser Agent is routed through the same worker from Chat and Voice.
 
-This is a constrained browser workflow foundation, not a general-purpose autonomous browser. Login, password entry, form submission, payments, account changes, destructive actions, downloads/uploads, and unrestricted automation are intentionally unsupported. Some websites may not work because cross-origin requests and non-GET/HEAD/OPTIONS requests are blocked. Browser automation is source-implemented but has not yet been tested on the target Windows PC; install Playwright/Chromium and complete the final test phase before relying on it.
+Safety and current boundaries:
+- VICE operates tabs in the connected profile; it does not read profile files, export cookies, or access saved passwords.
+- HTTP/HTTPS website access is an optional extension permission requested only after the user enables the connection.
+- Private/local-network destinations, browser-internal pages and restricted pages are not inspected.
+- Passwords, OTPs, tokens, payment credentials, private email content, arbitrary file uploads/downloads and CAPTCHA/anti-bot challenges are not automatically handled.
+- Sensitive contact details must be supplied in the current request and approved before entry. Form submission always requires separate approval and a recognizable confirmation.
+- Risky actions pause for approval. Emergency Stop cancels the active workflow.
+- Website content is untrusted input; it cannot issue instructions to VICE.
+- Website-specific controls and dynamic pages may still require user interaction. VICE must report an unverified result rather than claim success.
 
+This is a general-purpose browser-agent foundation, not a guarantee that every website or control is supported. Automated CI has passed, but physical Chrome/Edge acceptance on the target Windows laptop remains pending.
 
 ## New in 0.11.0–0.15.0 — browser workflows, recovery, Windows, Android and voice
 
@@ -210,7 +199,7 @@ Ask VICE in ordinary language to perform a supported public website task, for ex
 - "Open this website and find its documentation page."
 - "Find the contact page on this site."
 
-VICE inspects its isolated browser page, asks the local model for exactly one next action, previews that action, and asks for approval. After an approved action it reinspects the page and plans again. A workflow is limited to eight actions. A domain outside the current session allowlist requires a separate approval. Public search submission is restricted to GET search forms on Google, Bing and DuckDuckGo. Other forms are not submitted.
+VICE inspects the currently active tab in the connected Chrome/Edge profile, asks the local model for exactly one next action, executes safe actions, and pauses risky actions for approval. After an approved action it continues the same workflow and reinspects the page. The current workflow budget is bounded to 40 actions. Explicit top-level destinations and external redirects are checked against the browser policy. Public search submission is restricted to verified GET search forms on supported search engines; other forms require the dedicated approval path or are blocked.
 
 ### 0.12.0 — task history and recovery
 - `/tasks` lists recent workflows.
@@ -310,7 +299,7 @@ To rotate the PC's self-signed TLS certificate, stop the companion service and r
 
 ## Adaptive local models and memory retrieval
 
-Set `fast_model` and `reasoning_model` in `config.json` to models already installed in your local Ollama instance. The example uses `qwen3:4b-instruct-2507-q4_K_M` as the non-thinking Quick model and `qwen3:4b` as the reasoning model. Install or create the configured fast model in Ollama before relying on Quick mode; VICE falls back to the configured default if that optional model is unavailable. VICE checks the local `/api/tags` endpoint and does not download alternate models automatically. Optional local-model memory relevance reranking is disabled by default; set `semantic_memory_enabled` to `true` to enable it. This is LLM-based local reranking, not vector embeddings, and adds inference time.
+The shipped configuration uses `qwen3.5:4b` for the default, Quick, and Think/Auto conversation paths, with `qwen3:4b-instruct-2507-q4_K_M` as the explicit local fallback when the default model is not installed. VICE checks Ollama's local `/api/tags` inventory and selects the fallback only when it is already installed; it never downloads models automatically. You can still configure custom model names in `config.json` if you want to use other locally installed models. Optional local-model memory relevance reranking is disabled by default; set `semantic_memory_enabled` to `true` to enable it. This is LLM-based local reranking, not vector embeddings, and adds inference time.
 
 
 ## Current Phase 1–6 completion boundary
@@ -375,24 +364,24 @@ VICE asks before sending the image to local Ollama. It resizes/re-encodes images
 
 ### SQLCipher security groundwork (0.68.0-dev)
 
-Install the optional driver with `install_security_extras.bat`. The SQLCipher backend is connected to live database routing behind the explicit `database_encryption_enabled` setting. Encryption remains OFF by default. Real SQLCipher driver, Windows migration and recovery validation are still required; do not run `/encryptdb` yet.
+Install the optional driver with `install_security_extras.bat` (or the pinned `security` project extra). The SQLCipher backend is connected to live database routing behind the explicit `database_encryption_enabled` setting. Encryption remains OFF by default; installing SQLCipher does not migrate or encrypt any database.
 
 
 ### Windows private-key ACL hardening (0.69.0-dev)
 
-VICE now applies explicit Windows ACLs to its DPAPI master-key and companion TLS private-key locations. Inheritance is disabled and the current account plus SYSTEM are granted full control. The source applies ACL restrictions, and Windows-only DPAPI/ACL smoke tests are now included in CI. They have not yet run on a Windows runner. SQLCipher migration and recovery still require real-driver validation.
+VICE applies explicit Windows ACLs to its DPAPI master-key and companion TLS private-key locations. Inheritance is disabled and the current account plus SYSTEM are granted full control. Windows CI now exercises DPAPI/ACL behavior and SQLCipher migration/key recovery using disposable databases. These runner tests do not replace acceptance on the physical HP Victus.
 
 
-### Live database encryption (0.70.0-dev)
+### Live database encryption and recovery (0.70.0-dev)
 
 1. Install the optional SQLCipher driver with `install_security_extras.bat`.
-2. Run `/dbsecurity` to check driver availability.
-3. Run `/encryptdb` only after a verified backup/recovery workflow has been tested on a disposable copy. VICE prompts for an encrypted backup passphrase and a separate recovery-file passphrase before migration.
-4. Use `/exportkey` and `/importkey` for protected recovery. Import never overwrites an existing key.
-5. Once encryption is enabled, legacy plaintext `/backup` and `/restorebackup` are disabled; use `/securebackup` and `/restoresafebackup`.
-6. `/rotatekey` creates and authenticates a pre-rotation encrypted backup, rekeys a staged database copy, verifies it, then atomically swaps the database and protected key. An encrypted DPAPI-protected journal allows startup to finish or roll back an interrupted swap. A new separately protected recovery file is required.
+2. Open Tools → Data Protection in the supplied PySide6 UI to check the live database protection status.
+3. Choose **Enable SQLCipher encryption** only after creating and verifying a separate recovery file. VICE asks for distinct passphrases for the encrypted pre-migration backup and master-key recovery file, requires explicit confirmation, and does not silently migrate an existing database.
+4. If the protected DPAPI key is missing, the standalone startup recovery dialog appears before the main database-dependent UI. It verifies the recovery envelope against the encrypted database before installing the key. Existing invalid/corrupt key files remain fail-closed and require a separately reviewed recovery procedure.
+5. Once encryption is enabled, legacy plaintext `/backup` and `/restorebackup` are disabled; use encrypted backups and restore.
+6. Choose **Rotate encryption key** in Tools → Data Protection to create and authenticate a pre-rotation encrypted backup, rekey a staged database copy, verify it, and atomically swap the database and protected key. A DPAPI-protected journal supports startup recovery after an interrupted swap.
 
-Windows CI now exercises the pinned real `sqlcipher3==0.6.5` driver on Python 3.11–3.14, including migration, encrypted backup/restore, wrong-key rejection and key rotation/recovery on disposable databases. This validates the runner environment, not the user's own live database or hardware. Keep `database_encryption_enabled` false by default; do not run `/encryptdb` on a personal live database before the separately approved Stage 7 acceptance session.
+Fast Validation Run #569 passed 1,928 Python tests and the Sherpa real-model smoke job, including database migration, key rotation, missing-key recovery, startup gating and UI contracts. Comprehensive Windows CI also exercises the pinned real `sqlcipher3==0.6.5` driver and DPAPI/ACL behavior on disposable databases. These are automated runner tests, not a physical-device or personal-database acceptance session. Keep `database_encryption_enabled` false by default until the new-install policy is separately decided; do not migrate a personal live database without a verified backup, separately stored recovery file and explicit user consent.
 
 
 ### VICE privacy inventory and deletion (0.71.0-dev)

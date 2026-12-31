@@ -1,0 +1,31 @@
+VICE RESET SEC-03 INVALID PROTECTED-KEY RECOVERY — 22 DECEMBER 2026
+
+Branch: vice-reset
+Source baseline before this milestone marker: 030062c4cc0f7195c151fe270cb08b8804f71ecf
+
+Changes since Comprehensive Validation #2203:
+- Extended recover_database_master_key with an explicit replace_invalid_key mode.
+- The selected .vicekey recovery envelope must authenticate and independently open the encrypted database with PRAGMA quick_check = ok before the existing key is inspected or moved.
+- Existing protected keys are tested independently. A key that still opens the encrypted database is never replaced, even when invalid-key recovery was explicitly requested.
+- An invalid regular key file is moved intact to a unique sibling quarantine path. The destination is reserved with O_EXCL and the source file identity is rechecked before the atomic move.
+- The recovered key is installed through the existing DPAPI store using the explicit configured key path and exclusive-create behavior.
+- If key installation fails immediately after quarantine, the service attempts to restore the original invalid key to its active path. A symbolic-link or non-regular key path is never replaced.
+- Startup recovery and Tools -> Data Protection now expose the invalid-key flow when status reports key_invalid_or_database_corrupt.
+- Added regression tests for invalid-key quarantine, refusal to replace a valid key, refusal to quarantine when the recovery key fails integrity, and restoration of the original key after a simulated key-store write failure.
+- Extended scripts/windows_security_acceptance.py to exercise invalid-key detection, recovery, original-byte quarantine, post-recovery integrity and DPAPI key matching inside its disposable sandbox.
+- The configured live database, key and user backups are not accessed by these tests.
+
+Previous validation:
+- Fast Validation #702 on an earlier intermediate source snapshot failed: test fixtures omitted recovery-envelope files and one UI source-contract assertion still expected the old missing-only startup condition. These issues were corrected. An additional test-isolation issue was corrected by passing the verified configured key path explicitly to store_master_key.
+- Fast Validation #710 is running on the corrected source/test snapshot.
+- This milestone requires a new comprehensive run on the exact head, including Linux/Windows Python 3.11–3.14 suites, Windows SQLCipher/DPAPI/ACL acceptance, dependency audit/SBOM, Android build and Windows package/installer smoke.
+
+Required acceptance:
+1. Fast regression suite passes, including all new database-protection and supplied-UI contract tests.
+2. Disposable Windows security harness passes invalid-key recovery and confirms the original corrupt key bytes are preserved in quarantine.
+3. Windows SQLCipher/DPAPI/ACL matrix passes on Python 3.11–3.14.
+4. Dependency lock/audit/SBOM, Android and package/installer gates remain green.
+5. Physical HP Victus DPAPI/SQLCipher, cross-process exclusion, power-loss and recovery acceptance remain manual gates.
+6. Do not change the live database encryption default or migrate the user's real database.
+
+This milestone does not authorize merging PR #28 or integrating vice-reset into the base branch.

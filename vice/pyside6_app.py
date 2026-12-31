@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
+from .action_feedback import safe_user_error
 from . import database
 from .ai import OllamaClient
 from .conversation_context import build_conversation_context
@@ -61,6 +62,11 @@ from pathlib import Path
 import os
 
 logger = logging.getLogger(__name__)
+
+def _safe_exception_message(exc):
+    """Keep private paths, credentials and executor diagnostics out of chat/UI."""
+    return safe_user_error(str(exc))
+
 
 APP_ICON_PATH = Path(__file__).resolve().parent.parent / "assets" / "vice.ico"
 
@@ -369,7 +375,7 @@ class _ChatTask(QRunnable):
             )
             self.signals.finished.emit(answer)
         except Exception as exc:
-            self.signals.failed.emit(str(exc))
+            self.signals.failed.emit(_safe_exception_message(exc))
 
 class _ModelListTask(QRunnable):
     """Resolve installed Ollama models away from the Qt event thread."""
@@ -383,7 +389,7 @@ class _ModelListTask(QRunnable):
         try:
             self.signals.models.emit(self.client.available_models() or [])
         except Exception as exc:
-            self.signals.failed.emit(str(exc))
+            self.signals.failed.emit(_safe_exception_message(exc))
 
 
 class _AppDiscoveryTask(QRunnable):
@@ -400,7 +406,7 @@ class _AppDiscoveryTask(QRunnable):
             )
             self.signals.apps.emit(found)
         except Exception as exc:
-            self.signals.failed.emit(f"{type(exc).__name__}: {exc}")
+            self.signals.failed.emit(_safe_exception_message(exc))
 
 
 class _ApprovedActionTask(QRunnable):
@@ -419,7 +425,7 @@ class _ApprovedActionTask(QRunnable):
                 execute_approved(self.proposal, cancel_event=self.cancel_event)
             )
         except Exception as exc:
-            self.signals.failed.emit(str(exc))
+            self.signals.failed.emit(_safe_exception_message(exc))
 
 
 class _TaskInterpretationTask(QRunnable):
@@ -457,7 +463,7 @@ class _TaskInterpretationTask(QRunnable):
                 apps = discover_applications(refresh=True)
             self.signals.result.emit({"interpreted": interpreted, "apps": apps})
         except Exception as exc:
-            self.signals.failed.emit(str(exc))
+            self.signals.failed.emit(_safe_exception_message(exc))
 
 
 class _FileSummaryTask(QRunnable):
@@ -491,7 +497,7 @@ class _FileSummaryTask(QRunnable):
                 )
             self.signals.result.emit(answer)
         except Exception as exc:
-            self.signals.failed.emit(str(exc))
+            self.signals.failed.emit(_safe_exception_message(exc))
 
 
 class _VoiceCaptureTask(QRunnable):
@@ -528,7 +534,7 @@ class _VoiceCaptureTask(QRunnable):
             )
             self.signals.result.emit({"text": text})
         except Exception as exc:
-            self.signals.failed.emit(str(exc))
+            self.signals.failed.emit(_safe_exception_message(exc))
 
 
 
@@ -544,7 +550,7 @@ class _SystemMetricsTask(QRunnable):
         try:
             self.signals.result.emit(self.monitor.snapshot())
         except Exception as exc:
-            self.signals.failed.emit(f"{type(exc).__name__}: {exc}")
+            self.signals.failed.emit(_safe_exception_message(exc))
 
 
 class _UnloadModelTask(QRunnable):
@@ -558,7 +564,7 @@ class _UnloadModelTask(QRunnable):
         try:
             self.signals.result.emit(self.client.unload_model(self.model))
         except Exception as exc:
-            self.signals.failed.emit(f"{type(exc).__name__}: {exc}")
+            self.signals.failed.emit(_safe_exception_message(exc))
 
 
 class _VoiceDeviceTask(QRunnable):
@@ -578,7 +584,7 @@ class _VoiceDeviceTask(QRunnable):
                 "diagnostics": diagnostics,
             })
         except Exception as exc:
-            self.signals.failed.emit(f"{type(exc).__name__}: {exc}")
+            self.signals.failed.emit(_safe_exception_message(exc))
 
 
 class _VoiceProfileTask(QRunnable):
@@ -592,7 +598,7 @@ class _VoiceProfileTask(QRunnable):
         try:
             self.signals.result.emit(self.manager.catalogue())
         except Exception as exc:
-            self.signals.failed.emit(str(exc))
+            self.signals.failed.emit(_safe_exception_message(exc))
 
 
 class ViceWindow(QMainWindow):
@@ -1078,7 +1084,7 @@ class ViceWindow(QMainWindow):
             self.pool.start(task)
         except Exception as exc:
             self._metrics_task_active = False
-            logger.warning("Could not start system metrics task: %s", exc)
+            logger.warning("Could not start system metrics task (%s).", type(exc).__name__)
 
     @Slot(object)
     def _on_system_metrics(self, snapshot):
@@ -1121,7 +1127,7 @@ class ViceWindow(QMainWindow):
         self._metrics_task_active = False
         if self._closing:
             return
-        logger.warning("System metrics refresh failed: %s", message)
+        logger.warning("System metrics refresh failed; details suppressed.")
         for label in self.metric_labels.values():
             label.setText("Unavailable")
 
@@ -1148,7 +1154,7 @@ class ViceWindow(QMainWindow):
         try:
             self.pool.start(task)
         except Exception as exc:
-            self._composer_listen_finished({"text": ""}, f"{type(exc).__name__}: {exc}")
+            self._composer_listen_finished({"text": ""}, _safe_exception_message(exc))
 
     def _on_voice_audio_level(self, level):
         if hasattr(self.orb, "set_audio_level"):
@@ -1239,7 +1245,7 @@ class ViceWindow(QMainWindow):
         self.model_box.setEnabled(not self.busy)
         if not self.busy:
             self.status_label.setText("●  OLLAMA UNAVAILABLE")
-        logger.warning("Could not query local Ollama models: %s", message)
+        logger.warning("Could not query local Ollama models; details suppressed.")
 
     def _model_selected(self, model: str):
         if model:
@@ -1386,7 +1392,7 @@ class ViceWindow(QMainWindow):
             self._refresh_conversations()
             self._filter_conversations(self.conversation_search.text())
         except Exception as exc:
-            QMessageBox.warning(self, "Could not rename conversation", str(exc))
+            QMessageBox.warning(self, "Could not rename conversation", _safe_exception_message(exc))
 
     def _delete_conversation(self, conversation_id: int):
         answer = QMessageBox.question(
@@ -1408,7 +1414,7 @@ class ViceWindow(QMainWindow):
                 self._refresh_conversations()
                 self._filter_conversations(self.conversation_search.text())
         except Exception as exc:
-            QMessageBox.warning(self, "Could not delete conversation", str(exc))
+            QMessageBox.warning(self, "Could not delete conversation", _safe_exception_message(exc))
 
     def _new_conversation(self):
         if self.busy:
@@ -1470,7 +1476,7 @@ class ViceWindow(QMainWindow):
         except Exception as exc:
             logger.exception("Could not save the user's message")
             self._append_message("user", text)
-            self._append_message("assistant", f"Unable to save this message locally: {exc}")
+            self._append_message("assistant", f"Unable to save this message locally: {_safe_exception_message(exc)}")
             self._finish_request(error=True)
             return
         self._append_message("user", text)
@@ -1512,7 +1518,7 @@ class ViceWindow(QMainWindow):
                 self.pool.start(task)
             except Exception as exc:
                 logger.exception("Could not start task interpretation")
-                self._on_task_interpretation_failed(str(exc))
+                self._on_task_interpretation_failed(_safe_exception_message(exc))
             return
         self._start_chat_generation(text)
 
@@ -1553,7 +1559,7 @@ class ViceWindow(QMainWindow):
         except Exception as exc:
             logger.exception("Could not prepare the local chat request")
             if self._visible_messages and self._visible_messages[-1].get("role") == "assistant":
-                self._visible_messages[-1]["content"] = f"Unable to prepare the request: {exc}"
+                self._visible_messages[-1]["content"] = f"Unable to prepare the request: {_safe_exception_message(exc)}"
                 self._render_transcript()
             self._finish_request(error=True)
             return
@@ -1582,7 +1588,7 @@ class ViceWindow(QMainWindow):
             self.pool.start(task)
         except Exception as exc:
             logger.exception("Could not start the local chat worker")
-            self._on_failed(f"Could not start the local chat worker: {exc}")
+            self._on_failed(f"Could not start the local chat worker: {_safe_exception_message(exc)}")
 
     def _replace_pending_assistant(self, message):
         value = str(message)
@@ -1596,7 +1602,7 @@ class ViceWindow(QMainWindow):
         except Exception as exc:
             logger.exception("Could not persist a task response")
             self._task_plan_cancelled = True
-            self._append_message("assistant", f"Task history could not be saved: {exc}")
+            self._append_message("assistant", f"Task history could not be saved: {_safe_exception_message(exc)}")
             return False
         return True
 
@@ -1770,7 +1776,7 @@ class ViceWindow(QMainWindow):
                 except Exception:
                     logger.exception("Could not discard an unrecorded action proposal")
             self._replace_pending_assistant(
-                f"Could not safely prepare step {index}/{len(self._task_steps)} ({step.operation}): {exc}. "
+                f"Could not safely prepare step {index}/{len(self._task_steps)} ({step.operation}): {_safe_exception_message(exc)}. "
                 "No action was started and the remaining steps were cancelled."
             )
             self._finish_task_plan("needs_attention", f"Step {index} could not be prepared.")
@@ -1813,7 +1819,7 @@ class ViceWindow(QMainWindow):
             consumed = self.policy.approve(proposal.action_id, proposal.fingerprint)
         except Exception as exc:
             self._replace_pending_assistant(
-                f"VICE could not authorize step {index}: {exc}. No action was executed."
+                f"VICE could not authorize step {index}: {_safe_exception_message(exc)}. No action was executed."
             )
             self._finish_task_plan("needs_attention", "PolicyBroker did not authorize the action.")
             return
@@ -1832,7 +1838,7 @@ class ViceWindow(QMainWindow):
             self.pool.start(task)
         except Exception as exc:
             self._active_action_task = None
-            self._on_task_action_failed(step, history_target, str(exc))
+            self._on_task_action_failed(step, history_target, _safe_exception_message(exc))
 
     def _on_task_action_result(self, step, history_target, result):
         self._active_action_task = None
@@ -1852,7 +1858,7 @@ class ViceWindow(QMainWindow):
                 self.pool.start(task)
             except Exception as exc:
                 self._active_action_task = None
-                self._on_task_action_failed(step, history_target, str(exc))
+                self._on_task_action_failed(step, history_target, _safe_exception_message(exc))
             return
         verified = True
         if step.operation == "open_app":
@@ -1926,7 +1932,7 @@ class ViceWindow(QMainWindow):
             record_step(
                 self._task_workflow_id, step.operation, history_target,
                 "cancelled" if cancelled else "failed",
-                error=str(error)[:2000],
+                error=safe_user_error(str(error)),
             )
         except Exception:
             logger.exception("Could not persist failed or cancelled task action")
@@ -2007,7 +2013,7 @@ class ViceWindow(QMainWindow):
             logger.exception("Could not persist the assistant response")
             if self._visible_messages and self._visible_messages[-1].get("role") == "assistant":
                 self._visible_messages[-1]["content"] += (
-                    f"\n\n*This response could not be saved to conversation history: {exc}*"
+                    f"\n\n*This response could not be saved to conversation history: {_safe_exception_message(exc)}*"
                 )
             self._render_transcript()
             self._finish_request(error=True)
@@ -2047,7 +2053,7 @@ class ViceWindow(QMainWindow):
             self.orb_status.setText("New actions blocked • stopping cancellable work")
         except Exception as exc:
             logger.exception("PySide6 emergency stop encountered an error")
-            QMessageBox.warning(self, "Emergency Stop", f"Stop sequence reported an error: {exc}")
+            QMessageBox.warning(self, "Emergency Stop", f"Stop sequence reported an error: {_safe_exception_message(exc)}")
 
     def _resume_actions(self):
         answer = QMessageBox.question(
@@ -2066,7 +2072,7 @@ class ViceWindow(QMainWindow):
             self.status_label.setText("●  LOCAL CORE • READY")
             self.orb_status.setText("Standing by • Type a message")
         except Exception as exc:
-            QMessageBox.warning(self, "Could not resume VICE", str(exc))
+            QMessageBox.warning(self, "Could not resume VICE", _safe_exception_message(exc))
 
     def _open_applications(self):
         """Discover and launch local applications through VICE's approval broker."""
@@ -2147,7 +2153,7 @@ class ViceWindow(QMainWindow):
             except Exception as exc:
                 discovery_running["value"] = False
                 refresh.setEnabled(True)
-                status.setText(f"Could not start discovery: {type(exc).__name__}: {exc}")
+                status.setText(f"Could not start discovery: {type(exc).__name__}: {_safe_exception_message(exc)}")
 
         def launch_selected():
             if self.busy:
@@ -2217,7 +2223,7 @@ class ViceWindow(QMainWindow):
                     self._finish_request(error=True)
                     raise
             except Exception as exc:
-                QMessageBox.warning(dialog, "Launch not approved", str(exc))
+                QMessageBox.warning(dialog, "Launch not approved", _safe_exception_message(exc))
 
         search.textChanged.connect(filter_items)
         refresh.clicked.connect(discover)
@@ -2307,7 +2313,7 @@ class ViceWindow(QMainWindow):
                 due.clear()
                 QMessageBox.information(dialog, "Reminder saved", f"Reminder #{reminder_id} was saved locally.")
             except Exception as exc:
-                QMessageBox.warning(dialog, "Could not add reminder", str(exc))
+                QMessageBox.warning(dialog, "Could not add reminder", _safe_exception_message(exc))
 
         def cancel_selected():
             row = table.currentRow()
@@ -2420,7 +2426,7 @@ class ViceWindow(QMainWindow):
                 reload()
                 QMessageBox.information(dialog, "Workflow saved", f"Workflow #{definition_id} was saved locally.")
             except Exception as exc:
-                QMessageBox.warning(dialog, "Workflow not saved", str(exc))
+                QMessageBox.warning(dialog, "Workflow not saved", _safe_exception_message(exc))
 
         def set_schedule():
             definition_id = selected_id()
@@ -2453,7 +2459,7 @@ class ViceWindow(QMainWindow):
                                               next_run_at=due, interval_minutes=interval)
                 reload()
             except Exception as exc:
-                QMessageBox.warning(dialog, "Schedule not saved", str(exc))
+                QMessageBox.warning(dialog, "Schedule not saved", _safe_exception_message(exc))
 
         def toggle_enabled():
             definition_id = selected_id()
@@ -2467,7 +2473,7 @@ class ViceWindow(QMainWindow):
                 set_workflow_enabled(definition_id, not item["enabled"])
                 reload()
             except Exception as exc:
-                QMessageBox.warning(dialog, "Workflow state unchanged", str(exc))
+                QMessageBox.warning(dialog, "Workflow state unchanged", _safe_exception_message(exc))
 
         def delete_definition():
             definition_id = selected_id()
@@ -2484,7 +2490,7 @@ class ViceWindow(QMainWindow):
                     delete_workflow_definition(definition_id)
                     reload()
                 except Exception as exc:
-                    QMessageBox.warning(dialog, "Workflow not deleted", str(exc))
+                    QMessageBox.warning(dialog, "Workflow not deleted", _safe_exception_message(exc))
 
         create.clicked.connect(create_definition)
         schedule.clicked.connect(set_schedule)
@@ -2495,7 +2501,7 @@ class ViceWindow(QMainWindow):
         try:
             reload()
         except Exception as exc:
-            QMessageBox.warning(dialog, "Workflow store unavailable", str(exc))
+            QMessageBox.warning(dialog, "Workflow store unavailable", _safe_exception_message(exc))
         dialog.exec()
 
     def _open_voice_devices(self):
@@ -2628,7 +2634,7 @@ class ViceWindow(QMainWindow):
             try:
                 self.pool.start(task)
             except Exception as exc:
-                failed(f"{type(exc).__name__}: {exc}")
+                failed(_safe_exception_message(exc))
 
         def load_profiles():
             task = _VoiceProfileTask(self.voice_manager)
@@ -2754,7 +2760,7 @@ class ViceWindow(QMainWindow):
                 wake_capture_pending["value"] = False
                 wake.setText("Enable wake word")
                 wake.setEnabled(True)
-                set_status(f"Wake-word startup failed: {exc}")
+                set_status(f"Wake-word startup failed: {_safe_exception_message(exc)}")
 
         def wake_event(payload):
             if not dialog.isVisible():
@@ -2803,7 +2809,7 @@ class ViceWindow(QMainWindow):
                 self.speech.speak(answer[:4000])
                 set_status("Speaking through the configured local TTS engine…")
             except Exception as exc:
-                set_status(f"Speech output failed: {exc}")
+                set_status(f"Speech output failed: {_safe_exception_message(exc)}")
 
         def save_settings():
             selected = profile.currentData()
@@ -2835,7 +2841,7 @@ class ViceWindow(QMainWindow):
                 )
                 set_status("Voice settings saved. Changes apply to the next capture or speech request.")
             except Exception as exc:
-                QMessageBox.warning(dialog, "Settings not saved", str(exc))
+                QMessageBox.warning(dialog, "Settings not saved", _safe_exception_message(exc))
 
         listen.clicked.connect(start_listening)
         wake.clicked.connect(toggle_wake)

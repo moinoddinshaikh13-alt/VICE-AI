@@ -11,7 +11,7 @@ from .backup import list_backups
 from .startup import startup_status
 from .desktop_inspection import list_windows
 from .diagnostics import run_diagnostics, format_diagnostics
-from .apps import discover_applications
+from .app_catalog import discover_applications
 
 _CLOCK_QUESTION = re.compile(
     r"\b(?:what time is it|what(?:'s| is) the time|current time|time now|"
@@ -241,9 +241,10 @@ def resolve_local_query(request: str) -> str | None:
                 return list_windows()
             if intent == "apps":
                 apps = discover_applications()
+                names = [str(item.get("name") or "") for item in apps if isinstance(item, dict)]
                 return ("Discovered applications (launch requires approval):\n"
-                        + "\n".join(f"- {name}" for name in apps)
-                        if apps else "No applications discovered.")
+                        + "\n".join(f"- {name}" for name in names)
+                        if names else "No applications discovered.")
             if intent == "diagnostics":
                 return format_diagnostics(run_diagnostics())
             return system_report()

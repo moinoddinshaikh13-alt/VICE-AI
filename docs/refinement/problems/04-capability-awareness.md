@@ -1,6 +1,6 @@
 # Category 04 — Capability Awareness and Runtime Truth
 
-**Status:** SOURCE IMPLEMENTED — FAST CI PASSED; emergency-stop status follow-up pending exact fast CI; full matrix and hardware/runtime acceptance remain pending  
+**Status:** SOURCE IMPLEMENTED — PHASE 4 FAST CI #1178 PASSED; COMPREHENSIVE CI AND HP VICTUS ACCEPTANCE PENDING  
 **Priority range:** P0–P1  
 **Problem IDs:** CAP-001…CAP-008
 
@@ -95,3 +95,12 @@ The expanded fast suite exposed that a broad capability answer could omit the cu
 ## Category 04 follow-up validation (2026-12-19)
 
 The live Emergency Stop state is now overlaid from the broker's authoritative policy state before capability answers are generated, so stale or incomplete runtime snapshots cannot hide an active stop. Fast workflow Run #14 passed 330 tests on exact HEAD `028777abab425d98c2adfad6a4f616e3314de9df`; Run #15 passed 332 tests on descendant HEAD `7ab322ffff5bc64fa2cf325d9011b652b71d3a64`. The additional regression confirms a stale `not active` snapshot is overridden by the live active policy state. Physical HP Victus acceptance remains separate.
+
+
+## Phase 4 reset-branch contract integration — 2026-12-24
+
+The reset branch now has an exhaustive structured capability contract in `vice/capability_contract.py`, with implementation status, exposed interfaces, dependencies, prerequisites, permission requirement and verification method. Evidence-driven resolution distinguishes supported, available, degraded, permission-required, temporarily unavailable and unsupported; absent evidence never becomes an availability claim. Deferred integrations are explicitly unsupported.
+
+The five canonical action lifecycle states are implemented in `vice/action_outcome.py`. Request classification remains separate from execution status, and existing tuple/string compatibility is preserved. The supplied UI displays lifecycle states, and a postcondition verification exception remains `UNVERIFIED` rather than being promoted to success.
+
+Fast Validation #1178 passed on `671e88d9a08037358c1b1da61f5b17f7ada5f481`, including the full Python regression suite and Sherpa real-model acoustic smoke. Comprehensive CI and interactive HP Victus acceptance remain separate required gates. See `docs/PHASE4_CAPABILITY_ACTION_OUTCOME_CONTRACT.md`.

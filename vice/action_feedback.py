@@ -64,8 +64,7 @@ def build_action_failure(reason_code, *, detail="", suggestion=None, diagnostic_
     """Build a concise failure message; diagnostic details stay in local logs."""
     if diagnostic_detail:
         logging.getLogger(__name__).debug(
-            "Suppressed action diagnostic detail: %s",
-            str(diagnostic_detail)[:2000],
+            "Suppressed action diagnostic detail."
         )
     code = str(reason_code or "").strip().casefold()
     heading, default_suggestion = _FAILURES.get(
@@ -73,7 +72,7 @@ def build_action_failure(reason_code, *, detail="", suggestion=None, diagnostic_
     )
     parts = [heading]
     safe_detail = str(detail or "").strip()
-    if safe_detail:
+    if safe_detail and not _INTERNAL_DIAGNOSTIC.search(safe_detail):
         parts.append(safe_detail[:500])
     next_step = str(suggestion or default_suggestion).strip()
     if next_step:
@@ -86,6 +85,9 @@ def build_action_failure(reason_code, *, detail="", suggestion=None, diagnostic_
 # an operation and never expose proposal IDs, inventory data or executor logs.
 _INTERNAL_DIAGNOSTIC = re.compile(
     r"\b(?:action_id|proposal_id|conversation_id|task_id|hwnd|pid)\s*[:=]|"
+    r"\b(?:password|passwd|token|api[_-]?key|secret|authorization|cookie)\s*[:=]|"
+    r"\bBearer\s+\S+|https?://[^/\s:@]+:[^/@\s]+@|"
+    r"(?<![\w])(?:[A-Z]:[\\/]|\\\\|/(?:home|Users)/)|"
     r"\b0x[0-9a-f]{6,}\b|Traceback|File \".+\", line \d+",
     re.IGNORECASE,
 )
@@ -224,9 +226,10 @@ def build_voice_response(response, *, action_note="", user_request=""):
                         f"Opening {target} needs your approval. "
                         "Please review the confirmation in VICE."
                     )
-            except Exception:
-                logging.getLogger(__name__).exception(
-                    "Could not evaluate voice launch confirmation policy."
+            except Exception as exc:
+                logging.getLogger(__name__).warning(
+                    "Could not evaluate voice launch confirmation policy (%s).",
+                    type(exc).__name__,
                 )
                 return "The application launch is ready for confirmation in VICE."
 
@@ -256,9 +259,10 @@ def build_voice_response(response, *, action_note="", user_request=""):
                         f"This step needs your approval: {preview}. "
                         "Please review it in VICE before I continue."
                     )
-        except Exception:
-            logging.getLogger(__name__).exception(
-                "Could not evaluate voice task-plan confirmation policy."
+        except Exception as exc:
+            logging.getLogger(__name__).warning(
+                "Could not evaluate voice task-plan confirmation policy (%s).",
+                type(exc).__name__,
             )
             return "The requested steps are ready for review in VICE."
 
@@ -297,15 +301,14 @@ def safe_user_error(error, *, fallback="I couldn't complete that request. Please
     if "Technical detail:" in raw:
         safe_part, diagnostic_part = raw.split("Technical detail:", 1)
         logging.getLogger(__name__).debug(
-            "Suppressed user-facing technical detail: %s",
-            diagnostic_part.strip()[:2000],
+            "Suppressed user-facing technical detail."
         )
         raw = safe_part.strip()
     if (
         re.match(r"^(?:Traceback|[\w.]+(?:Error|Exception):)", raw, re.IGNORECASE)
         or _INTERNAL_DIAGNOSTIC.search(raw)
     ):
-        logging.getLogger(__name__).debug("Suppressed user-facing exception detail: %s", raw[:2000])
+        logging.getLogger(__name__).debug("Suppressed user-facing exception detail.")
         return fallback
     lowered = raw.casefold()
     if any(token in lowered for token in ("timed out", "timeout expired", "deadline exceeded")):
@@ -334,6 +337,8 @@ def build_action_outcome(operation, target, *, success, verified=False, user_req
         safe_reason = safe_user_error(reason, fallback="")
         if safe_reason:
             return f"I couldn't {infinitive}. {safe_reason}"
+        if str(operation or "").casefold() == "open_app" and not verified:
+            return f"I couldn't verify that {str(target or 'the application')} actually opened. The launch wasn't confirmed."
         return f"I couldn't {infinitive}. The action wasn't confirmed."
     return f"I attempted to {infinitive}, but I couldn't verify that it completed."
 
@@ -347,6 +352,19 @@ def _extract_plan_step_results(raw):
     return parsed
 
 
+def _step_result_is_unverified(value):
+    """Recognize executor wording that explicitly says a side effect was not verified."""
+    lowered = str(value or "").casefold()
+    return any(marker in lowered for marker in (
+        "unverified", "could not verify", "couldn't verify",
+        "not verified", "not independently verified",
+        "verification failed", "could not be confirmed",
+        "couldn't be confirmed", "result was not confirmed",
+        "not independently read back", "was not read back", "not read back",
+        "not observed", "could not observe", "couldn't observe",
+    ))
+
+
 def build_task_plan_outcome(plan, result, *, user_request=""):
     """Summarize outcomes while preserving requested file/web content and explicit detail."""
     if not isinstance(plan, list) or not plan:
@@ -358,6 +376,16 @@ def build_task_plan_outcome(plan, result, *, user_request=""):
     step_results = _extract_plan_step_results(raw)
     completed_count = len(step_results)
     total = len(plan)
+    unverified_steps = [
+        index for index, item in enumerate(plan, start=1)
+        if index in step_results
+        and isinstance(item, dict)
+        and str(item.get("operation") or "").casefold() not in {
+            "read_file", "search_files", "summarize_file", "read_public_webpage", "ocr_image"
+        }
+        and _step_result_is_unverified(step_results[index])
+    ]
+    verified_count = completed_count - len(unverified_steps)
     lowered = raw.casefold()
     content_requested = any(
         str(item.get("operation") or "").casefold() in {
@@ -376,13 +404,19 @@ def build_task_plan_outcome(plan, result, *, user_request=""):
         for index, item in enumerate(plan, start=1):
             if index not in step_results:
                 continue
-            description = _describe_plan_step(item, past=True) or "completed the requested action"
-            section = f"{index}. {description[:1].upper() + description[1:]}."
             operation = str(item.get("operation") or "").casefold()
             value = step_results[index]
+            content_operation = operation in {"read_file", "search_files", "summarize_file", "read_public_webpage", "ocr_image"}
+            unverified = not content_operation and _step_result_is_unverified(value)
+            description = _describe_plan_step(item, past=not unverified) or "completed the requested action"
+            if unverified:
+                attempted = _describe_plan_step(item, past=False) or "complete the requested action"
+                section = f"{index}. Attempted to {attempted}."
+            else:
+                section = f"{index}. {description[:1].upper() + description[1:]}."
             # Content operations are the requested deliverable. For other
             # operations, keep the action summary and never expose executor logs.
-            if operation in {"read_file", "search_files", "summarize_file", "read_public_webpage", "ocr_image"}:
+            if content_operation:
                 section += "\n" + value[:12000]
             elif wants_detailed_response(user_request) and value and not re.match(
                 r"^(?:[\w.]+(?:Error|Exception):|Traceback)", value, re.IGNORECASE
@@ -406,12 +440,24 @@ def build_task_plan_outcome(plan, result, *, user_request=""):
         failed_step = plan[failed_index] if failed_index < total else {}
         infinitive = _describe_plan_step(failed_step, past=False) or "complete the next action"
         reason = safe_user_error(raw, fallback="")
-        message = f"Completed {completed_count} of {total} steps. I couldn't {infinitive}; the remaining steps were not run."
+        message = f"Completed {verified_count} of {total} steps with verification. I couldn't {infinitive}; the remaining steps were not run."
+        if unverified_steps:
+            message += f" {len(unverified_steps)} earlier step(s) were attempted but remain unverified."
         return f"{message} {reason}" if reason and reason not in raw else message
     if stopped:
-        if completed_count:
-            return f"Stopped after {completed_count} of {total} steps. The remaining steps were not run."
+        if verified_count:
+            message = f"Stopped after {verified_count} of {total} steps (verified). The remaining steps were not run."
+            if unverified_steps:
+                message += f" {len(unverified_steps)} earlier step(s) remain unverified."
+            return message
+        if unverified_steps:
+            return f"Stopped after attempting {len(unverified_steps)} of {total} steps; none of those attempts was verified."
         return f"Stopped before any of the {total} steps ran."
+    if unverified_steps:
+        return (
+            f"VICE attempted the requested task, but could not verify "
+            f"{len(unverified_steps)} of {total} steps. Check the current state before retrying."
+        )
     if any(token in lowered for token in ("could not complete", "not confirmed", "failed", "error:")):
         return f"VICE couldn't confirm completion of the requested task. Check the current state before retrying."
     if completed_count == total:

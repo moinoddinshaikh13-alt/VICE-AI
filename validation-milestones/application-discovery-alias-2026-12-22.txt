@@ -1,0 +1,23 @@
+Application discovery alias regression — 2026-12-22
+
+Source implementation commit: 275cd31dfa0263650a0f3499141128a2c03e038e.
+
+Problem addressed:
+Windows discovery can merge multiple Start Menu/registry labels for one executable into a primary display name plus secondary inventory aliases. The shared resolver previously applied built-in aliases only to the primary name. A secondary "Calculator" label could therefore lose the built-in "calc" alias and allow an unrelated Calc-prefixed application or executable label to compete.
+
+Implementation:
+- The shared application resolver now applies built-in aliases to all retained inventory labels, including secondary aliases on a merged launch identity.
+- Added resolver regression coverage for "calc" resolving the Calculator label over a Calc-prefixed lookalike.
+- Added discovery-level regression coverage proving _record_application_candidate preserves the Calculator secondary label for a shared calc.exe launch identity and that the resolver then selects it through the built-in alias.
+
+Fast validation evidence:
+- Fast Validation Run #519 passed on intermediate commit b2cf199d82470747306901ad7355690c58ee52dd (1,902 tests; first resolver regression passed; Sherpa real-model smoke passed).
+- Fast Validation Run #520 passed on implementation commit 275cd31dfa0263650a0f3499141128a2c03e038e (1,903 tests; both Calculator/calc regressions passed; Sherpa real-model smoke passed).
+- No model downloads, runtime database changes, or physical device acceptance were performed.
+
+Request:
+Run the comprehensive VICE validation workflow on the branch commit containing this milestone. Required scope: Linux and Windows Python 3.11–3.14 matrices; Windows SQLCipher/DPAPI/ACL; Linux/Windows dependency audits and CycloneDX SBOM; Android assembleDebug/unit tests; Windows clean-install/package smoke. Treat this as a validation checkpoint, not a production release. Do not merge or integrate branches.
+
+Remaining acceptance:
+- User's actual Windows PC voice command "open calculator" and spoken alias "calc" must resolve to Calculator without presenting unrelated Calc Mathematics entries as equal candidates.
+- Verify real launch and postcondition on the user's device. CI cannot substitute for this physical acceptance.

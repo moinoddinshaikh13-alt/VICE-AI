@@ -1,7 +1,7 @@
 """Read-only local security posture summary. Never displays secrets or tokens."""
 from . import database
 from .backup import list_backups
-from .config import ROOT
+from .config import ROOT, database_encryption_enabled
 from .startup import startup_status
 
 
@@ -41,6 +41,18 @@ def build_security_report(emergency_stopped=False, wake_enabled=None):
         lines.append(f"  - {len(active) - 20} additional active device(s) omitted")
     lines.append(f"Local backups: {len(backups)} archive(s)")
     lines.append(f"Local runtime logs: {len(log_files)} file(s), {log_bytes} bytes")
+    try:
+        encrypted = database_encryption_enabled()
+    except Exception:
+        encrypted = None
+    if encrypted is True:
+        lines.append("Database encryption: enabled (SQLCipher).")
+    elif encrypted is False:
+        lines.append(
+            "Database encryption: DISABLED; Windows current-user ACLs are not equivalent to encryption."
+        )
+    else:
+        lines.append("Database encryption: status unavailable; verify the local configuration.")
     lines.append("Secrets: device tokens and credentials are never displayed by this report.")
     lines.append("Network: PC companion requests require pairing, TLS pinning on Android, HMAC authentication and replay checks.")
     lines.append("Approval: remote app launches and desktop mutations still require explicit approval.")

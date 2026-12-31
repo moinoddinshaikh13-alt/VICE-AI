@@ -201,6 +201,42 @@ class ActionFeedbackTests(unittest.TestCase):
             "VICE couldn't reach the local AI service. Check that Ollama is running and try again.",
         )
 
+    def test_suppressed_exception_details_never_enter_voice_logs(self):
+        import logging
+        from unittest.mock import patch
+
+        secret = "provider-token-DO-NOT-LOG"
+        with self.assertLogs("vice.action_feedback", level="DEBUG") as captured:
+            result = safe_user_error(
+                f"RuntimeError: private detail; Authorization: Bearer {secret}"
+            )
+            safe_user_error(
+                f"Request failed. Technical detail: ConnectionError: {secret}"
+            )
+            build_action_failure(
+                "execution_failed",
+                detail=f"Database failed at C:\\Users\\Private\\vice.db; token={secret}",
+                diagnostic_detail=secret,
+            )
+        self.assertEqual(result, "I couldn't complete that request. Please try again.")
+        rendered = "\\n".join(captured.output)
+        self.assertNotIn(secret, rendered)
+        self.assertNotIn("Authorization", rendered)
+        self.assertNotIn("C:\\Users\\Private", rendered)
+        self.assertNotIn("vice.db", rendered)
+
+        with patch(
+            "vice.permission_policy.requires_confirmation_for_request",
+            side_effect=RuntimeError(secret),
+        ), self.assertLogs("vice.action_feedback", level="WARNING") as policy_logs:
+            response = build_voice_response(
+                "Opening Notepad.",
+                action_note="APP_LAUNCH:Notepad",
+                user_request="How do I open Notepad?",
+            )
+        self.assertIn("confirmation", response)
+        self.assertNotIn(secret, "\\n".join(policy_logs.output))
+
     def test_voice_response_uses_shared_concise_app_launch_progress(self):
         result = build_voice_response(
             "Internal inventory scan and executor details.",
@@ -418,6 +454,35 @@ class ActionFeedbackTests(unittest.TestCase):
         )
         self.assertIn("needs your approval", response)
         self.assertIn("Calculator", response)
+
+
+    def test_unverified_plan_step_never_becomes_a_success_claim(self):
+        from vice.action_feedback import build_task_plan_outcome
+        plan = [{"operation": "open_app", "target": "Notepad"}]
+        raw = "\x1eVICE_STEP_1\x1eApplication process started, but the matching window was not verified."
+        message = build_task_plan_outcome(plan, raw)
+        self.assertIn("could not verify", message.casefold())
+        self.assertNotIn("Done", message)
+        self.assertNotIn("opened Notepad", message)
+
+    def test_detailed_unverified_plan_step_is_labelled_as_an_attempt(self):
+        from vice.action_feedback import build_task_plan_outcome
+        plan = [{"operation": "open_app", "target": "Notepad"}]
+        raw = "\x1eVICE_STEP_1\x1eThe application may have launched, but its window is unverified."
+        message = build_task_plan_outcome(
+            plan, raw, user_request="Explain what happened in detail."
+        )
+        self.assertIn("Attempted to open Notepad", message)
+        self.assertNotIn("Opened Notepad", message)
+
+
+    def test_text_entry_without_readback_is_not_reported_as_completed(self):
+        from vice.action_feedback import build_task_plan_outcome
+        plan = [{"operation": "desktop_type_text", "target": "hello"}]
+        raw = "\x1eVICE_STEP_1\x1eThe target application text was not independently read back."
+        message = build_task_plan_outcome(plan, raw)
+        self.assertIn("could not verify", message.casefold())
+        self.assertNotIn("Done", message)
 
 if __name__ == "__main__":
     unittest.main()

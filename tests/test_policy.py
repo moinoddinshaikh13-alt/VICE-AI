@@ -11,6 +11,20 @@ from vice.apps import discover_applications
 from vice.documents import extract_document_text
 
 class PolicyTests(unittest.TestCase):
+    def test_explicit_window_actions_are_allowlisted_for_approval(self):
+        from unittest.mock import patch
+        identity = {
+            "title": "Google Chrome", "hwnd": 123, "pid": 456,
+            "process_path": r"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+            "app_user_model_id": "",
+        }
+        policy = PolicyBroker()
+        with patch("vice.system_controls.resolve_visible_window", return_value=identity), patch("vice.database.log_event"):
+            for action in ("new_tab", "close_tab", "fullscreen", "terminate"):
+                proposal = policy.propose_window_action(action, "Google Chrome")
+                self.assertEqual(proposal.operation, "window_action")
+                self.assertEqual(proposal.parameters[0], action)
+
     def setUp(self):
         self.db_temp = tempfile.TemporaryDirectory()
         self.db_patch = patch("vice.database.database_path", return_value=Path(self.db_temp.name) / "test.db")

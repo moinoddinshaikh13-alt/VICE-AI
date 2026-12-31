@@ -49,6 +49,7 @@ class QwenWorkerFallbackTests(unittest.TestCase):
                 root, free_gib=2.0, model_device="cpu", model_dtype="float32"
             )
             loader.assert_called_once()
+            self.assertIs(loader.call_args.kwargs["use_kernels"], False)
             self.assertEqual(loader.call_args.kwargs["device_map"], "cpu")
             self.assertEqual(ready["device"], "cpu")
             self.assertEqual(ready["cuda_free_gib"], 2.0)
@@ -63,6 +64,7 @@ class QwenWorkerFallbackTests(unittest.TestCase):
                 root, free_gib=3.0, model_device="cuda:0", model_dtype="bfloat16"
             )
             loader.assert_called_once()
+            self.assertIs(loader.call_args.kwargs["use_kernels"], False)
             self.assertEqual(loader.call_args.kwargs["device_map"], "cuda:0")
             self.assertEqual(ready["device"], "cuda:0")
             self.assertEqual(ready["cuda_free_gib"], 3.0)
@@ -99,6 +101,8 @@ class QwenWorkerFallbackTests(unittest.TestCase):
                 result = qwen_asr_worker.main()
             self.assertEqual(result, 0)
             self.assertEqual(loader.call_count, 2)
+            self.assertIs(loader.call_args_list[0].kwargs["use_kernels"], False)
+            self.assertIs(loader.call_args_list[1].kwargs["use_kernels"], False)
             self.assertEqual(loader.call_args_list[0].kwargs["device_map"], "cuda:0")
             self.assertEqual(loader.call_args_list[1].kwargs["device_map"], "cpu")
             self.assertTrue(model.eval.called)
@@ -144,8 +148,9 @@ class QwenWorkerFallbackTests(unittest.TestCase):
             transformers.AutoProcessor = SimpleNamespace(
                 from_pretrained=Mock(return_value=processor)
             )
+            loader = Mock(return_value=model)
             transformers.AutoModelForMultimodalLM = SimpleNamespace(
-                from_pretrained=Mock(return_value=model)
+                from_pretrained=loader
             )
             requests = [
                 {"audio_path": str(audio_path), "language": None, "prompt": ""},
@@ -165,6 +170,8 @@ class QwenWorkerFallbackTests(unittest.TestCase):
             self.assertTrue(messages[0]["ready"])
             self.assertEqual(messages[1]["text"], "नमस्ते, दुनिया")
             self.assertEqual(messages[1]["language"], "Hindi")
+            loader.assert_called_once()
+            self.assertIs(loader.call_args.kwargs["use_kernels"], False)
 
 
 if __name__ == "__main__":

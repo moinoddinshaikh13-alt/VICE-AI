@@ -17,20 +17,69 @@ _APP_CACHE = None
 _APP_CACHE_AT = 0.0
 _APP_DISCOVERED_GAME_NAMES = set()
 _APP_METADATA_CACHE = {}
+_APP_METADATA_CONFLICTS = set()
 _APP_CANDIDATE_RECORDS = []
 _APP_CANDIDATE_BY_IDENTITY = {}
+_APP_CANDIDATE_METADATA_CONFLICTS = set()
 _APP_CACHE_LOCK = threading.Lock()
 
 
 def _record_application_metadata(name, **values):
+    """Record display-name metadata without mixing conflicting same-name apps.
+
+    Windows can register unrelated products under the same display label. Keep
+    metadata only while every source agrees; once a field conflicts, omit that
+    field for the label rather than attaching one product's publisher/version
+    or executable to another product.
+    """
     key = str(name or "").strip().casefold()
     if not key:
         return
     record = _APP_METADATA_CACHE.setdefault(key, {})
     for field, value in values.items():
-        if value not in (None, ""):
-            record[field] = str(value) if isinstance(value, Path) else value
+        if value in (None, ""):
+            continue
+        normalized = str(value) if isinstance(value, Path) else value
+        conflict_key = (key, str(field))
+        if conflict_key in _APP_METADATA_CONFLICTS:
+            continue
+        existing = record.get(field)
+        if existing not in (None, "") and existing != normalized:
+            record.pop(field, None)
+            _APP_METADATA_CONFLICTS.add(conflict_key)
+        else:
+            record[field] = normalized
 
+
+
+def _candidate_identity_from_record(record):
+    """Rebuild the exact launch identity used by legacy candidate registration."""
+    if not isinstance(record, dict):
+        return ""
+    raw = record.get("cmd", record.get("command", ()))
+    parts = (
+        [str(raw).strip()] if isinstance(raw, (str, Path))
+        else [str(item).strip() for item in (raw or ()) if str(item).strip()]
+    )
+    if not parts:
+        return ""
+    first = parts[0]
+    if len(parts) > 1 and "shell:appsfolder\\" in parts[1].casefold():
+        return "aumid:" + parts[1].split("\\", 1)[-1].casefold()
+    if ntpath.basename(first).casefold() in {"explorer.exe", "explorer"} and len(parts) > 1:
+        return "explorer:" + " ".join(parts[1:]).casefold()
+    if re.fullmatch(r"steam://rungameid/\d+", first, re.I):
+        return first.casefold()
+    if record.get("shortcut_target"):
+        target = str(record.get("shortcut_target") or "").strip()
+        arguments = str(record.get("shortcut_arguments") or "").strip()
+        if ntpath.splitext(target)[1].casefold() in {".exe", ".com"}:
+            return "path:" + ntpath.normcase(ntpath.normpath(target)) + (" args:" + arguments if arguments else "")
+        return "shortcut-target:" + target.casefold() + (" args:" + arguments if arguments else "")
+    if ntpath.splitext(first)[1].casefold() in {".exe", ".lnk"}:
+        arguments = " ".join(parts[1:]).strip()
+        return "path:" + ntpath.normcase(ntpath.normpath(first)) + (" args:" + arguments if arguments else "")
+    return "command:" + " ".join(parts).casefold()
 
 
 def _record_application_candidate(name, command, **metadata):
@@ -51,8 +100,21 @@ def _record_application_candidate(name, command, **metadata):
         identity = "explorer:" + " ".join(parts[1:]).casefold()
     elif re.fullmatch(r"steam://rungameid/\d+", first, re.I):
         identity = first.casefold()
+    elif metadata.get("shortcut_target"):
+        target = str(metadata.get("shortcut_target") or "").strip()
+        arguments = str(metadata.get("shortcut_arguments") or "").strip()
+        if ntpath.splitext(target)[1].casefold() in {".exe", ".com"}:
+            identity = "path:" + ntpath.normcase(ntpath.normpath(target)) + (" args:" + arguments if arguments else "")
+        else:
+            identity = "shortcut-target:" + target.casefold() + (" args:" + arguments if arguments else "")
     elif ntpath.splitext(first)[1].casefold() in {".exe", ".lnk"}:
+        # The executable identifies the application, but its launch arguments
+        # can select a different mode/document/profile. Keep those actions
+        # distinct instead of merging them into one candidate.
+        arguments = " ".join(parts[1:]).strip()
         identity = "path:" + ntpath.normcase(ntpath.normpath(first))
+        if arguments:
+            identity += " args:" + arguments
     else:
         identity = "command:" + " ".join(parts).casefold()
     existing = _APP_CANDIDATE_BY_IDENTITY.get(identity)
@@ -70,8 +132,16 @@ def _record_application_candidate(name, command, **metadata):
         for field, value in metadata.items():
             if field == "aliases" or value in (None, ""):
                 continue
-            if not existing.get(field):
-                existing[field] = str(value) if isinstance(value, Path) else value
+            conflict_key = (identity, str(field))
+            if conflict_key in _APP_CANDIDATE_METADATA_CONFLICTS:
+                continue
+            normalized = str(value) if isinstance(value, Path) else value
+            current = existing.get(field)
+            if current in (None, ""):
+                existing[field] = normalized
+            elif current != normalized:
+                existing.pop(field, None)
+                _APP_CANDIDATE_METADATA_CONFLICTS.add(conflict_key)
         return
     digest = hashlib.sha256(identity.encode("utf-8", errors="replace")).hexdigest()[:16]
     record = {
@@ -86,45 +156,84 @@ def _record_application_candidate(name, command, **metadata):
 
 
 def discover_application_records(refresh=False, progress_callback=None):
-    """Return installed app candidates without collapsing distinct same-name launch targets."""
-    inventory = discover_applications(refresh=refresh, progress_callback=progress_callback)
+    """Compatibility adapter over the canonical application catalogue.
+
+    Canonical records are returned unchanged so duplicate names with distinct
+    AUMIDs/launch identities remain distinct. The legacy record reconciler is
+    invoked only when an older in-process scanner has explicitly registered
+    compatibility candidates.
+    """
+    from vice.app_catalog import discover_applications as discover_canonical
+    discovered = discover_canonical(refresh=refresh, progress_callback=progress_callback)
     with _APP_CACHE_LOCK:
         candidates = [dict(item) for item in _APP_CANDIDATE_RECORDS]
         metadata = {key: dict(value) for key, value in _APP_METADATA_CACHE.items()}
+        metadata_conflicts = set(_APP_METADATA_CONFLICTS)
+        candidate_conflicts = set(_APP_CANDIDATE_METADATA_CONFLICTS)
         game_names = set(_APP_DISCOVERED_GAME_NAMES)
-    from vice.application_resolver import build_application_records, _stable_identity
-    primary = build_application_records(candidates, metadata={}, game_names=game_names)
-    legacy = build_application_records(inventory, metadata=metadata, game_names=game_names)
-    merged = []
-    seen = set()
-    for record in primary + legacy:
-        identity = _stable_identity(record)
-        if identity in seen:
-            continue
-        seen.add(identity)
+    if candidates:
+        from vice.app_catalog import _inventory_records, _merge_candidates
+        legacy_records = _inventory_records(discovered)
+        for record in legacy_records:
+            key = str(record.get("name") or "").casefold()
+            for field, value in metadata.get(key, {}).items():
+                if (key, field) not in metadata_conflicts and record.get(field) in (None, "") and value not in (None, ""):
+                    record[field] = value
+        for record in legacy_records + candidates:
+            identity = _candidate_identity_from_record(record)
+            for conflict_identity, field in candidate_conflicts:
+                if identity == conflict_identity:
+                    record.pop(field, None)
+        records = _merge_candidates(legacy_records + candidates)
+        for record in records:
+            if not record.get("publisher"):
+                record.pop("publisher", None)
+    else:
+        # Canonical records are already reconciled by app_catalog. Return them
+        # unchanged so the compatibility layer cannot create a second identity.
+        records = [dict(item) for item in discovered if isinstance(item, dict)]
+    for record in records:
+        key = str(record.get("name") or "").casefold()
+        if key in game_names:
+            record["is_game"] = True
         record["installed"] = True
-        is_game = bool(record.get("is_game") or str(record.get("name") or "").casefold() in game_names)
+        is_game = bool(record.get("is_game") or key in game_names)
         record["is_game"] = is_game
         record["category"] = "Installed game" if is_game else "Installed application"
-        merged.append(record)
     return sorted(
-        merged,
+        records,
         key=lambda item: (
             str(item.get("name") or "").casefold(),
             str(item.get("publisher") or "").casefold(),
             str(item.get("version") or "").casefold(),
             str(item.get("source") or "").casefold(),
-            str(item.get("candidate_id") or ""),
+            str(item.get("id") or ""),
         ),
     )
 
-
 def get_application_metadata(name=None):
-    """Return a defensive copy of metadata collected during the latest inventory scan."""
+    """Return compatibility metadata, preferring the canonical installed inventory."""
     with _APP_CACHE_LOCK:
-        if name is not None:
-            return dict(_APP_METADATA_CACHE.get(str(name).casefold(), {}))
-        return {key: dict(value) for key, value in _APP_METADATA_CACHE.items()}
+        cached = (
+            dict(_APP_METADATA_CACHE.get(str(name).casefold(), {}))
+            if name is not None else
+            {key: dict(value) for key, value in _APP_METADATA_CACHE.items()}
+        )
+    if cached:
+        return cached
+    records = discover_application_records()
+    derived = {}
+    for record in records:
+        label = str(record.get("name") or "").strip()
+        if not label:
+            continue
+        derived[label.casefold()] = {
+            key: record[key] for key in ("publisher", "version", "source", "executable", "package_id", "aumid")
+            if record.get(key) not in (None, "")
+        }
+    if name is not None:
+        return dict(derived.get(str(name).casefold(), {}))
+    return derived
 
 _APP_CACHE_SECONDS = 30.0
 
@@ -133,16 +242,20 @@ _UNSAFE_REGISTERED_APP_BASENAMES = {
     "mshta.exe", "rundll32.exe", "regsvr32.exe", "msiexec.exe",
     "installutil.exe", "reg.exe", "schtasks.exe", "taskkill.exe",
     "sc.exe", "net.exe", "net1.exe", "certutil.exe", "bitsadmin.exe",
+    # Registered helper processes are not standalone user applications.
+    "claude-ssh-askpass.exe", "windowspackagemanagerserver.exe", "winget.exe",
+    "msoadfsb.exe", "msoasb.exe", "msoxmled.exe", "sdxhelper.exe",
+    "skypeserver.exe", "xboxpcappadminserver.exe",
 }
 _UNSAFE_REGISTERED_APP_PATTERN = re.compile(
     r"(?:unins\d*|uninstall(?:er)?|uninst|setup|install(?:er)?|repair|"
-    r"update(?:r)?|maintenance(?:tool)?)\.exe",
+    r".*update(?:r)?|maintenance(?:tool)?)\.exe",
     re.I,
 )
 
 _UNSAFE_APP_LABEL_PATTERN = re.compile(
     r"\b(?:uninstall(?:er)?|unins\d*|uninst|remove|repair|setup|"
-    r"install(?:er)?|update(?:r)?|maintenance(?:tool)?)\b",
+    r"install(?:er)?|update(?:r)?|maintenance(?:tool)?|redistributables?|redists?)\b",
     re.I,
 )
 
@@ -151,6 +264,73 @@ def _is_safe_app_label(value):
     """Exclude maintenance shortcuts and labels from the user-launchable inventory."""
     label = str(value or "").strip()
     return bool(label and len(label) <= 100 and not _UNSAFE_APP_LABEL_PATTERN.search(label))
+
+
+def _resolve_shortcut_metadata(shortcut_paths):
+    """Resolve bounded Start Menu .lnk targets in one static PowerShell COM batch."""
+    paths = [str(item) for item in (shortcut_paths or ()) if str(item).strip()]
+    if sys.platform != "win32" or not paths:
+        return {}
+    script = (
+        "$paths = ConvertFrom-Json -InputObject ([Console]::In.ReadToEnd()); "
+        "$shell = New-Object -ComObject WScript.Shell; "
+        "$out = foreach ($path in $paths) { try { "
+        "$item = $shell.CreateShortcut([string]$path); "
+        "[pscustomobject]@{ path=[string]$path; target=[string]$item.TargetPath; "
+        "arguments=[string]$item.Arguments; working_directory=[string]$item.WorkingDirectory } "
+        "} catch { } }; $out | ConvertTo-Json -Compress"
+    )
+    options = {
+        "capture_output": True, "text": True, "input": json.dumps(paths),
+        "timeout": 12, "check": False, "encoding": "utf-8", "errors": "replace",
+    }
+    if hasattr(subprocess, "CREATE_NO_WINDOW"):
+        options["creationflags"] = subprocess.CREATE_NO_WINDOW
+    try:
+        result = subprocess.run(
+            [shutil.which("powershell.exe") or "powershell.exe",
+             "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script],
+            **options,
+        )
+        if result.returncode != 0:
+            return {}
+        payload = json.loads(str(result.stdout or "").strip() or "[]")
+        if isinstance(payload, dict):
+            payload = [payload]
+        resolved = {}
+        for item in payload if isinstance(payload, list) else ():
+            if not isinstance(item, dict):
+                continue
+            shortcut = str(item.get("path") or "").strip()
+            target = os.path.expandvars(str(item.get("target") or "").strip())
+            if not shortcut or not target or len(target) > 2000:
+                continue
+            suffix = ntpath.splitext(target)[1].casefold()
+            if suffix not in {".exe", ".com"} and not target.casefold().startswith(
+                ("shell:", "ms-settings:", "steam://", "http://", "https://")
+            ):
+                continue
+            resolved[ntpath.normcase(ntpath.normpath(shortcut))] = {
+                "shortcut_target": target[:1000],
+                "shortcut_arguments": str(item.get("arguments") or "")[:1000],
+                "shortcut_working_directory": str(item.get("working_directory") or "")[:500],
+            }
+        return resolved
+    except (OSError, subprocess.SubprocessError, TypeError, ValueError):
+        return {}
+
+
+def _is_safe_start_app_identity(name, app_id):
+    """Validate each Start-app row independently before it becomes a launch target."""
+    label = str(name or "").strip()
+    identity = str(app_id or "").strip()
+    return bool(
+        _is_safe_app_label(label)
+        and identity
+        and len(identity) <= 260
+        and re.fullmatch(r"[A-Za-z0-9._!+-]+", identity)
+        and "!" in identity
+    )
 
 
 def _parse_start_apps(output):
@@ -169,9 +349,7 @@ def _parse_start_apps(output):
             continue
         name = str(item.get("Name") or "").strip()
         app_id = str(item.get("AppID") or "").strip()
-        if (not _is_safe_app_label(name) or not app_id or len(app_id) > 260
-                or not re.fullmatch(r"[A-Za-z0-9._!+-]+", app_id)
-                or "!" not in app_id):
+        if not _is_safe_start_app_identity(name, app_id):
             continue
         found.setdefault(name.casefold(), ["explorer.exe", "shell:AppsFolder\\" + app_id])
     return found
@@ -207,7 +385,10 @@ def _discover_packaged_apps():
             if isinstance(item, dict):
                 name = str(item.get("Name") or "").strip()
                 app_id = str(item.get("AppID") or "").strip()
-                if name and app_id and name.casefold() in found:
+                # Validate this exact row, not merely its display name. A valid
+                # sibling row with the same name must never authorize a malformed
+                # or unsafe AppID to enter the candidate registry.
+                if _is_safe_start_app_identity(name, app_id):
                     _record_application_metadata(name, source="packaged_app", package_id=app_id)
                     _record_application_candidate(
                         name, ["explorer.exe", "shell:AppsFolder\\" + app_id],
@@ -823,17 +1004,12 @@ def _discover_xbox_games():
 
 
 def discover_installed_games():
-    """Return games discovered from supported launchers without scanning arbitrary disks."""
-    if sys.platform != "win32":
-        return {}
-    found = {}
-    for scanner in (_discover_steam_apps, _discover_ea_games, _discover_epic_games, _discover_xbox_games):
-        try:
-            for name, command in scanner().items():
-                found.setdefault(name.casefold(), list(command))
-        except Exception:
-            continue
-    return found
+    """Compatibility mapping backed exclusively by canonical game records."""
+    return {
+        str(record.get("name") or "").casefold(): list(record.get("cmd") or ())
+        for record in discover_application_records()
+        if isinstance(record, dict) and record.get("is_game") and record.get("cmd")
+    }
 
 def _discover_ea_games():
     """Discover explicitly supported EA games from EA's registered Install Dir."""
@@ -876,14 +1052,36 @@ def _discover_ea_games():
     return found
 
 
+def _merge_discovered_applications(found, discovered, prefer_executable=False):
+    """Merge app sources while preferring a registered executable over a Start Menu shortcut."""
+    for name, command in (discovered or {}).items():
+        key = str(name or "").casefold()
+        incoming = list(command) if isinstance(command, (list, tuple)) else [str(command)]
+        existing = found.get(key)
+        existing_is_shortcut = (
+            isinstance(existing, (list, tuple))
+            and len(existing) == 1
+            and ntpath.splitext(str(existing[0]))[1].casefold() == ".lnk"
+        )
+        incoming_is_executable = (
+            len(incoming) == 1
+            and ntpath.splitext(str(incoming[0]))[1].casefold() == ".exe"
+        )
+        if prefer_executable and existing_is_shortcut and incoming_is_executable:
+            found[key] = incoming
+        else:
+            found.setdefault(key, incoming)
+
 def _discover_applications_uncached(progress_callback=None):
     """Discover apps in bounded, observable stages; callback receives stage text."""
-    global _APP_DISCOVERED_GAME_NAMES, _APP_METADATA_CACHE
-    global _APP_CANDIDATE_RECORDS, _APP_CANDIDATE_BY_IDENTITY
+    global _APP_DISCOVERED_GAME_NAMES, _APP_METADATA_CACHE, _APP_METADATA_CONFLICTS
+    global _APP_CANDIDATE_RECORDS, _APP_CANDIDATE_BY_IDENTITY, _APP_CANDIDATE_METADATA_CONFLICTS
     _APP_DISCOVERED_GAME_NAMES = set()
     _APP_METADATA_CACHE = {}
+    _APP_METADATA_CONFLICTS = set()
     _APP_CANDIDATE_RECORDS = []
     _APP_CANDIDATE_BY_IDENTITY = {}
+    _APP_CANDIDATE_METADATA_CONFLICTS = set()
     found = {}
 
     def report(message):
@@ -910,6 +1108,7 @@ def _discover_applications_uncached(progress_callback=None):
     report("Scanning Start Menu shortcuts…")
     # Avoid an unbounded recursive Path.rglob() over damaged junctions or
     # unexpectedly large trees. Never follow directory symlinks.
+    shortcut_candidates = []
     for base in start_roots:
         try:
             if not base.is_dir():
@@ -933,16 +1132,27 @@ def _discover_applications_uncached(progress_callback=None):
                     item = Path(current) / filename
                     label = item.stem.strip()
                     if _is_safe_app_label(label):
-                        command = [str(item)]
-                        found.setdefault(label.casefold(), command)
-                        _record_application_metadata(label, source="start_menu", shortcut_path=str(item))
-                        _record_application_candidate(
-                            label, command, source="start_menu", shortcut_path=str(item),
-                        )
+                        shortcut_candidates.append((label, str(item)))
                 if visited > 12000:
                     break
         except OSError:
             continue
+
+    shortcut_metadata = _resolve_shortcut_metadata(
+        [shortcut for _, shortcut in shortcut_candidates]
+    )
+    for label, shortcut in shortcut_candidates:
+        command = [shortcut]
+        metadata = shortcut_metadata.get(
+            ntpath.normcase(ntpath.normpath(shortcut)), {}
+        )
+        found.setdefault(label.casefold(), command)
+        _record_application_metadata(
+            label, source="start_menu", shortcut_path=shortcut, **metadata,
+        )
+        _record_application_candidate(
+            label, command, source="start_menu", shortcut_path=shortcut, **metadata,
+        )
 
     report(f"Start Menu scan complete · {len(found)} shortcut(s). Checking Microsoft Store apps…")
     # Registered Store/packaged apps (for example WhatsApp) are not guaranteed
@@ -952,13 +1162,15 @@ def _discover_applications_uncached(progress_callback=None):
     report("Checking installed desktop programs…")
     # Registry metadata covers conventional desktop installers that do not
     # create a Start Menu shortcut (for example some game launcher installs).
-    found.update({key: value for key, value in _discover_registry_apps().items()
-                  if key not in found})
+    _merge_discovered_applications(
+        found, _discover_registry_apps(), prefer_executable=True,
+    )
     report("Checking Windows App Paths…")
     # Windows App Paths registrations cover apps whose installers omit
     # Start Menu shortcuts and conventional uninstall DisplayIcon metadata.
-    found.update({key: value for key, value in _discover_app_paths().items()
-                  if key not in found})
+    _merge_discovered_applications(
+        found, _discover_app_paths(), prefer_executable=True,
+    )
     report("Checking supported EA game registrations…")
     # Capture game names during this same inventory pass so the Applications
     # view can keep games separate without running a second full game scan.
@@ -1060,47 +1272,29 @@ def _discover_applications_uncached(progress_callback=None):
 
 
 def get_discovered_game_names():
-    """Return game names captured by the most recent shared app inventory scan."""
-    with _APP_CACHE_LOCK:
-        return set(_APP_DISCOVERED_GAME_NAMES)
+    """Return installed game names from the canonical inventory."""
+    return {
+        str(record.get("name") or "").casefold()
+        for record in discover_application_records()
+        if isinstance(record, dict) and record.get("is_game")
+    }
 
 
 def discover_applications(refresh=False, progress_callback=None):
-    """Return a cached local launch inventory; refresh explicitly from the Apps view."""
-    global _APP_CACHE, _APP_CACHE_AT
-    now = time.monotonic()
-    with _APP_CACHE_LOCK:
-        if (not refresh and _APP_CACHE is not None
-                and now - _APP_CACHE_AT < _APP_CACHE_SECONDS):
-            return {name: list(command) for name, command in _APP_CACHE.items()}
-        found = (
-            _discover_applications_uncached(progress_callback)
-            if progress_callback is not None
-            else _discover_applications_uncached()
-        )
-        _APP_CACHE = {name: list(command) for name, command in found.items()}
-        _APP_CACHE_AT = time.monotonic()
-        return {name: list(command) for name, command in _APP_CACHE.items()}
+    """Legacy name-to-command mapping backed by the canonical application catalogue."""
+    result = {}
+    for record in discover_application_records(refresh=refresh, progress_callback=progress_callback):
+        command = record.get("cmd") if isinstance(record, dict) else None
+        name = str(record.get("name") or "").strip() if isinstance(record, dict) else ""
+        if name and command and name not in result:
+            result[name] = list(command)
+    return result
 
 
 def launch_application(command):
-    if not command:
-        raise ValueError("Empty launch command.")
-    values = [str(x) for x in command]
-    if sys.platform == "win32":
-        first = values[0].lower()
-        if len(values) == 1 and (
-            first.endswith(".lnk") or first.startswith("ms-settings:") or first.startswith("shell:")
-            or re.fullmatch(r"steam://rungameid/\d+", first)
-        ):
-            os.startfile(values[0])
-            return None
-        if ntpath.basename(first) in {"explorer.exe", "explorer"}:
-            # Explorer reuses its existing process; its short-lived launcher PID
-            # is not evidence that the requested folder/app failed to open.
-            os.startfile(values[1] if len(values) > 1 else values[0])
-            return None
-    return subprocess.Popen(values, shell=False)
+    """Compatibility shim; canonical launch execution is owned by ApplicationManager."""
+    from .app_manager import launch_application as manager_launch
+    return manager_launch(command)
 
 
 def launch_result_is_process_verified(result):
@@ -1116,84 +1310,12 @@ def launch_result_is_shell_handoff(result):
 
 
 def verify_explorer_folder_open(folder_path, timeout_seconds=5.0):
-    """Verify that a Windows Explorer Shell window is showing this exact folder."""
-    if sys.platform != "win32":
-        return None
-    try:
-        target = Path(folder_path).resolve(strict=True)
-        if not target.is_dir():
-            return False
-    except (OSError, RuntimeError, TypeError, ValueError):
-        return False
-    powershell = shutil.which("powershell.exe") or shutil.which("pwsh.exe")
-    if not powershell:
-        return None
-    try:
-        seconds = max(0.5, min(float(timeout_seconds), 10.0))
-    except (TypeError, ValueError):
-        seconds = 5.0
-    target_b64 = base64.b64encode(str(target).encode("utf-8")).decode("ascii")
-    script = (
-        "$target = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('" + target_b64 + "'))\n"
-        "$target = [IO.Path]::GetFullPath($target).TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)\n"
-        f"$deadline = [DateTime]::UtcNow.AddSeconds({seconds:.1f})\n"
-        "do {\n"
-        "  try {\n"
-        "    $shell = New-Object -ComObject Shell.Application\n"
-        "    foreach ($window in @($shell.Windows())) {\n"
-        "      try {\n"
-        "        if ([IO.Path]::GetFileName([string]$window.FullName) -ine 'explorer.exe') { continue }\n"
-        "        $candidate = [string]$window.Document.Folder.Self.Path\n"
-        "        if (-not [string]::IsNullOrWhiteSpace($candidate)) {\n"
-        "          $candidate = [IO.Path]::GetFullPath($candidate).TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)\n"
-        "          if ([string]::Equals($candidate, $target, [StringComparison]::OrdinalIgnoreCase)) {\n"
-        "            Write-Output 'VICE_FOLDER_VERIFIED'\n"
-        "            exit 0\n"
-        "          }\n"
-        "        }\n"
-        "      } catch {}\n"
-        "    }\n"
-        "  } catch {}\n"
-        "  Start-Sleep -Milliseconds 200\n"
-        "} while ([DateTime]::UtcNow -lt $deadline)\n"
-        "exit 1\n"
-    )
-    encoded = base64.b64encode(script.encode("utf-16le")).decode("ascii")
-    try:
-        completed = subprocess.run(
-            [powershell, "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
-            capture_output=True, text=True, timeout=seconds + 3.0, check=False,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    if completed.returncode == 0 and "VICE_FOLDER_VERIFIED" in (completed.stdout or ""):
-        return True
-    if completed.returncode == 1:
-        return False
-    return None
+    """Compatibility shim; exact Explorer folder verification is owned by ApplicationManager."""
+    from .app_manager import verify_explorer_folder_open as manager_verify
+    return manager_verify(folder_path, timeout_seconds=timeout_seconds)
 
 
 def verify_process_launch(process, wait_seconds=0.8):
-    """
-    Check that a spawned process survives a short startup window.
-
-    Returns True when it remains running for the full window, False when it
-    exits during that window, and None when process-level verification is
-    unavailable (for example, a Windows ShellExecute/Explorer launch).
-    """
-    if process is None:
-        return None
-    try:
-        timeout = max(0.0, float(wait_seconds))
-        deadline = time.monotonic() + timeout
-        while True:
-            code = process.poll()
-            if code is not None:
-                return False
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                return True
-            time.sleep(min(0.05, remaining))
-    except Exception:
-        return None
+    """Compatibility shim; canonical process verification is owned by ApplicationManager."""
+    from .app_manager import verify_process_launch as manager_verify
+    return manager_verify(process, wait_seconds=wait_seconds)

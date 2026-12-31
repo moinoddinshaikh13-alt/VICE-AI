@@ -1,0 +1,48 @@
+# VRAM-01 — sampled GPU telemetry instrumentation
+
+Date: 23 December 2026
+Branch: `feature/phase2-conversation-quality`
+
+## Change
+
+The previous voice acceptance harness recorded GPU and `ollama ps` snapshots only before and after ASR runs. It could miss GPU-memory contention during inference.
+
+The harness now starts a per-ASR-run background `nvidia-smi` sampler. The default interval is 0.5 seconds and can be set with `--sample-interval` from 0.1 to 5 seconds. For every detected NVIDIA GPU, each ASR result records:
+
+- observed peak memory used (MiB)
+- observed minimum free memory (MiB)
+- observed peak utilization (%)
+- sample count and failed sample count
+- whether telemetry was available
+
+Missing/unsupported fields remain null. Missing `nvidia-smi` is non-fatal and is reported as unavailable telemetry. The sampler is stopped and joined after each engine attempt.
+
+These are periodic observations, not hardware peak counters; shorter spikes may be missed. This change only improves measurement. It does not change model defaults, Ollama context/keep-alive, Qwen3-ASR's 2.5 GiB CUDA gate, Faster-Whisper device selection, model residency or user data.
+
+## Regression coverage
+
+Tests cover multiple-GPU CSV parsing, N/A fields, peak/minimum aggregation, absent telemetry, CLI sampling interval validation and isolation of the benchmark from host GPU availability.
+
+## Validation
+
+## Hosted validation — passed
+
+- Fast Validation #737: run `51177460968`, source SHA `50d98a551f168ca8f506e24e9b3a494b349438b8`, 2,059 tests passed, 19 expected skips.
+- Comprehensive Validation #2207: run `51177460690`, same source SHA, 13/13 jobs passed.
+- Windows Python 3.11, 3.12, 3.13 and 3.14 SQLCipher/DPAPI/ACL test jobs passed; Windows Python 3.14 core compatibility passed.
+- Linux Python 3.11–3.14 passed; Android companion assembleDebug passed; Linux and Windows dependency audit/SBOM jobs passed.
+- Windows clean-install smoke passed: installer, installed import/config, supplied PySide6 workspace, Sherpa-ONNX/Pycaw voice runtime, isolated neural-orb lifecycle and full packaged-source regression (2,059 tests; 2 expected skips).
+- Phase 1 package artifact uploaded: `vice-phase1-test-package-bcf1304a5a05854ddca82bf127a519289c0c62c6`.
+
+CI validates the instrumentation contract, not actual RTX 4050 resource readings. Target-device acceptance below remains open.
+
+## Target-device acceptance still required
+
+On the HP Victus RTX 4050, with Qwen3.5 resident:
+1. Capture idle GPU baseline and `ollama ps`.
+2. Run Qwen3-ASR and record selected CUDA/CPU device, sampled peak memory and latency.
+3. Run Faster-Whisper Auto and CPU fallback, recording device selection and telemetry.
+4. Complete ten consecutive voice turns; record OOMs, fallbacks, transcript quality, reloads, latency and UI stalls.
+5. Repeat after VICE's explicit model-unload control to compare the baseline.
+
+Do not implement a shared GPU coordinator or alter runtime memory thresholds until actual measurements demonstrate contention. Do not repeat the existing Qwen3.5 conversational benchmark.

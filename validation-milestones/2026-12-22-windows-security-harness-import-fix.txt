@@ -1,0 +1,26 @@
+VICE RESET — WINDOWS SECURITY ACCEPTANCE HARNESS IMPORT FIX
+Date: 22 December 2026
+Branch: vice-reset
+
+Observed in comprehensive run #2200 (source 24e60cb3553454aa6529625a1eafab443b1818ce):
+- All four Linux Python 3.11–3.14 regression matrices passed.
+- Windows Python 3.14 core compatibility passed.
+- Android companion build and unit tests passed.
+- Linux and Windows dependency audits, FPDF2 no-Pillow audits, and SBOM generation passed.
+- Windows SQLCipher/DPAPI/ACL full Python regression suites passed, but the separate disposable acceptance harness failed before running because launching scripts/windows_security_acceptance.py sets sys.path[0] to scripts/, so import vice failed.
+- The Windows clean package job was correctly skipped because Windows security acceptance dependencies failed.
+
+Fix:
+- windows_security_acceptance.py now inserts its repository root into sys.path before importing the VICE package, allowing standalone invocation from the scripts directory.
+- Added a subprocess regression test that loads the script from an unrelated working directory after removing the repository root from sys.path, and verifies the script bootstraps the root path itself.
+
+Acceptance:
+1. Run the fast regression suite and standalone harness import-path test.
+2. Re-run Linux and Windows Python 3.11–3.14 full regression matrices.
+3. Re-run the real Windows SQLCipher/DPAPI migration, rotation, recovery and ACL harness on all four Windows Python versions.
+4. Confirm the disposable harness report says status=passed and live_database_touched=false and live_key_touched=false.
+5. Confirm Windows dependency audits/SBOM and Android build remain green.
+6. Confirm Windows clean source package, installer/import/UI smoke and release evidence package now execute after Windows security acceptance succeeds.
+7. Keep physical HP Victus and Poco device acceptance as manual gates.
+
+Do not close P0 security or Phase 1 until the Windows disposable harness and package smoke pass on this source.

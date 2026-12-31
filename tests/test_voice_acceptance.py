@@ -11,6 +11,47 @@ SPEC.loader.exec_module(voice_acceptance)
 
 
 class VoiceAcceptanceMetricsTests(unittest.TestCase):
+    def test_gpu_sample_parser_reads_multiple_devices_and_unavailable_fields(self):
+        sample = (
+            "GPU-1, NVIDIA GeForce RTX 4050 Laptop GPU, 6144, 3200, 2944, 72\n"
+            "GPU-2, NVIDIA Secondary GPU, N/A, 100, N/A, N/A"
+        )
+        rows = voice_acceptance._parse_gpu_sample(sample)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0]["memory_total_mib"], 6144)
+        self.assertEqual(rows[0]["memory_used_mib"], 3200)
+        self.assertIsNone(rows[1]["memory_total_mib"])
+        self.assertIsNone(rows[1]["utilization_percent"])
+
+    def test_gpu_sampler_tracks_peak_used_minimum_free_and_peak_utilization(self):
+        samples = iter([
+            "GPU-1, NVIDIA GeForce RTX 4050 Laptop GPU, 6144, 2800, 3344, 35",
+            "GPU-1, NVIDIA GeForce RTX 4050 Laptop GPU, 6144, 4100, 2044, 91",
+            "GPU-1, NVIDIA GeForce RTX 4050 Laptop GPU, 6144, 3600, 2544, 65",
+        ])
+        sampler = voice_acceptance._GpuTelemetrySampler(
+            interval_seconds=0.1, reader=lambda: next(samples)
+        )
+        sampler.sample_once()
+        sampler.sample_once()
+        sampler.sample_once()
+        summary = sampler.stop()
+        self.assertTrue(summary["available"])
+        self.assertEqual(summary["sample_count"], 3)
+        self.assertEqual(summary["gpus"][0]["peak_memory_used_mib"], 4100)
+        self.assertEqual(summary["gpus"][0]["minimum_memory_free_mib"], 2044)
+        self.assertEqual(summary["gpus"][0]["peak_utilization_percent"], 91)
+
+    def test_gpu_sampler_fails_soft_when_nvidia_smi_is_unavailable(self):
+        sampler = voice_acceptance._GpuTelemetrySampler(
+            interval_seconds=0.1, reader=lambda: None
+        )
+        sampler.sample_once()
+        summary = sampler.stop()
+        self.assertFalse(summary["available"])
+        self.assertEqual(summary["sample_count"], 0)
+        self.assertEqual(summary["gpus"], [])
+
     def test_word_error_rate_is_zero_for_case_and_punctuation_only_differences(self):
         self.assertEqual(
             voice_acceptance.word_error_rate("Open Chrome", "open chrome."),
@@ -66,6 +107,10 @@ class VoiceAcceptanceMetricsTests(unittest.TestCase):
     def test_cli_rejects_invalid_recording_duration_before_audio_access(self):
         with self.assertRaises(SystemExit):
             voice_acceptance.main(["--duration", "0"])
+
+    def test_cli_rejects_invalid_gpu_sampling_interval_before_audio_access(self):
+        with self.assertRaises(SystemExit):
+            voice_acceptance.main(["--sample-interval", "0.05"])
 
     def test_parakeet_rejects_unsupported_language_before_microphone_access(self):
         args = SimpleNamespace(
@@ -129,6 +174,12 @@ class VoiceAcceptanceMetricsTests(unittest.TestCase):
             voice_acceptance, "_record_audio", return_value=audio
         ), patch.object(
             voice_acceptance, "_environment_snapshot", return_value={}
+        ), patch.object(
+            voice_acceptance, "_GpuTelemetrySampler",
+            return_value=SimpleNamespace(
+                start=lambda: None,
+                stop=lambda: {"available": False, "sample_count": 0, "gpus": []},
+            ),
         ), patch(
             "vice.asr.get_asr_status", return_value={"faster_whisper_ready": True}
         ), patch(
@@ -140,6 +191,11 @@ class VoiceAcceptanceMetricsTests(unittest.TestCase):
 
         self.assertIsNone(report["results"][0]["error"])
         self.assertEqual(report["results"][0]["engine_used"], "faster-whisper")
+        self.assertEqual(report["results"][0]["environment_before"], {})
+        self.assertEqual(report["results"][0]["environment_after"], {})
+        self.assertIn("not hardware peak counters", report["resource_measurement_note"])
+        self.assertIn("gpu_telemetry", report["results"][0])
+        self.assertFalse(report["results"][0]["gpu_telemetry"]["available"])
         self.assertEqual(report["results"][0]["text"], "open notepad")
         transcribe.assert_called_once_with(
             audio,

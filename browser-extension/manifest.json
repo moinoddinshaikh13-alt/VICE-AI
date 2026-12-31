@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "VICE Real Browser Control",
+  "version": "1.0.0",
+  "description": "Connects VICE to explicitly approved tabs in your existing Chrome or Edge profile.",
+  "permissions": [
+    "tabs",
+    "windows",
+    "scripting",
+    "storage",
+    "alarms"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:47831/*",
+    "http://localhost:47831/*"
+  ],
+  "background": {
+    "service_worker": "service_worker.js"
+  },
+  "options_page": "options.html",
+  "action": {
+    "default_title": "VICE browser connection"
+  },
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ]
+}

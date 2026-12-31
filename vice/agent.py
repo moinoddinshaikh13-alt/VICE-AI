@@ -7,7 +7,7 @@ import subprocess
 import time
 from pathlib import Path
 from . import database
-from .apps import launch_application, verify_process_launch
+from .app_manager import execute_window_action, launch_application, launch_verification_timeout, verify_explorer_folder_open, verify_process_launch
 from .documents import extract_document_text
 
 
@@ -28,6 +28,15 @@ class ActionExecutionResult(str):
     @property
     def verified(self):
         return self.status == self.COMPLETED_VERIFIED
+
+    @property
+    def outcome_status(self):
+        """Canonical Phase 4 status; execution acceptance is not proof of success."""
+        from vice.action_outcome import ActionOutcomeStatus
+        return (
+            ActionOutcomeStatus.VERIFIED_SUCCESS
+            if self.verified else ActionOutcomeStatus.UNVERIFIED
+        )
 
 
 class ActionVerificationError(RuntimeError):
@@ -80,19 +89,89 @@ def execute_approved(proposal, browser=None, cancel_event=None):
 
     if proposal.operation == "open_application":
         _check_cancelled(cancel_event)
-        from .system_controls import snapshot_visible_windows, wait_for_new_application_window
+        from .system_controls import (
+            _application_executable_match,
+            list_visible_windows,
+            snapshot_visible_windows,
+            wait_for_new_application_window,
+        )
+        command = list(proposal.parameters)
+        launch_mode = str(getattr(proposal, "launch_mode", "default") or "default").casefold()
+        if launch_mode not in {"default", "same_window", "new_window", "fullscreen"}:
+            raise PermissionError("The approved application launch mode is unsupported.")
+        executable_path = str(command[0]) if command else None
+        packaged_app_launch = bool(
+            len(command) >= 2
+            and ntpath.basename(str(command[0])).casefold() in {"explorer.exe", "explorer"}
+            and str(command[1]).casefold().startswith("shell:appsfolder\\")
+        )
+        expected_aumid = (
+            str(command[1]).split("\\", 1)[-1].strip()
+            if packaged_app_launch else None
+        )
+        # Reuse a verified existing application window before creating another
+        # process/window. This is based on executable/AUMID identity, never a
+        # loose shared title token such as "Control Panel".
+        try:
+            existing = [] if launch_mode == "new_window" else [
+                item for item in list_visible_windows()
+                if _application_executable_match(
+                    item,
+                    executable_path=None if packaged_app_launch else executable_path,
+                    application_user_model_id=expected_aumid,
+                    expected_application_name=proposal.target,
+                )
+            ]
+        except Exception:
+            existing = []
+        if len(existing) == 1:
+            item = existing[0]
+            _mark_side_effect_started(cancel_event)
+            post_action = "fullscreen" if launch_mode == "fullscreen" else "activate"
+            ok_action, action_msg = execute_window_action(
+                post_action, str(item.get("title") or ""),
+                expected_hwnd=int(item["hwnd"]), expected_pid=int(item["pid"]),
+                expected_process_path=str(item.get("process_path") or "") or None,
+                expected_app_user_model_id=str(item.get("app_user_model_id") or "") or None,
+            )
+            if launch_mode == "fullscreen":
+                message = (
+                    f"Application is already open. {action_msg}"
+                    if ok_action
+                    else f"Application is already open, but fullscreen could not be verified: {action_msg}"
+                )
+                status = ActionExecutionResult.COMPLETED_VERIFIED if ok_action else ActionExecutionResult.ACCEPTED_UNVERIFIED
+                database.log_event(proposal.action_id, "executed" if ok_action else "unverified", message)
+                return ActionExecutionResult(status, message)
+            message = (
+                f"Application is already open and its existing window was activated: "
+                f"{item['title']} (PID {item['pid']}, HWND {item['hwnd']}). "
+                "No duplicate application window was launched."
+            )
+            database.log_event(proposal.action_id, "executed", message)
+            return ActionExecutionResult(ActionExecutionResult.COMPLETED_VERIFIED, message)
+        if len(existing) > 1:
+            labels = "; ".join(str(item.get("title") or "Untitled window") for item in existing[:5])
+            message = (
+                f"{proposal.target} is already open with {len(existing)} windows ({labels}). "
+                "May I switch to one of them? Reply with which window to focus, or ask to open a new window."
+            )
+            database.log_event(proposal.action_id, "unverified", message)
+            return ActionExecutionResult(ActionExecutionResult.AMBIGUOUS, message)
         before_windows = snapshot_visible_windows()
         _mark_side_effect_started(cancel_event)
-        command = list(proposal.parameters)
-        process = launch_application(command)
+        working_directory = str(getattr(proposal, "working_directory", "") or "").strip()
+        process = (
+            launch_application(command, working_directory=working_directory)
+            if working_directory else launch_application(command)
+        )
         _check_cancelled(cancel_event, may_have_side_effect=True)
         if (
             len(command) >= 2
             and ntpath.basename(str(command[0])).casefold() in {"explorer.exe", "explorer"}
             and Path(command[1]).is_dir()
         ):
-            from .apps import verify_explorer_folder_open
-            verified_folder = verify_explorer_folder_open(command[1], timeout_seconds=6.0)
+            verified_folder = verify_explorer_folder_open(command[1], timeout_seconds=launch_verification_timeout(proposal))
             if verified_folder is True:
                 message = f"File Explorer opened and verified the requested folder: {command[1]}."
                 event = "executed"
@@ -114,15 +193,52 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         except (AttributeError, TypeError, ValueError):
             launched_pid = None
         executable_path = str(proposal.parameters[0]) if proposal.parameters else None
+        # AppsFolder launches are brokered by Explorer. Matching explorer.exe
+        # as the launched app would incorrectly verify an unrelated Explorer
+        # window. For packaged apps, use the exact app title identity instead.
+        packaged_app_launch = bool(
+            len(proposal.parameters) >= 2
+            and ntpath.basename(str(proposal.parameters[0])).casefold() in {"explorer.exe", "explorer"}
+            and str(proposal.parameters[1]).casefold().startswith("shell:appsfolder\\")
+        )
+        if packaged_app_launch:
+            executable_path = None
+            launched_pid = None
+        if executable_path and ntpath.splitext(executable_path)[1].casefold() == ".lnk":
+            # Keep ShellExecute on the original shortcut (its arguments and
+            # working directory remain authoritative), but verify against its
+            # resolved executable target rather than the .lnk file path.
+            try:
+                from .apps import _resolve_shortcut_metadata
+                shortcut = _resolve_shortcut_metadata([executable_path]).get(
+                    ntpath.normcase(ntpath.normpath(executable_path)), {}
+                )
+                executable_path = str(shortcut.get("shortcut_target") or executable_path)
+            except Exception:
+                pass
+        window_match_options = {
+            "executable_path": executable_path,
+            "process_id": launched_pid,
+        }
+        if packaged_app_launch:
+            app_user_model_id = str(proposal.parameters[1]).split("\\", 1)[-1].strip()
+            if app_user_model_id:
+                window_match_options["application_user_model_id"] = app_user_model_id
         window = wait_for_new_application_window(
-            before_windows, proposal.target, timeout_seconds=6.0,
-            executable_path=executable_path, process_id=launched_pid,
+            before_windows, proposal.target, timeout_seconds=launch_verification_timeout(proposal),
+            **window_match_options,
         )
         if isinstance(window, dict) and window.get("ambiguous"):
             labels = "; ".join(str(item.get("title", "")) for item in window.get("matches", []))
             message = (
                 f"Launch request for {proposal.target} produced multiple possible windows ({labels}). "
                 "VICE cannot safely identify which one belongs to this request."
+            )
+            event = "unverified"
+        elif window and window.get("already_open") and launch_mode == "new_window":
+            message = (
+                f"VICE detected only an existing window for {proposal.target}; "
+                "it could not verify that a separate new window was created."
             )
             event = "unverified"
         elif window and window.get("already_open"):
@@ -133,11 +249,26 @@ def execute_approved(proposal, browser=None, cancel_event=None):
             )
             event = "executed"
         elif window:
-            message = (
-                f"Application window detected: {window['title']} "
-                f"(PID {window['pid']}, HWND {window['hwnd']})."
-            )
-            event = "executed"
+            if launch_mode == "fullscreen":
+                fs_ok, fs_msg = execute_window_action(
+                    "fullscreen", str(window.get("title") or ""),
+                    expected_hwnd=int(window["hwnd"]), expected_pid=int(window["pid"]),
+                    expected_process_path=str(window.get("process_path") or "") or None,
+                    expected_app_user_model_id=str(window.get("app_user_model_id") or "") or None,
+                )
+                message = (
+                    f"Application window opened and fullscreen verified: {window['title']} "
+                    f"(PID {window['pid']}, HWND {window['hwnd']})."
+                    if fs_ok else
+                    f"Application window opened ({window['title']}), but fullscreen could not be verified: {fs_msg}"
+                )
+                event = "executed" if fs_ok else "unverified"
+            else:
+                message = (
+                    f"Application window detected: {window['title']} "
+                    f"(PID {window['pid']}, HWND {window['hwnd']})."
+                )
+                event = "executed"
         else:
             verified = verify_process_launch(process)
             if verified is True:
@@ -479,17 +610,29 @@ def execute_approved(proposal, browser=None, cancel_event=None):
 
     if proposal.operation == "window_action":
         from .system_controls import window_action
-        if len(proposal.parameters) != 4 or proposal.parameters[1] != proposal.target:
+        if len(proposal.parameters) not in {4, 6} or proposal.parameters[1] != proposal.target:
             raise PermissionError("Window-control proposal is invalid.")
-        action, title, expected_hwnd, expected_pid = proposal.parameters
+        action, title, expected_hwnd, expected_pid = proposal.parameters[:4]
+        expected_process_path, expected_app_user_model_id = (
+            proposal.parameters[4:6] if len(proposal.parameters) == 6 else ("", "")
+        )
         _check_cancelled(cancel_event)
         _mark_side_effect_started(cancel_event)
-        result = window_action(
-            action, title, expected_hwnd=expected_hwnd, expected_pid=expected_pid
+        result = execute_window_action(
+            action, title, expected_hwnd=expected_hwnd, expected_pid=expected_pid,
+            expected_process_path=expected_process_path,
+            expected_app_user_model_id=expected_app_user_model_id,
         )
         _check_cancelled(cancel_event, may_have_side_effect=True)
-        database.log_event(proposal.action_id, "executed", result)
-        return result
+        if isinstance(result, tuple) and len(result) == 2:
+            verified, message = bool(result[0]), str(result[1])
+        else:
+            verified, message = True, str(result)
+        database.log_event(proposal.action_id, "executed" if verified else "unverified", message)
+        return ActionExecutionResult(
+            ActionExecutionResult.COMPLETED_VERIFIED if verified else ActionExecutionResult.ACCEPTED_UNVERIFIED,
+            message,
+        )
 
     if proposal.operation == "desktop_type_text":
         from .windows_control import type_text

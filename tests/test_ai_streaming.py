@@ -3,7 +3,10 @@ import threading
 import unittest
 from unittest.mock import patch
 
-from vice.ai import OllamaClient, OllamaError
+from vice.ai import (
+    OllamaClient, OllamaError, _continuation_delta,
+    QUICK_NUM_PREDICT, THINK_NUM_PREDICT, conversation_system_prompt,
+)
 from vice.supplied_ui.vice_backend import OllamaManager
 
 
@@ -30,6 +33,20 @@ class _FakeJsonResponse:
 
 
 class StreamingChatTests(unittest.TestCase):
+    def test_conversation_guidance_is_english_first_and_respects_casual_boundaries(self):
+        prompt = conversation_system_prompt("Configured VICE system prompt")
+        self.assertIn("Match the language and code-switching style of the user's latest message", prompt)
+        self.assertIn("answer English in English, Hindi in Hindi, and Hinglish in natural Hinglish", prompt)
+        self.assertIn("must not override a clearly Hinglish or Hindi message", prompt)
+        self.assertIn("Do not force Hindi words into English replies or flatten Hinglish input into English-only replies", prompt)
+        self.assertIn("do not bring up VICE, coding, plans, tasks, device diagnostics or project history", prompt)
+        self.assertIn("Never volunteer runtime telemetry such as the operating system, model name, worker state", prompt)
+
+    def test_thinking_budget_is_larger_than_quick_budget(self):
+        self.assertEqual(QUICK_NUM_PREDICT, 512)
+        self.assertEqual(THINK_NUM_PREDICT, 4096)
+        self.assertGreater(THINK_NUM_PREDICT, QUICK_NUM_PREDICT)
+
     def test_desktop_ollama_manager_uses_streaming_api_when_callback_is_supplied(self):
         manager = OllamaManager.__new__(OllamaManager)
         manager.config = {
@@ -169,12 +186,166 @@ class StreamingChatTests(unittest.TestCase):
         with patch.object(client.session, "post", return_value=_FakeResponse(lines)) as post:
             answer = client.chat_stream([{"role": "user", "content": "Hi"}], "You are VICE.", chunks.append)
         self.assertEqual(answer, "Hello there.")
-        self.assertEqual(chunks, ["Hello ", "there."])
+        self.assertEqual(chunks, ["Hello", " there."])
         self.assertTrue(post.call_args.kwargs["stream"])
         payload = post.call_args.kwargs["json"]
         self.assertFalse(payload["think"])
         self.assertEqual(payload["options"]["num_predict"], 512)
         self.assertEqual(payload["options"]["num_ctx"], 8192)
+
+    def test_stream_never_emits_inline_or_separate_reasoning_channel(self):
+        lines = [
+            json.dumps({"message": {"content": "Public answer. <thi"}, "done": False}),
+            json.dumps({"message": {"thinking": "separate private reasoning", "content": "nk>private plan</think> Final answer."}, "done": True, "done_reason": "stop"}),
+        ]
+        client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b")
+        chunks = []
+        with patch.object(client.session, "post", return_value=_FakeResponse(lines)):
+            answer = client.chat_stream(
+                [{"role": "user", "content": "Hi"}], "You are VICE.", chunks.append
+            )
+        self.assertEqual(answer, "Public answer. Final answer.")
+        self.assertEqual("".join(chunks), answer)
+        self.assertNotIn("private", answer)
+        self.assertNotIn("<think>", answer)
+
+    def test_stream_drops_echoed_tool_protocol_lines_in_any_chunking(self):
+        text = 'Reading the page now. [called read_window {"target":"browser"}]\nIt says hi.'
+        for chunk_size in (1, 2, 3, 7, 1000):
+            lines = [
+                json.dumps({"message": {"content": text[index:index + chunk_size]}, "done": False})
+                for index in range(0, len(text), chunk_size)
+            ]
+            lines.append(json.dumps({"message": {"content": ""}, "done": True, "done_reason": "stop"}))
+            client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b")
+            chunks = []
+            with self.subTest(chunk_size=chunk_size), patch.object(
+                client.session, "post", return_value=_FakeResponse(lines)
+            ):
+                answer = client.chat_stream(
+                    [{"role": "user", "content": "What is on screen?"}],
+                    "You are VICE.", chunks.append,
+                )
+            self.assertEqual(answer, "Reading the page now.\nIt says hi.")
+            self.assertEqual("".join(chunks), answer)
+            self.assertNotIn("[called", answer)
+
+    def test_non_streaming_think_uses_larger_generation_budget(self):
+        client = OllamaClient("http://127.0.0.1:11434", "qwen3.5:4b")
+        response = _FakeJsonResponse({"message": {"thinking": "private reasoning", "content": "Final answer."}})
+        with patch.object(client.session, "post", return_value=response) as post:
+            answer = client.chat(
+                [{"role": "user", "content": "Explain this carefully."}],
+                "You are VICE.",
+                think=True,
+            )
+        self.assertEqual(answer, "Final answer.")
+        payload = post.call_args.kwargs["json"]
+        self.assertIs(payload["think"], True)
+        self.assertEqual(payload["options"]["num_predict"], THINK_NUM_PREDICT)
+
+    def test_non_streaming_chat_strips_inline_reasoning(self):
+        client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b")
+        response = _FakeJsonResponse({
+            "message": {"thinking": "private field", "content": "<think>private</think>Visible"}
+        })
+        with patch.object(client.session, "post", return_value=response):
+            self.assertEqual(
+                client.chat([{"role": "user", "content": "Hi"}], "You are VICE."),
+                "Visible",
+            )
+
+    def test_continuation_overlap_removes_only_exact_repeated_boundary(self):
+        previous = "The important point is that Python functions can return values."
+        continuation = "functions can return values. You can use that result later."
+        self.assertEqual(
+            _continuation_delta(previous, continuation),
+            " You can use that result later.",
+        )
+
+    def test_continuation_overlap_preserves_nonmatching_text(self):
+        previous = "A function can return a value."
+        continuation = "A function may also print a value."
+        self.assertEqual(_continuation_delta(previous, continuation), continuation)
+
+    def test_continuation_overlap_ignores_boundary_punctuation_and_case(self):
+        previous = "Python functions can return values."
+        continuation = "functions can return values, and callers can use them."
+        self.assertEqual(
+            _continuation_delta(previous, continuation),
+            ", and callers can use them.",
+        )
+
+    def test_continuation_overlap_preserves_apostrophes_and_following_space(self):
+        previous = "A function's return value can be reused later."
+        continuation = "return value can be reused later. Then inspect it."
+        self.assertEqual(
+            _continuation_delta(previous, continuation),
+            " Then inspect it.",
+        )
+
+    def test_stream_buffers_and_deduplicates_continuation_before_emitting(self):
+        responses = [
+            _FakeResponse([json.dumps({
+                "message": {"content": "The important point is that Python functions can return values."},
+                "done": True, "done_reason": "length",
+            })]),
+            _FakeResponse([json.dumps({
+                "message": {"content": "functions can return values. You can use that result later."},
+                "done": True, "done_reason": "stop",
+            })]),
+        ]
+        client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b")
+        chunks = []
+        with patch.object(client.session, "post", side_effect=responses) as post:
+            answer = client.chat_stream(
+                [{"role": "user", "content": "Explain this fully"}],
+                "You are VICE.", chunks.append,
+            )
+        self.assertEqual(
+            answer,
+            "The important point is that Python functions can return values. "
+            "You can use that result later.",
+        )
+        self.assertEqual(chunks[-1], " You can use that result later.")
+        self.assertNotIn("functions can return values.", chunks[-1])
+        continuation_instruction = post.call_args_list[1].kwargs["json"]["messages"][-1]["content"]
+        self.assertIn("complete text already displayed to the user", continuation_instruction)
+        self.assertIn("Do not repeat, paraphrase, summarize, recap", continuation_instruction)
+        self.assertIn("shortest genuinely new completion", continuation_instruction)
+
+    def test_multiple_continuations_deduplicate_each_boundary(self):
+        responses = [
+            _FakeResponse([json.dumps({
+                "message": {"content": "Python functions can return values."},
+                "done": True, "done_reason": "length",
+            })]),
+            _FakeResponse([json.dumps({
+                "message": {"content": "functions can return values. Callers can store them."},
+                "done": True, "done_reason": "length",
+            })]),
+            _FakeResponse([json.dumps({
+                "message": {"content": "Callers can store them. They can also pass them onward."},
+                "done": True, "done_reason": "stop",
+            })]),
+        ]
+        client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b")
+        chunks = []
+        with patch.object(client.session, "post", side_effect=responses) as post:
+            answer = client.chat_stream(
+                [{"role": "user", "content": "Explain functions"}],
+                "You are VICE.", chunks.append,
+            )
+        self.assertEqual(
+            answer,
+            "Python functions can return values. Callers can store them. "
+            "They can also pass them onward.",
+        )
+        self.assertEqual(post.call_count, 3)
+        self.assertEqual(
+            chunks[-2:],
+            [" Callers can store them.", " They can also pass them onward."],
+        )
 
     def test_continues_when_ollama_reports_output_length_limit(self):
         responses = [
@@ -208,7 +379,8 @@ class StreamingChatTests(unittest.TestCase):
             {"role": "assistant", "content": "The first part."},
             continuation_messages,
         )
-        self.assertIn("Continue the previous answer", continuation_messages[-1]["content"])
+        self.assertIn("exact point where the output stopped", continuation_messages[-1]["content"])
+        self.assertIn("Do not repeat, paraphrase, summarize, recap", continuation_messages[-1]["content"])
 
     def test_unterminated_stream_preserves_partial_text_and_marks_it_incomplete(self):
         response = _FakeResponse([
@@ -327,7 +499,7 @@ class StreamingChatTests(unittest.TestCase):
             )
         payload = post.call_args.kwargs["json"]
         self.assertTrue(payload["think"])
-        self.assertEqual(payload["options"]["num_predict"], 1024)
+        self.assertEqual(payload["options"]["num_predict"], THINK_NUM_PREDICT)
 
 
 

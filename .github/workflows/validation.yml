@@ -5,14 +5,11 @@ on:
   push:
     branches:
       - feature/vice-complete-refinement
+      - vice-reset
+      - feature/phase2-conversation-quality
+      - feature/phase3-memory-continuity
     paths:
       - 'validation-milestones/**'
-  # Comprehensive matrix is also available for PR/release review.
-  pull_request:
-    branches: [main, feature/vice-reliability-release-candidate, vice-v1-latest-ui-upload]
-    paths-ignore:
-      - 'docs/**'
-      - '*.md'
   workflow_dispatch:
 
 # All jobs only check out source and publish runtime artifacts; keep the
@@ -47,16 +44,23 @@ jobs:
           cache-dependency-path: |
             requirements-core.txt
             requirements-test.txt
+            pdf-requirements.txt
       - name: Install Linux Qt runtime libraries
         run: |
           sudo apt-get update
-          sudo apt-get install --yes libegl1 libgl1
+          sudo apt-get install --yes libegl1 libgl1 fonts-dejavu-core
       - name: Install core dependencies
-        run: python -m pip install --upgrade pip && python -m pip install -r requirements-core.txt -r requirements-test.txt
+        run: python -m pip install --upgrade pip && python -m pip install -r requirements-core.txt -r requirements-test.txt && python -m pip install --no-deps -r pdf-requirements.txt
       - name: Run Python regression suite with periodic hang diagnostics
         run: python -c "import faulthandler, sys, unittest; faulthandler.dump_traceback_later(300, repeat=True); suite=unittest.defaultTestLoader.discover('tests'); result=unittest.TextTestRunner(verbosity=2).run(suite); sys.exit(not result.wasSuccessful())"
       - name: Compile Python source
         run: python -m compileall -q main.py setup_model.py setup_wakeword_model.py setup_asr_models.py setup_vad_model.py scripts/voice_acceptance.py vice tests
+      - name: Validate browser extension scripts and manifest
+        run: |
+          node --check browser-extension/service_worker.js
+          node --check browser-extension/options.js
+          node --test tests/browser_extension_policy.test.cjs tests/browser_extension_options.test.cjs
+          python -c "import json; json.load(open('browser-extension/manifest.json', encoding='utf-8'))"
 
   windows-security-tests:
     name: Windows Python ${{ matrix.python-version }} — SQLCipher, DPAPI and ACL
@@ -84,10 +88,21 @@ jobs:
           python -m pip install -r requirements-core.txt -r requirements-test.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m pip install -r security-requirements.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip install --no-deps -r pdf-requirements.txt
       - name: Verify native Tkinter and Tcl runtime
         run: python -c "import tkinter; t=tkinter.Tcl(); print('Tkinter/Tcl runtime:', t.eval('info patchlevel'))"
       - name: Run complete regression and real-driver tests with periodic hang diagnostics
         run: python -c "import faulthandler, sys, unittest; faulthandler.dump_traceback_later(300, repeat=True); suite=unittest.defaultTestLoader.discover('tests'); result=unittest.TextTestRunner(verbosity=2).run(suite); sys.exit(not result.wasSuccessful())"
+      - name: Run disposable real-Windows SQLCipher, DPAPI, migration, rotation and recovery acceptance
+        run: python scripts/windows_security_acceptance.py --report "$env:RUNNER_TEMP\\vice-windows-security-acceptance.json"
+      - name: Upload disposable Windows security acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: vice-windows-security-acceptance-py${{ matrix.python-version }}
+          path: ${{ runner.temp }}/vice-windows-security-acceptance.json
+          if-no-files-found: warn
       - name: Compile Python source
         run: python -m compileall -q main.py setup_model.py setup_wakeword_model.py setup_asr_models.py setup_vad_model.py scripts/voice_acceptance.py vice tests
 
@@ -105,7 +120,7 @@ jobs:
             requirements-core.txt
             requirements-test.txt
       - name: Install core dependencies
-        run: python -m pip install --upgrade pip; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; python -m pip install -r requirements-core.txt -r requirements-test.txt
+        run: python -m pip install --upgrade pip; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; python -m pip install -r requirements-core.txt -r requirements-test.txt; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; python -m pip install --no-deps -r pdf-requirements.txt
       - name: Install and verify PySide6 desktop runtime on Python 3.14
         run: |
           python -m pip install -r desktop-requirements.txt
@@ -122,19 +137,52 @@ jobs:
     name: Dependency lock, audit and SBOM
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Install uv and pip-audit
-        run: python -m pip install uv==0.10.0 pip-audit==2.10.1
+        run: python -m pip install uv==0.13.4 pip-audit==2.10.1
       - name: Resolve locked dependency graph
         run: uv lock --python 3.12
+      - name: Verify universal lockfile is current
+        run: uv lock --check --python 3.12
+      - name: Commit generated universal lockfile on VICE RESET
+        if: github.event_name == 'push' && github.ref == 'refs/heads/vice-reset'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add uv.lock
+          if git diff --cached --quiet; then
+            echo 'uv.lock is already committed and unchanged.'
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'deps: commit universal uv lock'
+          AUTH=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          git -c http.extraheader="AUTHORIZATION: basic $AUTH" push origin HEAD:refs/heads/vice-reset
       - name: Export resolved install set
         run: uv export --all-extras --locked --no-dev --format requirements-txt --output-file vice-release-requirements.txt
       - name: Audit resolved dependencies
         run: pip-audit -r vice-release-requirements.txt --format json --output pip-audit.json
+      - name: Install isolated text-only PDF runtime for audit
+        run: |
+          python -m venv .venv-pdf-audit
+          .venv-pdf-audit/bin/python -m pip install -r document-requirements.txt
+          .venv-pdf-audit/bin/python -m pip install --no-deps -r pdf-requirements.txt
+          .venv-pdf-audit/bin/python -c "import importlib.util; from fpdf import FPDF; assert importlib.util.find_spec('PIL') is None"
+      - name: Audit pinned FPDF2 package without resolving optional image dependencies
+        run: pip-audit --no-deps --disable-pip -r pdf-requirements.txt --format json --output pip-audit-pdf.json
+      - name: Generate pinned FPDF2 CycloneDX SBOM
+        if: always()
+        run: pip-audit --no-deps --disable-pip -r pdf-requirements.txt --format cyclonedx-json --output sbom-pdf.cdx.json
       - name: Audit isolated Qwen ASR dependencies
         run: pip-audit -r qwen-asr-requirements.txt -r qwen-asr-torch-requirements.txt --format json --output pip-audit-qwen.json
       - name: Generate isolated Qwen ASR CycloneDX SBOM
@@ -153,6 +201,8 @@ jobs:
             vice-release-requirements.txt
             pip-audit.json
             sbom.cdx.json
+            pip-audit-pdf.json
+            sbom-pdf.cdx.json
             pip-audit-qwen.json
             sbom-qwen.cdx.json
           if-no-files-found: warn
@@ -176,7 +226,7 @@ jobs:
           name: vice-dependency-security-${{ github.sha }}
           path: dependency-artifacts
       - name: Install pinned audit tools
-        run: python -m pip install uv==0.10.0 pip-audit==2.10.1
+        run: python -m pip install uv==0.13.4 pip-audit==2.10.1
       - name: Export Windows-resolved dependency set
         shell: pwsh
         run: |
@@ -184,6 +234,22 @@ jobs:
           uv export --all-extras --locked --no-dev --format requirements-txt --output-file vice-release-requirements-win.txt
       - name: Audit Windows dependency set
         run: pip-audit -r vice-release-requirements-win.txt --format json --output pip-audit-windows.json
+      - name: Install isolated text-only PDF runtime for Windows audit
+        shell: pwsh
+        run: |
+          python -m venv .venv-pdf-audit
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\.venv-pdf-audit\Scripts\python.exe -m pip install -r document-requirements.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\.venv-pdf-audit\Scripts\python.exe -m pip install --no-deps -r pdf-requirements.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\.venv-pdf-audit\Scripts\python.exe -c "import importlib.util; from fpdf import FPDF; assert importlib.util.find_spec('PIL') is None"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Audit pinned FPDF2 package on Windows without optional image dependencies
+        run: pip-audit --no-deps --disable-pip -r pdf-requirements.txt --format json --output pip-audit-pdf-windows.json
+      - name: Generate pinned FPDF2 CycloneDX SBOM on Windows
+        if: always()
+        run: pip-audit --no-deps --disable-pip -r pdf-requirements.txt --format cyclonedx-json --output sbom-pdf-windows.cdx.json
       - name: Audit isolated Qwen ASR dependencies on Windows
         run: pip-audit -r qwen-asr-requirements.txt -r qwen-asr-torch-requirements.txt --format json --output pip-audit-qwen-windows.json
       - name: Generate Windows Qwen ASR CycloneDX SBOM
@@ -201,6 +267,8 @@ jobs:
             vice-release-requirements-win.txt
             pip-audit-windows.json
             sbom-windows.cdx.json
+            pip-audit-pdf-windows.json
+            sbom-pdf-windows.cdx.json
             pip-audit-qwen-windows.json
             sbom-qwen-windows.cdx.json
           if-no-files-found: warn
@@ -327,6 +395,10 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "Voice dependency installation failed." }
             & $py -m pip install -r desktop-requirements.txt
             if ($LASTEXITCODE -ne 0) { throw "Desktop UI dependency installation failed." }
+            & $py -m pip install -r document-requirements.txt
+            if ($LASTEXITCODE -ne 0) { throw "Document dependency installation failed." }
+            & $py -m pip install --no-deps -r pdf-requirements.txt
+            if ($LASTEXITCODE -ne 0) { throw "Pillow-free PDF engine installation failed." }
             $env:QT_QPA_PLATFORM = "offscreen"
             & $py -c "from PySide6.QtWidgets import QApplication; from vice.supplied_ui.main import main; from vice.supplied_ui.main_window import ViceMainWindow; from vice.supplied_ui.vice_backend import OllamaManager, WindowsActionBroker; print('Supplied VICE workspace import: PASS')"
             if ($LASTEXITCODE -ne 0) { throw "Supplied VICE workspace import failed." }
@@ -337,6 +409,14 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "Isolated PySide6 neural-orb lifecycle test failed." }
             & $py -X faulthandler -m unittest discover -s tests -v
             if ($LASTEXITCODE -ne 0) { throw "Packaged-source regression tests failed." }
+            node --check browser-extension/service_worker.js
+            if ($LASTEXITCODE -ne 0) { throw "Browser extension service worker syntax check failed." }
+            node --check browser-extension/options.js
+            if ($LASTEXITCODE -ne 0) { throw "Browser extension options syntax check failed." }
+            node --test tests/browser_extension_policy.test.cjs tests/browser_extension_options.test.cjs
+            if ($LASTEXITCODE -ne 0) { throw "Browser extension interaction and options tests failed." }
+            & $py -c "import json; json.load(open('browser-extension/manifest.json', encoding='utf-8'))"
+            if ($LASTEXITCODE -ne 0) { throw "Browser extension manifest validation failed." }
           }
           finally {
             Pop-Location

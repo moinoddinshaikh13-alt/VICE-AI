@@ -6,7 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG_PATH = ROOT / "config.json"
-CONFIG_SCHEMA_VERSION = 1
+CONFIG_SCHEMA_VERSION = 6
 PROMPT_SCHEMA_VERSION = 1
 _CONFIG_UPDATE_LOCK = threading.RLock()
 
@@ -81,6 +81,44 @@ def _migrate_config(current):
             f"({CONFIG_SCHEMA_VERSION}); refusing to downgrade or overwrite it."
         )
     changed = False
+    # VICE now uses one supported local conversation model for every response
+    # mode. Migrate only the former shipped default; preserve any model name the
+    # user explicitly customized. This is safe to repeat and is gated by schema v2.
+    if version < 2:
+        previous_shipped_model = "qwen3:4b"
+        selected_model = "qwen3:4b-instruct-2507-q4_K_M"
+        for key in ("model", "fast_model", "reasoning_model"):
+            if current.get(key) == previous_shipped_model:
+                current[key] = selected_model
+                changed = True
+
+    # Qwen3.5 4B is now the user-approved default for every local response
+    # mode. Keep the previously shipped Qwen3 Instruct model as an explicit
+    # fallback, and migrate only exact former shipped defaults. Custom model
+    # selections remain untouched.
+    if version < 5:
+        previous_shipped_model = "qwen3:4b-instruct-2507-q4_K_M"
+        selected_model = "qwen3.5:4b"
+        for key in ("model", "fast_model", "reasoning_model"):
+            if current.get(key) == previous_shipped_model:
+                current[key] = selected_model
+                changed = True
+
+    model_defaults = {
+        "model": "qwen3.5:4b",
+        "fast_model": "qwen3.5:4b",
+        "reasoning_model": "qwen3.5:4b",
+        "fallback_model": "qwen3:4b-instruct-2507-q4_K_M",
+    }
+    for key, default in model_defaults.items():
+        if key not in current:
+            current[key] = default
+            changed = True
+    for key in model_defaults:
+        value = current[key]
+        if not isinstance(value, str) or not value.strip() or len(value) > 160:
+            raise ValueError(f"{key} must be a non-empty Ollama model name of at most 160 characters.")
+
     # Balanced Live Mode remains opt-in for existing installations. Add only
     # missing defaults so a user's explicit preferences are never overwritten.
     live_defaults = {
@@ -119,6 +157,79 @@ def _migrate_config(current):
     if current["live_intent_uncertain_policy"] != "ignore":
         raise ValueError("live_intent_uncertain_policy currently supports only 'ignore'.")
 
+    byok_defaults = {
+        "byok_enabled": False,
+        "byok_provider_id": "openai",
+        "byok_model_id": "gpt-6-luna",
+        "byok_daily_limit_microusd": 1_000_000,
+        "byok_monthly_limit_microusd": 5_000_000,
+        "byok_per_request_limit_microusd": 100_000,
+    }
+    for key, default in byok_defaults.items():
+        if key not in current:
+            current[key] = default
+            changed = True
+    if not isinstance(current["byok_enabled"], bool):
+        raise ValueError("byok_enabled must be true or false in config.json.")
+    if current["byok_provider_id"] != "openai":
+        raise ValueError("This build enables BYOK only for the reviewed OpenAI provider.")
+    if current["byok_model_id"] != "gpt-6-luna":
+        raise ValueError("This build enables only the reviewed gpt-6-luna pricing entry.")
+    for key in ("byok_daily_limit_microusd", "byok_monthly_limit_microusd", "byok_per_request_limit_microusd"):
+        value = current[key]
+        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+            raise ValueError(f"{key} must be a positive integer micro-USD amount.")
+    if current["byok_per_request_limit_microusd"] > current["byok_daily_limit_microusd"] or current["byok_daily_limit_microusd"] > current["byok_monthly_limit_microusd"]:
+        raise ValueError("BYOK spending limits must satisfy per-request <= daily <= monthly.")
+
+    gateway_defaults = {
+        "ai_mode": "local",
+        "private_mode_enabled": False,
+        "freellmapi_enabled": False,
+        "freellmapi_port": 31415,
+    }
+    for key, default in gateway_defaults.items():
+        if key not in current:
+            current[key] = default
+            changed = True
+    if not isinstance(current["ai_mode"], str) or current["ai_mode"] not in {"local", "freellmapi", "openai"}:
+        raise ValueError("ai_mode must be 'local', 'freellmapi' or 'openai'.")
+    for key in ("private_mode_enabled", "freellmapi_enabled"):
+        if not isinstance(current[key], bool):
+            raise ValueError(f"{key} must be true or false in config.json.")
+    if current["private_mode_enabled"] and current["ai_mode"] != "local":
+        current["ai_mode"] = "local"
+        changed = True
+    port = current["freellmapi_port" ]
+    if isinstance(port, bool) or not isinstance(port, int) or not 1024 <= port <= 65535:
+        raise ValueError("freellmapi_port must be an integer between 1024 and 65535.")
+
+
+    # Explicit wake detector defaults; preserve custom selections and paths.
+    wake_defaults = {
+        "wake_word_engine": "sherpa",
+        "wake_word_candidate_model_path": "",
+        "wake_word_openwakeword_melspec_path": "",
+        "wake_word_openwakeword_embedding_path": "",
+        "wake_word_candidate_threshold": None,
+        "wake_word_candidate_patience": 2,
+    }
+    for key, default in wake_defaults.items():
+        if key not in current:
+            current[key] = default
+            changed = True
+    if current["wake_word_engine"] not in {"sherpa", "openwakeword", "microwakeword"}:
+        raise ValueError("wake_word_engine must be sherpa, openwakeword, or microwakeword.")
+    for key in ("wake_word_candidate_model_path", "wake_word_openwakeword_melspec_path", "wake_word_openwakeword_embedding_path"):
+        if not isinstance(current[key], str):
+            raise ValueError(f"{key} must be a string path.")
+    threshold = current["wake_word_candidate_threshold"]
+    if threshold is not None and (isinstance(threshold, bool) or not isinstance(threshold, (int, float)) or not 0.0 < threshold < 1.0):
+        raise ValueError("wake_word_candidate_threshold must be null or a number between 0 and 1.")
+    patience = current["wake_word_candidate_patience"]
+    if isinstance(patience, bool) or not isinstance(patience, int) or not 1 <= patience <= 30:
+        raise ValueError("wake_word_candidate_patience must be an integer between 1 and 30.")
+
     prompt_version = current.get("system_prompt_schema_version", 0)
     if isinstance(prompt_version, bool) or not isinstance(prompt_version, int) or prompt_version < 0:
         raise ValueError("system_prompt_schema_version must be a non-negative integer.")
@@ -152,10 +263,10 @@ def _migrate_config(current):
         current["vice_ui_personalization"] = preferences
         changed = True
 
-    if version < 1:
-        # Version 1 is deliberately additive: all existing user and extension
-        # values remain untouched; only the schema marker is introduced.
-        current["config_schema_version"] = 1
+    if version < CONFIG_SCHEMA_VERSION:
+        # Schema upgrades are additive and only change values covered by an
+        # explicit migration above; all other user and extension values survive.
+        current["config_schema_version"] = CONFIG_SCHEMA_VERSION
         changed = True
     return current, changed
 

@@ -1,8 +1,10 @@
+import os
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
-from vice.privacy_storage import storage_inventory, delete_storage_category
+from vice.privacy_storage import managed_storage_paths, storage_inventory, delete_storage_category
 
 
 class PrivacyStorageTests(unittest.TestCase):
@@ -64,6 +66,35 @@ class PrivacyStorageTests(unittest.TestCase):
         self.assertEqual(report["phone-share"]["files"], 1)
         self.assertNotIn("received", str(report))
 
+    def test_managed_paths_include_asr_models_voice_models_and_local_environments(self):
+        with tempfile.TemporaryDirectory() as local_app_data, tempfile.TemporaryDirectory() as user_profile:
+            with patch.dict(os.environ, {
+                "LOCALAPPDATA": local_app_data,
+                "USERPROFILE": user_profile,
+            }):
+                paths = managed_storage_paths()
+            root = Path(local_app_data) / "ViceAI"
+            self.assertEqual(paths["local-models"], root / "models")
+            self.assertEqual(paths["voice-models"], root / "voices")
+            self.assertEqual(paths["asr-environments"], root / "asr-environments")
+            self.assertEqual(paths["python-environments"], root / "python-environments")
+
+    def test_model_and_environment_storage_is_inventory_only_not_deletable(self):
+        categories = ("local-models", "voice-models", "asr-environments", "python-environments")
+        paths = dict(self.paths)
+        for category in categories:
+            folder = self.root / category
+            folder.mkdir()
+            (folder / "model-or-environment.bin").write_bytes(b"local-only")
+            paths[category] = folder
+        report = storage_inventory(paths)
+        for category in categories:
+            with self.subTest(category=category):
+                self.assertEqual(report[category]["files"], 1)
+                self.assertEqual(report[category]["bytes"], len(b"local-only"))
+                with self.assertRaises(ValueError):
+                    delete_storage_category(category, paths)
+
     def test_log_deletion_only_removes_vice_runtime_logs(self):
         folder = self.paths["logs"]
         folder.mkdir()
@@ -111,6 +142,31 @@ class PrivacyStorageTests(unittest.TestCase):
         report = storage_inventory({"database-artifacts": folder})
         self.assertEqual(report["database-artifacts"]["files"], 3)
         self.assertEqual(report["database-artifacts"]["bytes"], 8)
+
+    def test_asr_temp_inventory_uses_the_actual_vice_owned_asr_directory(self):
+        with tempfile.TemporaryDirectory() as local_app_data:
+            with patch.dict(os.environ, {"LOCALAPPDATA": local_app_data}):
+                paths = managed_storage_paths()
+            folder = paths["asr-temporary-audio"]
+            folder.mkdir(parents=True)
+            (folder / "vice-asr-capture.wav").write_bytes(b"asr-private")
+            (folder / "other-recording.wav").write_bytes(b"unrelated")
+            report = storage_inventory(paths)
+            self.assertEqual(report["asr-temporary-audio"]["files"], 1)
+            self.assertEqual(report["asr-temporary-audio"]["bytes"], len(b"asr-private"))
+            self.assertNotIn("asr-private", repr(report))
+
+    def test_user_managed_phone_transfer_and_share_folders_are_never_deletable(self):
+        transfers = self.root / "ViceTransfers"
+        shares = self.root / "ViceShare"
+        transfers.mkdir()
+        shares.mkdir()
+        paths = dict(self.paths)
+        paths["phone-transfers"] = transfers
+        paths["phone-share"] = shares
+        for category in ("phone-transfers", "phone-share"):
+            with self.subTest(category=category), self.assertRaises(ValueError):
+                delete_storage_category(category, paths)
 
     def test_temp_inventory_counts_only_known_vice_audio_prefixes(self):
         folder = self.root / "temp"

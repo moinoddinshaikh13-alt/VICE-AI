@@ -241,6 +241,14 @@ class RuntimeCapabilityTests(unittest.TestCase):
         self.assertLess(len(answer), 1600)
 
 
+    def test_runtime_context_includes_structured_requirements_without_claiming_readiness(self):
+        context = build_runtime_capability_context({"search_roots": []}, supplied_ui=True)
+        self.assertIn("STRUCTURED CAPABILITY REQUIREMENTS", context)
+        self.assertIn("implementation=implemented", context)
+        self.assertIn("permission=risk_based_action_policy", context)
+        self.assertIn("verification=new_or_matching_window_identity", context)
+        self.assertIn("requirements are not live health or authorization", context)
+
     def test_registry_summaries_are_shared_with_the_runtime_capability_context(self):
         context = build_runtime_capability_context({})
         self.assertTrue(CAPABILITY_REGISTRY)

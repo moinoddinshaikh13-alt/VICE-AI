@@ -1,0 +1,54 @@
+VICE RESET P0 SECURITY FOLLOW-UP — 22 DECEMBER 2026
+
+Current intended source baseline: dfb9df3ff4578b30f6c162d987d86e9eaa35a317
+Branch: vice-reset
+
+Changes since previous comprehensive validation:
+- Replaced ReportLab PDF generation with Qt QPdfWriter/QTextDocument.
+- Removed the remaining ReportLab pin from voice-optional-requirements.txt.
+- Removed ReportLab from pyproject optional extras and document-requirements.txt.
+- This removes the only remaining ReportLab -> Pillow path found in the locked graph. Regenerate uv.lock and prove neither reportlab nor pillow appears in the all-extras release requirements.
+- Fixed the document PDF regression tests to initialize an offscreen QApplication before using Qt's font and PDF APIs.
+- Fixed Windows database protection test fixture to explicitly close its SQLite connection before TemporaryDirectory cleanup; Windows had been reporting WinError 32 on the fixture database.
+- Previous comprehensive run #2194 showed dependency audit failed on the old lock/source state and Windows suite failures were caused by fixture DB handles remaining open at cleanup. Android assembleDebug passed.
+- Fast validation #602 passed 1,939 tests before the PDF migration. New fast runs must pass on this exact source before the changes are considered validated.
+
+Required acceptance:
+1. Universal uv.lock regeneration and uv lock --check.
+2. No Pillow or ReportLab in all-extras Linux and Windows exported requirements.
+3. Linux and Windows pip-audit clean, no ignores/suppressions.
+4. Linux and Windows CycloneDX SBOMs.
+5. Python 3.11–3.14 regression matrices.
+6. Real Windows disposable SQLCipher/DPAPI migration, key rotation, missing-key recovery, integrity and ACL harness.
+7. Android build/unit tests and clean Windows package/installer smoke.
+8. Preserve physical HP Victus SQLCipher/DPAPI acceptance and Poco LAN/biometric/packet-capture as manual gates.
+
+No user live database, key, Android device, or provider credential may be touched by CI.
+
+
+LATEST FAST ACCEPTANCE — Run #616, 22 December 2026
+- Source SHA: 109cdbb0b65e67f5b734d7a3257c014c92457901.
+- 1,939 Python tests passed.
+- Sherpa real-model keyword/acoustic smoke passed.
+- Qt PDF export now runs under an offscreen QApplication; extracted PDF text assertions normalize layout whitespace.
+- PDF contract test now checks QPdfWriter/QTextDocument, PySide6 document dependency, no ReportLab/Pillow and exclusive file creation.
+- Windows database fixture explicitly closes the setup connection before temporary-directory cleanup.
+
+A previous comprehensive run #2195 on an earlier source commit confirmed:
+- Universal lock regeneration and lock check passed.
+- Linux and Windows dependency audits passed with no known vulnerabilities.
+- Linux and Windows CycloneDX SBOM generation passed.
+- Android companion assembleDebug and unit tests passed.
+- Linux/Windows full regression tests were blocked by the then-unfixed Qt PDF assertions. This new milestone run must rerun the complete matrix and the real-Windows SQLCipher acceptance harness on the latest source.
+
+
+LATEST SOURCE-LEVEL PRIVACY REVIEW — 22 December 2026
+- Fast Validation #630 passed 1,940 Python tests on source SHA a3c8d838d8ef616135d66e6fa83a9bbdfbdfbdff; Sherpa real-model smoke passed.
+- Reviewed all 117 Python modules under vice/ for sensitive logging and exception-handling callsites.
+- Found raw diagnostic details in action_feedback.safe_user_error/build_action_failure and pairing-server unpair exception logging. Replaced those with sanitized category-only messages.
+- Hardened safe_user_error to reject credentials, bearer tokens, authenticated URLs and local filesystem paths from user-visible errors.
+- Routed supplied UI and legacy v10 exception strings through the shared safe error sanitizer before they enter chat, status labels or dialogs.
+- Existing runtime logging privacy formatter already strips exception text/tracebacks and redacts credentials and machine paths; its regression suite covers handler and unhandled-exception paths.
+- Added regression coverage for action diagnostic redaction and policy exception logging.
+- The previous Windows comprehensive run #2196 passed Linux Python 3.11–3.14, Linux dependency audit/SBOM, Android build, and Windows dependency audit/SBOM, but its Windows Python matrix failed because the Qt-generated PDF had no extractable text on Windows. The PDF writer now defaults to Arial and the test captures the raw PDF content stream on failure for diagnosis.
+- Run #2197 must validate the latest source, including Windows PDF text extraction, Windows SQLCipher/DPAPI/recovery acceptance, package/installer smoke, and Windows SBOM.

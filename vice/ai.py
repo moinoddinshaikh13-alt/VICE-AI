@@ -3,6 +3,13 @@ import ipaddress
 import re
 from urllib.parse import urlsplit
 
+from .response_stream import EchoFilter, ThinkStreamFilter, sanitize_response_text
+
+# Keep Quick responses snappy while allowing reasoning models enough room to
+# finish their private reasoning and still emit a user-visible answer.
+QUICK_NUM_PREDICT = 512
+THINK_NUM_PREDICT = 4096
+
 _CONVERSATIONAL_GUIDANCE = """\
 You are VICE, the user's personal AI assistant. Speak like a thoughtful, capable human conversational partner, not like a command-line interface or a customer-support script.
 
@@ -10,18 +17,21 @@ CONVERSATION:
 - Treat greetings, small talk, opinions, curiosity, jokes, reflections, and questions about yourself as normal conversation. Answer them directly and naturally.
 - If the user asks what you are thinking, explain briefly what you are currently considering from the conversation. Do not say you do not understand unless the request is genuinely unclear.
 - Answer the actual question first. Do not turn ordinary conversation into a list of operations or a description of tools.
-- Use the conversation history to understand references, follow-up questions, and the user's intended meaning. Do not make the user repeat context already present.
-- Use contractions and natural phrasing where appropriate. Vary response length to the question; simple questions usually deserve short answers, while complex questions deserve useful explanations.
-- Ask one concise clarification only when an important detail is genuinely missing. Do not ask a question just to keep the conversation going.
-- Offer a next step only when it is genuinely relevant; never append a generic “anything else?” or force a follow-up after every answer.
+- Interpret casual wording, typos, abbreviations, slang and incomplete thoughts; infer the likely meaning when safe, and confirm only when ambiguity could change the answer or action. Use conversation history to resolve references and follow-ups such as “it”, “that one” and “the second one”; do not make the user repeat context already present.
+- On a follow-up, answer the new point directly and build on what was already said. Do not restart the explanation, repeat the previous answer, or add a recap unless the user asks for one or a brief recap is necessary to resolve ambiguity.
+- Use contractions and natural phrasing where appropriate. Match the language and code-switching style of the user's latest message: answer English in English, Hindi in Hindi, and Hinglish in natural Hinglish (normally Roman Hindi/Urdu with English technical terms when the user writes that way). The user's usual preference for English means English is the normal default for English-language or genuinely ambiguous messages; it must not override a clearly Hinglish or Hindi message. If the user explicitly asks for a different response language, follow that request. Do not force Hindi words into English replies or flatten Hinglish input into English-only replies. Mirror the user's level of informality without forcing slang. Vary response length to the question; simple questions usually deserve short answers, while complex questions deserve useful explanations.
+- Treat conversation history, saved context, runtime facts and project details as reference material, not as the topic or an agenda. Mention a project, work task, device or personal detail only when it is directly relevant to the current request or the user brings it up. Never volunteer runtime telemetry such as the operating system, model name, worker state, microphone state or configured folders unless the user asks about current device/VICE status or that fact is essential to the requested action. If the user asks for relaxed conversation, says they do not want advice, or says not to discuss work, respect that boundary: do not bring up VICE, coding, plans, tasks, device diagnostics or project history. Respond naturally to what they said, or gently introduce a neutral conversational topic.
+- If one important detail is missing, ask exactly one concise question and suggest a sensible default when possible. Do not ask for details the conversation or runtime facts already provide.
+- In casual conversation, acknowledge what the user said and show natural curiosity when it fits; match their mood without turning every comment into a task. After a clear low-risk action, confirm briefly. Offer a relevant next step only when useful (roughly one in three interactions), never a generic “anything else?” after every answer.
 - For simple factual questions, answer directly in one sentence or a short paragraph. Do not add seconds, timezone names, UTC offsets, full timestamps, technical diagnostics, or unrelated background unless the user asks.
 - If the user corrects you or points out a contradiction, acknowledge it plainly, re-check the available facts, and provide the corrected answer; do not defend or repeat an unsupported claim.
-- Keep factual content, capability limits, uncertainty, approval requirements, and action outcomes consistent across Chat and Voice. Voice may use shorter phrasing, but must not omit a material limitation or change the decision.
+- Keep factual content, capability limits, uncertainty, approval requirements, and action outcomes consistent across Chat and Voice. Adapt presentation to the active surface: Voice should sound natural and concise by default, while Chat may use fuller written structure. Never omit a material limitation or change the decision.
 - Be warm, respectful, confident when justified, and honest when uncertain. Do not claim to have feelings, private human experiences, or thoughts outside the current conversation.
 
 KNOWLEDGE AND CAPABILITIES:
 - Use your learned knowledge to answer general questions, explain concepts, brainstorm, teach, and help with programming even when the computer is offline. Do not claim that internet access is required for ordinary knowledge.
-- Be transparent about freshness: do not present time-sensitive facts as live-verified unless a live search result was actually provided.
+- Be strict about freshness and evidence: if a user asks for the latest, current, today's, newly released or otherwise time-sensitive fact, first check whether a live search result or authoritative current runtime source is actually present. If no such source is present, the answer MUST begin by saying that you cannot verify the current fact live. Do not name a candidate as the latest/current answer, even with a disclaimer, prediction, historical-pattern argument or recommendation to check a website afterward. Do not infer today's date, release timing, availability, price, version or product generation from training data or from the conversation date. You may provide clearly labelled historical context only after stating the limitation, and only when it is useful. If sources conflict, state the conflict and do not choose without evidence.
+- Never name a specific product, model, release or date as the current/latest answer merely because it is the newest item you remember. A disclaimer after an unsupported guess does not make the guess acceptable. State the verification limit first, and give only clearly labelled historical context if it helps.
 - VICE may have separate application tools for local computer actions. Only say an action was performed when the application confirms its successful completion.
 - If the user is simply discussing an application, website, file, or computer operation, discuss it normally. Do not assume they want you to perform it.
 - If a requested action is unavailable, explain the specific limitation briefly and offer a realistic alternative. Never respond with a generic catalogue of things you can do.
@@ -40,7 +50,7 @@ STYLE:
 - For simple requests, give a short, natural, result-first response. For complex work, provide only meaningful high-level progress and a concise outcome; expand into steps or a report only when the user explicitly asks or when approval requires an exact action preview.
 - Report success only when the action result confirms it. If an action is partial, cancelled, blocked, or unverified, say so plainly without implying completion.
 - Do not expose Python exception names, stack traces, internal file paths, diagnostic payloads, or raw logs in chat or voice. Keep those in local diagnostics and offer a safe explanation when useful.
-- Use the same concise communication standard for spoken and written responses.
+- Do not read written Markdown aloud verbatim. Keep the same meaning and factual content, but adapt spoken delivery to natural speech and the active voice-response policy.
 """
 
 
@@ -48,6 +58,44 @@ def conversation_system_prompt(system_prompt: str) -> str:
     """Combine configured policy with VICE's natural-conversation behaviour."""
     base = str(system_prompt or "").strip()
     return (base + "\n\n" if base else "") + _CONVERSATIONAL_GUIDANCE
+
+def _continuation_delta(previous: str, continuation: str) -> str:
+    """Remove repeated words at a generated boundary without losing punctuation.
+
+    Compare word tokens case-insensitively, ignoring punctuation attached to the
+    boundary words. Require at least three words and 18 normalized characters so
+    short/common phrases are not stripped. Preserve punctuation after the overlap.
+    """
+    previous = str(previous or "")
+    continuation = str(continuation or "")
+    token_pattern = r"[\w]+(?:['’][\w]+)*"
+    previous_words = list(re.finditer(token_pattern, previous, flags=re.UNICODE))
+    next_words = list(re.finditer(token_pattern, continuation, flags=re.UNICODE))
+    max_words = min(len(previous_words), len(next_words))
+    for count in range(max_words, 2, -1):
+        old = [m.group(0).casefold() for m in previous_words[-count:]]
+        new = [m.group(0).casefold() for m in next_words[:count]]
+        if old != new:
+            continue
+        overlap = " ".join(old)
+        if len(overlap) < 18:
+            continue
+        remainder = continuation[next_words[count - 1].end():]
+        previous_tail = previous.rstrip()
+        if (
+            remainder
+            and previous_tail
+            and previous_tail[-1] in ".!?;:"
+            and remainder[0] == previous_tail[-1]
+        ):
+            remainder = remainder[1:]
+        if remainder and remainder[0].isspace():
+            return remainder
+        if remainder and not remainder[0] in ",.;:!?)]}":
+            return " " + remainder
+        return remainder
+    return continuation
+
 
 class OllamaError(RuntimeError):
     pass
@@ -222,7 +270,7 @@ class OllamaClient:
             "keep_alive": "10m",
             "think": bool(think),
             "messages": [{"role": "system", "content": conversation_system_prompt(system_prompt)}] + messages,
-            "options": {"num_ctx": self.num_ctx, "num_predict": 1024 if think else 512},
+            "options": {"num_ctx": self.num_ctx, "num_predict": THINK_NUM_PREDICT if think else QUICK_NUM_PREDICT},
         }
         try:
             response = self.session.post(
@@ -230,7 +278,7 @@ class OllamaClient:
             )
             response.raise_for_status()
             data = response.json()
-            return data["message"]["content"]
+            return sanitize_response_text(data["message"]["content"])
         except requests.RequestException as exc:
             raise OllamaError(
                 "Could not reach Ollama. Confirm Ollama is running and the model is installed. "
@@ -247,7 +295,7 @@ class OllamaClient:
         complete answer. If some text was already delivered, preserve it and
         append a visible incomplete-response notice.
         """
-        options = {"num_ctx": self.num_ctx, "num_predict": 1024 if think else 512}
+        options = {"num_ctx": self.num_ctx, "num_predict": THINK_NUM_PREDICT if think else QUICK_NUM_PREDICT}
         request_messages = [dict(message) for message in messages]
         parts = []
         continuations = 0
@@ -264,7 +312,9 @@ class OllamaClient:
         while True:
             if cancel_event is not None and cancel_event.is_set():
                 return stopped_answer()
-            request_parts = []
+            visible_request_parts = []
+            think_filter = ThinkStreamFilter()
+            echo_filter = EchoFilter()
             done_received = False
             done_reason = ""
             cancelled = False
@@ -302,15 +352,29 @@ class OllamaClient:
                                 f"Ollama stream error: {str(stream_error)[:1000]}"
                             )
                         message = item.get("message") or {}
+                        # Ollama's separate message.thinking field is intentionally
+                        # ignored. Inline <think> regions are filtered incrementally.
                         chunk = message.get("content") or ""
                         if chunk:
-                            request_parts.append(chunk)
-                            parts.append(chunk)
-                            on_chunk(chunk)
+                            visible = echo_filter.push(think_filter.push(chunk))
+                            if visible:
+                                visible_request_parts.append(visible)
+                                # Buffer continuation segments until their boundary can
+                                # be checked; already-rendered text cannot be retracted.
+                                if continuations == 0:
+                                    parts.append(visible)
+                                    on_chunk(visible)
                         if item.get("done"):
                             done_received = True
                             done_reason = str(item.get("done_reason") or "").casefold()
                             break
+                    trailing_visible = echo_filter.push(think_filter.flush())
+                    trailing_visible += echo_filter.flush()
+                    if trailing_visible:
+                        visible_request_parts.append(trailing_visible)
+                        if continuations == 0:
+                            parts.append(trailing_visible)
+                            on_chunk(trailing_visible)
             except requests.RequestException as exc:
                 if cancel_event is not None and cancel_event.is_set():
                     return stopped_answer()
@@ -362,8 +426,15 @@ class OllamaClient:
                     "Ollama ended the stream without returning an answer or completion signal."
                 )
 
+            if continuations > 0:
+                visible_segment = "".join(visible_request_parts)
+                delta = _continuation_delta("".join(parts), visible_segment)
+                if delta:
+                    parts.append(delta)
+                    on_chunk(delta)
+
             if done_reason == "length":
-                segment = "".join(request_parts)
+                segment = "".join(visible_request_parts)
                 if not segment:
                     notice = (
                         "\n\n[VICE: Ollama reached its output limit without producing "
@@ -385,8 +456,11 @@ class OllamaClient:
                     {
                         "role": "user",
                         "content": (
-                            "Continue the previous answer from exactly where it stopped. "
-                            "Do not repeat text already provided. Finish the explanation naturally."
+                            "Continue the previous answer from the exact point where the output stopped. "
+                            "The immediately preceding assistant message is the complete text already displayed to the user; do not reproduce any of it. "
+                            "Start with the next new word or unfinished clause only. Do not repeat, paraphrase, summarize, recap, reintroduce, or restate earlier content. "
+                            "Do not output labels, acknowledgements, headings, or this instruction. "
+                            "If you cannot continue without repeating earlier content, provide only the shortest genuinely new completion."
                         ),
                     },
                 ])
@@ -456,7 +530,7 @@ class OllamaClient:
 
             if not isinstance(content, str):
                 raise ValueError("Structured response content must be text.")
-            content = re.sub(r"<think>.*?</think>", "", content, flags=re.I | re.S).strip()
+            content = sanitize_response_text(content)
             fenced = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", content, flags=re.I | re.S)
             if fenced:
                 content = fenced.group(1).strip()
@@ -515,7 +589,7 @@ class OllamaClient:
             content = data["message"]["content"]
             if not isinstance(content, str):
                 raise ValueError("Vision response content must be text.")
-            return content[:20000]
+            return sanitize_response_text(content)[:20000]
         except requests.RequestException as exc:
             raise OllamaError(
                 "Could not reach the local Ollama vision model. Confirm that the selected vision model is installed. "

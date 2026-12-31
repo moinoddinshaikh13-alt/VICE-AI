@@ -1,6 +1,7 @@
 import json
 import sqlite3
 import tempfile
+from datetime import datetime, timezone
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -105,6 +106,22 @@ class EncryptedBackupTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "authentication failed"):
             restore_encrypted_backup(target, "incorrect passphrase completely")
         self.assertEqual(database.recent_messages(10)[-1]["content"], "current secret")
+
+    def test_default_backup_names_are_unique_with_identical_timestamps(self):
+        class FrozenDateTime:
+            @staticmethod
+            def now(tz=None):
+                return datetime(2026, 12, 22, 11, 15, 0, tzinfo=timezone.utc)
+
+        with patch("vice.encrypted_backup.datetime", FrozenDateTime):
+            first = create_encrypted_backup(None, self.passphrase)
+            second = create_encrypted_backup(None, self.passphrase)
+
+        self.assertNotEqual(first, second)
+        self.assertTrue(first.is_file())
+        self.assertTrue(second.is_file())
+        self.assertEqual(first.parent, second.parent)
+        self.assertTrue(first.parent.is_dir())
 
     def test_existing_destination_is_not_overwritten(self):
         target = self.base / "exists.vicebackup"

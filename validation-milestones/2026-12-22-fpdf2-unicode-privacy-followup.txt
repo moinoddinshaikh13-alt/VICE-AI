@@ -1,0 +1,24 @@
+VICE RESET — FPDF2 UNICODE, DEPENDENCY AND PRIVACY FOLLOW-UP
+Date: 22 December 2026
+Branch: vice-reset
+
+Follow-up to comprehensive run #2198 (source 74f83137739ad4d33071d48dd697ad219559cbf9).
+
+Corrections applied after #2198:
+- PDF export now uses an embeddable Unicode TrueType font for non-ASCII output, including em dash and Devanagari; Devanagari uses HarfBuzz shaping. The Linux CI environments install DejaVu fonts. Windows uses supported installed Arial/Nirmala/Mangal fonts.
+- The document regression test verifies searchable Unicode text and no-overwrite behavior.
+- Package-release test fixtures now include the four new isolated PDF audit/SBOM evidence files required by package_release.py.
+- PDF security audit now creates an isolated environment, installs document runtime dependencies and FPDF2 with --no-deps, asserts Pillow is absent, then audits that environment and emits a CycloneDX SBOM. Windows has the same isolated-runtime check.
+- The universal uv.lock was regenerated and committed by the dependency-security job; current lock contains fonttools and uharfbuzz and excludes Pillow and ReportLab.
+- FPDF2 2.9.0 release was verified upstream (published 29 October 2026); its metadata declares Pillow as a package dependency, so VICE deliberately installs it with --no-deps and does not use image embedding through FPDF2.
+
+Required acceptance on this latest milestone source:
+1. Linux and Windows Python 3.11–3.14 full regression matrices pass.
+2. Dependency lock generation and --check pass; all-extras Linux and Windows dependency exports contain no Pillow or ReportLab.
+3. Linux and Windows base dependency audits and isolated FPDF2 runtime audits pass without suppressions; CycloneDX SBOMs generated.
+4. Real Windows SQLCipher/DPAPI/migration/key-rotation/recovery/ACL harness passes.
+5. Android companion assembleDebug and unit tests pass.
+6. Clean Windows source package, installer, imports, UI smoke and evidence packaging pass.
+7. Manual HP Victus physical ACL/DPAPI/SQLCipher acceptance and Poco Android LAN/biometric/packet-capture acceptance remain separate open gates.
+
+Do not close Phase 1 or P0 security until this full workflow succeeds and the manual gates have documented evidence.

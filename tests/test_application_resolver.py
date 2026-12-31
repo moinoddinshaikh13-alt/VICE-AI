@@ -43,11 +43,35 @@ class ApplicationResolverTests(unittest.TestCase):
         self.assertEqual(result.status, "matched")
         self.assertEqual(result.application["name"], "WhatsApp")
 
+    def test_competing_fuzzy_application_matches_require_clarification(self):
+        inventory = [
+            {"name": "WhatsApp", "cmd": ["C:/Apps/WhatsApp.exe"]},
+            {"name": "WhatApp", "cmd": ["C:/Apps/WhatApp.exe"]},
+        ]
+        result = resolve_application("whatsap", inventory, aliases={})
+        self.assertEqual(result.status, "ambiguous")
+        self.assertEqual(set(result.candidate_names), {"WhatsApp", "WhatApp"})
+
+        # An exact installed name remains authoritative over a fuzzy lookalike.
+        exact = resolve_application("WhatsApp", inventory, aliases={})
+        self.assertEqual(exact.status, "matched")
+        self.assertEqual(exact.application["name"], "WhatsApp")
+
     def test_longer_product_name_is_not_treated_as_a_truncated_app_prefix(self):
         result = resolve_application("chromebook", [
             {"name": "Chrome", "cmd": ["C:/Apps/chrome.exe"]}
         ])
         self.assertEqual(result.status, "not_found")
+
+    def test_google_browser_alias_resolves_to_google_chrome(self):
+        inventory = [
+            {"name": "Google Chrome", "cmd": ["C:/Program Files/Google/Chrome/Application/chrome.exe"]},
+            {"name": "Microsoft Edge", "cmd": ["C:/Program Files/Microsoft/Edge/msedge.exe"]},
+        ]
+        result = resolve_application("google browser", inventory, aliases={})
+        self.assertEqual(result.status, "matched")
+        self.assertEqual(result.application["name"], "Google Chrome")
+        self.assertEqual(result.matches[0].matched_on, "default_alias")
 
     def test_chrome_does_not_resolve_to_chromebook(self):
         result = resolve_application("chrome", [
@@ -66,6 +90,24 @@ class ApplicationResolverTests(unittest.TestCase):
         ])
         self.assertEqual(result.status, "matched")
         self.assertEqual(result.application["name"], "EA SPORTS FC 26")
+
+    def test_publisher_metadata_is_never_treated_as_an_application_name(self):
+        inventory = [
+            {"name": "Calculator", "cmd": ["calc.exe"], "publisher": "Microsoft Store", "source": "packaged_app"},
+            {"name": "Camera", "cmd": ["explorer.exe", "shell:AppsFolder\\Microsoft.Camera!App"], "publisher": "Microsoft Store", "source": "packaged_app"},
+            {"name": "ChatGPT", "cmd": ["explorer.exe", "shell:AppsFolder\\OpenAI.ChatGPT!App"], "publisher": "Microsoft Store", "source": "packaged_app"},
+        ]
+        result = resolve_application("Microsoft Store", inventory, aliases={})
+        self.assertEqual(result.status, "not_found")
+        self.assertEqual(rank_application_entries("Microsoft Store", inventory, aliases={}), [])
+
+    def test_executable_and_package_metadata_are_not_fuzzy_application_aliases(self):
+        inventory = [
+            {"name": "Calculator", "cmd": ["calc.exe"], "package_id": "Microsoft.WindowsCalculator!App"},
+            {"name": "Camera", "cmd": ["camera.exe"], "package_id": "Microsoft.WindowsCamera!App"},
+        ]
+        self.assertEqual(resolve_application("WindowsCalculator", inventory, aliases={}).status, "not_found")
+        self.assertEqual(resolve_application("camera.exe", inventory, aliases={}).status, "not_found")
 
     def test_publisher_version_and_package_metadata_are_preserved(self):
         records = build_application_records(
@@ -138,6 +180,24 @@ class ApplicationResolverTests(unittest.TestCase):
         self.assertEqual(result.application["name"], "Calc")
         self.assertEqual(result.matches[0].matched_on, "name")
 
+    def test_calculator_default_alias_survives_merged_secondary_display_label(self):
+        # Windows discovery can collapse multiple labels for one executable
+        # into a primary name plus inventory aliases. The built-in "calc"
+        # alias must still identify Calculator, not a Calc-prefixed lookalike.
+        calculator = {
+            "name": "Calc Mathematics",
+            "aliases": ["Calculator"],
+            "cmd": ["C:/Windows/System32/calc.exe"],
+        }
+        lookalike = {
+            "name": "Calc Mathematics Pro",
+            "cmd": ["C:/Apps/CalcMathPro.exe"],
+        }
+        result = resolve_application("calc", [calculator, lookalike], aliases={})
+        self.assertEqual(result.status, "matched")
+        self.assertEqual(result.application["name"], "Calc Mathematics")
+        self.assertEqual(result.matches[0].matched_on, "default_alias")
+
     def test_saved_alias_beats_fuzzy_name_lookalikes(self):
         target = {"name": "My Editor", "cmd": ["C:/Apps/Editor.exe"]}
         lookalike = {"name": "Workbanch", "cmd": ["C:/Apps/Workbanch.exe"]}
@@ -156,6 +216,33 @@ class ApplicationResolverTests(unittest.TestCase):
         result = resolve_application("my custom tool", [record])
         self.assertEqual(result.status, "matched")
         self.assertEqual(result.application["name"], "Example Utility")
+
+    def test_application_choice_second_one_stays_bound_to_its_pending_candidate_list(self):
+        edge = {
+            "name": "Microsoft Edge",
+            "cmd": [r"C:\Program Files\Microsoft\Edge\Application\msedge.exe"],
+            "publisher": "Microsoft Corporation",
+        }
+        chrome = {
+            "name": "Google Chrome",
+            "cmd": [r"C:\Program Files\Google\Chrome\Application\chrome.exe"],
+            "publisher": "Google LLC",
+        }
+        unrelated = {
+            "name": "Control Panel",
+            "cmd": ["control.exe"],
+            "publisher": "Microsoft Corporation",
+        }
+        pending = {
+            "kind": "application_selection",
+            "candidates": [
+                {"identity": application_identity_token(edge), "label": "Microsoft Edge — Microsoft Corporation"},
+                {"identity": application_identity_token(chrome), "label": "Google Chrome — Google LLC"},
+            ],
+        }
+        result = resolve_application_choice("Open the second one", pending, [edge, chrome, unrelated])
+        self.assertEqual(result.status, "matched")
+        self.assertEqual(result.application["name"], "Google Chrome")
 
     def test_application_choice_accepts_explicit_correction_prefixes(self):
         edge = {
@@ -192,6 +279,47 @@ class ApplicationResolverTests(unittest.TestCase):
         self.assertEqual(alias.status, "matched")
         self.assertEqual(alias.application["name"], "照片查看器")
 
+
+    def test_supporting_updater_and_crash_reporter_executables_are_not_resolvable(self):
+        for executable in (
+            "GoogleUpdate.exe", "ExampleUpdater.exe",
+            "crashpad_handler.exe", "CrashReporter.exe",
+        ):
+            with self.subTest(executable=executable):
+                result = resolve_application(
+                    "Example App",
+                    [{"name": "Example App", "cmd": [f"C:/Apps/{executable}"]}],
+                    aliases={},
+                )
+                self.assertEqual(result.status, "not_found")
+
+
+
+    def test_supporting_library_driver_and_installer_files_are_not_resolvable(self):
+        from vice.application_resolver import resolve_application
+        for suffix in (".dll", ".sys", ".ocx", ".mui", ".cpl", ".msi", ".msp", ".manifest"):
+            with self.subTest(suffix=suffix):
+                result = resolve_application(
+                    "Example Support",
+                    [{"name": "Example Support", "cmd": [r"C:\\Apps\\Example" + suffix]}],
+                )
+                self.assertNotEqual(result.status, "matched")
+
+
+    def test_known_windows_and_vendor_helper_executables_are_not_resolvable(self):
+        helpers = (
+            "claude-ssh-askpass.exe", "WindowsPackageManagerServer.exe", "winget.exe",
+            "msoadfsb.exe", "msoasb.exe", "msoxmled.exe", "SDXHelper.exe",
+            "skypeserver.exe", "XboxPcAppAdminServer.exe",
+        )
+        for executable in helpers:
+            with self.subTest(executable=executable):
+                result = resolve_application(
+                    "Example App",
+                    [{"name": "Example App", "cmd": ["C:/Program Files/Support/" + executable]}],
+                    aliases={},
+                )
+                self.assertEqual(result.status, "not_found")
 
 if __name__ == "__main__":
     unittest.main()
