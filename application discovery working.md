@@ -880,3 +880,16 @@ Current branch HEAD at this update: 7249a5a51b670db810cb972bf7a9ccab1c1811a9.
 - Pending: validate; align the sidebar navigation test with the intentionally retained Applications destination; run full fast validation.
 - Stop point: branch `fix/verified-regression-095deb5`, commit `29376096dcbfb917ed0eae271dcbd01d282c2885`.
 - Next: correct the sidebar contract test without changing the UI.
+
+
+## Verified regression repair — Applications sidebar contract (2027-01-01)
+
+- Commit: `b51d2cd0f1eaef3efadfd8c9ab10143566afb5c0`.
+- Changed: `tests/test_supplied_ui_navigation_contract.py` only.
+- Fix: updated the expected sidebar navigation destinations to include `applications`, matching the intentionally retained Applications button and the actual navigation registry.
+- Reason: the previous test expectation incorrectly omitted the Applications destination even though the user explicitly wants it preserved.
+- Validation: pending fast CI.
+- Completed: corrected the test contract without changing or removing the UI destination.
+- Pending: run fast validation; inspect every remaining failure and repair only confirmed defects; update this log with verified results.
+- Stop point: branch `fix/verified-regression-095deb5`, commit `b51d2cd0f1eaef3efadfd8c9ab10143566afb5c0`.
+- Next: inspect the latest workflow run and its exact test results.
