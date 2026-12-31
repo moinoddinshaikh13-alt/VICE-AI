@@ -422,8 +422,15 @@ def wait_for_new_application_window(
                 (expected_aumid or executable_path or process_id is not None)
                 and not unresolved_shortcut
             )
+            shell_host_title_match = bool(
+                executable_path
+                and ntpath.basename(str(executable_path)).casefold() in {"explorer.exe", "explorer"}
+                and not expected_aumid
+                and expected
+                and expected.issubset(title_tokens)
+            )
             title_match = bool(
-                not has_strong_identity
+                (not has_strong_identity or shell_host_title_match)
                 and expected
                 and expected.issubset(title_tokens)
                 and not aumid_conflict
