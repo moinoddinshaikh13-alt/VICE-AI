@@ -888,6 +888,16 @@ def _candidate_keys(candidate: dict) -> set[str]:
     name = normalize_name(candidate.get("name"))
     if name and publisher:
         keys.add("name-publisher:" + name + "|" + publisher)
+    # Product metadata can reconcile different install paths only when the
+    # discovered display name is the product name or one of its explicit
+    # canonical built-in aliases. This keeps Chrome Beta separate from Chrome.
+    product = normalize_name(candidate.get("product_name"))
+    product_aliases = {
+        normalize_name(alias)
+        for alias in BUILTIN_ALIASES.get(product, ())
+    } if product else set()
+    if product and publisher and (name == product or name in product_aliases):
+        keys.add("product-publisher:" + product + "|" + publisher)
     shortcut_target = str(candidate.get("shortcut_target") or "").strip()
     if shortcut_target:
         shortcut_path = _path_key(shortcut_target)
@@ -1058,6 +1068,8 @@ def _merge_candidates(candidates: list[dict]) -> list[dict]:
                 if anchor_names == other_names:
                     union(anchor, idx)
                     anchor_exes |= other_exes
+                    anchor_publisher = anchor_publisher or other_publisher
+                    anchor_aumid = anchor_aumid or other_aumid
 
     # Third safe reconciliation pass: merge a shortcut-only candidate (no
     # concrete exe path) into a single unique concrete exe/AUMID entry whose
