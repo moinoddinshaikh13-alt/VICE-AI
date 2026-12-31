@@ -841,3 +841,16 @@ Current branch HEAD at this update: 7249a5a51b670db810cb972bf7a9ccab1c1811a9.
 - Pending: validate catalogue changes; repair action ambiguity status, VICE settings workspace routing, pending-clarification handling, and the sidebar contract test without removing the Applications destination.
 - Stop point: branch `fix/verified-regression-095deb5`, commit `3c9a65dae225d4d1465d9e419da4d9c63ad9dcf2`.
 - Next: apply the remaining narrowly scoped fixes and run fast validation.
+
+
+## Verified regression repair — ambiguous action outcome (2027-01-01)
+
+- Commit: `069027640cb009e2f8a9670afcb96258dca88281`.
+- Changed: `vice/agent.py`.
+- Fix: `ActionExecutionResult` now accepts the existing `ambiguous` lifecycle state and maps it to `ActionOutcomeStatus.AMBIGUOUS`, rather than raising an AttributeError while reporting multiple existing application windows.
+- Reason: the regression log showed that VICE correctly detected multiple windows but crashed because its execution-result wrapper did not support the ambiguity state already defined by the shared outcome contract.
+- Validation: pending focused and full CI.
+- Completed: explicit ambiguity status is now supported by the execution-result wrapper.
+- Pending: validate this fix and repair settings routing, clarification supersession, and the Applications sidebar test contract.
+- Stop point: branch `fix/verified-regression-095deb5`, commit `069027640cb009e2f8a9670afcb96258dca88281`.
+- Next: add the missing VICE Settings workspace alias.
