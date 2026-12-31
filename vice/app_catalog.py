@@ -1025,11 +1025,23 @@ def _merge_candidates(candidates: list[dict]) -> list[dict]:
         anchor = indices[0]
         anchor_exes = _concrete_exe_paths(candidates[anchor])
         anchor_publisher = _publisher_key(candidates[anchor].get("publisher"))
-        anchor_aumid = _safe_aumid(candidates[anchor].get("aumid") or candidates[anchor].get("package_id"))
+        def _candidate_aumid(candidate):
+            explicit = _safe_aumid(candidate.get("aumid") or candidate.get("package_id"))
+            if explicit:
+                return explicit
+            for target in _candidate_launch_targets(candidate):
+                command = target.get("cmd") if isinstance(target, dict) else None
+                if isinstance(command, (list, tuple)) and len(command) > 1:
+                    if ntpath.basename(str(command[0])).casefold() in {"explorer.exe", "explorer"}:
+                        destination = str(command[1]).strip()
+                        if destination.casefold().startswith("shell:appsfolder\\"):
+                            return _safe_aumid(destination.split("\\", 1)[-1])
+            return ""
+        anchor_aumid = _candidate_aumid(candidates[anchor])
         for idx in indices[1:]:
             other = candidates[idx]
             other_publisher = _publisher_key(other.get("publisher"))
-            other_aumid = _safe_aumid(other.get("aumid") or other.get("package_id"))
+            other_aumid = _candidate_aumid(other)
             if anchor_publisher and other_publisher and anchor_publisher != other_publisher:
                 continue
             if anchor_aumid and other_aumid and anchor_aumid.casefold() != other_aumid.casefold():
