@@ -867,3 +867,16 @@ Current branch HEAD at this update: 7249a5a51b670db810cb972bf7a9ccab1c1811a9.
 - Pending: validate routing; make `open settings` supersede stale clarification without routing it to VICE Settings; correct the Applications sidebar contract test.
 - Stop point: branch `fix/verified-regression-095deb5`, commit `5128212a8195ccce57225ebcb12bd106a38a5424`.
 - Next: repair pending-clarification supersession for Windows Settings.
+
+
+## Verified regression repair — Windows Settings clarification routing (2027-01-01)
+
+- Commit: `29376096dcbfb917ed0eae271dcbd01d282c2885`.
+- Changed: `vice/supplied_ui/vice_backend.py`.
+- Fix: generic `open settings` is now recognized as a new desktop action when a clarification is pending. It is deliberately not mapped to VICE's own Settings workspace; `open your settings` remains the VICE UI command.
+- Reason: a pending clarification previously consumed `open settings` as an answer because this generic Windows Settings request did not match the self-interface parser or the other deterministic action parsers.
+- Validation: pending focused and full CI.
+- Completed: Windows Settings command no longer remains trapped behind stale clarification state.
+- Pending: validate; align the sidebar navigation test with the intentionally retained Applications destination; run full fast validation.
+- Stop point: branch `fix/verified-regression-095deb5`, commit `29376096dcbfb917ed0eae271dcbd01d282c2885`.
+- Next: correct the sidebar contract test without changing the UI.
