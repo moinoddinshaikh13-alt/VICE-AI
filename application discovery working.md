@@ -929,3 +929,15 @@ Current branch HEAD at this update: 7249a5a51b670db810cb972bf7a9ccab1c1811a9.
 - Pending: verify all previously failing tests and full suite; complete final checks; physical Windows acceptance remains pending.
 - Stop point: branch `fix/verified-regression-095deb5`, latest source commit `08aebd4035554df64244d11c0ecf2e0244b79d1e`.
 - Next: allow the latest PR workflow to complete, inspect every job and test result, and make no further changes unless the run identifies a concrete failure.
+
+
+### Final catalogue identity refinement after run #1989
+- Commit: `01657e6686097916968fa7609ecf71a3b5e041d9`.
+- Change 1: product/publisher reconciliation is restored only when a record's display name is the normalized product name or an explicit built-in alias of that product. This merges Chrome installations at different paths while keeping Chrome Beta distinct.
+- Change 2: after same-basename reconciliation, the anchor now retains the merged record's known publisher and AUMID. This prevents a later same-name record from a different publisher from being merged merely because its executable basename matches.
+- Reason: run #1989 isolated exactly two remaining regressions: same-product cross-path records no longer merged, and same-name/different-publisher records were merged because the reconciliation anchor failed to retain identity metadata.
+- Validation: pending the next fast-validation run. The previous run #1989 had 2,399 tests, 2 failures, 19 skipped; all other tests passed.
+- Completed: both remaining identity defects have targeted corrections.
+- Pending: full fast Python suite and Sherpa job; final CI checks; physical Windows acceptance remains pending.
+- Stop point: branch `fix/verified-regression-095deb5`, source commit `01657e6686097916968fa7609ecf71a3b5e041d9`.
+- Next: inspect the fresh workflow and continue only if a concrete test fails.
