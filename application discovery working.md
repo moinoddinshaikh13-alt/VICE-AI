@@ -1134,3 +1134,17 @@ Current branch HEAD at this update: 7249a5a51b670db810cb972bf7a9ccab1c1811a9.
 - Commit history: `1a87385f64df51a524a92ea2ec17a819d9d28c0c` (source and regression test).
 - Stop point: branch `fix/verified-regression-095deb5`, commit `1a87385f64df51a524a92ea2ec17a819d9d28c0c`.
 - Next: run the targeted regression and full fast validation, then inspect the remaining window-action routes.
+
+
+## CI test-fixture correction — frozen proposal (2027-01-01)
+
+- Commit: `1ffd4743418990403714666d1c40fe635f00a40c`.
+- CI run #2023: source and Sherpa smoke job passed, but the full Python job reported 1 error among 2,402 tests. The new fullscreen regression test attempted to mutate the frozen `ActionProposal.launch_mode` after construction (`FrozenInstanceError`).
+- Correction: the test helper now accepts a launch mode and supplies it during immutable proposal construction. Production code was not changed for this test-fixture issue.
+- Reason: retain the production proposal's immutability contract while testing fullscreen failure handling.
+- Validation: correction committed; rerun pending. No passing result claimed yet.
+- Completed: identified the exact CI error and fixed the fixture without weakening production behavior.
+- Pending: confirm full CI on the corrected commit; continue remaining audit; physical Windows acceptance remains pending.
+- Commit history: `1ffd4743418990403714666d1c40fe635f00a40c`.
+- Stop point: branch `fix/verified-regression-095deb5`, commit `1ffd4743418990403714666d1c40fe635f00a40c`.
+- Next: inspect the rerun's full regression and Sherpa results.
