@@ -1118,3 +1118,19 @@ Current branch HEAD at this update: 7249a5a51b670db810cb972bf7a9ccab1c1811a9.
 - Pending: inspect next full regression run; address any remaining failures; complete comprehensive CI; physical Windows acceptance still required.
 - Stop point: `a04dd03adc6a3a35d97e9ebc94a8ddda24cc9d96`.
 - Next: inspect the latest workflow and its full regression result.
+
+
+## Verified window-action outcome correction — fullscreen (2027-01-01)
+
+- Commit: `1a87385f64df51a524a92ea2ec17a819d9d28c0c`.
+- Changed:
+  - `vice/agent.py`: normalize both the legacy string return and the native `(verified, detail)` return from window actions. Existing-window fullscreen requests now use the actual verification boolean; post-launch existing-window handoffs also remain unverified when the requested action reports failure.
+  - `tests/test_agent_verification.py`: added a regression test proving that a native fullscreen failure is not reported as verified success and does not trigger a duplicate launch.
+- Root cause: the native Windows fullscreen adapter returns a two-item `(bool, message)` result. The agent treated that tuple as an ordinary successful string and hard-coded success in the existing-window handoff path, allowing a failed fullscreen verification to be reported as completed.
+- Reason: VICE must never claim a window action succeeded when the native adapter explicitly reports failure.
+- Validation: commit created; focused and full CI validation are pending. No test pass is claimed.
+- Completed: corrected the confirmed false-success path and added targeted regression coverage.
+- Pending: inspect the next CI run; fix any concrete failure; continue the application discovery/window-control audit; physical Windows acceptance remains pending.
+- Commit history: `1a87385f64df51a524a92ea2ec17a819d9d28c0c` (source and regression test).
+- Stop point: branch `fix/verified-regression-095deb5`, commit `1a87385f64df51a524a92ea2ec17a819d9d28c0c`.
+- Next: run the targeted regression and full fast validation, then inspect the remaining window-action routes.
