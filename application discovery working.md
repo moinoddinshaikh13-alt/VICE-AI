@@ -1090,3 +1090,18 @@ Current branch HEAD at this update: 7249a5a51b670db810cb972bf7a9ccab1c1811a9.
 - Completed: root cause of the Linux-only enumeration failures established and corrected; authorization provenance and launch intent are separated.
 - Current stop point: `3b815443d7fc7d5a6bad6bba7a0610016f9329c7`.
 - Next: inspect the remaining failure diagnostics and add targeted regression coverage before rerunning CI.
+
+
+## Existing-window handoff verification repair (2027-01-01)
+
+- Commit: `3a6c10740ed3979963fc797e21ed25f02c13168d`.
+- Changed:
+  - `vice/agent.py`: when post-launch verification discovers an already-open matching window, VICE now invokes the exact-window activation action (or fullscreen action when requested) instead of merely reporting that the window matched. The action result is included in the response; an exception prevents a false verified-success result.
+  - `vice/agent.py`: the multiple-window postcondition response now explicitly says there is more than one existing window and asks the user to identify the desired window or request a new one.
+  - `tests/test_agent_verification.py`: updated the existing-window handoff regression to assert that the exact window activation action is called and reported.
+- Reason: Run #2017 exposed two failures in the post-launch handoff path. The single-window branch did not actually activate the detected window, unlike the pre-launch reuse path. The multiple-window branch used wording that failed the established response contract.
+- Validation: source and regression test committed together. CI execution is pending; no test pass is claimed yet.
+- Completed: corrected the post-launch single-window action and made ambiguous multi-window messaging explicit.
+- Pending: inspect CI for this commit; fix any further concrete failures; run comprehensive validation; complete physical Windows acceptance for application discovery, aliases, open/close/minimize/restore, settings routing and truthful reporting.
+- Stop point: branch `fix/verified-regression-095deb5`, source/test commit `3a6c10740ed3979963fc797e21ed25f02c13168d`.
+- Next: verify the new workflow run and inspect its complete job results.
