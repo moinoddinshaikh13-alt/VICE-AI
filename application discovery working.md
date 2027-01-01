@@ -1060,3 +1060,15 @@ Current branch HEAD at this update: 7249a5a51b670db810cb972bf7a9ccab1c1811a9.
 - Pending: add coverage for UI/agent pre-checks and task-plan launch mode; run focused and full suites.
 - Stop point: `18e903f1af823ae45da4152d970a8a822f166359`.
 - Next: add regression tests for the pre-launch paths and launch-mode propagation.
+
+
+### Preserve original wording through task-planner authorization
+- Commit: `547bb4ec2de7607cf83ff8abe486b8c4e73f28ca`.
+- Changed: `vice/supplied_ui/vice_backend.py`.
+- Follow-up root cause: the task planner caller supplied `authorization_request` only when the request had already been rewritten to resolve a pending clarification/reference. For ordinary new multi-step requests it passed an empty string, so the newly added launch-mode forwarding still received `default`.
+- Change: task-plan preparation now receives the original user request text consistently. Launch-mode extraction can therefore preserve explicit "new window" intent in both direct and planned flows.
+- Validation: source committed; CI pending.
+- Completed: identified and corrected the upstream loss of the original request before task-plan preparation.
+- Pending: add or confirm regression coverage for planned launch mode; inspect current CI and correct any failures.
+- Stop point: `547bb4ec2de7607cf83ff8abe486b8c4e73f28ca`.
+- Next: validate the complete branch head, including alias and window-inspection regression tests.
