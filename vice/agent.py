@@ -116,7 +116,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         # process/window. This is based on executable/AUMID identity, never a
         # loose shared title token such as "Control Panel".
         try:
-            existing = [] if launch_mode == "new_window" else [
+            existing = [] if os.name != "nt" or launch_mode == "new_window" else [
                 item for item in list_visible_windows()
                 if _application_executable_match(
                     item,
