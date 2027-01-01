@@ -975,3 +975,17 @@ Current branch HEAD at this update: 7249a5a51b670db810cb972bf7a9ccab1c1811a9.
 - Pending: physical acceptance on the target Windows PC (actual application discovery, launch, close, minimize, restore, settings routing and truthful success reporting); PR #35 remains open and unmerged.
 - Stop point: validation run #2307, trigger commit `1e2553b5ac98a086073f7d77c87baca83551aeaa`.
 - Next: retain the repair branch pending target-PC acceptance; do not merge PR #35 without explicit user approval.
+
+
+## Follow-up root-cause repair — Visual Studio Code canonical aliases (2027-01-01)
+
+- Commit: `61283b10188875c0e9823f63ea889b19aa9c558d`.
+- Changed: `vice/app_catalog.py`.
+- Root cause: the two built-in canonical entries `visual studio code` and `microsoft vs code` competed for the same reserved aliases. The first owner won, but resolver matching only accepted names beginning with the first canonical label; a discovered record named `Microsoft VS Code` therefore could not resolve `vs code`, `vscode`, or `code`.
+- Change: consolidated both display labels under one canonical Visual Studio Code alias owner.
+- Regression test commit: `d82f211f5d52ee25241ad276752cbb9043bd0549`, adding coverage for all four aliases against a discovered `Microsoft VS Code` record.
+- Validation: targeted regression test added; execution and CI validation pending.
+- Completed: confirmed alias-owner collision corrected in source and regression coverage added.
+- Pending: propagate explicit new-window launch mode through task-plan proposals; stop treating window enumeration failures as proof that no app window exists; run focused and comprehensive validation; physical Windows acceptance remains pending.
+- Stop point: `d82f211f5d52ee25241ad276752cbb9043bd0549`.
+- Next: correct launch-mode propagation and fail-closed window enumeration, then validate.
