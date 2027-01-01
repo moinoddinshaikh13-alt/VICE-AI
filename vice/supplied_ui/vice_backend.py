@@ -1158,8 +1158,11 @@ class WindowsActionBroker:
                             expected_application_name=matched_name,
                         )
                     ]
-                except Exception:
-                    existing_wins = []
+                except Exception as exc:
+                    raise RuntimeError(
+                        f"VICE could not inspect existing windows for {matched_name}; "
+                        "the launch was stopped rather than risking a duplicate."
+                    ) from exc
                 if existing_wins:
                     if len(existing_wins) == 1:
                         w = existing_wins[0]
