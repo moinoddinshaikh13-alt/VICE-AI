@@ -1025,3 +1025,15 @@ Current branch HEAD at this update: 7249a5a51b670db810cb972bf7a9ccab1c1811a9.
 - Pending: correct post-launch verification's exception handling and add targeted tests.
 - Stop point: `98d2a2ffc83c4069a8a9910a5ff4ce47eaef6737`.
 - Next: make post-launch window inspection errors distinguishable from a genuine no-window result.
+
+
+### Fail-closed post-launch window verification
+- Commit: `dd6d8b6b6e91b152e79400c03cc949322f16a469`.
+- Changed: `vice/system_controls.py`.
+- Root cause: `wait_for_new_application_window` returned `None` when `list_visible_windows()` raised. The caller could not distinguish a failed Windows inspection from a successful scan that found no matching window, potentially misreporting or retrying a launch.
+- Change: window enumeration errors now raise an explicit `RuntimeError`; a genuine completed scan with no match still returns `None`.
+- Validation: source committed; regression tests and CI pending.
+- Completed: all three launch-related window-inspection paths now stop on inspection errors rather than interpreting them as no open window.
+- Pending: add focused tests for the three error paths, validate alias and task-plan changes, then inspect CI.
+- Stop point: `dd6d8b6b6e91b152e79400c03cc949322f16a469`.
+- Next: add deterministic regression coverage for enumeration failure and launch-mode propagation.
