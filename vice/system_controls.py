@@ -392,8 +392,11 @@ def wait_for_new_application_window(
     while True:
         try:
             current = list_visible_windows()
-        except Exception:
-            return None
+        except Exception as exc:
+            raise RuntimeError(
+                f"VICE could not inspect visible windows while verifying the launch of {app_name}; "
+                "the result is unknown, not a confirmed absence of a window."
+            ) from exc
         new_matches, existing_matches = [], []
         for item in current:
             identity = (int(item["hwnd"]), int(item["pid"]), str(item["title"]))
