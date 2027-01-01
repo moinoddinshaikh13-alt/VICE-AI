@@ -228,9 +228,11 @@ class ApplicationLaunchPostconditionTests(unittest.TestCase):
             "process_path": r"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
             "app_user_model_id": "",
         }
-        with patch("vice.system_controls.list_visible_windows", return_value=[existing]), patch(
-            "vice.system_controls._application_executable_match", return_value=True
-        ), patch("vice.system_controls.window_action", return_value="Window action 'activate' verified") as activate, patch(
+        with patch("vice.agent.os.name", "nt"), patch(
+            "vice.system_controls.list_visible_windows", return_value=[existing]
+        ), patch("vice.system_controls._application_executable_match", return_value=True), patch(
+            "vice.agent.execute_window_action", return_value="Window action 'activate' verified"
+        ) as activate, patch(
             "vice.agent.launch_application"
         ) as launch, patch("vice.database.log_event") as log_event:
             result = execute_approved(proposal)
@@ -250,9 +252,11 @@ class ApplicationLaunchPostconditionTests(unittest.TestCase):
             {"title": "Chrome - Profile 1", "pid": 1234, "hwnd": 5678},
             {"title": "Chrome - Profile 2", "pid": 1235, "hwnd": 5679},
         ]
-        with patch("vice.system_controls.list_visible_windows", return_value=windows), patch(
-            "vice.system_controls._application_executable_match", return_value=True
-        ), patch("vice.agent.launch_application") as launch, patch(
+        with patch("vice.agent.os.name", "nt"), patch(
+            "vice.system_controls.list_visible_windows", return_value=windows
+        ), patch("vice.system_controls._application_executable_match", return_value=True), patch(
+            "vice.agent.launch_application"
+        ) as launch, patch(
             "vice.database.log_event"
         ) as log_event:
             result = execute_approved(proposal)
