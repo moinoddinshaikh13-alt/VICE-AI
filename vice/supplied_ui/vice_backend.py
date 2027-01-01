@@ -1282,9 +1282,13 @@ class WindowsActionBroker:
                     proposal = (
                         manager.propose_launch_record(
                             resolution.application, app_name, command_override=launch_command,
+                            launch_mode=application_launch_mode(authorization_request),
                         )
                         if manager is not None
-                        else self._policy.propose_open(app_name, launch_command)
+                        else self._policy.propose_open(
+                            app_name, launch_command,
+                            launch_mode=application_launch_mode(authorization_request),
+                        )
                     )
                     preview = (
                         f"Launch installed application: {app_name} and open the approved search URL"
