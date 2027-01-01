@@ -1138,7 +1138,7 @@ class WindowsActionBroker:
             # Before launching any app in default/same_window mode, check if it is
             # already open. If so, ask the user before switching instead of
             # spawning a duplicate or failing verification on single-instance apps.
-            if launch_mode in {"default", "same_window"} and not approved:
+            if launch_mode in {"default", "same_window"} and not approved and __import__("os").name == "nt":
                 try:
                     from vice.system_controls import _application_executable_match, list_visible_windows
                     first_cmd = str(command[0]) if command else ""
