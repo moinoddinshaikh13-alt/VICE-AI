@@ -57,6 +57,7 @@ BUILTIN_ALIASES = {
     # Both Windows display labels identify the same product. Keep one canonical
     # owner so discovered "Microsoft VS Code" records resolve the shared aliases.
     "visual studio code": ("microsoft vs code", "vs code", "vscode", "code"),
+    "microsoft vs code": ("vs code", "vscode", "code", "visual studio code"),
     "ea sports fc 26": ("fc", "fc26", "fc 26", "ea fc"),
     "valorant": ("valo",),
     "google chrome": ("chrome",),
@@ -2084,6 +2085,7 @@ def resolve_application(query: str, records: list[dict] | None = None) -> Catalo
             if (
                 normalize_name(item.get("name")) == canonical_target
                 or normalize_name(item.get("name")).startswith(canonical_target + " ")
+                or reserved.get(normalize_name(item.get("name"))) == canonical_target
             )
         ]
         unique_canonical = {str(item.get("id")): item for item in canonical_matches}
