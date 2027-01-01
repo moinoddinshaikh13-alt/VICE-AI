@@ -1072,3 +1072,21 @@ Current branch HEAD at this update: 7249a5a51b670db810cb972bf7a9ccab1c1811a9.
 - Pending: add or confirm regression coverage for planned launch mode; inspect current CI and correct any failures.
 - Stop point: `547bb4ec2de7607cf83ff8abe486b8c4e73f28ca`.
 - Next: validate the complete branch head, including alias and window-inspection regression tests.
+
+
+## CI failure investigation and corrective follow-up (2027-01-01)
+
+- Validation run: [Run #2011](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/53120225876) failed. The Sherpa real-model wake-word smoke passed. The complete Python suite ran 2,401 tests and reported 2 failures, 10 errors, 19 skipped.
+- Confirmed root cause for the majority of errors: the newly added fail-closed existing-window check called the Windows-only `list_visible_windows()` on Linux. The function correctly raises on non-Windows platforms, but the new handler treated platform unavailability as an inspection failure. This broke Linux unit tests and broker tests, not Windows runtime operation.
+- Fix commits:
+  - `1b2dfce2054f742136d51f546901d50846596012`: only perform existing-window pre-check in the Windows runtime; non-Windows test/runtime paths skip Windows-specific enumeration.
+  - `3cfc52601fa62ef6a401d55153e489b08fee1e69`: apply the same platform guard to the UI broker pre-check.
+- Task-plan provenance correction:
+  - `4c34b93cbbc25e6f4daeb9df06ebba5bb6d7b97d`: add a separate `launch_mode_request` input instead of overloading authorization provenance.
+  - `322072c80fa6f5631f71c07d794024c4b52a22cd` and `98d45c24a53190f01c13ea30cb561d35c1f956c7`: derive task-plan launch mode from the separate original-request input in both manager and fallback proposal paths.
+  - `3b815443d7fc7d5a6bad6bba7a0610016f9329c7`: preserve the existing resolved authorization request for policy provenance while passing the original request separately for launch-mode extraction.
+- This also addresses a regression found in Run #2011: a clarified window action expected the resolved target text to remain the authorization request. The previous change incorrectly replaced that provenance with the raw phrase "close it".
+- Still pending: add regression tests for platform guard and separated launch-mode input; inspect remaining test failures (including the broker fuzzy-resolution test and the two assertion failures); rerun the full suite and CI.
+- Completed: root cause of the Linux-only enumeration failures established and corrected; authorization provenance and launch intent are separated.
+- Current stop point: `3b815443d7fc7d5a6bad6bba7a0610016f9329c7`.
+- Next: inspect the remaining failure diagnostics and add targeted regression coverage before rerunning CI.
