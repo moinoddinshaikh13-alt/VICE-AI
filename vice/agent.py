@@ -63,6 +63,13 @@ def _safe_browser_display_url(value):
     return urlunsplit((parts.scheme, parts.netloc, parts.path, query, ""))
 
 
+def _window_action_result(value):
+    """Normalize legacy string and native (verified, detail) window-action results."""
+    if isinstance(value, tuple) and len(value) == 2:
+        return bool(value[0]), str(value[1] or "")
+    return True, str(value or "")
+
+
 def _check_cancelled(cancel_event, *, may_have_side_effect=False):
     if cancel_event is not None and cancel_event.is_set():
         error = InterruptedError("Action cancelled by VICE Emergency Stop.")
@@ -134,13 +141,13 @@ def execute_approved(proposal, browser=None, cancel_event=None):
             item = existing[0]
             _mark_side_effect_started(cancel_event)
             post_action = "fullscreen" if launch_mode == "fullscreen" else "activate"
-            action_msg = execute_window_action(
+            action_result = execute_window_action(
                 post_action, str(item.get("title") or ""),
                 expected_hwnd=int(item["hwnd"]), expected_pid=int(item["pid"]),
                 expected_process_path=str(item.get("process_path") or "") or None,
                 expected_app_user_model_id=str(item.get("app_user_model_id") or "") or None,
             )
-            ok_action = True
+            ok_action, action_msg = _window_action_result(action_result)
             if launch_mode == "fullscreen":
                 message = (
                     f"Application is already open. {action_msg}"
@@ -256,18 +263,22 @@ def execute_approved(proposal, browser=None, cancel_event=None):
             # action itself completes.
             _mark_side_effect_started(cancel_event)
             post_action = "fullscreen" if launch_mode == "fullscreen" else "activate"
-            action_msg = execute_window_action(
+            action_result = execute_window_action(
                 post_action, str(window.get("title") or ""),
                 expected_hwnd=int(window["hwnd"]), expected_pid=int(window["pid"]),
                 expected_process_path=str(window.get("process_path") or "") or None,
                 expected_app_user_model_id=str(window.get("app_user_model_id") or "") or None,
             )
+            action_ok, action_msg = _window_action_result(action_result)
             message = (
                 f"Application is already open and its existing window was activated: "
                 f"{window['title']} (PID {window['pid']}, HWND {window['hwnd']}). "
                 f"{action_msg} No duplicate application window was launched."
+                if action_ok else
+                f"Application is already open, but VICE could not verify the requested window action: "
+                f"{action_msg} No duplicate application window was launched."
             )
-            event = "executed"
+            event = "executed" if action_ok else "unverified"
         elif window:
             if launch_mode == "fullscreen":
                 fs_ok, fs_msg = execute_window_action(

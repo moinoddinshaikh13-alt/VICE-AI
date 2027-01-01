@@ -246,6 +246,28 @@ class ApplicationLaunchPostconditionTests(unittest.TestCase):
         )
         log_event.assert_called_once_with("launch-test", "executed", result)
 
+    def test_existing_window_fullscreen_failure_is_not_reported_as_verified(self):
+        proposal = self.proposal("Google Chrome")
+        proposal.launch_mode = "fullscreen"
+        existing = {
+            "title": "Google Chrome", "pid": 1234, "hwnd": 5678,
+            "process_path": r"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+            "app_user_model_id": "",
+        }
+        with patch("vice.agent.os.name", "nt"), patch(
+            "vice.system_controls.list_visible_windows", return_value=[existing]
+        ), patch("vice.system_controls._application_executable_match", return_value=True), patch(
+            "vice.agent.execute_window_action", return_value=(False, "Fullscreen state was not observed.")
+        ), patch("vice.agent.launch_application") as launch, patch(
+            "vice.database.log_event"
+        ) as log_event:
+            result = execute_approved(proposal)
+        self.assertFalse(result.verified)
+        self.assertEqual(result.outcome_status, ActionOutcomeStatus.UNVERIFIED)
+        self.assertIn("could not be verified", str(result).lower())
+        launch.assert_not_called()
+        log_event.assert_called_once_with("launch-test", "unverified", result)
+
     def test_multiple_existing_windows_are_not_followed_by_another_launch(self):
         proposal = self.proposal("Google Chrome")
         windows = [
