@@ -1048,3 +1048,15 @@ Current branch HEAD at this update: 7249a5a51b670db810cb972bf7a9ccab1c1811a9.
 - Pending: run the focused alias test; add window-enumeration failure tests; verify task-plan launch-mode propagation.
 - Stop point: `4487b5d904fd0a05cf2a19623c2f63d83e9a088b`.
 - Next: add tests for post-launch inspection failure and verify all changes in CI.
+
+
+### Regression test for unknown window-verification state
+- Commit: `18e903f1af823ae45da4152d970a8a822f166359`.
+- Changed: `tests/test_system_controls.py`.
+- Test: when native visible-window enumeration raises, `wait_for_new_application_window` must raise a clear inspection error rather than return `None`.
+- Reason: `None` is reserved for a completed scan that found no matching window; an inspection failure must remain distinguishable.
+- Validation: test committed; focused execution and CI pending.
+- Completed: post-launch inspection error has direct regression coverage.
+- Pending: add coverage for UI/agent pre-checks and task-plan launch mode; run focused and full suites.
+- Stop point: `18e903f1af823ae45da4152d970a8a822f166359`.
+- Next: add regression tests for the pre-launch paths and launch-mode propagation.
