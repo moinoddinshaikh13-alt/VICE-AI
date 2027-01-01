@@ -3173,9 +3173,8 @@ class WindowsActionBroker:
                     prepared = self.prepare_task_plan(
                         interpreted.steps,
                         cancel_event=cancel_event,
-                        # Preserve the original wording for explicit launch modes
-                        # even when no clarification/reference rewrite occurred.
-                        authorization_request=original_request,
+                        authorization_request=resolved_request if request_was_resolved else "",
+                        launch_mode_request=original_request,
                         conversation_id=conversation_id,
                     )
                     if cancel_event is not None and cancel_event.is_set():
