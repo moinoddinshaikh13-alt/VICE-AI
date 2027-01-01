@@ -16,10 +16,11 @@ class ActionExecutionResult(str):
 
     COMPLETED_VERIFIED = "completed_verified"
     ACCEPTED_UNVERIFIED = "accepted_unverified"
+    AMBIGUOUS = "ambiguous"
 
     def __new__(cls, status, message):
         normalized = str(status or "").strip().casefold()
-        if normalized not in {cls.COMPLETED_VERIFIED, cls.ACCEPTED_UNVERIFIED}:
+        if normalized not in {cls.COMPLETED_VERIFIED, cls.ACCEPTED_UNVERIFIED, cls.AMBIGUOUS}:
             raise ValueError("Unsupported action execution status.")
         instance = super().__new__(cls, str(message or ""))
         instance.status = normalized
@@ -33,6 +34,8 @@ class ActionExecutionResult(str):
     def outcome_status(self):
         """Canonical Phase 4 status; execution acceptance is not proof of success."""
         from vice.action_outcome import ActionOutcomeStatus
+        if self.status == self.AMBIGUOUS:
+            return ActionOutcomeStatus.AMBIGUOUS
         return (
             ActionOutcomeStatus.VERIFIED_SUCCESS
             if self.verified else ActionOutcomeStatus.UNVERIFIED
@@ -58,6 +61,13 @@ def _safe_browser_display_url(value):
                     "duckduckgo.com", "www.duckduckgo.com"}
     query = "" if host in search_hosts else parts.query
     return urlunsplit((parts.scheme, parts.netloc, parts.path, query, ""))
+
+
+def _window_action_result(value):
+    """Normalize legacy string and native (verified, detail) window-action results."""
+    if isinstance(value, tuple) and len(value) == 2:
+        return bool(value[0]), str(value[1] or "")
+    return True, str(value or "")
 
 
 def _check_cancelled(cancel_event, *, may_have_side_effect=False):
@@ -113,7 +123,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         # process/window. This is based on executable/AUMID identity, never a
         # loose shared title token such as "Control Panel".
         try:
-            existing = [] if launch_mode == "new_window" else [
+            existing = [] if os.name != "nt" or launch_mode == "new_window" else [
                 item for item in list_visible_windows()
                 if _application_executable_match(
                     item,
@@ -122,18 +132,22 @@ def execute_approved(proposal, browser=None, cancel_event=None):
                     expected_application_name=proposal.target,
                 )
             ]
-        except Exception:
-            existing = []
+        except Exception as exc:
+            raise RuntimeError(
+                f"VICE could not inspect existing application windows before launching {proposal.target}; "
+                "the launch was stopped to avoid opening a duplicate."
+            ) from exc
         if len(existing) == 1:
             item = existing[0]
             _mark_side_effect_started(cancel_event)
             post_action = "fullscreen" if launch_mode == "fullscreen" else "activate"
-            ok_action, action_msg = execute_window_action(
+            action_result = execute_window_action(
                 post_action, str(item.get("title") or ""),
                 expected_hwnd=int(item["hwnd"]), expected_pid=int(item["pid"]),
                 expected_process_path=str(item.get("process_path") or "") or None,
                 expected_app_user_model_id=str(item.get("app_user_model_id") or "") or None,
             )
+            ok_action, action_msg = _window_action_result(action_result)
             if launch_mode == "fullscreen":
                 message = (
                     f"Application is already open. {action_msg}"
@@ -153,7 +167,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         if len(existing) > 1:
             labels = "; ".join(str(item.get("title") or "Untitled window") for item in existing[:5])
             message = (
-                f"{proposal.target} is already open with {len(existing)} windows ({labels}). "
+                f"{proposal.target} is already open with more than one existing window ({len(existing)} windows: {labels}). "
                 "May I switch to one of them? Reply with which window to focus, or ask to open a new window."
             )
             database.log_event(proposal.action_id, "unverified", message)
@@ -231,8 +245,9 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         if isinstance(window, dict) and window.get("ambiguous"):
             labels = "; ".join(str(item.get("title", "")) for item in window.get("matches", []))
             message = (
-                f"Launch request for {proposal.target} produced multiple possible windows ({labels}). "
-                "VICE cannot safely identify which one belongs to this request."
+                f"{proposal.target} is already open with more than one existing window "
+                f"({labels}). VICE cannot safely identify which one belongs to this request. "
+                "Tell VICE which window to focus, or ask to open a new window."
             )
             event = "unverified"
         elif window and window.get("already_open") and launch_mode == "new_window":
@@ -242,12 +257,28 @@ def execute_approved(proposal, browser=None, cancel_event=None):
             )
             event = "unverified"
         elif window and window.get("already_open"):
-            message = (
-                f"Application is already open: {window['title']} "
-                f"(PID {window['pid']}, HWND {window['hwnd']}). "
-                "VICE matched the existing window to the requested executable."
+            # A shell handoff can reveal an already-running window only after
+            # launch. Treat it like the pre-launch reuse path: activate the
+            # exact verified window and report success only after the window
+            # action itself completes.
+            _mark_side_effect_started(cancel_event)
+            post_action = "fullscreen" if launch_mode == "fullscreen" else "activate"
+            action_result = execute_window_action(
+                post_action, str(window.get("title") or ""),
+                expected_hwnd=int(window["hwnd"]), expected_pid=int(window["pid"]),
+                expected_process_path=str(window.get("process_path") or "") or None,
+                expected_app_user_model_id=str(window.get("app_user_model_id") or "") or None,
             )
-            event = "executed"
+            action_ok, action_msg = _window_action_result(action_result)
+            message = (
+                f"Application is already open and its existing window was activated: "
+                f"{window['title']} (PID {window['pid']}, HWND {window['hwnd']}). "
+                f"{action_msg} No duplicate application window was launched."
+                if action_ok else
+                f"Application is already open, but VICE could not verify the requested window action: "
+                f"{action_msg} No duplicate application window was launched."
+            )
+            event = "executed" if action_ok else "unverified"
         elif window:
             if launch_mode == "fullscreen":
                 fs_ok, fs_msg = execute_window_action(

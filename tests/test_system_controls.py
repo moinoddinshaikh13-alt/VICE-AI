@@ -4,6 +4,17 @@ from vice.system_controls import parse_system_control_command
 
 
 class NativeWindowPermissionBoundaryTests(unittest.TestCase):
+    def test_launch_window_verification_surfaces_enumeration_failure(self):
+        from unittest.mock import patch
+        from vice.system_controls import wait_for_new_application_window
+
+        with patch(
+            "vice.system_controls.list_visible_windows",
+            side_effect=OSError("Windows window enumeration unavailable"),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "could not inspect visible windows"):
+                wait_for_new_application_window(set(), "Google Chrome", timeout_seconds=0)
+
     def test_close_surfaces_win32_access_denied_without_bypassing_uipi(self):
         import ctypes
         from types import SimpleNamespace

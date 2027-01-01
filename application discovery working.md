@@ -825,3 +825,326 @@ Current branch HEAD at this update: 7249a5a51b670db810cb972bf7a9ccab1c1811a9.
 - Pending: validate resolver correction, inspect all test results, then trigger the comprehensive milestone workflow.
 - Stop point: resolver correction commit `418d3dcf79ea8765dbfd9e041928cd3f155e7233`.
 - Next: validate the full suite; correct any remaining compatibility issue before comprehensive cross-platform/package validation.
+
+
+## Verified regression repair — canonical application identity (2027-01-01)
+
+- Commit: `3c9a65dae225d4d1465d9e419da4d9c63ad9dcf2`.
+- Changed: `vice/app_catalog.py`.
+- Fixes:
+  - Shared built-in aliases now retain their first canonical owner, preventing the Visual Studio Code aliases `vscode` and `code` from being redirected to the alternate Microsoft VS Code label.
+  - Desktop records with the same normalized product and publisher now share a product identity across different installation paths.
+  - The same-name reconciliation pass no longer merges records with conflicting known publishers or distinct packaged AUMIDs.
+- Reason: the failed regression run showed incorrect cross-publisher/AUMID merges, failure to combine same-product installations, and broken VS Code alias resolution.
+- Validation: code change committed; focused and full CI validation are pending. No test pass is claimed.
+- Completed: first targeted catalogue repair.
+- Pending: validate catalogue changes; repair action ambiguity status, VICE settings workspace routing, pending-clarification handling, and the sidebar contract test without removing the Applications destination.
+- Stop point: branch `fix/verified-regression-095deb5`, commit `3c9a65dae225d4d1465d9e419da4d9c63ad9dcf2`.
+- Next: apply the remaining narrowly scoped fixes and run fast validation.
+
+
+## Verified regression repair — ambiguous action outcome (2027-01-01)
+
+- Commit: `069027640cb009e2f8a9670afcb96258dca88281`.
+- Changed: `vice/agent.py`.
+- Fix: `ActionExecutionResult` now accepts the existing `ambiguous` lifecycle state and maps it to `ActionOutcomeStatus.AMBIGUOUS`, rather than raising an AttributeError while reporting multiple existing application windows.
+- Reason: the regression log showed that VICE correctly detected multiple windows but crashed because its execution-result wrapper did not support the ambiguity state already defined by the shared outcome contract.
+- Validation: pending focused and full CI.
+- Completed: explicit ambiguity status is now supported by the execution-result wrapper.
+- Pending: validate this fix and repair settings routing, clarification supersession, and the Applications sidebar test contract.
+- Stop point: branch `fix/verified-regression-095deb5`, commit `069027640cb009e2f8a9670afcb96258dca88281`.
+- Next: add the missing VICE Settings workspace alias.
+
+
+## Verified regression repair — VICE Settings routing (2027-01-01)
+
+- Commit: `5128212a8195ccce57225ebcb12bd106a38a5424`.
+- Changed: `vice/self_interface.py`.
+- Fix: added the missing `settings` workspace alias to the existing self-interface parser. This restores `open your settings` and explicit VICE Settings navigation while leaving generic `open settings` outside this VICE-workspace parser.
+- Reason: the parser already strips the word `your` before resolving workspace aliases, but the canonical `settings` target was absent from its alias map.
+- Validation: pending focused and full CI.
+- Completed: VICE Settings workspace alias restored.
+- Pending: validate routing; make `open settings` supersede stale clarification without routing it to VICE Settings; correct the Applications sidebar contract test.
+- Stop point: branch `fix/verified-regression-095deb5`, commit `5128212a8195ccce57225ebcb12bd106a38a5424`.
+- Next: repair pending-clarification supersession for Windows Settings.
+
+
+## Verified regression repair — Windows Settings clarification routing (2027-01-01)
+
+- Commit: `29376096dcbfb917ed0eae271dcbd01d282c2885`.
+- Changed: `vice/supplied_ui/vice_backend.py`.
+- Fix: generic `open settings` is now recognized as a new desktop action when a clarification is pending. It is deliberately not mapped to VICE's own Settings workspace; `open your settings` remains the VICE UI command.
+- Reason: a pending clarification previously consumed `open settings` as an answer because this generic Windows Settings request did not match the self-interface parser or the other deterministic action parsers.
+- Validation: pending focused and full CI.
+- Completed: Windows Settings command no longer remains trapped behind stale clarification state.
+- Pending: validate; align the sidebar navigation test with the intentionally retained Applications destination; run full fast validation.
+- Stop point: branch `fix/verified-regression-095deb5`, commit `29376096dcbfb917ed0eae271dcbd01d282c2885`.
+- Next: correct the sidebar contract test without changing the UI.
+
+
+## Verified regression repair — Applications sidebar contract (2027-01-01)
+
+- Commit: `b51d2cd0f1eaef3efadfd8c9ab10143566afb5c0`.
+- Changed: `tests/test_supplied_ui_navigation_contract.py` only.
+- Fix: updated the expected sidebar navigation destinations to include `applications`, matching the intentionally retained Applications button and the actual navigation registry.
+- Reason: the previous test expectation incorrectly omitted the Applications destination even though the user explicitly wants it preserved.
+- Validation: pending fast CI.
+- Completed: corrected the test contract without changing or removing the UI destination.
+- Pending: run fast validation; inspect every remaining failure and repair only confirmed defects; update this log with verified results.
+- Stop point: branch `fix/verified-regression-095deb5`, commit `b51d2cd0f1eaef3efadfd8c9ab10143566afb5c0`.
+- Next: inspect the latest workflow run and its exact test results.
+
+
+## Regression repair follow-up — window and catalogue identity contracts (2027-01-01)
+
+- Commits:
+  - `d9e279e942c87ad3747049a5684c5077808371ed`: removed product-name-only identity keys, which incorrectly collapsed distinct browser channels and other apps sharing PE product metadata.
+  - `cdd1c1099ac1b34c3f5661ab88b9d60d6b85b2a2`: aligned the approved agent executor with the real `execute_window_action` return contract (a verified result string, with failures raised), and made the multiple-window response explicitly describe the ambiguity.
+  - `f75edb1cf218cc55b0cc1e89c25cbc9d3e733870`: allowed exact app-title matching for Explorer-hosted packaged-app shell handoffs when Windows exposes no AUMID on the window.
+- Reason: run #1985 exposed a window-action unpacking error, a packaged-app existing-window detection gap, ambiguous-window response wording mismatch, and catalogue over-merging caused by product metadata.
+- Validation: these source fixes have not yet passed CI. In particular, legacy AUMID command identity and duplicate-name legacy candidate reconciliation remain under review until the new run confirms them.
+- Completed: removed the unsafe product-only merge key; fixed the window-action return handling; made the multiple-window message explicit; restored a bounded Explorer-hosted packaged-window title fallback.
+- Pending: run the full fast validation; correct any remaining exact failures; complete final CI checks. Physical Windows acceptance remains separate and is not claimed.
+- Stop point: branch `fix/verified-regression-095deb5`, latest source commit `f75edb1cf218cc55b0cc1e89c25cbc9d3e733870`.
+- Next: inspect the new PR workflow results and continue until the suite is clean.
+
+
+### Packaged launch-target identity follow-up
+- Commit: `a8936132e4ff0a86a54544b2e40afc7c08ad3164`.
+- Change: the same-name reconciliation pass now derives AUMID identity from an Explorer `shell:AppsFolder\\...` launch target when a legacy record does not separately populate its `aumid` or `package_id` fields.
+- Reason: legacy records can carry the packaged identity only in the command itself; treating those records as identity-less risks merging different packaged apps that share a display name.
+- Validation: pending the current fast-validation run and the follow-up run triggered by this change.
+- Completed: packaged identity is now considered whether supplied as metadata or embedded in the approved shell command.
+- Pending: verify all catalogue and window/action regression tests in CI; complete final checks; physical Windows acceptance remains pending.
+- Stop point: branch `fix/verified-regression-095deb5`, commit `a8936132e4ff0a86a54544b2e40afc7c08ad3164`.
+- Next: inspect the newest CI run and fix any remaining exact failures.
+
+
+### Packaged existing-window classification correction
+- Commit: `08aebd4035554df64244d11c0ecf2e0244b79d1e`.
+- Change: an Explorer-hosted packaged-app window with an exact app-title match is now classified as an existing-window handoff even when the pre-launch snapshot is empty or unavailable.
+- Reason: the packaged-app regression fixture (and the corresponding shell-handoff case) has no usable AUMID/process identity in the window record. Requiring the HWND to appear in the pre-launch snapshot incorrectly classified the already-running app as a newly launched window.
+- Validation: pending the next uninterrupted fast-validation run. Earlier runs #1986 and #1989 were cancelled by subsequent branch updates and are not evidence of a pass.
+- Completed: exact-title shell-host fallback now produces the intended existing-window result.
+- Pending: verify all previously failing tests and full suite; complete final checks; physical Windows acceptance remains pending.
+- Stop point: branch `fix/verified-regression-095deb5`, latest source commit `08aebd4035554df64244d11c0ecf2e0244b79d1e`.
+- Next: allow the latest PR workflow to complete, inspect every job and test result, and make no further changes unless the run identifies a concrete failure.
+
+
+### Final catalogue identity refinement after run #1989
+- Commit: `01657e6686097916968fa7609ecf71a3b5e041d9`.
+- Change 1: product/publisher reconciliation is restored only when a record's display name is the normalized product name or an explicit built-in alias of that product. This merges Chrome installations at different paths while keeping Chrome Beta distinct.
+- Change 2: after same-basename reconciliation, the anchor now retains the merged record's known publisher and AUMID. This prevents a later same-name record from a different publisher from being merged merely because its executable basename matches.
+- Reason: run #1989 isolated exactly two remaining regressions: same-product cross-path records no longer merged, and same-name/different-publisher records were merged because the reconciliation anchor failed to retain identity metadata.
+- Validation: pending the next fast-validation run. The previous run #1989 had 2,399 tests, 2 failures, 19 skipped; all other tests passed.
+- Completed: both remaining identity defects have targeted corrections.
+- Pending: full fast Python suite and Sherpa job; final CI checks; physical Windows acceptance remains pending.
+- Stop point: branch `fix/verified-regression-095deb5`, source commit `01657e6686097916968fa7609ecf71a3b5e041d9`.
+- Next: inspect the fresh workflow and continue only if a concrete test fails.
+
+
+## Comprehensive validation trigger enabled (2027-01-01)
+
+- Commit: `1e2553b5ac98a086073f7d77c87baca83551aeaa`.
+- Changed: `.github/workflows/validation.yml` only.
+- Change: enabled the comprehensive validation workflow on `fix/verified-regression-095deb5` when the workflow definition itself changes, while preserving the existing milestone-path trigger on the established branches.
+- Concurrency: push runs are keyed by commit SHA, so the mandatory follow-up work-log commit will not cancel this comprehensive run. Pull-request runs retain their existing supersession behavior; manual runs remain isolated by run ID.
+- Reason: the GitHub integration available here does not expose the workflow-dispatch POST action. This narrowly scoped trigger change starts the same comprehensive workflow through a normal branch push without modifying application source or requiring a user-side action.
+- Validation scope: Linux Python 3.11–3.14 regression/compile/browser checks; Windows Python 3.11–3.14 regression and security acceptance; Windows Python 3.14 desktop compatibility; Linux and Windows dependency audit/SBOM; Android companion build/unit tests; and Windows clean-install/package smoke.
+- Result: workflow trigger commit created. The comprehensive run is expected to start from this push; its result must be checked before claiming comprehensive CI passed.
+- Completed: automated comprehensive validation has been triggered through the workflow's push event.
+- Pending: inspect the run and every job, repair only confirmed failures, and complete physical Windows acceptance on the target PC. This CI cannot replace testing on the user's actual Windows installation.
+- Stop point: `1e2553b5ac98a086073f7d77c87baca83551aeaa`.
+- Next: confirm the comprehensive `push` run for this commit, then inspect all jobs and artifacts.
+
+
+## Comprehensive validation result — run #2307 (2027-01-01)
+
+- Run: [VICE validation #2307](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/53046214254).
+- Trigger commit: `1e2553b5ac98a086073f7d77c87baca83551aeaa`.
+- Result: **completed successfully**; all 14 workflow jobs completed with success.
+- Passed coverage:
+  - Linux Python 3.11, 3.12, 3.13 and 3.14 full regression suites, compilation and browser-extension validation.
+  - Windows Python 3.11, 3.12, 3.13 and 3.14 full regression suites, native Tkinter/Tcl checks, and disposable SQLCipher/DPAPI/ACL/migration/rotation/recovery acceptance.
+  - Windows Python 3.14 PySide6 desktop runtime and Windows API smoke tests.
+  - Linux and Windows dependency lock checks, vulnerability audits and SBOM generation.
+  - Android companion debug build, unit tests, APK verification and artifact upload.
+  - Windows clean-install/package smoke test and Phase 1 package artifact.
+- Skipped step: the workflow's automatic `uv.lock` commit step was correctly skipped because this run was on the repair branch, not `vice-reset`.
+- Completed: comprehensive automated CI validation passed.
+- Pending: physical acceptance on the target Windows PC (actual application discovery, launch, close, minimize, restore, settings routing and truthful success reporting); PR #35 remains open and unmerged.
+- Stop point: validation run #2307, trigger commit `1e2553b5ac98a086073f7d77c87baca83551aeaa`.
+- Next: retain the repair branch pending target-PC acceptance; do not merge PR #35 without explicit user approval.
+
+
+## Follow-up root-cause repair — Visual Studio Code canonical aliases (2027-01-01)
+
+- Commit: `61283b10188875c0e9823f63ea889b19aa9c558d`.
+- Changed: `vice/app_catalog.py`.
+- Root cause: the two built-in canonical entries `visual studio code` and `microsoft vs code` competed for the same reserved aliases. The first owner won, but resolver matching only accepted names beginning with the first canonical label; a discovered record named `Microsoft VS Code` therefore could not resolve `vs code`, `vscode`, or `code`.
+- Change: consolidated both display labels under one canonical Visual Studio Code alias owner.
+- Regression test commit: `d82f211f5d52ee25241ad276752cbb9043bd0549`, adding coverage for all four aliases against a discovered `Microsoft VS Code` record.
+- Validation: targeted regression test added; execution and CI validation pending.
+- Completed: confirmed alias-owner collision corrected in source and regression coverage added.
+- Pending: propagate explicit new-window launch mode through task-plan proposals; stop treating window enumeration failures as proof that no app window exists; run focused and comprehensive validation; physical Windows acceptance remains pending.
+- Stop point: `d82f211f5d52ee25241ad276752cbb9043bd0549`.
+- Next: correct launch-mode propagation and fail-closed window enumeration, then validate.
+
+
+### Explicit launch mode preserved in planned application launches
+- Commit: `d6df3f676daf6bf45cec1308b6985e071a8a5ff6`.
+- Changed: `vice/supplied_ui/vice_backend.py`.
+- Root cause: the direct single-app route derives `new_window` from the user's request, but the compound/task-plan route created an application proposal without forwarding that mode. The approved executor therefore received the default mode and could reuse an existing window despite an explicit new-window request.
+- Change: task-plan app proposals now derive and pass launch mode from the original `authorization_request` to both ApplicationManager and the fallback policy proposal.
+- Validation: source committed; focused regression and CI pending.
+- Completed: the two proposal paths now carry explicit launch-mode intent.
+- Pending: make window-inspection errors fail closed rather than treating them as no existing window; add regression coverage; validate.
+- Stop point: `d6df3f676daf6bf45cec1308b6985e071a8a5ff6`.
+- Next: correct window-enumeration error handling across the launch pre-check and post-launch verification paths.
+
+
+### Fail-closed pre-launch window inspection
+- Commit: `e176e3d7ca31beb8e8e323c64de75d9d8ca10cf8`.
+- Changed: `vice/agent.py`.
+- Root cause: the approved launch executor caught every exception from the existing-window scan and replaced it with an empty list. A Windows API/permission/inspection failure was therefore indistinguishable from "no matching window", allowing a duplicate launch attempt.
+- Change: pre-launch window enumeration failure now aborts the launch with an explicit diagnostic instead of proceeding as though no window exists.
+- Validation: source committed; regression test and CI pending.
+- Completed: agent launch pre-check no longer silently converts inspection failure into absence.
+- Pending: apply the same fail-closed rule to the UI pre-check and post-launch window verification; add regression tests and validate.
+- Stop point: `e176e3d7ca31beb8e8e323c64de75d9d8ca10cf8`.
+- Next: update the other two window-enumeration paths.
+
+
+### Fail-closed UI launch pre-check
+- Commit: `98d2a2ffc83c4069a8a9910a5ff4ce47eaef6737`.
+- Changed: `vice/supplied_ui/vice_backend.py`.
+- Root cause: the UI's unapproved launch pre-check had the same broad exception handler as the agent executor and silently continued with an empty existing-window list.
+- Change: inspection errors now stop the launch and surface a diagnostic rather than risking a duplicate.
+- Validation: source committed; tests and CI pending.
+- Completed: both agent and UI pre-launch checks now fail closed on window enumeration errors.
+- Pending: correct post-launch verification's exception handling and add targeted tests.
+- Stop point: `98d2a2ffc83c4069a8a9910a5ff4ce47eaef6737`.
+- Next: make post-launch window inspection errors distinguishable from a genuine no-window result.
+
+
+### Fail-closed post-launch window verification
+- Commit: `dd6d8b6b6e91b152e79400c03cc949322f16a469`.
+- Changed: `vice/system_controls.py`.
+- Root cause: `wait_for_new_application_window` returned `None` when `list_visible_windows()` raised. The caller could not distinguish a failed Windows inspection from a successful scan that found no matching window, potentially misreporting or retrying a launch.
+- Change: window enumeration errors now raise an explicit `RuntimeError`; a genuine completed scan with no match still returns `None`.
+- Validation: source committed; regression tests and CI pending.
+- Completed: all three launch-related window-inspection paths now stop on inspection errors rather than interpreting them as no open window.
+- Pending: add focused tests for the three error paths, validate alias and task-plan changes, then inspect CI.
+- Stop point: `dd6d8b6b6e91b152e79400c03cc949322f16a469`.
+- Next: add deterministic regression coverage for enumeration failure and launch-mode propagation.
+
+
+### VS Code alias variant resolver completion
+- Commit: `4487b5d904fd0a05cf2a19623c2f63d83e9a088b`.
+- Changed: `vice/app_catalog.py`.
+- Correction to the preceding alias change: consolidating the alias owner alone was insufficient because the resolver only compared a discovered display name to the canonical label. The `Microsoft VS Code` display variant is now explicitly recognized through the reserved-owner map, while both legacy built-in alias definitions remain available for records discovered under either label.
+- Validation: regression test already added in `d82f211f5d52ee25241ad276752cbb9043bd0549`; execution pending.
+- Completed: canonical alias ownership and alternate display-name matching are both addressed.
+- Pending: run the focused alias test; add window-enumeration failure tests; verify task-plan launch-mode propagation.
+- Stop point: `4487b5d904fd0a05cf2a19623c2f63d83e9a088b`.
+- Next: add tests for post-launch inspection failure and verify all changes in CI.
+
+
+### Regression test for unknown window-verification state
+- Commit: `18e903f1af823ae45da4152d970a8a822f166359`.
+- Changed: `tests/test_system_controls.py`.
+- Test: when native visible-window enumeration raises, `wait_for_new_application_window` must raise a clear inspection error rather than return `None`.
+- Reason: `None` is reserved for a completed scan that found no matching window; an inspection failure must remain distinguishable.
+- Validation: test committed; focused execution and CI pending.
+- Completed: post-launch inspection error has direct regression coverage.
+- Pending: add coverage for UI/agent pre-checks and task-plan launch mode; run focused and full suites.
+- Stop point: `18e903f1af823ae45da4152d970a8a822f166359`.
+- Next: add regression tests for the pre-launch paths and launch-mode propagation.
+
+
+### Preserve original wording through task-planner authorization
+- Commit: `547bb4ec2de7607cf83ff8abe486b8c4e73f28ca`.
+- Changed: `vice/supplied_ui/vice_backend.py`.
+- Follow-up root cause: the task planner caller supplied `authorization_request` only when the request had already been rewritten to resolve a pending clarification/reference. For ordinary new multi-step requests it passed an empty string, so the newly added launch-mode forwarding still received `default`.
+- Change: task-plan preparation now receives the original user request text consistently. Launch-mode extraction can therefore preserve explicit "new window" intent in both direct and planned flows.
+- Validation: source committed; CI pending.
+- Completed: identified and corrected the upstream loss of the original request before task-plan preparation.
+- Pending: add or confirm regression coverage for planned launch mode; inspect current CI and correct any failures.
+- Stop point: `547bb4ec2de7607cf83ff8abe486b8c4e73f28ca`.
+- Next: validate the complete branch head, including alias and window-inspection regression tests.
+
+
+## CI failure investigation and corrective follow-up (2027-01-01)
+
+- Validation run: [Run #2011](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/53120225876) failed. The Sherpa real-model wake-word smoke passed. The complete Python suite ran 2,401 tests and reported 2 failures, 10 errors, 19 skipped.
+- Confirmed root cause for the majority of errors: the newly added fail-closed existing-window check called the Windows-only `list_visible_windows()` on Linux. The function correctly raises on non-Windows platforms, but the new handler treated platform unavailability as an inspection failure. This broke Linux unit tests and broker tests, not Windows runtime operation.
+- Fix commits:
+  - `1b2dfce2054f742136d51f546901d50846596012`: only perform existing-window pre-check in the Windows runtime; non-Windows test/runtime paths skip Windows-specific enumeration.
+  - `3cfc52601fa62ef6a401d55153e489b08fee1e69`: apply the same platform guard to the UI broker pre-check.
+- Task-plan provenance correction:
+  - `4c34b93cbbc25e6f4daeb9df06ebba5bb6d7b97d`: add a separate `launch_mode_request` input instead of overloading authorization provenance.
+  - `322072c80fa6f5631f71c07d794024c4b52a22cd` and `98d45c24a53190f01c13ea30cb561d35c1f956c7`: derive task-plan launch mode from the separate original-request input in both manager and fallback proposal paths.
+  - `3b815443d7fc7d5a6bad6bba7a0610016f9329c7`: preserve the existing resolved authorization request for policy provenance while passing the original request separately for launch-mode extraction.
+- This also addresses a regression found in Run #2011: a clarified window action expected the resolved target text to remain the authorization request. The previous change incorrectly replaced that provenance with the raw phrase "close it".
+- Still pending: add regression tests for platform guard and separated launch-mode input; inspect remaining test failures (including the broker fuzzy-resolution test and the two assertion failures); rerun the full suite and CI.
+- Completed: root cause of the Linux-only enumeration failures established and corrected; authorization provenance and launch intent are separated.
+- Current stop point: `3b815443d7fc7d5a6bad6bba7a0610016f9329c7`.
+- Next: inspect the remaining failure diagnostics and add targeted regression coverage before rerunning CI.
+
+
+## Existing-window handoff verification repair (2027-01-01)
+
+- Commit: `3a6c10740ed3979963fc797e21ed25f02c13168d`.
+- Changed:
+  - `vice/agent.py`: when post-launch verification discovers an already-open matching window, VICE now invokes the exact-window activation action (or fullscreen action when requested) instead of merely reporting that the window matched. The action result is included in the response; an exception prevents a false verified-success result.
+  - `vice/agent.py`: the multiple-window postcondition response now explicitly says there is more than one existing window and asks the user to identify the desired window or request a new one.
+  - `tests/test_agent_verification.py`: updated the existing-window handoff regression to assert that the exact window activation action is called and reported.
+- Reason: Run #2017 exposed two failures in the post-launch handoff path. The single-window branch did not actually activate the detected window, unlike the pre-launch reuse path. The multiple-window branch used wording that failed the established response contract.
+- Validation: source and regression test committed together. CI execution is pending; no test pass is claimed yet.
+- Completed: corrected the post-launch single-window action and made ambiguous multi-window messaging explicit.
+- Pending: inspect CI for this commit; fix any further concrete failures; run comprehensive validation; complete physical Windows acceptance for application discovery, aliases, open/close/minimize/restore, settings routing and truthful reporting.
+- Stop point: branch `fix/verified-regression-095deb5`, source/test commit `3a6c10740ed3979963fc797e21ed25f02c13168d`.
+- Next: verify the new workflow run and inspect its complete job results.
+
+
+## CI follow-up: Windows platform simulation in existing-window tests (2027-01-01)
+
+- Commit: `a04dd03adc6a3a35d97e9ebc94a8ddda24cc9d96`.
+- Failure evidence: Run #2019 executed 2,401 tests and reported exactly 2 failures. Both existing-window tests ran on Linux, where the production Windows-only pre-launch window scan is deliberately skipped (`os.name != "nt"`). The tests mocked the Windows window inventory but did not simulate the Windows platform, so the code correctly took the launch path and the test expectations were invalid for the platform being simulated.
+- Change: updated the two tests to patch `vice.agent.os.name` to `"nt"` while exercising the mocked Windows window inventory. This tests the intended Windows-only branches without weakening the production platform guard.
+- Reason: preserve Linux portability and retain Windows existing-window activation/ambiguity coverage; do not remove the platform guard to satisfy a test running on the wrong OS.
+- Validation: source/test correction committed. New CI run pending; no passing result claimed.
+- Completed: identified exact cause of Run #2019's two failures and corrected the test environment simulation.
+- Pending: inspect next full regression run; address any remaining failures; complete comprehensive CI; physical Windows acceptance still required.
+- Stop point: `a04dd03adc6a3a35d97e9ebc94a8ddda24cc9d96`.
+- Next: inspect the latest workflow and its full regression result.
+
+
+## Verified window-action outcome correction — fullscreen (2027-01-01)
+
+- Commit: `1a87385f64df51a524a92ea2ec17a819d9d28c0c`.
+- Changed:
+  - `vice/agent.py`: normalize both the legacy string return and the native `(verified, detail)` return from window actions. Existing-window fullscreen requests now use the actual verification boolean; post-launch existing-window handoffs also remain unverified when the requested action reports failure.
+  - `tests/test_agent_verification.py`: added a regression test proving that a native fullscreen failure is not reported as verified success and does not trigger a duplicate launch.
+- Root cause: the native Windows fullscreen adapter returns a two-item `(bool, message)` result. The agent treated that tuple as an ordinary successful string and hard-coded success in the existing-window handoff path, allowing a failed fullscreen verification to be reported as completed.
+- Reason: VICE must never claim a window action succeeded when the native adapter explicitly reports failure.
+- Validation: commit created; focused and full CI validation are pending. No test pass is claimed.
+- Completed: corrected the confirmed false-success path and added targeted regression coverage.
+- Pending: inspect the next CI run; fix any concrete failure; continue the application discovery/window-control audit; physical Windows acceptance remains pending.
+- Commit history: `1a87385f64df51a524a92ea2ec17a819d9d28c0c` (source and regression test).
+- Stop point: branch `fix/verified-regression-095deb5`, commit `1a87385f64df51a524a92ea2ec17a819d9d28c0c`.
+- Next: run the targeted regression and full fast validation, then inspect the remaining window-action routes.
+
+
+## CI test-fixture correction — frozen proposal (2027-01-01)
+
+- Commit: `1ffd4743418990403714666d1c40fe635f00a40c`.
+- CI run #2023: source and Sherpa smoke job passed, but the full Python job reported 1 error among 2,402 tests. The new fullscreen regression test attempted to mutate the frozen `ActionProposal.launch_mode` after construction (`FrozenInstanceError`).
+- Correction: the test helper now accepts a launch mode and supplies it during immutable proposal construction. Production code was not changed for this test-fixture issue.
+- Reason: retain the production proposal's immutability contract while testing fullscreen failure handling.
+- Validation: correction committed; rerun pending. No passing result claimed yet.
+- Completed: identified the exact CI error and fixed the fixture without weakening production behavior.
+- Pending: confirm full CI on the corrected commit; continue remaining audit; physical Windows acceptance remains pending.
+- Commit history: `1ffd4743418990403714666d1c40fe635f00a40c`.
+- Stop point: branch `fix/verified-regression-095deb5`, commit `1ffd4743418990403714666d1c40fe635f00a40c`.
+- Next: inspect the rerun's full regression and Sherpa results.

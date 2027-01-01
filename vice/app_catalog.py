@@ -54,7 +54,9 @@ _GENERIC_EXE_STEMS = frozenset({
 
 # Aliases are authored against canonical display names, not discovered metadata.
 BUILTIN_ALIASES = {
-    "visual studio code": ("vs code", "vscode", "code"),
+    # Both Windows display labels identify the same product. Keep one canonical
+    # owner so discovered "Microsoft VS Code" records resolve the shared aliases.
+    "visual studio code": ("microsoft vs code", "vs code", "vscode", "code"),
     "microsoft vs code": ("vs code", "vscode", "code", "visual studio code"),
     "ea sports fc 26": ("fc", "fc26", "fc 26", "ea fc"),
     "valorant": ("valo",),
@@ -711,9 +713,12 @@ def _validated_alias(value: object) -> str:
 def _reserved_alias_owners() -> dict[str, str]:
     owners = {}
     for canonical_name, aliases in BUILTIN_ALIASES.items():
-        owners[normalize_name(canonical_name)] = canonical_name
+        owners.setdefault(normalize_name(canonical_name), canonical_name)
         for alias in aliases:
-            owners[normalize_name(alias)] = canonical_name
+            # Several display-name variants intentionally share aliases
+            # (for example Visual Studio Code and Microsoft VS Code). Keep
+            # the first canonical owner instead of overwriting it.
+            owners.setdefault(normalize_name(alias), canonical_name)
     return owners
 
 
@@ -885,6 +890,16 @@ def _candidate_keys(candidate: dict) -> set[str]:
     name = normalize_name(candidate.get("name"))
     if name and publisher:
         keys.add("name-publisher:" + name + "|" + publisher)
+    # Product metadata can reconcile different install paths only when the
+    # discovered display name is the product name or one of its explicit
+    # canonical built-in aliases. This keeps Chrome Beta separate from Chrome.
+    product = normalize_name(candidate.get("product_name"))
+    product_aliases = {
+        normalize_name(alias)
+        for alias in BUILTIN_ALIASES.get(product, ())
+    } if product else set()
+    if product and publisher and (name == product or name in product_aliases):
+        keys.add("product-publisher:" + product + "|" + publisher)
     shortcut_target = str(candidate.get("shortcut_target") or "").strip()
     if shortcut_target:
         shortcut_path = _path_key(shortcut_target)
@@ -1016,21 +1031,47 @@ def _merge_candidates(candidates: list[dict]) -> list[dict]:
     for _group_key, indices in by_safe_name.items():
         if len(indices) < 2:
             continue
-        # Only reconcile when at least one side has no conflicting concrete exe
-        # path (e.g., shortcut / aumid / uri vs exe), or both share same exe basename.
+        # Only reconcile records when their known publisher and packaged
+        # identities do not conflict, and at least one side has no concrete
+        # exe path or both share the same exe basename.
         anchor = indices[0]
         anchor_exes = _concrete_exe_paths(candidates[anchor])
+        anchor_publisher = _publisher_key(candidates[anchor].get("publisher"))
+        def _candidate_aumid(candidate):
+            explicit = _safe_aumid(candidate.get("aumid") or candidate.get("package_id"))
+            if explicit:
+                return explicit
+            for target in _candidate_launch_targets(candidate):
+                command = target.get("cmd") if isinstance(target, dict) else None
+                if isinstance(command, (list, tuple)) and len(command) > 1:
+                    if ntpath.basename(str(command[0])).casefold() in {"explorer.exe", "explorer"}:
+                        destination = str(command[1]).strip()
+                        if destination.casefold().startswith("shell:appsfolder\\"):
+                            return _safe_aumid(destination.split("\\", 1)[-1])
+            return ""
+        anchor_aumid = _candidate_aumid(candidates[anchor])
         for idx in indices[1:]:
-            other_exes = _concrete_exe_paths(candidates[idx])
+            other = candidates[idx]
+            other_publisher = _publisher_key(other.get("publisher"))
+            other_aumid = _candidate_aumid(other)
+            if anchor_publisher and other_publisher and anchor_publisher != other_publisher:
+                continue
+            if anchor_aumid and other_aumid and anchor_aumid.casefold() != other_aumid.casefold():
+                continue
+            other_exes = _concrete_exe_paths(other)
             if not anchor_exes or not other_exes:
                 union(anchor, idx)
                 anchor_exes |= other_exes
+                anchor_publisher = anchor_publisher or other_publisher
+                anchor_aumid = anchor_aumid or other_aumid
             else:
                 anchor_names = {ntpath.basename(p).casefold() for p in anchor_exes}
                 other_names = {ntpath.basename(p).casefold() for p in other_exes}
                 if anchor_names == other_names:
                     union(anchor, idx)
                     anchor_exes |= other_exes
+                    anchor_publisher = anchor_publisher or other_publisher
+                    anchor_aumid = anchor_aumid or other_aumid
 
     # Third safe reconciliation pass: merge a shortcut-only candidate (no
     # concrete exe path) into a single unique concrete exe/AUMID entry whose
@@ -2044,6 +2085,7 @@ def resolve_application(query: str, records: list[dict] | None = None) -> Catalo
             if (
                 normalize_name(item.get("name")) == canonical_target
                 or normalize_name(item.get("name")).startswith(canonical_target + " ")
+                or reserved.get(normalize_name(item.get("name"))) == canonical_target
             )
         ]
         unique_canonical = {str(item.get("id")): item for item in canonical_matches}

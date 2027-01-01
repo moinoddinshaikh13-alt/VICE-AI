@@ -132,6 +132,11 @@ def _supersedes_pending_clarification(request: str, is_action_request=None) -> b
         return False
     if text.startswith("/"):
         return True
+    # Generic "open settings" targets Windows Settings, not VICE's own
+    # Settings workspace. Still treat it as a new desktop action so it does
+    # not get consumed as an answer to an older clarification.
+    if re.fullmatch(r"\s*(?:please\s+)?(?:open|launch|start)\s+settings\s*[.!?]*\s*", text, re.I):
+        return True
     if re.search(r"\b(?:what|which|why|how|who|where|when|tell me|explain|can|could|does|do|is|are|will|should)\b", text, re.I):
         return True
     # Deterministic fast-path parsers are safe to call here: they classify
@@ -1133,7 +1138,7 @@ class WindowsActionBroker:
             # Before launching any app in default/same_window mode, check if it is
             # already open. If so, ask the user before switching instead of
             # spawning a duplicate or failing verification on single-instance apps.
-            if launch_mode in {"default", "same_window"} and not approved:
+            if launch_mode in {"default", "same_window"} and not approved and __import__("os").name == "nt":
                 try:
                     from vice.system_controls import _application_executable_match, list_visible_windows
                     first_cmd = str(command[0]) if command else ""
@@ -1153,8 +1158,11 @@ class WindowsActionBroker:
                             expected_application_name=matched_name,
                         )
                     ]
-                except Exception:
-                    existing_wins = []
+                except Exception as exc:
+                    raise RuntimeError(
+                        f"VICE could not inspect existing windows for {matched_name}; "
+                        "the launch was stopped rather than risking a duplicate."
+                    ) from exc
                 if existing_wins:
                     if len(existing_wins) == 1:
                         w = existing_wins[0]
@@ -1207,7 +1215,10 @@ class WindowsActionBroker:
                 suggestion="The application launch was not confirmed; inspect the target before retrying.",
             )
 
-    def prepare_task_plan(self, steps, cancel_event=None, *, authorization_request="", conversation_id=None):
+    def prepare_task_plan(
+        self, steps, cancel_event=None, *, authorization_request="",
+        launch_mode_request="", conversation_id=None,
+    ):
         self._ensure_task_step_state()
         """Validate a parsed plan and create one-use PolicyBroker proposals only."""
         if self.stopped:
@@ -1277,9 +1288,13 @@ class WindowsActionBroker:
                     proposal = (
                         manager.propose_launch_record(
                             resolution.application, app_name, command_override=launch_command,
+                            launch_mode=application_launch_mode(launch_mode_request or authorization_request),
                         )
                         if manager is not None
-                        else self._policy.propose_open(app_name, launch_command)
+                        else self._policy.propose_open(
+                            app_name, launch_command,
+                            launch_mode=application_launch_mode(launch_mode_request or authorization_request),
+                        )
                     )
                     preview = (
                         f"Launch installed application: {app_name} and open the approved search URL"
@@ -3159,6 +3174,7 @@ class WindowsActionBroker:
                         interpreted.steps,
                         cancel_event=cancel_event,
                         authorization_request=resolved_request if request_was_resolved else "",
+                        launch_mode_request=original_request,
                         conversation_id=conversation_id,
                     )
                     if cancel_event is not None and cancel_event.is_set():
