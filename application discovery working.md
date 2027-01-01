@@ -1013,3 +1013,15 @@ Current branch HEAD at this update: 7249a5a51b670db810cb972bf7a9ccab1c1811a9.
 - Pending: apply the same fail-closed rule to the UI pre-check and post-launch window verification; add regression tests and validate.
 - Stop point: `e176e3d7ca31beb8e8e323c64de75d9d8ca10cf8`.
 - Next: update the other two window-enumeration paths.
+
+
+### Fail-closed UI launch pre-check
+- Commit: `98d2a2ffc83c4069a8a9910a5ff4ce47eaef6737`.
+- Changed: `vice/supplied_ui/vice_backend.py`.
+- Root cause: the UI's unapproved launch pre-check had the same broad exception handler as the agent executor and silently continued with an empty existing-window list.
+- Change: inspection errors now stop the launch and surface a diagnostic rather than risking a duplicate.
+- Validation: source committed; tests and CI pending.
+- Completed: both agent and UI pre-launch checks now fail closed on window enumeration errors.
+- Pending: correct post-launch verification's exception handling and add targeted tests.
+- Stop point: `98d2a2ffc83c4069a8a9910a5ff4ce47eaef6737`.
+- Next: make post-launch window inspection errors distinguishable from a genuine no-window result.
