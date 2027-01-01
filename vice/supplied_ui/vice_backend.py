@@ -1293,7 +1293,7 @@ class WindowsActionBroker:
                         if manager is not None
                         else self._policy.propose_open(
                             app_name, launch_command,
-                            launch_mode=application_launch_mode(authorization_request),
+                            launch_mode=application_launch_mode(launch_mode_request or authorization_request),
                         )
                     )
                     preview = (
