@@ -1037,3 +1037,14 @@ Current branch HEAD at this update: 7249a5a51b670db810cb972bf7a9ccab1c1811a9.
 - Pending: add focused tests for the three error paths, validate alias and task-plan changes, then inspect CI.
 - Stop point: `dd6d8b6b6e91b152e79400c03cc949322f16a469`.
 - Next: add deterministic regression coverage for enumeration failure and launch-mode propagation.
+
+
+### VS Code alias variant resolver completion
+- Commit: `4487b5d904fd0a05cf2a19623c2f63d83e9a088b`.
+- Changed: `vice/app_catalog.py`.
+- Correction to the preceding alias change: consolidating the alias owner alone was insufficient because the resolver only compared a discovered display name to the canonical label. The `Microsoft VS Code` display variant is now explicitly recognized through the reserved-owner map, while both legacy built-in alias definitions remain available for records discovered under either label.
+- Validation: regression test already added in `d82f211f5d52ee25241ad276752cbb9043bd0549`; execution pending.
+- Completed: canonical alias ownership and alternate display-name matching are both addressed.
+- Pending: run the focused alias test; add window-enumeration failure tests; verify task-plan launch-mode propagation.
+- Stop point: `4487b5d904fd0a05cf2a19623c2f63d83e9a088b`.
+- Next: add tests for post-launch inspection failure and verify all changes in CI.
