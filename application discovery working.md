@@ -989,3 +989,15 @@ Current branch HEAD at this update: 7249a5a51b670db810cb972bf7a9ccab1c1811a9.
 - Pending: propagate explicit new-window launch mode through task-plan proposals; stop treating window enumeration failures as proof that no app window exists; run focused and comprehensive validation; physical Windows acceptance remains pending.
 - Stop point: `d82f211f5d52ee25241ad276752cbb9043bd0549`.
 - Next: correct launch-mode propagation and fail-closed window enumeration, then validate.
+
+
+### Explicit launch mode preserved in planned application launches
+- Commit: `d6df3f676daf6bf45cec1308b6985e071a8a5ff6`.
+- Changed: `vice/supplied_ui/vice_backend.py`.
+- Root cause: the direct single-app route derives `new_window` from the user's request, but the compound/task-plan route created an application proposal without forwarding that mode. The approved executor therefore received the default mode and could reuse an existing window despite an explicit new-window request.
+- Change: task-plan app proposals now derive and pass launch mode from the original `authorization_request` to both ApplicationManager and the fallback policy proposal.
+- Validation: source committed; focused regression and CI pending.
+- Completed: the two proposal paths now carry explicit launch-mode intent.
+- Pending: make window-inspection errors fail closed rather than treating them as no existing window; add regression coverage; validate.
+- Stop point: `d6df3f676daf6bf45cec1308b6985e071a8a5ff6`.
+- Next: correct window-enumeration error handling across the launch pre-check and post-launch verification paths.
