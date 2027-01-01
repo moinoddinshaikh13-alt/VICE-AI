@@ -271,6 +271,20 @@ class CanonicalIdentityTests(unittest.TestCase):
                 self.assertEqual(result.status, "matched")
                 self.assertEqual(result.application["name"], name)
 
+    def test_microsoft_vs_code_discovery_label_resolves_all_canonical_aliases(self):
+        records = [
+            {
+                "name": "Microsoft VS Code",
+                "publisher": "Microsoft Corporation",
+                "cmd": [r"C:\\Users\\Example\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe"],
+            }
+        ]
+        for alias in ("visual studio code", "vs code", "vscode", "code"):
+            with self.subTest(alias=alias):
+                result = catalog.resolve_application(alias, records)
+                self.assertEqual(result.status, "matched")
+                self.assertEqual(result.application["name"], "Microsoft VS Code")
+
     def test_discovered_executable_stem_is_added_as_alias(self):
         records = catalog._merge_candidates([
             {
