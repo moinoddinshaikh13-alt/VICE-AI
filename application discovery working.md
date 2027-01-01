@@ -1105,3 +1105,16 @@ Current branch HEAD at this update: 7249a5a51b670db810cb972bf7a9ccab1c1811a9.
 - Pending: inspect CI for this commit; fix any further concrete failures; run comprehensive validation; complete physical Windows acceptance for application discovery, aliases, open/close/minimize/restore, settings routing and truthful reporting.
 - Stop point: branch `fix/verified-regression-095deb5`, source/test commit `3a6c10740ed3979963fc797e21ed25f02c13168d`.
 - Next: verify the new workflow run and inspect its complete job results.
+
+
+## CI follow-up: Windows platform simulation in existing-window tests (2027-01-01)
+
+- Commit: `a04dd03adc6a3a35d97e9ebc94a8ddda24cc9d96`.
+- Failure evidence: Run #2019 executed 2,401 tests and reported exactly 2 failures. Both existing-window tests ran on Linux, where the production Windows-only pre-launch window scan is deliberately skipped (`os.name != "nt"`). The tests mocked the Windows window inventory but did not simulate the Windows platform, so the code correctly took the launch path and the test expectations were invalid for the platform being simulated.
+- Change: updated the two tests to patch `vice.agent.os.name` to `"nt"` while exercising the mocked Windows window inventory. This tests the intended Windows-only branches without weakening the production platform guard.
+- Reason: preserve Linux portability and retain Windows existing-window activation/ambiguity coverage; do not remove the platform guard to satisfy a test running on the wrong OS.
+- Validation: source/test correction committed. New CI run pending; no passing result claimed.
+- Completed: identified exact cause of Run #2019's two failures and corrected the test environment simulation.
+- Pending: inspect next full regression run; address any remaining failures; complete comprehensive CI; physical Windows acceptance still required.
+- Stop point: `a04dd03adc6a3a35d97e9ebc94a8ddda24cc9d96`.
+- Next: inspect the latest workflow and its full regression result.
