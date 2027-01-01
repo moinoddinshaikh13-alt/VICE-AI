@@ -125,8 +125,11 @@ def execute_approved(proposal, browser=None, cancel_event=None):
                     expected_application_name=proposal.target,
                 )
             ]
-        except Exception:
-            existing = []
+        except Exception as exc:
+            raise RuntimeError(
+                f"VICE could not inspect existing application windows before launching {proposal.target}; "
+                "the launch was stopped to avoid opening a duplicate."
+            ) from exc
         if len(existing) == 1:
             item = existing[0]
             _mark_side_effect_started(cancel_event)
