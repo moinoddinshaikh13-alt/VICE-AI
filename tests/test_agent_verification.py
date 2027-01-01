@@ -318,11 +318,15 @@ class ApplicationLaunchPostconditionTests(unittest.TestCase):
         with patch("vice.agent.launch_application", return_value=None), patch(
             "vice.system_controls.snapshot_visible_windows", return_value=before
         ), patch("vice.system_controls.wait_for_new_application_window", return_value=existing) as wait_window, patch(
-            "vice.database.log_event"
-        ) as log_event:
+            "vice.agent.execute_window_action", return_value="Window action 'activate' verified"
+        ) as activate, patch("vice.database.log_event") as log_event:
             result = execute_approved(proposal)
         self.assertIn("Application is already open", result)
-        self.assertIn("matched the existing window", result)
+        self.assertIn("activated", result.lower())
+        activate.assert_called_once_with(
+            "activate", "Untitled - Notepad", expected_hwnd=5678, expected_pid=1234,
+            expected_process_path=None, expected_app_user_model_id=None,
+        )
         self.assertEqual(result.status, "completed_verified")
         self.assertTrue(result.verified)
         wait_window.assert_called_once_with(

@@ -238,8 +238,9 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         if isinstance(window, dict) and window.get("ambiguous"):
             labels = "; ".join(str(item.get("title", "")) for item in window.get("matches", []))
             message = (
-                f"Launch request for {proposal.target} produced multiple possible windows ({labels}). "
-                "VICE cannot safely identify which one belongs to this request."
+                f"{proposal.target} is already open with more than one existing window "
+                f"({labels}). VICE cannot safely identify which one belongs to this request. "
+                "Tell VICE which window to focus, or ask to open a new window."
             )
             event = "unverified"
         elif window and window.get("already_open") and launch_mode == "new_window":
@@ -249,10 +250,22 @@ def execute_approved(proposal, browser=None, cancel_event=None):
             )
             event = "unverified"
         elif window and window.get("already_open"):
+            # A shell handoff can reveal an already-running window only after
+            # launch. Treat it like the pre-launch reuse path: activate the
+            # exact verified window and report success only after the window
+            # action itself completes.
+            _mark_side_effect_started(cancel_event)
+            post_action = "fullscreen" if launch_mode == "fullscreen" else "activate"
+            action_msg = execute_window_action(
+                post_action, str(window.get("title") or ""),
+                expected_hwnd=int(window["hwnd"]), expected_pid=int(window["pid"]),
+                expected_process_path=str(window.get("process_path") or "") or None,
+                expected_app_user_model_id=str(window.get("app_user_model_id") or "") or None,
+            )
             message = (
-                f"Application is already open: {window['title']} "
-                f"(PID {window['pid']}, HWND {window['hwnd']}). "
-                "VICE matched the existing window to the requested executable."
+                f"Application is already open and its existing window was activated: "
+                f"{window['title']} (PID {window['pid']}, HWND {window['hwnd']}). "
+                f"{action_msg} No duplicate application window was launched."
             )
             event = "executed"
         elif window:
