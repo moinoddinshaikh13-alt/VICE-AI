@@ -54,8 +54,9 @@ _GENERIC_EXE_STEMS = frozenset({
 
 # Aliases are authored against canonical display names, not discovered metadata.
 BUILTIN_ALIASES = {
-    "visual studio code": ("vs code", "vscode", "code"),
-    "microsoft vs code": ("vs code", "vscode", "code", "visual studio code"),
+    # Both Windows display labels identify the same product. Keep one canonical
+    # owner so discovered "Microsoft VS Code" records resolve the shared aliases.
+    "visual studio code": ("microsoft vs code", "vs code", "vscode", "code"),
     "ea sports fc 26": ("fc", "fc26", "fc 26", "ea fc"),
     "valorant": ("valo",),
     "google chrome": ("chrome",),
