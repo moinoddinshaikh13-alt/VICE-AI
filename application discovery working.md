@@ -1001,3 +1001,15 @@ Current branch HEAD at this update: 7249a5a51b670db810cb972bf7a9ccab1c1811a9.
 - Pending: make window-inspection errors fail closed rather than treating them as no existing window; add regression coverage; validate.
 - Stop point: `d6df3f676daf6bf45cec1308b6985e071a8a5ff6`.
 - Next: correct window-enumeration error handling across the launch pre-check and post-launch verification paths.
+
+
+### Fail-closed pre-launch window inspection
+- Commit: `e176e3d7ca31beb8e8e323c64de75d9d8ca10cf8`.
+- Changed: `vice/agent.py`.
+- Root cause: the approved launch executor caught every exception from the existing-window scan and replaced it with an empty list. A Windows API/permission/inspection failure was therefore indistinguishable from "no matching window", allowing a duplicate launch attempt.
+- Change: pre-launch window enumeration failure now aborts the launch with an explicit diagnostic instead of proceeding as though no window exists.
+- Validation: source committed; regression test and CI pending.
+- Completed: agent launch pre-check no longer silently converts inspection failure into absence.
+- Pending: apply the same fail-closed rule to the UI pre-check and post-launch window verification; add regression tests and validate.
+- Stop point: `e176e3d7ca31beb8e8e323c64de75d9d8ca10cf8`.
+- Next: update the other two window-enumeration paths.
