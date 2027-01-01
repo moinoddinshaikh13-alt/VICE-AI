@@ -1215,7 +1215,10 @@ class WindowsActionBroker:
                 suggestion="The application launch was not confirmed; inspect the target before retrying.",
             )
 
-    def prepare_task_plan(self, steps, cancel_event=None, *, authorization_request="", conversation_id=None):
+    def prepare_task_plan(
+        self, steps, cancel_event=None, *, authorization_request="",
+        launch_mode_request="", conversation_id=None,
+    ):
         self._ensure_task_step_state()
         """Validate a parsed plan and create one-use PolicyBroker proposals only."""
         if self.stopped:
