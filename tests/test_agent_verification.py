@@ -186,7 +186,7 @@ class ApprovedFileOperationVerificationTests(unittest.TestCase):
 
 
 class ApplicationLaunchPostconditionTests(unittest.TestCase):
-    def proposal(self, target="example app"):
+    def proposal(self, target="example app", launch_mode="default"):
         return ActionProposal(
             action_id="launch-test",
             operation="open_application",
@@ -194,6 +194,7 @@ class ApplicationLaunchPostconditionTests(unittest.TestCase):
             parameters=("C:\\Apps\\Example.exe",),
             fingerprint="launch-fingerprint",
             expires_at=0,
+            launch_mode=launch_mode,
         )
 
     def test_emergency_stop_winning_before_launch_blocks_real_side_effect(self):
@@ -247,8 +248,7 @@ class ApplicationLaunchPostconditionTests(unittest.TestCase):
         log_event.assert_called_once_with("launch-test", "executed", result)
 
     def test_existing_window_fullscreen_failure_is_not_reported_as_verified(self):
-        proposal = self.proposal("Google Chrome")
-        proposal.launch_mode = "fullscreen"
+        proposal = self.proposal("Google Chrome", launch_mode="fullscreen")
         existing = {
             "title": "Google Chrome", "pid": 1234, "hwnd": 5678,
             "process_path": r"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
